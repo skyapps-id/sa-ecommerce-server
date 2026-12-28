@@ -13,7 +13,7 @@ Terakhir diperbarui: 2026-12-28
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
 | M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
-| M2 | Auth admin & customer | (RFC auth, belum ditulis) | ⚪ belum mulai |
+| M2 | Auth admin & customer | 0006 | 🟡 inti selesai, tinggal Google & reset password |
 | M3 | Keranjang & checkout | 0004 §3–4 | ⚪ belum mulai |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
@@ -27,7 +27,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Tipe uang: `shopspring/decimal` + `numeric(18,2)`, JSON string (RFC 0004 A2, diputuskan 2026-12-28)
 - [x] Multi bahasa: id di root, en di `/en`, terjemahan di kolom `translations jsonb` (RFC 0005, diputuskan 2026-12-28)
 - [ ] ❓ Terjemahan nilai opsi varian & alt gambar (RFC 0005)
-- [ ] ❓ Auth: JWT + refresh token atau sesi opaque di DB (RFC 0002 no. 1)
+- [x] Auth: sesi opaque di DB, cookie `httpOnly` (RFC 0006, diputuskan 2026-12-28)
 - [ ] ❓ Guest checkout (RFC 0004 A4)
 - [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)
 - [ ] ❓ Ongkir: Biteship (RFC 0004 A6)
@@ -105,14 +105,28 @@ Terakhir diperbarui: 2026-12-28
 - [x] Admin: isian bahasa Inggris di form produk & kategori
 - [ ] Bahasa email transaksi (ikut M3/M5)
 
-## M2 — Auth
+## M2 — Auth (RFC 0006)
 
-- [ ] Tulis RFC auth (menjawab RFC 0002 no. 1)
-- [ ] Server: login admin + middleware untuk `/v1/admin/*`
-- [ ] Admin: halaman login, guard route, logout
-- [ ] Server: registrasi & login customer
-- [ ] Front: login, daftar, akun (alamat tersimpan)
-- [ ] Rate limit endpoint login
+### Server
+- [x] Tulis RFC auth (RFC 0006, menjawab RFC 0002 no. 1)
+- [x] Sesi opaque di DB (hash SHA-256), masa berlaku bergeser: admin 12 jam, customer 30 hari
+- [x] Login admin (cookie `httpOnly`) + middleware untuk `/v1/admin/*` + cek Origin (CSRF)
+- [x] CLI buat admin: `make admin-create EMAIL=… NAME=…`
+- [x] Registrasi, login, logout customer (Bearer token lewat server front)
+- [x] Profil, ganti password (mencabut sesi lain), alamat tersimpan (maks. 10, satu utama)
+- [x] Rate limit login (5/email, 20/IP per 15 menit) & daftar (10/IP per jam)
+- [x] Skema siap login Google: `password_hash` boleh kosong, `customer_identities`, `email_verified_at`, `avatar_url`
+- [x] Test usecase auth & akun, middleware
+- [ ] ❓ Login/daftar dengan Google (RFC sendiri; aturan menautkan akun)
+- [ ] Verifikasi email & reset password (menunggu layanan email)
+- [ ] Rate limit di Redis saat server lebih dari satu instance
+
+### UI
+- [x] `@sa-ecommerce/api`: endpoint auth & akun, opsi `credentials`/`headers`/`onUnauthorized`
+- [x] Admin: halaman login, guard route (kembali ke halaman asal), menu akun + logout
+- [x] Front: login, daftar, akun (profil, password), alamat tersimpan — id & en, `noindex`
+- [x] Front: halaman katalog jadi `private` saat login (`Vary: Cookie`)
+- [x] Uji di browser: admin & front (headless Chrome)
 
 ## M3 — Keranjang & Checkout
 
