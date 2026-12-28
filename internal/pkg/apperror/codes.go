@@ -41,6 +41,10 @@ const (
 	// Cart (RFC 0004 §3)
 	OutOfStock = "OUT_OF_STOCK"
 	CartFull   = "CART_FULL"
+
+	// Banners (RFC 0008)
+	BannerNotFound     = "BANNER_NOT_FOUND"
+	BannerLimitReached = "BANNER_LIMIT_REACHED"
 )
 
 var codeMap = map[string]int{
@@ -75,6 +79,9 @@ var codeMap = map[string]int{
 
 	OutOfStock: http.StatusConflict,
 	CartFull:   http.StatusConflict,
+
+	BannerNotFound:     http.StatusNotFound,
+	BannerLimitReached: http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

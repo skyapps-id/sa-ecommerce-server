@@ -11,7 +11,7 @@ Terakhir diperbarui: 2026-12-28
 | Milestone | Isi | RFC | Progres |
 |---|---|---|---|
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
-| M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
+| M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 keranjang selesai, tinggal checkout |
@@ -77,6 +77,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Publik: `GET /v1/products` (filter kategori, cari, urutan, pagination)
 - [x] Publik: `GET /v1/products/slug/:slug`
 - [x] Test usecase produk, varian, stok
+- [x] Banner beranda (RFC 0008): CRUD admin, urutan, jadwal tayang, terjemahan en, `GET /v1/banners`
 - [ ] Riwayat stok per varian (`GET` stock movements) di admin
 
 ### UI
@@ -86,6 +87,8 @@ Terakhir diperbarui: 2026-12-28
 - [x] Front: daftar & pencarian produk (`/search`, noindex)
 - [x] Front: halaman produk `/products/[slug]` + JSON-LD `Product` & `BreadcrumbList`
 - [x] Front: sitemap berisi kategori & produk
+- [x] Admin: kelola banner (unggah gambar desktop/HP, jadwal, urutan naik/turun)
+- [x] Front: carousel banner di beranda (swipe, autoplay + jeda, reduced motion), fallback sambutan biasa
 
 ## ML — Multi Bahasa (RFC 0005)
 

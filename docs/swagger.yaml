@@ -99,6 +99,115 @@ definitions:
       name:
         type: string
     type: object
+  BannerListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/BannerResponse'
+        type: array
+    type: object
+  BannerReorderRequest:
+    properties:
+      ids:
+        description: IDs lists every banner, in the new order.
+        items:
+          type: string
+        maxItems: 100
+        type: array
+    required:
+    - ids
+    type: object
+  BannerRequest:
+    properties:
+      ends_at:
+        type: string
+      image_url:
+        maxLength: 1000
+        type: string
+      is_active:
+        description: IsActive defaults to true.
+        type: boolean
+      link_url:
+        description: LinkURL is a store path such as /categories/sepatu, or an http(s)
+          URL.
+        maxLength: 1000
+        type: string
+      mobile_image_url:
+        maxLength: 1000
+        type: string
+      starts_at:
+        description: StartsAt and EndsAt are RFC 3339 times; null leaves that side
+          open.
+        type: string
+      title:
+        description: Title is also the image's alt text.
+        maxLength: 100
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/BannerTranslationRequest'
+        description: |-
+          Translations by language other than id, e.g. {"en": {...}}; empty
+          fields fall back to id.
+        type: object
+    required:
+    - image_url
+    - title
+    type: object
+  BannerResponse:
+    properties:
+      created_at:
+        type: string
+      ends_at:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      is_live:
+        description: 'IsLive says whether the storefront shows it now: active and
+          in schedule.'
+        type: boolean
+      link_url:
+        type: string
+      mobile_image_url:
+        type: string
+      sort_order:
+        type: integer
+      starts_at:
+        type: string
+      title:
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/BannerTranslationResponse'
+        type: object
+      updated_at:
+        type: string
+    type: object
+  BannerTranslationRequest:
+    properties:
+      image_url:
+        maxLength: 1000
+        type: string
+      mobile_image_url:
+        maxLength: 1000
+        type: string
+      title:
+        maxLength: 100
+        type: string
+    type: object
+  BannerTranslationResponse:
+    properties:
+      image_url:
+        type: string
+      mobile_image_url:
+        type: string
+      title:
+        type: string
+    type: object
   CartAddRequest:
     properties:
       quantity:
@@ -633,6 +742,27 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  PublicBannerListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PublicBannerResponse'
+        type: array
+    type: object
+  PublicBannerResponse:
+    properties:
+      id:
+        type: string
+      image_url:
+        type: string
+      link_url:
+        type: string
+      mobile_image_url:
+        description: MobileImageURL is null when the desktop image serves phones too.
+        type: string
+      title:
+        type: string
     type: object
   PublicCategoryListResponse:
     properties:
@@ -1169,6 +1299,179 @@ paths:
       summary: Signed-in admin
       tags:
       - Admin Auth
+  /v1/admin/banners:
+    get:
+      description: Every banner, scheduled and inactive ones included, by sort order.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BannerListResponse'
+              type: object
+      summary: List banners (admin)
+      tags:
+      - Admin Banners
+    post:
+      consumes:
+      - application/json
+      description: The new banner goes last.
+      parameters:
+      - description: Banner
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BannerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BannerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create banner
+      tags:
+      - Admin Banners
+  /v1/admin/banners/{id}:
+    delete:
+      parameters:
+      - description: Banner ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete banner
+      tags:
+      - Admin Banners
+    get:
+      parameters:
+      - description: Banner ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BannerResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get banner (admin)
+      tags:
+      - Admin Banners
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Banner ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Banner
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BannerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BannerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update banner
+      tags:
+      - Admin Banners
+  /v1/admin/banners/reorder:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Every banner id, in the new order
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BannerReorderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BannerListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reorder banners
+      tags:
+      - Admin Banners
   /v1/admin/categories:
     get:
       parameters:
@@ -1705,6 +2008,32 @@ paths:
       summary: Customer sign up
       tags:
       - Auth
+  /v1/banners:
+    get:
+      description: Active banners inside their schedule, by sort order, at most 10.
+      parameters:
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicBannerListResponse'
+              type: object
+      summary: List live banners
+      tags:
+      - Banners
   /v1/carts/current:
     get:
       description: Never creates a cart. Prices and stock are read now; lines that

@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/container"
 	handleraccount "sa-ecommerce/server/internal/handler/account"
 	handlerauth "sa-ecommerce/server/internal/handler/auth"
+	handlerbanner "sa-ecommerce/server/internal/handler/banner"
 	handlercart "sa-ecommerce/server/internal/handler/cart"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
@@ -37,6 +38,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
 	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
+	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -73,6 +75,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
+	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/regions", regionH.Provinces)
 	v1.GET("/regions/:code/children", regionH.Children)
 
@@ -120,6 +123,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	products.POST("", productH.Create)
 	products.PUT("/:id", productH.Update)
 	products.DELETE("/:id", productH.Delete)
+
+	banners := admin.Group("/banners", signedIn)
+	banners.GET("", bannerH.List)
+	banners.PUT("/reorder", bannerH.Reorder)
+	banners.GET("/:id", bannerH.Get)
+	banners.POST("", bannerH.Create)
+	banners.PUT("/:id", bannerH.Update)
+	banners.DELETE("/:id", bannerH.Delete)
 
 	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)

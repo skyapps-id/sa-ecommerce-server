@@ -8,4 +8,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(authMigration())
 	m.Register(regionsMigration())
 	m.Register(cartsMigration())
+	m.Register(bannersMigration())
 }
