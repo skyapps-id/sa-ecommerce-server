@@ -84,7 +84,7 @@ Server dimulai sebagai **modular monolith**: satu deployable, tetapi kode dipisa
 - `payments` (id, order_id, provider, provider_ref, amount, status, paid_at)
 - `shipments` (id, order_id, courier, service, tracking_no, status)
 
-Catatan: harga dan alamat di pesanan disimpan sebagai **snapshot** agar perubahan katalog/alamat tidak mengubah histori pesanan. Nilai uang disimpan sebagai integer (rupiah).
+Catatan: harga dan alamat di pesanan disimpan sebagai **snapshot** agar perubahan katalog/alamat tidak mengubah histori pesanan. Nilai uang disimpan sebagai `numeric` dan diolah dengan `shopspring/decimal` (RFC 0004 A2).
 
 ### Alur Status Pesanan
 

@@ -1,9 +1,11 @@
 package model
 
 import (
+	"fmt"
 	"time"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
@@ -28,10 +30,12 @@ type ProductVariantRequest struct {
 	ID  string `json:"id" validate:"omitempty,uuid"`
 	SKU string `json:"sku" validate:"required,max=64"`
 	// Options maps every option name to a value, e.g. {"Ukuran":"M"}.
-	Options        map[string]string `json:"options"`
-	Price          int64             `json:"price" validate:"required,min=1"`
-	CompareAtPrice *int64            `json:"compare_at_price"`
-	WeightGram     int               `json:"weight_gram" validate:"required,min=1"`
+	Options map[string]string `json:"options"`
+	// Price in rupiah as a decimal string, e.g. "75000".
+	Price string `json:"price" validate:"required" example:"75000"`
+	// CompareAtPrice is the struck-through price; null or greater than price.
+	CompareAtPrice *string `json:"compare_at_price" example:"99000"`
+	WeightGram     int     `json:"weight_gram" validate:"required,min=1"`
 	// IsActive defaults to true.
 	IsActive *bool `json:"is_active"`
 	// InitialStock applies to new variants only; use stock adjustments later.
@@ -49,7 +53,10 @@ type StockAdjustmentRequest struct {
 	Note  string `json:"note" validate:"max=200"`
 }
 
-func (r ProductRequest) ToEntity(id string) entity.Product {
+// ToEntity parses decimal strings; a bad one fails with VALIDATION_FAILED
+// keyed like variants[0].price.
+func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
+	var dec DecimalFields
 	p := entity.Product{
 		ID:          id,
 		CategoryID:  r.CategoryID,
@@ -66,15 +73,18 @@ func (r ProductRequest) ToEntity(id string) entity.Product {
 		if v.IsActive != nil {
 			active = *v.IsActive
 		}
+		field := fmt.Sprintf("variants[%d].", i)
 		p.Variants[i] = entity.ProductVariant{
-			ID: v.ID, SKU: v.SKU, Options: v.Options, Price: v.Price, CompareAtPrice: v.CompareAtPrice,
-			WeightGram: v.WeightGram, IsActive: active, InitialStock: v.InitialStock,
+			ID: v.ID, SKU: v.SKU, Options: v.Options,
+			Price:          dec.Parse(field+"price", v.Price),
+			CompareAtPrice: dec.Optional(field+"compare_at_price", v.CompareAtPrice),
+			WeightGram:     v.WeightGram, IsActive: active, InitialStock: v.InitialStock,
 		}
 	}
 	for i, img := range r.Images {
 		p.Images[i] = entity.ProductImage{URL: img.URL, Alt: img.Alt}
 	}
-	return p
+	return p, dec.Err()
 }
 
 // Shared responses
@@ -141,8 +151,8 @@ type ProductVariantResponse struct {
 	SKU            string            `json:"sku"`
 	Options        map[string]string `json:"options"`
 	Label          string            `json:"label"`
-	Price          int64             `json:"price"`
-	CompareAtPrice *int64            `json:"compare_at_price"`
+	Price          string            `json:"price" example:"75000"`
+	CompareAtPrice *string           `json:"compare_at_price" example:"99000"`
 	WeightGram     int               `json:"weight_gram"`
 	StockOnHand    int               `json:"stock_on_hand"`
 	StockReserved  int               `json:"stock_reserved"`
@@ -177,8 +187,8 @@ func ToProductVariantResponse(v *entity.ProductVariant, names []string) ProductV
 		SKU:            v.SKU,
 		Options:        options(v.Options),
 		Label:          v.Label(names),
-		Price:          v.Price,
-		CompareAtPrice: v.CompareAtPrice,
+		Price:          money.String(v.Price),
+		CompareAtPrice: money.StringPtr(v.CompareAtPrice),
 		WeightGram:     v.WeightGram,
 		StockOnHand:    v.StockOnHand,
 		StockReserved:  v.StockReserved,
@@ -193,9 +203,9 @@ type ProductSummaryResponse struct {
 	Slug           string              `json:"slug"`
 	Status         string              `json:"status" enums:"draft,active,archived"`
 	Category       CategoryRefResponse `json:"category"`
-	PriceMin       int64               `json:"price_min"`
-	PriceMax       int64               `json:"price_max"`
-	CompareAtPrice *int64              `json:"compare_at_price"`
+	PriceMin       string              `json:"price_min" example:"75000"`
+	PriceMax       string              `json:"price_max" example:"85000"`
+	CompareAtPrice *string             `json:"compare_at_price" example:"99000"`
 	Available      int                 `json:"available"`
 	VariantCount   int                 `json:"variant_count"`
 	ImageURL       *string             `json:"image_url"`
@@ -220,9 +230,9 @@ func ToProductListResponse(r *entity.ProductListResult, page, limit int) Product
 			Slug:           s.Slug,
 			Status:         string(s.Status),
 			Category:       toCategoryRef(&s.Category),
-			PriceMin:       s.PriceMin,
-			PriceMax:       s.PriceMax,
-			CompareAtPrice: s.CompareAtPrice,
+			PriceMin:       money.String(s.PriceMin),
+			PriceMax:       money.String(s.PriceMax),
+			CompareAtPrice: money.StringPtr(s.CompareAtPrice),
 			Available:      s.Available,
 			VariantCount:   s.VariantCount,
 			ImageURL:       s.ImageURL,
@@ -252,8 +262,8 @@ type PublicProductVariantResponse struct {
 	SKU            string            `json:"sku"`
 	Options        map[string]string `json:"options"`
 	Label          string            `json:"label"`
-	Price          int64             `json:"price"`
-	CompareAtPrice *int64            `json:"compare_at_price"`
+	Price          string            `json:"price" example:"75000"`
+	CompareAtPrice *string           `json:"compare_at_price" example:"99000"`
 	WeightGram     int               `json:"weight_gram"`
 	InStock        bool              `json:"in_stock"`
 	// LowStock means only a few are left ("sisa sedikit").
@@ -279,8 +289,8 @@ func ToPublicProductResponse(p *entity.Product) PublicProductResponse {
 			SKU:            v.SKU,
 			Options:        options(v.Options),
 			Label:          v.Label(p.OptionNames),
-			Price:          v.Price,
-			CompareAtPrice: v.CompareAtPrice,
+			Price:          money.String(v.Price),
+			CompareAtPrice: money.StringPtr(v.CompareAtPrice),
 			WeightGram:     v.WeightGram,
 			InStock:        available > 0,
 			LowStock:       available > 0 && available <= entity.LowStockThreshold,
@@ -294,9 +304,9 @@ type PublicProductSummaryResponse struct {
 	Name           string              `json:"name"`
 	Slug           string              `json:"slug"`
 	Category       CategoryRefResponse `json:"category"`
-	PriceMin       int64               `json:"price_min"`
-	PriceMax       int64               `json:"price_max"`
-	CompareAtPrice *int64              `json:"compare_at_price"`
+	PriceMin       string              `json:"price_min" example:"75000"`
+	PriceMax       string              `json:"price_max" example:"85000"`
+	CompareAtPrice *string             `json:"compare_at_price" example:"99000"`
 	ImageURL       *string             `json:"image_url"`
 	InStock        bool                `json:"in_stock"`
 }
@@ -317,9 +327,9 @@ func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int) P
 			Name:           s.Name,
 			Slug:           s.Slug,
 			Category:       toCategoryRef(&s.Category),
-			PriceMin:       s.PriceMin,
-			PriceMax:       s.PriceMax,
-			CompareAtPrice: s.CompareAtPrice,
+			PriceMin:       money.String(s.PriceMin),
+			PriceMax:       money.String(s.PriceMax),
+			CompareAtPrice: money.StringPtr(s.CompareAtPrice),
 			ImageURL:       s.ImageURL,
 			InStock:        s.Available > 0,
 		}

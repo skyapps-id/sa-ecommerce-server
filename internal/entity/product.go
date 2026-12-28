@@ -3,6 +3,8 @@ package entity
 import (
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 type ProductStatus string
@@ -45,15 +47,15 @@ type CategoryRef struct {
 	IsActive bool
 }
 
-// ProductVariant carries price (rupiah), weight and stock. Options keys equal
+// ProductVariant carries price (rupiah, see pkg/money), weight and stock. Options keys equal
 // the product's OptionNames.
 type ProductVariant struct {
 	ID             string
 	ProductID      string
 	SKU            string
 	Options        map[string]string
-	Price          int64
-	CompareAtPrice *int64
+	Price          decimal.Decimal
+	CompareAtPrice *decimal.Decimal
 	WeightGram     int
 	StockOnHand    int
 	StockReserved  int
@@ -111,10 +113,10 @@ type ProductSummary struct {
 	Slug     string
 	Status   ProductStatus
 	Category CategoryRef
-	PriceMin int64
-	PriceMax int64
+	PriceMin decimal.Decimal
+	PriceMax decimal.Decimal
 	// CompareAtPrice belongs to the cheapest active variant.
-	CompareAtPrice *int64
+	CompareAtPrice *decimal.Decimal
 	Available      int
 	VariantCount   int
 	ImageURL       *string

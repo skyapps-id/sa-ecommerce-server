@@ -1296,7 +1296,8 @@ const docTemplate = `{
                     "$ref": "#/definitions/CategoryRefResponse"
                 },
                 "compare_at_price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "99000"
                 },
                 "created_at": {
                     "type": "string"
@@ -1311,10 +1312,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "price_max": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "85000"
                 },
                 "price_min": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "75000"
                 },
                 "slug": {
                     "type": "string"
@@ -1344,7 +1347,9 @@ const docTemplate = `{
             ],
             "properties": {
                 "compare_at_price": {
-                    "type": "integer"
+                    "description": "CompareAtPrice is the struck-through price; null or greater than price.",
+                    "type": "string",
+                    "example": "99000"
                 },
                 "id": {
                     "description": "ID of an existing variant to update; empty creates a variant.",
@@ -1367,8 +1372,9 @@ const docTemplate = `{
                     }
                 },
                 "price": {
-                    "type": "integer",
-                    "minimum": 1
+                    "description": "Price in rupiah as a decimal string, e.g. \"75000\".",
+                    "type": "string",
+                    "example": "75000"
                 },
                 "sku": {
                     "type": "string",
@@ -1387,7 +1393,8 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "compare_at_price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "99000"
                 },
                 "id": {
                     "type": "string"
@@ -1405,7 +1412,8 @@ const docTemplate = `{
                     }
                 },
                 "price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "75000"
                 },
                 "sku": {
                     "type": "string"
@@ -1483,7 +1491,8 @@ const docTemplate = `{
                     "$ref": "#/definitions/CategoryRefResponse"
                 },
                 "compare_at_price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "99000"
                 },
                 "id": {
                     "type": "string"
@@ -1498,10 +1507,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "price_max": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "85000"
                 },
                 "price_min": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "75000"
                 },
                 "slug": {
                     "type": "string"
@@ -1512,7 +1523,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "compare_at_price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "99000"
                 },
                 "id": {
                     "type": "string"
@@ -1534,7 +1546,8 @@ const docTemplate = `{
                     }
                 },
                 "price": {
-                    "type": "integer"
+                    "type": "string",
+                    "example": "75000"
                 },
                 "sku": {
                     "type": "string"

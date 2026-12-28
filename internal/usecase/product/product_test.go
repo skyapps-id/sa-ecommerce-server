@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -219,8 +220,6 @@ func wantField(t *testing.T, err error, field string) {
 	}
 }
 
-func int64p(n int64) *int64 { return &n }
-
 // shirt is a valid product with sizes S and M.
 func shirt(categoryID string) entity.Product {
 	return entity.Product{
@@ -229,8 +228,8 @@ func shirt(categoryID string) entity.Product {
 		Status:      entity.ProductActive,
 		OptionNames: []string{"Ukuran"},
 		Variants: []entity.ProductVariant{
-			{SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: 75000, WeightGram: 200, IsActive: true, InitialStock: 10},
-			{SKU: "KP-M", Options: map[string]string{"Ukuran": " M "}, Price: 80000, CompareAtPrice: int64p(100000), WeightGram: 220, IsActive: true},
+			{SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: rp(75000), WeightGram: 200, IsActive: true, InitialStock: 10},
+			{SKU: "KP-M", Options: map[string]string{"Ukuran": " M "}, Price: rp(80000), CompareAtPrice: rpp(100000), WeightGram: 220, IsActive: true},
 		},
 		Images: []entity.ProductImage{{URL: "https://cdn.example.com/kaos.webp", Alt: "Kaos"}},
 	}
@@ -280,8 +279,8 @@ func TestNormalizeRejects(t *testing.T) {
 		{"duplicate sku", "variants[1].sku", func(p *entity.Product) { p.Variants[1].SKU = "kp-s" }},
 		{"missing option value", "variants[0].options", func(p *entity.Product) { p.Variants[0].Options = map[string]string{"Warna": "S"} }},
 		{"same options", "variants[1].options", func(p *entity.Product) { p.Variants[1].Options = map[string]string{"Ukuran": "s"} }},
-		{"zero price", "variants[0].price", func(p *entity.Product) { p.Variants[0].Price = 0 }},
-		{"compare below price", "variants[1].compare_at_price", func(p *entity.Product) { p.Variants[1].CompareAtPrice = int64p(80000) }},
+		{"zero price", "variants[0].price", func(p *entity.Product) { p.Variants[0].Price = decimal.Zero }},
+		{"compare below price", "variants[1].compare_at_price", func(p *entity.Product) { p.Variants[1].CompareAtPrice = rpp(80000) }},
 		{"zero weight", "variants[0].weight_gram", func(p *entity.Product) { p.Variants[0].WeightGram = 0 }},
 		{"negative stock", "variants[0].initial_stock", func(p *entity.Product) { p.Variants[0].InitialStock = -1 }},
 		{"active without active variant", "status", func(p *entity.Product) {
@@ -352,8 +351,8 @@ func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
 	in := shirt(catID)
 	in.ID = created.ID
 	in.Variants = []entity.ProductVariant{
-		{ID: small.ID, SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: 70000, WeightGram: 200, IsActive: true, InitialStock: 999},
-		{SKU: "KP-L", Options: map[string]string{"Ukuran": "L"}, Price: 85000, WeightGram: 240, IsActive: true, InitialStock: 3},
+		{ID: small.ID, SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: rp(70000), WeightGram: 200, IsActive: true, InitialStock: 999},
+		{SKU: "KP-L", Options: map[string]string{"Ukuran": "L"}, Price: rp(85000), WeightGram: 240, IsActive: true, InitialStock: 3},
 	}
 	out, err := uc.Update(context.Background(), in)
 	if err != nil {
@@ -365,8 +364,8 @@ func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
 	if _, ok := store.variants[medium.ID]; ok {
 		t.Error("variant M should be deleted")
 	}
-	if got := store.variants[small.ID]; got.Price != 70000 || got.StockOnHand != 10 {
-		t.Errorf("variant S = price %d stock %d, want 70000 and 10", got.Price, got.StockOnHand)
+	if got := store.variants[small.ID]; !got.Price.Equal(rp(70000)) || got.StockOnHand != 10 {
+		t.Errorf("variant S = price %s stock %d, want 70000 and 10", got.Price, got.StockOnHand)
 	}
 	if len(store.movements) != 2 {
 		t.Errorf("movements = %d, want initial S and initial L", len(store.movements))
@@ -474,5 +473,24 @@ func TestLabelOrder(t *testing.T) {
 	}
 	if got := (entity.ProductVariant{}).Label(nil); got != "" {
 		t.Errorf("default variant label = %q, want empty", got)
+	}
+}
+
+func rp(v int64) decimal.Decimal { return decimal.NewFromInt(v) }
+
+func rpp(v int64) *decimal.Decimal { d := rp(v); return &d }
+
+func TestNormalizePriceDecimals(t *testing.T) {
+	p := shirt("0195f6a0-0000-7000-8000-000000000001")
+	p.Variants[0].Price = decimal.RequireFromString("75000.50")
+	err := normalize(&p)
+	var ae *apperror.AppError
+	if !errors.As(err, &ae) || ae.Details["variants[0].price"] == "" {
+		t.Fatalf("want variants[0].price error, got %v", err)
+	}
+	p = shirt("0195f6a0-0000-7000-8000-000000000001")
+	p.Variants[0].Price = decimal.RequireFromString("75000.00")
+	if err := normalize(&p); err != nil {
+		t.Fatalf("75000.00 should be valid: %v", err)
 	}
 }

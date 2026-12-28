@@ -7,7 +7,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/shopspring/decimal"
+
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/slug"
 )
 
@@ -20,8 +23,7 @@ const (
 	maxOptionValueLen = 50
 	maxVariants       = 100
 	maxSKULen         = 64
-	maxPrice          = 1_000_000_000_000 // Rp1 triliun
-	maxWeightGram     = 1_000_000         // 1 ton
+	maxWeightGram     = 1_000_000 // 1 ton
 	maxStock          = 1_000_000
 	maxImages         = 10
 	maxURLLen         = 1000
@@ -134,11 +136,16 @@ func normalizeVariants(p *entity.Product) error {
 		}
 		combos[combo] = true
 
-		if v.Price < 1 || v.Price > maxPrice {
-			return invalid(field("price"), "must be between 1 and 1000000000000")
+		if msg := priceProblem(v.Price); msg != "" {
+			return invalid(field("price"), msg)
 		}
-		if v.CompareAtPrice != nil && (*v.CompareAtPrice <= v.Price || *v.CompareAtPrice > maxPrice) {
-			return invalid(field("compare_at_price"), "must be greater than price")
+		if c := v.CompareAtPrice; c != nil {
+			if msg := priceProblem(*c); msg != "" {
+				return invalid(field("compare_at_price"), msg)
+			}
+			if !c.GreaterThan(v.Price) {
+				return invalid(field("compare_at_price"), "must be greater than price")
+			}
 		}
 		if v.WeightGram < 1 || v.WeightGram > maxWeightGram {
 			return invalid(field("weight_gram"), "must be between 1 and 1000000")
@@ -195,4 +202,18 @@ func normalizeImages(p *entity.Product) error {
 		img.SortOrder = i
 	}
 	return nil
+}
+
+// maxPrice is Rp1 triliun; numeric(18,2) holds far more.
+var maxPrice = decimal.New(1, 12)
+
+// priceProblem returns why a rupiah amount is not a valid price, or "".
+func priceProblem(d decimal.Decimal) string {
+	switch {
+	case !money.Valid(d):
+		return fmt.Sprintf("at most %d decimal places", money.Decimals)
+	case !d.IsPositive() || d.GreaterThan(maxPrice):
+		return "must be between 1 and 1000000000000"
+	}
+	return ""
 }

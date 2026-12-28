@@ -23,7 +23,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Stack server: Go + Echo + GORM + PostgreSQL (RFC 0001, 0002)
 - [x] Stack UI: SvelteKit 3, dua app front + admin (RFC 0003)
 - [x] Kontrak API: swagger.json → tipe TypeScript (RFC 0003)
-- [x] Tipe uang `BIGINT` rupiah (RFC 0004 A2, dipakai sejak M1)
+- [x] Tipe uang: `shopspring/decimal` + `numeric(18,2)`, JSON string (RFC 0004 A2, diputuskan 2026-12-28)
 - [ ] ❓ Auth: JWT + refresh token atau sesi opaque di DB (RFC 0002 no. 1)
 - [ ] ❓ Guest checkout (RFC 0004 A4)
 - [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)

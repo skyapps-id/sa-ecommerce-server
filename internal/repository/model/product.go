@@ -3,6 +3,8 @@ package model
 import (
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"sa-ecommerce/server/internal/entity"
 )
 
@@ -51,8 +53,8 @@ type ProductVariant struct {
 	ProductID      string
 	SKU            string        `gorm:"column:sku"`
 	Options        JSONStringMap `gorm:"type:jsonb"`
-	Price          int64
-	CompareAtPrice *int64
+	Price          decimal.Decimal
+	CompareAtPrice *decimal.Decimal
 	WeightGram     int
 	StockOnHand    int
 	StockReserved  int
@@ -150,9 +152,9 @@ type ProductSummaryRow struct {
 	CategoryName     string
 	CategorySlug     string
 	CategoryIsActive bool
-	PriceMin         int64
-	PriceMax         int64
-	CompareAtPrice   *int64
+	PriceMin         decimal.Decimal
+	PriceMax         decimal.Decimal
+	CompareAtPrice   *decimal.Decimal
 	Available        int
 	VariantCount     int
 	ImageURL         *string

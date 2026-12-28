@@ -23,7 +23,11 @@ func (h *ProductHandler) Create(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	out, err := h.uc.Create(c.Request().Context(), req.ToEntity(""))
+	p, err := req.ToEntity("")
+	if err != nil {
+		return err
+	}
+	out, err := h.uc.Create(c.Request().Context(), p)
 	if err != nil {
 		return err
 	}

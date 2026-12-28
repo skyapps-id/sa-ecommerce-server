@@ -26,7 +26,11 @@ func (h *ProductHandler) Update(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	out, err := h.uc.Update(c.Request().Context(), req.ToEntity(c.Param("id")))
+	p, err := req.ToEntity(c.Param("id"))
+	if err != nil {
+		return err
+	}
+	out, err := h.uc.Update(c.Request().Context(), p)
 	if err != nil {
 		return err
 	}

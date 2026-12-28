@@ -18,7 +18,7 @@ Asumsi ini dipakai sampai diputuskan lain. Kalau ada yang berubah, cukup ubah ba
 | # | Asumsi | Dampak kalau diubah |
 |---|---|---|
 | A1 | **Single seller.** Satu toko, satu gudang/alamat asal pengiriman. | Marketplace butuh tabel `sellers` dan pesanan dipecah per seller. |
-| A2 | **Uang disimpan sebagai `BIGINT` rupiah** (`int64` di Go, `number` di TS). Rupiah tidak memakai sen. Menutup pertanyaan no. 2 di RFC 0002. | Semua kolom harga, total, dan pembayaran. |
+| A2 | **Uang memakai `shopspring/decimal`** (diputuskan 2026-12-28, mengikuti SA-POS): kolom `numeric(18,2)`, `decimal.Decimal` di Go (`internal/pkg/money`), string desimal di JSON (`"75000"`), helper BigInt di TS (`@sa-ecommerce/api` `money.ts`). Nilai yang diterima rupiah bulat (`money.Decimals = 0`) karena Midtrans hanya menerima rupiah bulat. Menutup pertanyaan no. 2 di RFC 0002. | Semua kolom harga, total, dan pembayaran. |
 | A3 | **Setiap produk punya minimal satu varian.** Produk tanpa pilihan (ukuran/warna) punya satu varian default. Harga, berat, dan stok ada di varian. | Query katalog dan keranjang. |
 | A4 | **Guest boleh checkout** dengan nama, email, dan nomor HP. Akun customer opsional. | Order wajib punya `customer_id`, alur checkout jadi butuh login. |
 | A5 | **Pembayaran memakai Midtrans Snap** (VA, e-wallet, QRIS, kartu dalam satu halaman). | Ganti adapter `payment` (mis. Xendit). Model data tetap. |
@@ -62,8 +62,8 @@ product_variants
   product_id       uuid FK products (CASCADE)
   sku              text UNIQUE
   options          jsonb           -- mis. {"Ukuran":"M","Warna":"Merah"}, {} untuk varian default
-  price            bigint          -- rupiah, > 0
-  compare_at_price bigint NULL     -- harga coret, harus > price
+  price            numeric(18,2)   -- rupiah, > 0
+  compare_at_price numeric(18,2) NULL -- harga coret, harus > price
   weight_gram      int             -- > 0, dipakai untuk ongkir
   stock_on_hand    int             -- stok fisik
   stock_reserved   int             -- dipesan tapi belum dibayar
@@ -154,7 +154,7 @@ orders
   contact_name, email, phone
   shipping_address jsonb           -- snapshot alamat + area id
   courier_code, courier_service, shipping_etd
-  subtotal, shipping_cost, discount, total   bigint
+  subtotal, shipping_cost, discount, total   numeric(18,2)
   total_weight_gram int
   note             text
   idempotency_key  text UNIQUE
@@ -165,7 +165,7 @@ orders
 order_items
   id, order_id FK (CASCADE), product_id, variant_id,
   product_name, variant_label, sku, image_url,   -- snapshot
-  price bigint, quantity int, weight_gram int, line_total bigint
+  price numeric(18,2), quantity int, weight_gram int, line_total numeric(18,2)
 
 order_status_histories
   id, order_id FK, from_status, to_status, actor text (system|admin|customer), actor_id NULL, note, created_at
@@ -205,7 +205,7 @@ Worker berjalan di dalam proses server (ticker tiap 1 menit), tanpa queue ekster
 ```
 payments
   id, order_id FK, provider text ('midtrans'), provider_ref text,   -- transaction_id
-  method text NULL, amount bigint, status text,                    -- pending | paid | failed | expired | refunded
+  method text NULL, amount numeric(18,2), status text,                    -- pending | paid | failed | expired | refunded
   snap_token, redirect_url, paid_at, created_at, updated_at
   UNIQUE (provider, provider_ref)
 
