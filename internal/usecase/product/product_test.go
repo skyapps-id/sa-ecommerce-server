@@ -1,0 +1,478 @@
+package product
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/utils"
+)
+
+// fakeStore keeps products, variants, categories and stock movements in memory.
+type fakeStore struct {
+	products   map[string]entity.Product
+	variants   map[string]entity.ProductVariant
+	categories map[string]entity.Category
+	movements  []entity.StockMovement
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{
+		products:   map[string]entity.Product{},
+		variants:   map[string]entity.ProductVariant{},
+		categories: map[string]entity.Category{},
+	}
+}
+
+// ProductRepository
+
+func (f *fakeStore) FindAll(_ context.Context, _ entity.ProductFilter) (*entity.ProductListResult, error) {
+	return &entity.ProductListResult{}, nil
+}
+
+func (f *fakeStore) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entity.Product, error) {
+	p, ok := f.products[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	c := f.categories[p.CategoryID]
+	p.Category = &entity.CategoryRef{ID: c.ID, Name: c.Name, Slug: c.Slug, IsActive: c.IsActive}
+	p.Variants = nil
+	for _, v := range f.variants {
+		if v.ProductID == id {
+			p.Variants = append(p.Variants, v)
+		}
+	}
+	return &p, nil
+}
+
+func (f *fakeStore) FindBySlug(ctx context.Context, slug string) (*entity.Product, error) {
+	for id, p := range f.products {
+		if p.Slug == slug {
+			return f.FindByID(ctx, id)
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (f *fakeStore) SlugTaken(_ context.Context, _ *gorm.DB, slug, exceptID string) (bool, error) {
+	for _, p := range f.products {
+		if p.Slug == slug && p.ID != exceptID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeStore) Create(_ context.Context, _ *gorm.DB, p *entity.Product) error {
+	p.ID = utils.NewID()
+	f.products[p.ID] = *p
+	return nil
+}
+
+func (f *fakeStore) Update(_ context.Context, _ *gorm.DB, p *entity.Product) error {
+	f.products[p.ID] = *p
+	return nil
+}
+
+func (f *fakeStore) Delete(_ context.Context, _ *gorm.DB, id string) error {
+	delete(f.products, id)
+	for vid, v := range f.variants {
+		if v.ProductID == id {
+			delete(f.variants, vid)
+		}
+	}
+	return nil
+}
+
+func (f *fakeStore) SKUsTaken(_ context.Context, _ *gorm.DB, skus []string, exceptIDs []string) ([]string, error) {
+	var taken []string
+	for _, v := range f.variants {
+		except := false
+		for _, id := range exceptIDs {
+			except = except || id == v.ID
+		}
+		for _, s := range skus {
+			if s == v.SKU && !except {
+				taken = append(taken, s)
+			}
+		}
+	}
+	return taken, nil
+}
+
+func (f *fakeStore) CreateVariant(_ context.Context, _ *gorm.DB, v *entity.ProductVariant) error {
+	v.ID = utils.NewID()
+	f.variants[v.ID] = *v
+	return nil
+}
+
+func (f *fakeStore) UpdateVariant(_ context.Context, _ *gorm.DB, v *entity.ProductVariant) error {
+	old := f.variants[v.ID]
+	v.StockOnHand, v.StockReserved = old.StockOnHand, old.StockReserved
+	f.variants[v.ID] = *v
+	return nil
+}
+
+func (f *fakeStore) DeleteVariants(_ context.Context, _ *gorm.DB, ids []string) error {
+	for _, id := range ids {
+		delete(f.variants, id)
+	}
+	return nil
+}
+
+func (f *fakeStore) ReplaceImages(_ context.Context, _ *gorm.DB, _ string, _ []entity.ProductImage) error {
+	return nil
+}
+
+// StockRepository
+
+func (f *fakeStore) FindVariant(_ context.Context, _ *gorm.DB, id string) (*entity.ProductVariant, error) {
+	v, ok := f.variants[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &v, nil
+}
+
+func (f *fakeStore) AdjustOnHand(_ context.Context, _ *gorm.DB, id string, delta int) (bool, error) {
+	v := f.variants[id]
+	if v.StockOnHand+delta < v.StockReserved {
+		return false, nil
+	}
+	v.StockOnHand += delta
+	f.variants[id] = v
+	return true, nil
+}
+
+func (f *fakeStore) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement) error {
+	m.ID = utils.NewID()
+	f.movements = append(f.movements, *m)
+	return nil
+}
+
+// fakeCategories adapts the store to CategoryRepository.
+type fakeCategories struct{ *fakeStore }
+
+func (f fakeCategories) FindAll(context.Context, entity.CategoryFilter) (*entity.CategoryListResult, error) {
+	return &entity.CategoryListResult{}, nil
+}
+
+func (f fakeCategories) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entity.Category, error) {
+	c, ok := f.categories[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &c, nil
+}
+
+func (f fakeCategories) FindBySlug(_ context.Context, slug string) (*entity.Category, error) {
+	for _, c := range f.categories {
+		if c.Slug == slug {
+			return &c, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (f fakeCategories) SlugTaken(context.Context, *gorm.DB, string, string) (bool, error) {
+	return false, nil
+}
+func (f fakeCategories) HasChildren(context.Context, *gorm.DB, string) (bool, error) {
+	return false, nil
+}
+func (f fakeCategories) Create(context.Context, *gorm.DB, *entity.Category) error { return nil }
+func (f fakeCategories) Update(context.Context, *gorm.DB, *entity.Category) error { return nil }
+func (f fakeCategories) Delete(context.Context, *gorm.DB, string) error           { return nil }
+
+type fakeTM struct{}
+
+func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+func newTestUsecase(t *testing.T) (*Usecase, *fakeStore, string) {
+	t.Helper()
+	store := newFakeStore()
+	cat := entity.Category{ID: utils.NewID(), Name: "Kaos", Slug: "kaos", IsActive: true}
+	store.categories[cat.ID] = cat
+	return NewUsecase(store, fakeCategories{store}, store, fakeTM{}), store, cat.ID
+}
+
+func wantCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var appErr *apperror.AppError
+	if !errors.As(err, &appErr) || appErr.BizCode != code {
+		t.Fatalf("error = %v, want code %s", err, code)
+	}
+}
+
+func wantField(t *testing.T, err error, field string) {
+	t.Helper()
+	wantCode(t, err, apperror.ValidationFailed)
+	var appErr *apperror.AppError
+	errors.As(err, &appErr)
+	if _, ok := appErr.Details[field]; !ok {
+		t.Fatalf("details = %v, want field %s", appErr.Details, field)
+	}
+}
+
+func int64p(n int64) *int64 { return &n }
+
+// shirt is a valid product with sizes S and M.
+func shirt(categoryID string) entity.Product {
+	return entity.Product{
+		CategoryID:  categoryID,
+		Name:        "  Kaos Polos  ",
+		Status:      entity.ProductActive,
+		OptionNames: []string{"Ukuran"},
+		Variants: []entity.ProductVariant{
+			{SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: 75000, WeightGram: 200, IsActive: true, InitialStock: 10},
+			{SKU: "KP-M", Options: map[string]string{"Ukuran": " M "}, Price: 80000, CompareAtPrice: int64p(100000), WeightGram: 220, IsActive: true},
+		},
+		Images: []entity.ProductImage{{URL: "https://cdn.example.com/kaos.webp", Alt: "Kaos"}},
+	}
+}
+
+func TestNormalizeValid(t *testing.T) {
+	p := shirt(utils.NewID())
+	if err := normalize(&p); err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if p.Name != "Kaos Polos" || p.Slug != "kaos-polos" {
+		t.Errorf("name/slug = %q/%q", p.Name, p.Slug)
+	}
+	if p.Variants[1].Options["Ukuran"] != "M" || p.Variants[1].SortOrder != 1 {
+		t.Errorf("variant not normalized: %+v", p.Variants[1])
+	}
+	if got := p.Variants[1].Label(p.OptionNames); got != "M" {
+		t.Errorf("label = %q", got)
+	}
+}
+
+func TestNormalizeDefaultsToDraft(t *testing.T) {
+	p := shirt(utils.NewID())
+	p.Status = ""
+	if err := normalize(&p); err != nil || p.Status != entity.ProductDraft {
+		t.Fatalf("status = %q, err = %v", p.Status, err)
+	}
+}
+
+func TestNormalizeRejects(t *testing.T) {
+	cases := []struct {
+		label  string
+		field  string
+		mutate func(p *entity.Product)
+	}{
+		{"empty name", "name", func(p *entity.Product) { p.Name = " " }},
+		{"bad status", "status", func(p *entity.Product) { p.Status = "sold" }},
+		{"category not uuid", "category_id", func(p *entity.Product) { p.CategoryID = "x" }},
+		{"too many options", "option_names", func(p *entity.Product) { p.OptionNames = []string{"a", "b", "c", "d"} }},
+		{"duplicate option", "option_names[1]", func(p *entity.Product) { p.OptionNames = []string{"Ukuran", "ukuran"} }},
+		{"no variants", "variants", func(p *entity.Product) { p.Variants = nil }},
+		{"two variants without options", "variants", func(p *entity.Product) {
+			p.OptionNames = nil
+			p.Variants[0].Options, p.Variants[1].Options = nil, nil
+		}},
+		{"bad sku", "variants[0].sku", func(p *entity.Product) { p.Variants[0].SKU = "KP S" }},
+		{"duplicate sku", "variants[1].sku", func(p *entity.Product) { p.Variants[1].SKU = "kp-s" }},
+		{"missing option value", "variants[0].options", func(p *entity.Product) { p.Variants[0].Options = map[string]string{"Warna": "S"} }},
+		{"same options", "variants[1].options", func(p *entity.Product) { p.Variants[1].Options = map[string]string{"Ukuran": "s"} }},
+		{"zero price", "variants[0].price", func(p *entity.Product) { p.Variants[0].Price = 0 }},
+		{"compare below price", "variants[1].compare_at_price", func(p *entity.Product) { p.Variants[1].CompareAtPrice = int64p(80000) }},
+		{"zero weight", "variants[0].weight_gram", func(p *entity.Product) { p.Variants[0].WeightGram = 0 }},
+		{"negative stock", "variants[0].initial_stock", func(p *entity.Product) { p.Variants[0].InitialStock = -1 }},
+		{"active without active variant", "status", func(p *entity.Product) {
+			p.Variants[0].IsActive, p.Variants[1].IsActive = false, false
+		}},
+		{"image not http", "images[0].url", func(p *entity.Product) { p.Images[0].URL = "javascript:alert(1)" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			p := shirt(utils.NewID())
+			tc.mutate(&p)
+			wantField(t, normalize(&p), tc.field)
+		})
+	}
+}
+
+func TestCreateRecordsInitialStock(t *testing.T) {
+	uc, store, catID := newTestUsecase(t)
+	out, err := uc.Create(context.Background(), shirt(catID))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if len(out.Variants) != 2 {
+		t.Fatalf("variants = %d", len(out.Variants))
+	}
+	if len(store.movements) != 1 || store.movements[0].DeltaOnHand != 10 ||
+		store.movements[0].Reason != entity.StockReasonInitial {
+		t.Fatalf("movements = %+v", store.movements)
+	}
+}
+
+func TestCreateConflicts(t *testing.T) {
+	uc, _, catID := newTestUsecase(t)
+	if _, err := uc.Create(context.Background(), shirt(catID)); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	_, err := uc.Create(context.Background(), shirt(catID))
+	wantCode(t, err, apperror.ProductSlugTaken)
+
+	other := shirt(catID)
+	other.Name = "Kaos Lain"
+	_, err = uc.Create(context.Background(), other)
+	wantCode(t, err, apperror.VariantSKUTaken)
+
+	missing := shirt(utils.NewID())
+	missing.Name = "Tanpa Kategori"
+	_, err = uc.Create(context.Background(), missing)
+	wantField(t, err, "category_id")
+}
+
+func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
+	uc, store, catID := newTestUsecase(t)
+	created, err := uc.Create(context.Background(), shirt(catID))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	var small, medium entity.ProductVariant
+	for _, v := range created.Variants {
+		if v.SKU == "KP-S" {
+			small = v
+		} else {
+			medium = v
+		}
+	}
+
+	// Keep S with a new price (stock untouched), drop M, add L reusing nothing.
+	in := shirt(catID)
+	in.ID = created.ID
+	in.Variants = []entity.ProductVariant{
+		{ID: small.ID, SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: 70000, WeightGram: 200, IsActive: true, InitialStock: 999},
+		{SKU: "KP-L", Options: map[string]string{"Ukuran": "L"}, Price: 85000, WeightGram: 240, IsActive: true, InitialStock: 3},
+	}
+	out, err := uc.Update(context.Background(), in)
+	if err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if len(out.Variants) != 2 {
+		t.Fatalf("variants = %d", len(out.Variants))
+	}
+	if _, ok := store.variants[medium.ID]; ok {
+		t.Error("variant M should be deleted")
+	}
+	if got := store.variants[small.ID]; got.Price != 70000 || got.StockOnHand != 10 {
+		t.Errorf("variant S = price %d stock %d, want 70000 and 10", got.Price, got.StockOnHand)
+	}
+	if len(store.movements) != 2 {
+		t.Errorf("movements = %d, want initial S and initial L", len(store.movements))
+	}
+}
+
+func TestUpdateRejectsForeignVariant(t *testing.T) {
+	uc, _, catID := newTestUsecase(t)
+	a, _ := uc.Create(context.Background(), shirt(catID))
+	bIn := shirt(catID)
+	bIn.Name = "Kaos B"
+	for i := range bIn.Variants {
+		bIn.Variants[i].SKU += "-B"
+	}
+	b, err := uc.Create(context.Background(), bIn)
+	if err != nil {
+		t.Fatalf("create b: %v", err)
+	}
+
+	in := shirt(catID)
+	in.ID = b.ID
+	in.Name = "Kaos B"
+	in.Variants = in.Variants[:1]
+	in.Variants[0].ID = a.Variants[0].ID
+	in.Variants[0].SKU = "KP-S-B"
+	_, err = uc.Update(context.Background(), in)
+	wantField(t, err, "variants[0].id")
+}
+
+func TestAdjustStock(t *testing.T) {
+	uc, store, catID := newTestUsecase(t)
+	created, _ := uc.Create(context.Background(), shirt(catID))
+	id := created.Variants[0].ID
+	if created.Variants[0].SKU != "KP-S" {
+		id = created.Variants[1].ID
+	}
+
+	v, err := uc.AdjustStock(context.Background(), id, -4, " rusak ")
+	if err != nil || v.StockOnHand != 6 {
+		t.Fatalf("adjust: %+v %v", v, err)
+	}
+	last := store.movements[len(store.movements)-1]
+	if last.DeltaOnHand != -4 || last.Note != "rusak" || last.Reason != entity.StockReasonAdjustment {
+		t.Errorf("movement = %+v", last)
+	}
+
+	// Reserved stock cannot be adjusted away.
+	reserved := store.variants[id]
+	reserved.StockReserved = 5
+	store.variants[id] = reserved
+	_, err = uc.AdjustStock(context.Background(), id, -2, "")
+	wantCode(t, err, apperror.StockBelowReserved)
+
+	_, err = uc.AdjustStock(context.Background(), id, 0, "")
+	wantField(t, err, "delta")
+	_, err = uc.AdjustStock(context.Background(), utils.NewID(), 1, "")
+	wantCode(t, err, apperror.VariantNotFound)
+}
+
+func TestGetPublicBySlugHidesInactive(t *testing.T) {
+	uc, store, catID := newTestUsecase(t)
+	in := shirt(catID)
+	in.Variants[1].IsActive = false
+	created, _ := uc.Create(context.Background(), in)
+
+	p, err := uc.GetPublicBySlug(context.Background(), "kaos-polos")
+	if err != nil || len(p.Variants) != 1 {
+		t.Fatalf("public product: %v, variants %d", err, len(p.Variants))
+	}
+
+	draft := store.products[created.ID]
+	draft.Status = entity.ProductDraft
+	store.products[created.ID] = draft
+	_, err = uc.GetPublicBySlug(context.Background(), "kaos-polos")
+	wantCode(t, err, apperror.ProductNotFound)
+
+	draft.Status = entity.ProductActive
+	store.products[created.ID] = draft
+	cat := store.categories[catID]
+	cat.IsActive = false
+	store.categories[catID] = cat
+	_, err = uc.GetPublicBySlug(context.Background(), "kaos-polos")
+	wantCode(t, err, apperror.ProductNotFound)
+}
+
+func TestPublicListUnknownCategory(t *testing.T) {
+	uc, _, _ := newTestUsecase(t)
+	_, err := uc.PublicList(context.Background(), "tidak-ada", entity.ProductFilter{})
+	wantCode(t, err, apperror.CategoryNotFound)
+	if _, err := uc.PublicList(context.Background(), "kaos", entity.ProductFilter{}); err != nil {
+		t.Fatalf("known category: %v", err)
+	}
+}
+
+func TestDeleteNotFound(t *testing.T) {
+	uc, _, _ := newTestUsecase(t)
+	wantCode(t, uc.Delete(context.Background(), utils.NewID()), apperror.ProductNotFound)
+	wantCode(t, uc.Delete(context.Background(), "x"), apperror.ProductNotFound)
+}
+
+func TestLabelOrder(t *testing.T) {
+	v := entity.ProductVariant{Options: map[string]string{"Warna": "Merah", "Ukuran": "M"}}
+	if got := v.Label([]string{"Ukuran", "Warna"}); got != "M / Merah" {
+		t.Errorf("label = %q", got)
+	}
+	if got := (entity.ProductVariant{}).Label(nil); got != "" {
+		t.Errorf("default variant label = %q, want empty", got)
+	}
+}

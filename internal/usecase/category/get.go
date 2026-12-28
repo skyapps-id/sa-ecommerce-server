@@ -22,3 +22,17 @@ func (u *Usecase) Get(ctx context.Context, id string) (*entity.Category, error) 
 	}
 	return c, nil
 }
+
+func (u *Usecase) GetActiveBySlug(ctx context.Context, slug string) (*entity.Category, error) {
+	c, err := u.categories.FindBySlug(ctx, slug)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errNotFound()
+	}
+	if err != nil {
+		return nil, internal(ctx, "failed to read category", err)
+	}
+	if !c.IsActive {
+		return nil, errNotFound()
+	}
+	return c, nil
+}

@@ -1,0 +1,146 @@
+package entity
+
+import (
+	"strings"
+	"time"
+)
+
+type ProductStatus string
+
+const (
+	ProductDraft    ProductStatus = "draft"
+	ProductActive   ProductStatus = "active"
+	ProductArchived ProductStatus = "archived"
+)
+
+func (s ProductStatus) Valid() bool {
+	return s == ProductDraft || s == ProductActive || s == ProductArchived
+}
+
+// LowStockThreshold is where the storefront starts saying "sisa sedikit".
+const LowStockThreshold = 5
+
+// Product is shown in the storefront only when it is active, has an active
+// variant and its category is active (RFC 0004 §1).
+type Product struct {
+	ID          string
+	CategoryID  string
+	Category    *CategoryRef
+	Name        string
+	Slug        string
+	Description string
+	Status      ProductStatus
+	// OptionNames such as ["Ukuran","Warna"]; empty for a single default variant.
+	OptionNames []string
+	Variants    []ProductVariant
+	Images      []ProductImage
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type CategoryRef struct {
+	ID       string
+	Name     string
+	Slug     string
+	IsActive bool
+}
+
+// ProductVariant carries price (rupiah), weight and stock. Options keys equal
+// the product's OptionNames.
+type ProductVariant struct {
+	ID             string
+	ProductID      string
+	SKU            string
+	Options        map[string]string
+	Price          int64
+	CompareAtPrice *int64
+	WeightGram     int
+	StockOnHand    int
+	StockReserved  int
+	IsActive       bool
+	SortOrder      int
+	// InitialStock is input only: the stock a new variant starts with.
+	InitialStock int
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (v ProductVariant) Available() int { return v.StockOnHand - v.StockReserved }
+
+// Label joins option values in the product's option order: "M / Merah".
+func (v ProductVariant) Label(optionNames []string) string {
+	parts := make([]string, 0, len(optionNames))
+	for _, name := range optionNames {
+		parts = append(parts, v.Options[name])
+	}
+	return strings.Join(parts, " / ")
+}
+
+type ProductImage struct {
+	ID        string
+	ProductID string
+	URL       string
+	Alt       string
+	SortOrder int
+}
+
+type ProductSort string
+
+const (
+	SortNewest    ProductSort = "newest"
+	SortPriceAsc  ProductSort = "price_asc"
+	SortPriceDesc ProductSort = "price_desc"
+)
+
+type ProductFilter struct {
+	Search string
+	// CategoryID includes products of its sub-categories.
+	CategoryID string
+	Status     *ProductStatus
+	// PublicOnly keeps products the storefront may show.
+	PublicOnly bool
+	Sort       ProductSort
+	Page       int
+	Limit      int
+}
+
+// ProductSummary is one row of a product list; prices come from active variants.
+type ProductSummary struct {
+	ID       string
+	Name     string
+	Slug     string
+	Status   ProductStatus
+	Category CategoryRef
+	PriceMin int64
+	PriceMax int64
+	// CompareAtPrice belongs to the cheapest active variant.
+	CompareAtPrice *int64
+	Available      int
+	VariantCount   int
+	ImageURL       *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type ProductListResult struct {
+	Items   []ProductSummary
+	HasMore bool
+}
+
+// StockMovement reasons (RFC 0004 §2).
+const (
+	StockReasonAdjustment = "adjustment"
+	StockReasonInitial    = "initial"
+)
+
+type StockMovement struct {
+	ID            string
+	VariantID     string
+	DeltaOnHand   int
+	DeltaReserved int
+	Reason        string
+	RefType       *string
+	RefID         *string
+	Note          string
+	CreatedAt     time.Time
+}

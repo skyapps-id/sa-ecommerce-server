@@ -10,8 +10,8 @@ import (
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
-// @Summary List categories
-// @Tags Categories
+// @Summary List categories (admin)
+// @Tags Admin Categories
 // @Produce json
 // @Param search query string false "Name contains"
 // @Param parent_id query string false "Children of this category"
@@ -21,7 +21,7 @@ import (
 // @Param limit query int false "Rows per page (default 20, max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.CategoryListResponse}
 // @Failure 400 {object} response.ErrorResponse
-// @Router /v1/categories [get]
+// @Router /v1/admin/categories [get]
 func (h *CategoryHandler) List(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	filter := entity.CategoryFilter{

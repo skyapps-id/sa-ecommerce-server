@@ -8,7 +8,7 @@ import (
 )
 
 // @Summary Update category
-// @Tags Categories
+// @Tags Admin Categories
 // @Accept json
 // @Produce json
 // @Param id path string true "Category ID"
@@ -17,7 +17,7 @@ import (
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 404 {object} response.ErrorResponse
 // @Failure 409 {object} response.ErrorResponse
-// @Router /v1/categories/{id} [put]
+// @Router /v1/admin/categories/{id} [put]
 func (h *CategoryHandler) Update(c echo.Context) error {
 	in, err := bindCategory(c, c.Param("id"))
 	if err != nil {

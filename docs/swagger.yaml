@@ -9,6 +9,15 @@ definitions:
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
     type: object
+  CategoryRefResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      slug:
+        type: string
+    type: object
   CategoryRequest:
     properties:
       is_active:
@@ -72,10 +81,309 @@ definitions:
       page:
         type: integer
     type: object
+  ImageUploadResponse:
+    properties:
+      url:
+        type: string
+    type: object
   MessageData:
     properties:
       message:
         type: string
+    type: object
+  ProductImageRequest:
+    properties:
+      alt:
+        maxLength: 150
+        type: string
+      url:
+        maxLength: 1000
+        type: string
+    required:
+    - url
+    type: object
+  ProductImageResponse:
+    properties:
+      alt:
+        type: string
+      url:
+        type: string
+    type: object
+  ProductListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/ProductSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  ProductRequest:
+    properties:
+      category_id:
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      images:
+        items:
+          $ref: '#/definitions/ProductImageRequest'
+        maxItems: 10
+        type: array
+      name:
+        maxLength: 150
+        type: string
+      option_names:
+        description: OptionNames such as ["Ukuran","Warna"]; empty for a product with
+          one variant.
+        items:
+          type: string
+        maxItems: 3
+        type: array
+      slug:
+        description: Slug is generated from the name when empty.
+        maxLength: 160
+        type: string
+      status:
+        description: Status defaults to draft.
+        enum:
+        - draft
+        - active
+        - archived
+        type: string
+      variants:
+        items:
+          $ref: '#/definitions/ProductVariantRequest'
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - category_id
+    - name
+    - variants
+    type: object
+  ProductResponse:
+    properties:
+      category:
+        $ref: '#/definitions/CategoryRefResponse'
+      category_id:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      images:
+        items:
+          $ref: '#/definitions/ProductImageResponse'
+        type: array
+      name:
+        type: string
+      option_names:
+        items:
+          type: string
+        type: array
+      slug:
+        type: string
+      status:
+        enum:
+        - draft
+        - active
+        - archived
+        type: string
+      updated_at:
+        type: string
+      variants:
+        items:
+          $ref: '#/definitions/ProductVariantResponse'
+        type: array
+    type: object
+  ProductSummaryResponse:
+    properties:
+      available:
+        type: integer
+      category:
+        $ref: '#/definitions/CategoryRefResponse'
+      compare_at_price:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      name:
+        type: string
+      price_max:
+        type: integer
+      price_min:
+        type: integer
+      slug:
+        type: string
+      status:
+        enum:
+        - draft
+        - active
+        - archived
+        type: string
+      updated_at:
+        type: string
+      variant_count:
+        type: integer
+    type: object
+  ProductVariantRequest:
+    properties:
+      compare_at_price:
+        type: integer
+      id:
+        description: ID of an existing variant to update; empty creates a variant.
+        type: string
+      initial_stock:
+        description: InitialStock applies to new variants only; use stock adjustments
+          later.
+        minimum: 0
+        type: integer
+      is_active:
+        description: IsActive defaults to true.
+        type: boolean
+      options:
+        additionalProperties:
+          type: string
+        description: Options maps every option name to a value, e.g. {"Ukuran":"M"}.
+        type: object
+      price:
+        minimum: 1
+        type: integer
+      sku:
+        maxLength: 64
+        type: string
+      weight_gram:
+        minimum: 1
+        type: integer
+    required:
+    - price
+    - sku
+    - weight_gram
+    type: object
+  ProductVariantResponse:
+    properties:
+      available:
+        type: integer
+      compare_at_price:
+        type: integer
+      id:
+        type: string
+      is_active:
+        type: boolean
+      label:
+        type: string
+      options:
+        additionalProperties:
+          type: string
+        type: object
+      price:
+        type: integer
+      sku:
+        type: string
+      stock_on_hand:
+        type: integer
+      stock_reserved:
+        type: integer
+      weight_gram:
+        type: integer
+    type: object
+  PublicProductListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PublicProductSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PublicProductResponse:
+    properties:
+      category:
+        $ref: '#/definitions/CategoryRefResponse'
+      description:
+        type: string
+      id:
+        type: string
+      images:
+        items:
+          $ref: '#/definitions/ProductImageResponse'
+        type: array
+      name:
+        type: string
+      option_names:
+        items:
+          type: string
+        type: array
+      slug:
+        type: string
+      updated_at:
+        type: string
+      variants:
+        items:
+          $ref: '#/definitions/PublicProductVariantResponse'
+        type: array
+    type: object
+  PublicProductSummaryResponse:
+    properties:
+      category:
+        $ref: '#/definitions/CategoryRefResponse'
+      compare_at_price:
+        type: integer
+      id:
+        type: string
+      image_url:
+        type: string
+      in_stock:
+        type: boolean
+      name:
+        type: string
+      price_max:
+        type: integer
+      price_min:
+        type: integer
+      slug:
+        type: string
+    type: object
+  PublicProductVariantResponse:
+    properties:
+      compare_at_price:
+        type: integer
+      id:
+        type: string
+      in_stock:
+        type: boolean
+      label:
+        type: string
+      low_stock:
+        description: LowStock means only a few are left ("sisa sedikit").
+        type: boolean
+      options:
+        additionalProperties:
+          type: string
+        type: object
+      price:
+        type: integer
+      sku:
+        type: string
+      weight_gram:
+        type: integer
+    type: object
+  StockAdjustmentRequest:
+    properties:
+      delta:
+        description: Delta is added to stock on hand; negative reduces it.
+        type: integer
+      note:
+        maxLength: 200
+        type: string
+    required:
+    - delta
     type: object
   SuccessResponse:
     properties:
@@ -105,7 +413,7 @@ paths:
       summary: Liveness probe
       tags:
       - Health
-  /v1/categories:
+  /v1/admin/categories:
     get:
       parameters:
       - description: Name contains
@@ -148,9 +456,9 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: List categories
+      summary: List categories (admin)
       tags:
-      - Categories
+      - Admin Categories
     post:
       consumes:
       - application/json
@@ -183,8 +491,8 @@ paths:
             $ref: '#/definitions/ErrorResponse'
       summary: Create category
       tags:
-      - Categories
-  /v1/categories/{id}:
+      - Admin Categories
+  /v1/admin/categories/{id}:
     delete:
       description: Categories with sub-categories cannot be deleted.
       parameters:
@@ -215,7 +523,7 @@ paths:
             $ref: '#/definitions/ErrorResponse'
       summary: Delete category
       tags:
-      - Categories
+      - Admin Categories
     get:
       parameters:
       - description: Category ID
@@ -239,9 +547,9 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Get category
+      summary: Get category (admin)
       tags:
-      - Categories
+      - Admin Categories
     put:
       consumes:
       - application/json
@@ -283,5 +591,402 @@ paths:
             $ref: '#/definitions/ErrorResponse'
       summary: Update category
       tags:
+      - Admin Categories
+  /v1/admin/products:
+    get:
+      parameters:
+      - description: Name contains
+        in: query
+        name: search
+        type: string
+      - description: Category, including its sub-categories
+        in: query
+        name: category_id
+        type: string
+      - description: draft, active or archived
+        in: query
+        name: status
+        type: string
+      - description: newest (default), price_asc or price_desc
+        in: query
+        name: sort
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List products (admin)
+      tags:
+      - Admin Products
+    post:
+      consumes:
+      - application/json
+      description: Saves the product with its variants and images in one request.
+      parameters:
+      - description: Product
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProductRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create product
+      tags:
+      - Admin Products
+  /v1/admin/products/{id}:
+    delete:
+      description: Products that were ordered cannot be deleted; archive them instead.
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete product
+      tags:
+      - Admin Products
+    get:
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get product (admin)
+      tags:
+      - Admin Products
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Variants with an id are updated, new ones created, missing ones deleted.
+        Stock is not changed here: use stock adjustments.
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Product
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProductRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update product
+      tags:
+      - Admin Products
+  /v1/admin/uploads/images:
+    post:
+      consumes:
+      - multipart/form-data
+      description: JPEG, PNG or WebP, at most 5 MB. Put the returned url in a product's
+        images.
+      parameters:
+      - description: Image
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImageUploadResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Upload product image
+      tags:
+      - Admin Media
+  /v1/admin/variants/{id}/stock-adjustments:
+    post:
+      consumes:
+      - application/json
+      description: Adds delta to stock on hand and records it in the stock ledger.
+      parameters:
+      - description: Variant ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Adjustment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StockAdjustmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductVariantResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Adjust variant stock
+      tags:
+      - Admin Products
+  /v1/categories:
+    get:
+      parameters:
+      - description: Name contains
+        in: query
+        name: search
+        type: string
+      - description: Children of this category
+        in: query
+        name: parent_id
+        type: string
+      - description: Only categories without a parent
+        in: query
+        name: top_level
+        type: boolean
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List active categories
+      tags:
       - Categories
+  /v1/categories/slug/{slug}:
+    get:
+      parameters:
+      - description: Category slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get active category by slug
+      tags:
+      - Categories
+  /v1/products:
+    get:
+      description: Active products of active categories with at least one active variant.
+      parameters:
+      - description: Category slug, including its sub-categories
+        in: query
+        name: category
+        type: string
+      - description: Name contains
+        in: query
+        name: q
+        type: string
+      - description: newest (default), price_asc or price_desc
+        in: query
+        name: sort
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicProductListResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List products
+      tags:
+      - Products
+  /v1/products/slug/{slug}:
+    get:
+      parameters:
+      - description: Product slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicProductResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get product by slug
+      tags:
+      - Products
 swagger: "2.0"

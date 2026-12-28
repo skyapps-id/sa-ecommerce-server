@@ -8,14 +8,14 @@ import (
 )
 
 // @Summary Create category
-// @Tags Categories
+// @Tags Admin Categories
 // @Accept json
 // @Produce json
 // @Param body body model.CategoryRequest true "Category"
 // @Success 201 {object} response.SuccessResponse{data=model.CategoryResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 409 {object} response.ErrorResponse
-// @Router /v1/categories [post]
+// @Router /v1/admin/categories [post]
 func (h *CategoryHandler) Create(c echo.Context) error {
 	in, err := bindCategory(c, "")
 	if err != nil {

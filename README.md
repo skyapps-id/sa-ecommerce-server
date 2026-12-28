@@ -52,17 +52,34 @@ Semua lewat environment variable (lihat [.env.example](.env.example)):
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | `localhost` / `5432` / `postgres` / `postgres` / `sa_ecommerce` | Koneksi PostgreSQL |
 | `DB_SSLMODE` | `disable` | sslmode PostgreSQL |
 | `DB_LOG_LEVEL` | `warn` | Log GORM: `silent` / `error` / `warn` / `info` |
+| `UPLOAD_DIR` | `./uploads` | Folder gambar upload (disk lokal sampai object storage dipilih) |
+| `UPLOAD_PUBLIC_URL` | `http://localhost:8080/uploads` | URL publik folder upload |
 
 ## API
 
 | Method | Path | Keterangan |
 |---|---|---|
 | GET | `/health` | Liveness probe |
-| GET | `/v1/categories` | Daftar kategori (`search`, `parent_id`, `top_level`, `is_active`, `page`, `limit`) |
-| GET | `/v1/categories/:id` | Detail kategori |
-| POST | `/v1/categories` | Buat kategori |
-| PUT | `/v1/categories/:id` | Ubah kategori |
-| DELETE | `/v1/categories/:id` | Hapus kategori (ditolak bila masih punya sub-kategori) |
+
+Publik (dipakai front, hanya data yang boleh tampil di toko):
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/v1/categories` | Kategori aktif (`search`, `parent_id`, `top_level`, `page`, `limit`) |
+| GET | `/v1/categories/slug/:slug` | Kategori aktif berdasarkan slug |
+| GET | `/v1/products` | Produk aktif (`category` slug termasuk sub-kategori, `q`, `sort`, `page`, `limit`) |
+| GET | `/v1/products/slug/:slug` | Detail produk, varian aktif tanpa angka stok |
+
+Admin (`/v1/admin`, belum dilindungi auth, lihat ROADMAP M2):
+
+| Method | Path | Keterangan |
+|---|---|---|
+| CRUD | `/v1/admin/categories` | Kategori, termasuk yang nonaktif |
+| CRUD | `/v1/admin/products` | Produk beserta varian dan gambar dalam satu request |
+| POST | `/v1/admin/variants/:id/stock-adjustments` | Tambah/kurangi stok, tercatat di `stock_movements` |
+| POST | `/v1/admin/uploads/images` | Upload gambar (multipart `file`, JPEG/PNG/WebP, maks 5 MB) |
+
+Detail lengkap di Swagger UI (`/swagger/index.html`) atau `docs/swagger.json`.
 
 Format respons:
 

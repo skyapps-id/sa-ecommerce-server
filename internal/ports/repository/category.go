@@ -11,6 +11,7 @@ import (
 type CategoryRepository interface {
 	FindAll(ctx context.Context, filter entity.CategoryFilter) (*entity.CategoryListResult, error)
 	FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*entity.Category, error)
+	FindBySlug(ctx context.Context, slug string) (*entity.Category, error)
 	SlugTaken(ctx context.Context, tx *gorm.DB, slug, exceptID string) (bool, error)
 	HasChildren(ctx context.Context, tx *gorm.DB, id string) (bool, error)
 	// Create assigns c.ID (UUIDv7).

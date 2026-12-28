@@ -19,6 +19,12 @@ type Config struct {
 	CORSOrigins   []string
 	EnableSwagger bool
 
+	// Uploads go to local disk until object storage is chosen (RFC 0004).
+	Upload struct {
+		Dir       string
+		PublicURL string
+	}
+
 	DB struct {
 		Host     string
 		Port     string
@@ -43,6 +49,9 @@ func Load() *Config {
 		CORSOrigins:   getEnvSlice("CORS_ALLOW_ORIGINS", []string{"*"}),
 		EnableSwagger: getEnv("ENABLE_SWAGGER", "false") == "true",
 	}
+
+	cfg.Upload.Dir = getEnv("UPLOAD_DIR", "./uploads")
+	cfg.Upload.PublicURL = getEnv("UPLOAD_PUBLIC_URL", "http://localhost:8080/uploads")
 
 	cfg.DB.Host = getEnv("DB_HOST", "localhost")
 	cfg.DB.Port = getEnv("DB_PORT", "5432")

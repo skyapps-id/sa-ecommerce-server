@@ -27,7 +27,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		defer sqlDB.Close()
 	}
 
-	ctn := container.New(db)
+	ctn := container.New(cfg, db)
 	e := router.NewWithEcho(cfg, ctn)
 
 	addr := ":" + cfg.ServerPort

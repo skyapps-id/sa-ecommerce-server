@@ -8,13 +8,13 @@ import (
 
 // @Summary Delete category
 // @Description Categories with sub-categories cannot be deleted.
-// @Tags Categories
+// @Tags Admin Categories
 // @Produce json
 // @Param id path string true "Category ID"
 // @Success 200 {object} response.SuccessResponse{data=response.MessageData}
 // @Failure 404 {object} response.ErrorResponse
 // @Failure 409 {object} response.ErrorResponse
-// @Router /v1/categories/{id} [delete]
+// @Router /v1/admin/categories/{id} [delete]
 func (h *CategoryHandler) Delete(c echo.Context) error {
 	if err := h.uc.Delete(c.Request().Context(), c.Param("id")); err != nil {
 		return err

@@ -7,3 +7,6 @@
 # Editor / OS
 .DS_Store
 Thumbs.db
+
+# Local uploads (UPLOAD_DIR)
+/uploads/

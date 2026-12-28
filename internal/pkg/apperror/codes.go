@@ -15,6 +15,18 @@ const (
 	CategoryNotFound  = "CATEGORY_NOT_FOUND"
 	CategorySlugTaken = "CATEGORY_SLUG_TAKEN"
 	CategoryInUse     = "CATEGORY_IN_USE"
+
+	// Product
+	ProductNotFound    = "PRODUCT_NOT_FOUND"
+	ProductSlugTaken   = "PRODUCT_SLUG_TAKEN"
+	ProductInUse       = "PRODUCT_IN_USE"
+	VariantNotFound    = "VARIANT_NOT_FOUND"
+	VariantSKUTaken    = "VARIANT_SKU_TAKEN"
+	VariantInUse       = "VARIANT_IN_USE"
+	StockBelowReserved = "STOCK_BELOW_RESERVED"
+
+	// Media
+	ImageInvalid = "IMAGE_INVALID"
 )
 
 var codeMap = map[string]int{
@@ -28,6 +40,16 @@ var codeMap = map[string]int{
 	CategoryNotFound:  http.StatusNotFound,
 	CategorySlugTaken: http.StatusConflict,
 	CategoryInUse:     http.StatusConflict,
+
+	ProductNotFound:    http.StatusNotFound,
+	ProductSlugTaken:   http.StatusConflict,
+	ProductInUse:       http.StatusConflict,
+	VariantNotFound:    http.StatusNotFound,
+	VariantSKUTaken:    http.StatusConflict,
+	VariantInUse:       http.StatusConflict,
+	StockBelowReserved: http.StatusConflict,
+
+	ImageInvalid: http.StatusBadRequest,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

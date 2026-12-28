@@ -35,6 +35,15 @@ func (f *fakeRepo) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entit
 	return &c, nil
 }
 
+func (f *fakeRepo) FindBySlug(_ context.Context, slug string) (*entity.Category, error) {
+	for _, c := range f.rows {
+		if c.Slug == slug {
+			return &c, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
 func (f *fakeRepo) SlugTaken(_ context.Context, _ *gorm.DB, slug, exceptID string) (bool, error) {
 	for _, c := range f.rows {
 		if c.Slug == slug && c.ID != exceptID {
@@ -179,5 +188,19 @@ func TestGetNotFound(t *testing.T) {
 	_, err := uc.Get(context.Background(), utils.NewID())
 	wantCode(t, err, apperror.CategoryNotFound)
 	_, err = uc.Get(context.Background(), "not-a-uuid")
+	wantCode(t, err, apperror.CategoryNotFound)
+}
+
+func TestGetActiveBySlug(t *testing.T) {
+	uc, _ := newTestUsecase(t)
+	mustCreate(t, uc, entity.Category{Name: "Elektronik", IsActive: true})
+	mustCreate(t, uc, entity.Category{Name: "Arsip", IsActive: false})
+
+	if c, err := uc.GetActiveBySlug(context.Background(), "elektronik"); err != nil || c.Name != "Elektronik" {
+		t.Fatalf("active slug: %v %v", c, err)
+	}
+	_, err := uc.GetActiveBySlug(context.Background(), "arsip")
+	wantCode(t, err, apperror.CategoryNotFound)
+	_, err = uc.GetActiveBySlug(context.Background(), "tidak-ada")
 	wantCode(t, err, apperror.CategoryNotFound)
 }

@@ -1,0 +1,332 @@
+package model
+
+import (
+	"time"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/response"
+)
+
+// Requests
+
+type ProductRequest struct {
+	CategoryID string `json:"category_id" validate:"required,uuid"`
+	Name       string `json:"name" validate:"required,max=150"`
+	// Slug is generated from the name when empty.
+	Slug        string `json:"slug" validate:"omitempty,max=160"`
+	Description string `json:"description" validate:"max=5000"`
+	// Status defaults to draft.
+	Status string `json:"status" validate:"omitempty,oneof=draft active archived" enums:"draft,active,archived"`
+	// OptionNames such as ["Ukuran","Warna"]; empty for a product with one variant.
+	OptionNames []string                `json:"option_names" validate:"max=3"`
+	Variants    []ProductVariantRequest `json:"variants" validate:"required,min=1,max=100,dive"`
+	Images      []ProductImageRequest   `json:"images" validate:"max=10,dive"`
+}
+
+type ProductVariantRequest struct {
+	// ID of an existing variant to update; empty creates a variant.
+	ID  string `json:"id" validate:"omitempty,uuid"`
+	SKU string `json:"sku" validate:"required,max=64"`
+	// Options maps every option name to a value, e.g. {"Ukuran":"M"}.
+	Options        map[string]string `json:"options"`
+	Price          int64             `json:"price" validate:"required,min=1"`
+	CompareAtPrice *int64            `json:"compare_at_price"`
+	WeightGram     int               `json:"weight_gram" validate:"required,min=1"`
+	// IsActive defaults to true.
+	IsActive *bool `json:"is_active"`
+	// InitialStock applies to new variants only; use stock adjustments later.
+	InitialStock int `json:"initial_stock" validate:"min=0"`
+}
+
+type ProductImageRequest struct {
+	URL string `json:"url" validate:"required,max=1000"`
+	Alt string `json:"alt" validate:"max=150"`
+}
+
+type StockAdjustmentRequest struct {
+	// Delta is added to stock on hand; negative reduces it.
+	Delta int    `json:"delta" validate:"required"`
+	Note  string `json:"note" validate:"max=200"`
+}
+
+func (r ProductRequest) ToEntity(id string) entity.Product {
+	p := entity.Product{
+		ID:          id,
+		CategoryID:  r.CategoryID,
+		Name:        r.Name,
+		Slug:        r.Slug,
+		Description: r.Description,
+		Status:      entity.ProductStatus(r.Status),
+		OptionNames: r.OptionNames,
+		Variants:    make([]entity.ProductVariant, len(r.Variants)),
+		Images:      make([]entity.ProductImage, len(r.Images)),
+	}
+	for i, v := range r.Variants {
+		active := true
+		if v.IsActive != nil {
+			active = *v.IsActive
+		}
+		p.Variants[i] = entity.ProductVariant{
+			ID: v.ID, SKU: v.SKU, Options: v.Options, Price: v.Price, CompareAtPrice: v.CompareAtPrice,
+			WeightGram: v.WeightGram, IsActive: active, InitialStock: v.InitialStock,
+		}
+	}
+	for i, img := range r.Images {
+		p.Images[i] = entity.ProductImage{URL: img.URL, Alt: img.Alt}
+	}
+	return p
+}
+
+// Shared responses
+
+type CategoryRefResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type ProductImageResponse struct {
+	URL string `json:"url"`
+	Alt string `json:"alt"`
+}
+
+func toCategoryRef(c *entity.CategoryRef) CategoryRefResponse {
+	if c == nil {
+		return CategoryRefResponse{}
+	}
+	return CategoryRefResponse{ID: c.ID, Name: c.Name, Slug: c.Slug}
+}
+
+func toImages(images []entity.ProductImage) []ProductImageResponse {
+	out := make([]ProductImageResponse, len(images))
+	for i, img := range images {
+		out[i] = ProductImageResponse{URL: img.URL, Alt: img.Alt}
+	}
+	return out
+}
+
+func optionNames(names []string) []string {
+	if names == nil {
+		return []string{}
+	}
+	return names
+}
+
+func options(m map[string]string) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	return m
+}
+
+// Admin responses
+
+type ProductResponse struct {
+	ID          string                   `json:"id"`
+	CategoryID  string                   `json:"category_id"`
+	Category    CategoryRefResponse      `json:"category"`
+	Name        string                   `json:"name"`
+	Slug        string                   `json:"slug"`
+	Description string                   `json:"description"`
+	Status      string                   `json:"status" enums:"draft,active,archived"`
+	OptionNames []string                 `json:"option_names"`
+	Variants    []ProductVariantResponse `json:"variants"`
+	Images      []ProductImageResponse   `json:"images"`
+	CreatedAt   string                   `json:"created_at"`
+	UpdatedAt   string                   `json:"updated_at"`
+}
+
+type ProductVariantResponse struct {
+	ID             string            `json:"id"`
+	SKU            string            `json:"sku"`
+	Options        map[string]string `json:"options"`
+	Label          string            `json:"label"`
+	Price          int64             `json:"price"`
+	CompareAtPrice *int64            `json:"compare_at_price"`
+	WeightGram     int               `json:"weight_gram"`
+	StockOnHand    int               `json:"stock_on_hand"`
+	StockReserved  int               `json:"stock_reserved"`
+	Available      int               `json:"available"`
+	IsActive       bool              `json:"is_active"`
+}
+
+func ToProductResponse(p *entity.Product) ProductResponse {
+	out := ProductResponse{
+		ID:          p.ID,
+		CategoryID:  p.CategoryID,
+		Category:    toCategoryRef(p.Category),
+		Name:        p.Name,
+		Slug:        p.Slug,
+		Description: p.Description,
+		Status:      string(p.Status),
+		OptionNames: optionNames(p.OptionNames),
+		Variants:    make([]ProductVariantResponse, len(p.Variants)),
+		Images:      toImages(p.Images),
+		CreatedAt:   p.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	for i := range p.Variants {
+		out.Variants[i] = ToProductVariantResponse(&p.Variants[i], p.OptionNames)
+	}
+	return out
+}
+
+func ToProductVariantResponse(v *entity.ProductVariant, names []string) ProductVariantResponse {
+	return ProductVariantResponse{
+		ID:             v.ID,
+		SKU:            v.SKU,
+		Options:        options(v.Options),
+		Label:          v.Label(names),
+		Price:          v.Price,
+		CompareAtPrice: v.CompareAtPrice,
+		WeightGram:     v.WeightGram,
+		StockOnHand:    v.StockOnHand,
+		StockReserved:  v.StockReserved,
+		Available:      v.Available(),
+		IsActive:       v.IsActive,
+	}
+}
+
+type ProductSummaryResponse struct {
+	ID             string              `json:"id"`
+	Name           string              `json:"name"`
+	Slug           string              `json:"slug"`
+	Status         string              `json:"status" enums:"draft,active,archived"`
+	Category       CategoryRefResponse `json:"category"`
+	PriceMin       int64               `json:"price_min"`
+	PriceMax       int64               `json:"price_max"`
+	CompareAtPrice *int64              `json:"compare_at_price"`
+	Available      int                 `json:"available"`
+	VariantCount   int                 `json:"variant_count"`
+	ImageURL       *string             `json:"image_url"`
+	CreatedAt      string              `json:"created_at"`
+	UpdatedAt      string              `json:"updated_at"`
+}
+
+type ProductListResponse struct {
+	List       []ProductSummaryResponse       `json:"list"`
+	Pagination response.HasMorePaginationMeta `json:"pagination"`
+}
+
+func ToProductListResponse(r *entity.ProductListResult, page, limit int) ProductListResponse {
+	out := ProductListResponse{
+		List:       make([]ProductSummaryResponse, len(r.Items)),
+		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
+	}
+	for i, s := range r.Items {
+		out.List[i] = ProductSummaryResponse{
+			ID:             s.ID,
+			Name:           s.Name,
+			Slug:           s.Slug,
+			Status:         string(s.Status),
+			Category:       toCategoryRef(&s.Category),
+			PriceMin:       s.PriceMin,
+			PriceMax:       s.PriceMax,
+			CompareAtPrice: s.CompareAtPrice,
+			Available:      s.Available,
+			VariantCount:   s.VariantCount,
+			ImageURL:       s.ImageURL,
+			CreatedAt:      s.CreatedAt.UTC().Format(time.RFC3339),
+			UpdatedAt:      s.UpdatedAt.UTC().Format(time.RFC3339),
+		}
+	}
+	return out
+}
+
+// Storefront responses: no stock counts, only whether a variant can be bought.
+
+type PublicProductResponse struct {
+	ID          string                         `json:"id"`
+	Category    CategoryRefResponse            `json:"category"`
+	Name        string                         `json:"name"`
+	Slug        string                         `json:"slug"`
+	Description string                         `json:"description"`
+	OptionNames []string                       `json:"option_names"`
+	Variants    []PublicProductVariantResponse `json:"variants"`
+	Images      []ProductImageResponse         `json:"images"`
+	UpdatedAt   string                         `json:"updated_at"`
+}
+
+type PublicProductVariantResponse struct {
+	ID             string            `json:"id"`
+	SKU            string            `json:"sku"`
+	Options        map[string]string `json:"options"`
+	Label          string            `json:"label"`
+	Price          int64             `json:"price"`
+	CompareAtPrice *int64            `json:"compare_at_price"`
+	WeightGram     int               `json:"weight_gram"`
+	InStock        bool              `json:"in_stock"`
+	// LowStock means only a few are left ("sisa sedikit").
+	LowStock bool `json:"low_stock"`
+}
+
+func ToPublicProductResponse(p *entity.Product) PublicProductResponse {
+	out := PublicProductResponse{
+		ID:          p.ID,
+		Category:    toCategoryRef(p.Category),
+		Name:        p.Name,
+		Slug:        p.Slug,
+		Description: p.Description,
+		OptionNames: optionNames(p.OptionNames),
+		Variants:    make([]PublicProductVariantResponse, len(p.Variants)),
+		Images:      toImages(p.Images),
+		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	for i, v := range p.Variants {
+		available := v.Available()
+		out.Variants[i] = PublicProductVariantResponse{
+			ID:             v.ID,
+			SKU:            v.SKU,
+			Options:        options(v.Options),
+			Label:          v.Label(p.OptionNames),
+			Price:          v.Price,
+			CompareAtPrice: v.CompareAtPrice,
+			WeightGram:     v.WeightGram,
+			InStock:        available > 0,
+			LowStock:       available > 0 && available <= entity.LowStockThreshold,
+		}
+	}
+	return out
+}
+
+type PublicProductSummaryResponse struct {
+	ID             string              `json:"id"`
+	Name           string              `json:"name"`
+	Slug           string              `json:"slug"`
+	Category       CategoryRefResponse `json:"category"`
+	PriceMin       int64               `json:"price_min"`
+	PriceMax       int64               `json:"price_max"`
+	CompareAtPrice *int64              `json:"compare_at_price"`
+	ImageURL       *string             `json:"image_url"`
+	InStock        bool                `json:"in_stock"`
+}
+
+type PublicProductListResponse struct {
+	List       []PublicProductSummaryResponse `json:"list"`
+	Pagination response.HasMorePaginationMeta `json:"pagination"`
+}
+
+func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int) PublicProductListResponse {
+	out := PublicProductListResponse{
+		List:       make([]PublicProductSummaryResponse, len(r.Items)),
+		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
+	}
+	for i, s := range r.Items {
+		out.List[i] = PublicProductSummaryResponse{
+			ID:             s.ID,
+			Name:           s.Name,
+			Slug:           s.Slug,
+			Category:       toCategoryRef(&s.Category),
+			PriceMin:       s.PriceMin,
+			PriceMax:       s.PriceMax,
+			CompareAtPrice: s.CompareAtPrice,
+			ImageURL:       s.ImageURL,
+			InStock:        s.Available > 0,
+		}
+	}
+	return out
+}
+
+type ImageUploadResponse struct {
+	URL string `json:"url"`
+}

@@ -11,6 +11,8 @@ import (
 	"sa-ecommerce/server/internal/container"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
+	handlermedia "sa-ecommerce/server/internal/handler/media"
+	handlerproduct "sa-ecommerce/server/internal/handler/product"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -21,6 +23,8 @@ import (
 func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	healthH := handlerhealth.NewHealthHandler()
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
+	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase)
+	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -43,16 +47,37 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		e.GET("/swagger/*", echoSwagger.WrapHandler)
 	}
 
+	// Local uploads (development); object storage serves them later.
+	e.Static("/uploads", cfg.Upload.Dir)
+
 	v1 := e.Group("/v1")
 
-	// Catalog
-	// TODO: protect writes with admin auth once the auth module lands.
-	categories := v1.Group("/categories")
+	// Storefront (public, read only)
+	v1.GET("/categories", categoryH.PublicList)
+	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
+	v1.GET("/products", productH.PublicList)
+	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
+
+	// Admin
+	// TODO: protect with admin auth once the auth module lands (ROADMAP M2).
+	admin := v1.Group("/admin")
+
+	categories := admin.Group("/categories")
 	categories.GET("", categoryH.List)
 	categories.GET("/:id", categoryH.Get)
 	categories.POST("", categoryH.Create)
 	categories.PUT("/:id", categoryH.Update)
 	categories.DELETE("/:id", categoryH.Delete)
+
+	products := admin.Group("/products")
+	products.GET("", productH.List)
+	products.GET("/:id", productH.Get)
+	products.POST("", productH.Create)
+	products.PUT("/:id", productH.Update)
+	products.DELETE("/:id", productH.Delete)
+
+	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock)
+	admin.POST("/uploads/images", mediaH.UploadImage)
 
 	return e
 }

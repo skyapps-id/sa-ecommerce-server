@@ -52,7 +52,7 @@ products
   category_id      uuid FK categories (RESTRICT)
   name             text
   slug             text UNIQUE
-  description      text            -- markdown/HTML yang sudah disanitasi
+  description      text            -- teks biasa (lihat Catatan Implementasi)
   status           text            -- draft | active | archived
   option_names     jsonb           -- mis. ["Ukuran","Warna"], maksimal 3, [] untuk varian default
   created_at, updated_at
@@ -259,7 +259,7 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 |---|---|---|
 | CRUD | `/v1/admin/categories` | Pindahan dari route sekarang |
 | CRUD | `/v1/admin/products` | Termasuk status draft/active/archived |
-| CRUD | `/v1/admin/products/:id/variants` | |
+| ~~CRUD~~ | ~~`/v1/admin/products/:id/variants`~~ | Diganti: varian disimpan bersama produk (lihat Catatan Implementasi) |
 | POST | `/v1/admin/variants/:id/stock-adjustments` | `{delta, note}`, tercatat di ledger |
 | POST | `/v1/admin/uploads/images` | Multipart |
 | GET | `/v1/admin/orders` | Filter status, tanggal, cari order_no/email |
@@ -270,6 +270,18 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 ### Kode error baru
 
 `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_SKU_TAKEN`, `OUT_OF_STOCK`, `CART_NOT_FOUND`, `CART_EMPTY`, `PRICE_CHANGED`, `SHIPPING_UNAVAILABLE`, `ORDER_NOT_FOUND`, `ORDER_INVALID_TRANSITION`, `IDEMPOTENCY_CONFLICT`, `PAYMENT_SIGNATURE_INVALID`, `PAYMENT_AMOUNT_MISMATCH`. Semua ditambahkan ke `apperror` beserta pesan Indonesianya di `ERROR_MESSAGES`.
+
+## Catatan Implementasi
+
+Penyesuaian saat M1 (katalog) dikerjakan, 2026-12-28:
+
+- **Varian disimpan bersama produk.** `POST/PUT /v1/admin/products` menerima `variants[]`: varian dengan `id` diubah, tanpa `id` dibuat, yang tidak dikirim dihapus (ditolak `VARIANT_IN_USE` bila sudah direferensikan). Lebih cocok dengan satu form produk di admin daripada CRUD varian terpisah. Stok tidak bisa diubah lewat endpoint ini; varian baru boleh membawa `initial_stock` (tercatat di ledger dengan `reason = initial`).
+- **Deskripsi berupa teks biasa**, ditampilkan dengan baris baru apa adanya. Tidak perlu sanitasi HTML. Bisa diganti markdown nanti.
+- **`product_images` belum punya `variant_id`.** Gambar per varian menyusul bila dibutuhkan.
+- **`stock_movements` belum punya `actor_id`**, ditambahkan bersama auth (M2).
+- **Upload gambar memakai port `ObjectStorage`** dengan driver disk lokal (`UPLOAD_DIR`, disajikan di `/uploads`). Driver S3/R2 ditambahkan setelah pertanyaan terbuka no. 2 diputuskan.
+- **`GET /v1/categories` publik hanya mengembalikan kategori aktif**; admin memakai `GET /v1/admin/categories`.
+- Kode error tambahan: `PRODUCT_IN_USE`, `VARIANT_IN_USE`, `STOCK_BELOW_RESERVED`, `IMAGE_INVALID`.
 
 ## Alternatif yang Dipertimbangkan
 

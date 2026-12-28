@@ -10,8 +10,8 @@ Terakhir diperbarui: 2026-12-28
 
 | Milestone | Isi | RFC | Progres |
 |---|---|---|---|
-| M0 | Setup proyek | 0001, 0002, 0003 | 🟡 hampir selesai |
-| M1 | Katalog produk | 0004 §1–2 | ⚪ belum mulai |
+| M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
+| M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
 | M2 | Auth admin & customer | (RFC auth, belum ditulis) | ⚪ belum mulai |
 | M3 | Keranjang & checkout | 0004 §3–4 | ⚪ belum mulai |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
@@ -23,12 +23,12 @@ Terakhir diperbarui: 2026-12-28
 - [x] Stack server: Go + Echo + GORM + PostgreSQL (RFC 0001, 0002)
 - [x] Stack UI: SvelteKit 3, dua app front + admin (RFC 0003)
 - [x] Kontrak API: swagger.json → tipe TypeScript (RFC 0003)
-- [ ] ❓ Tipe uang `BIGINT` rupiah (diusulkan RFC 0004 A2, menutup RFC 0002 no. 2)
+- [x] Tipe uang `BIGINT` rupiah (RFC 0004 A2, dipakai sejak M1)
 - [ ] ❓ Auth: JWT + refresh token atau sesi opaque di DB (RFC 0002 no. 1)
 - [ ] ❓ Guest checkout (RFC 0004 A4)
 - [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)
 - [ ] ❓ Ongkir: Biteship (RFC 0004 A6)
-- [ ] ❓ Object storage gambar (RFC 0004 no. 2)
+- [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
 - [ ] ❓ Layanan email (RFC 0004 no. 3)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
 - [ ] ❓ Hosting server, front, dan admin (RFC 0001 no. 6, RFC 0003 no. 3)
@@ -43,7 +43,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] TransactionManager
 - [x] Healthcheck `/health` dan Swagger `/swagger/*`
 - [x] Slice kategori: CRUD, slug otomatis, cek siklus parent, test usecase
-- [x] Dockerfile + docker-compose (Postgres, migrate, server) — file ada, belum dicoba di Docker
+- [x] Dockerfile + docker-compose (Postgres, migrate, server) — Postgres via compose sudah dipakai untuk dev; image server belum dicoba
 - [ ] CI: build, vet, test, lint
 
 ### UI
@@ -54,7 +54,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Admin: layout sidebar + mobile nav, mode gelap, halaman kategori (list, cari, tambah, ubah, hapus)
 - [ ] Dockerfile front (Node) & admin (static)
 - [ ] CI: check, test, lint, build
-- [ ] Uji interaksi admin di browser
+- [x] Uji interaksi admin di browser (form produk & stok, headless Chrome)
 
 ### Repo
 - [x] Repo `sa-ecommerce-server` dan `sa-ecommerce-ui` di GitHub
@@ -62,24 +62,26 @@ Terakhir diperbarui: 2026-12-28
 ## M1 — Katalog Produk
 
 ### Server
-- [ ] Migrasi `products`, `product_variants`, `product_images`, `stock_movements`
-- [ ] Pindahkan route tulis kategori ke `/v1/admin/categories`
-- [ ] `GET /v1/categories/slug/:slug`
-- [ ] Admin: CRUD produk (draft/active/archived)
-- [ ] Admin: CRUD varian (SKU unik, harga, harga coret, berat)
-- [ ] Admin: penyesuaian stok + ledger
-- [ ] Upload gambar ke object storage
-- [ ] Publik: `GET /v1/products` (filter kategori, cari, urutan, pagination)
-- [ ] Publik: `GET /v1/products/slug/:slug`
-- [ ] Test usecase produk, varian, stok
+- [x] Migrasi `products`, `product_variants`, `product_images`, `stock_movements`
+- [x] Pindahkan route tulis kategori ke `/v1/admin/categories`
+- [x] `GET /v1/categories/slug/:slug`
+- [x] Admin: CRUD produk (draft/active/archived)
+- [x] Admin: varian disimpan bersama produk (SKU unik, harga, harga coret, berat)
+- [x] Admin: penyesuaian stok + ledger
+- [x] Upload gambar (disk lokal, port `ObjectStorage`)
+- [ ] ❓ Driver object storage (S3/R2/MinIO) untuk produksi
+- [x] Publik: `GET /v1/products` (filter kategori, cari, urutan, pagination)
+- [x] Publik: `GET /v1/products/slug/:slug`
+- [x] Test usecase produk, varian, stok
+- [ ] Riwayat stok per varian (`GET` stock movements) di admin
 
 ### UI
-- [ ] Admin: daftar produk, form produk + varian + gambar
-- [ ] Admin: penyesuaian stok
-- [ ] Front: halaman kategori `/kategori/[slug]`
-- [ ] Front: daftar & pencarian produk
-- [ ] Front: halaman produk `/produk/[slug]` + JSON-LD `Product`
-- [ ] Front: sitemap berisi kategori & produk
+- [x] Admin: daftar produk, form produk + varian + gambar
+- [x] Admin: penyesuaian stok
+- [x] Front: halaman kategori `/kategori/[slug]` (termasuk sub-kategori)
+- [x] Front: daftar & pencarian produk (`/cari`, noindex)
+- [x] Front: halaman produk `/produk/[slug]` + JSON-LD `Product` & `BreadcrumbList`
+- [x] Front: sitemap berisi kategori & produk
 
 ## M2 — Auth
 

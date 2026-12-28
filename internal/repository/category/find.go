@@ -18,3 +18,13 @@ func (r *Repository) FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*
 	}
 	return m.ToEntity(), nil
 }
+
+func (r *Repository) FindBySlug(ctx context.Context, slug string) (*entity.Category, error) {
+	var m model.Category
+	if err := r.db.WithContext(ctx).
+		Where("slug = ?", slug).
+		Take(&m).Error; err != nil {
+		return nil, err
+	}
+	return m.ToEntity(), nil
+}
