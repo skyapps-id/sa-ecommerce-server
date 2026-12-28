@@ -78,9 +78,9 @@ Terakhir diperbarui: 2026-12-28
 ### UI
 - [x] Admin: daftar produk, form produk + varian + gambar
 - [x] Admin: penyesuaian stok
-- [x] Front: halaman kategori `/kategori/[slug]` (termasuk sub-kategori)
-- [x] Front: daftar & pencarian produk (`/cari`, noindex)
-- [x] Front: halaman produk `/produk/[slug]` + JSON-LD `Product` & `BreadcrumbList`
+- [x] Front: halaman kategori `/categories/[slug]` (termasuk sub-kategori)
+- [x] Front: daftar & pencarian produk (`/search`, noindex)
+- [x] Front: halaman produk `/products/[slug]` + JSON-LD `Product` & `BreadcrumbList`
 - [x] Front: sitemap berisi kategori & produk
 
 ## M2 — Auth

@@ -81,4 +81,4 @@ Dibuat dengan skill ui-ux-pro-max lalu diverifikasi (kontras WCAG AA dihitung un
 1. Nama dan brand toko. `SITE` di `front/src/lib/config.ts` masih placeholder "SA Store".
 2. Login admin (menunggu keputusan auth di RFC 0002). Saat ini endpoint dan halaman admin belum dilindungi.
 3. Hosting front (Node): container di VPS yang sama dengan server, atau platform terpisah?
-4. Endpoint server untuk halaman kategori berdasarkan slug (`GET /v1/categories/slug/:slug`), dibutuhkan halaman `/kategori/[slug]`.
+4. Endpoint server untuk halaman kategori berdasarkan slug (`GET /v1/categories/slug/:slug`), dibutuhkan halaman `/categories/[slug]`.

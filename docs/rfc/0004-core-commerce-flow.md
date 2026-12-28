@@ -239,7 +239,7 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 
 | Method | Path | Keterangan |
 |---|---|---|
-| GET | `/v1/categories/slug/:slug` | Detail kategori untuk halaman `/kategori/[slug]` |
+| GET | `/v1/categories/slug/:slug` | Detail kategori untuk halaman `/categories/[slug]` |
 | GET | `/v1/products` | Filter `category`, `q`, `sort` (terbaru, termurah, termahal), pagination |
 | GET | `/v1/products/slug/:slug` | Detail produk + varian + gambar |
 | POST | `/v1/carts` | Buat keranjang, mengembalikan token |
