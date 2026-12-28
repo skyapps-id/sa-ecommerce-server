@@ -24,3 +24,25 @@ func TestMigrationsOrderedAndUnique(t *testing.T) {
 		prev = mig.Version
 	}
 }
+
+func TestRegionsDataParses(t *testing.T) {
+	rows, err := parseRegions(regionsData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := map[int]int{}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		levels[r.level]++
+		if r.parent != "" && !seen[r.parent] {
+			t.Fatalf("%s comes before its parent %s", r.code, r.parent)
+		}
+		seen[r.code] = true
+		if r.level == 4 && r.postal == nil {
+			t.Errorf("village %s has no postal code", r.code)
+		}
+	}
+	if levels[1] < 30 || levels[2] < 500 || levels[3] < 7000 || levels[4] < 80000 {
+		t.Errorf("unexpected region counts %v", levels)
+	}
+}

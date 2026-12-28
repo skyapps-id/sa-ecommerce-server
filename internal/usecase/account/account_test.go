@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/usecase/auth"
 	"sa-ecommerce/server/internal/usecase/auth/authfake"
+	"sa-ecommerce/server/internal/usecase/region/regionfake"
 )
 
 var (
@@ -31,7 +32,8 @@ func newEnv(t *testing.T) *env {
 	s := authfake.New()
 	tm := authfake.TM{}
 	return &env{
-		uc: NewUsecase(authfake.CustomerRepo{Store: s}, authfake.AddressRepo{Store: s}, authfake.SessionRepo{Store: s}, tm),
+		uc: NewUsecase(authfake.CustomerRepo{Store: s}, authfake.AddressRepo{Store: s}, regionfake.Repo{},
+			authfake.SessionRepo{Store: s}, tm),
 		auth: auth.NewUsecase(authfake.AdminRepo{Store: s}, authfake.CustomerRepo{Store: s}, authfake.SessionRepo{Store: s},
 			tm, auth.TTL{Admin: time.Hour, Customer: time.Hour}, auth.DefaultLimits()),
 		store: s,
@@ -60,9 +62,10 @@ func strp(s string) *string { return &s }
 
 func address(label string) entity.Address {
 	return entity.Address{Label: label, RecipientName: "Budi", Phone: "0812 3456 7890",
-		AddressLine: "Jl. Merdeka No. 1", District: "Gambir", City: "Jakarta Pusat",
-		Province: "DKI Jakarta", PostalCode: "10110"}
+		AddressLine: "Jl. Merdeka No. 1", RegionCode: regionfake.Village}
 }
+
+func fp(v float64) *float64 { return &v }
 
 func TestUpdateProfile(t *testing.T) {
 	e := newEnv(t)
@@ -211,7 +214,12 @@ func TestAddressValidation(t *testing.T) {
 		{"phone", func(a *entity.Address) { a.Phone = "12" }},
 		{"postal_code", func(a *entity.Address) { a.PostalCode = "1011" }},
 		{"postal_code", func(a *entity.Address) { a.PostalCode = "1011a" }},
-		{"city", func(a *entity.Address) { a.City = "" }},
+		{"region_code", func(a *entity.Address) { a.RegionCode = "" }},
+		{"region_code", func(a *entity.Address) { a.RegionCode = "31.71.01" }},
+		{"region_code", func(a *entity.Address) { a.RegionCode = "31.71.01.9999" }},
+		{"latitude", func(a *entity.Address) { a.Latitude = fp(-6.2) }},
+		{"latitude", func(a *entity.Address) { a.Latitude, a.Longitude = fp(35.6), fp(139.7) }},
+		{"longitude", func(a *entity.Address) { a.Latitude, a.Longitude = fp(-6.2), fp(150) }},
 	}
 	for _, tc := range cases {
 		in := address("Rumah")
@@ -221,5 +229,33 @@ func TestAddressValidation(t *testing.T) {
 		if _, ok := appErr.Details[tc.field]; !ok {
 			t.Errorf("details = %v, want %s", appErr.Details, tc.field)
 		}
+	}
+}
+
+func TestAddressTakesRegionNamesAndPostalCode(t *testing.T) {
+	e := newEnv(t)
+	c, _ := e.register(t, "budi@mail.id")
+
+	in := address("Rumah")
+	in.Province, in.City = "Ngawur", "Ngasal" // ignored: names come from the code
+	in.Latitude, in.Longitude = fp(-6.16612345678), fp(106.81)
+	a, err := e.uc.CreateAddress(ctx, c.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Province != "Daerah Khusus Ibukota Jakarta" || a.City != "Kota Administrasi Jakarta Pusat" ||
+		a.District != "Gambir" || a.Village != "Cideng" || a.PostalCode != "10150" {
+		t.Fatalf("region names = %+v", a)
+	}
+	if *a.Latitude != -6.166123 || *a.Longitude != 106.81 {
+		t.Fatalf("pin = %v, %v", *a.Latitude, *a.Longitude)
+	}
+
+	// A postal code the shopper typed wins over the village's.
+	in = address("Kantor")
+	in.ID, in.PostalCode = a.ID, "10151"
+	a, err = e.uc.UpdateAddress(ctx, c.ID, in)
+	if err != nil || a.PostalCode != "10151" || a.Latitude != nil {
+		t.Fatalf("update = %+v, %v", a, err)
 	}
 }

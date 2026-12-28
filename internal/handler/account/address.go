@@ -25,7 +25,7 @@ func (h *AccountHandler) ListAddresses(c echo.Context) error {
 }
 
 // @Summary Add an address
-// @Description The first address becomes the default. At most 10 addresses.
+// @Description The first address becomes the default. At most 20 addresses. Region names and, when empty, the postal code come from region_code.
 // @Tags Account
 // @Accept json
 // @Produce json

@@ -11,6 +11,7 @@ import (
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
+	reporegion "sa-ecommerce/server/internal/repository/region"
 	reposession "sa-ecommerce/server/internal/repository/session"
 	repostock "sa-ecommerce/server/internal/repository/stock"
 	"sa-ecommerce/server/internal/storage/local"
@@ -20,6 +21,7 @@ import (
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
+	usecaseregion "sa-ecommerce/server/internal/usecase/region"
 )
 
 // Container exposes only usecase interfaces to the router.
@@ -29,6 +31,7 @@ type Container struct {
 	MediaUsecase    portsusecase.MediaUsecase
 	AuthUsecase     portsusecase.AuthUsecase
 	AccountUsecase  portsusecase.AccountUsecase
+	RegionUsecase   portsusecase.RegionUsecase
 }
 
 func New(cfg *config.Config, db *gorm.DB) *Container {
@@ -39,6 +42,7 @@ func New(cfg *config.Config, db *gorm.DB) *Container {
 	stockRepo := repostock.NewRepository()
 	customerRepo := repocustomer.NewRepository(db)
 	sessionRepo := reposession.NewRepository(db)
+	regionRepo := reporegion.NewRepository(db)
 	ttl := usecaseauth.TTL{Admin: cfg.Session.AdminTTL, Customer: cfg.Session.CustomerTTL}
 
 	return &Container{
@@ -47,6 +51,8 @@ func New(cfg *config.Config, db *gorm.DB) *Container {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
-		AccountUsecase: usecaseaccount.NewUsecase(customerRepo, repoaddress.NewRepository(db), sessionRepo, tm),
+		AccountUsecase: usecaseaccount.NewUsecase(customerRepo, repoaddress.NewRepository(db), regionRepo,
+			sessionRepo, tm),
+		RegionUsecase: usecaseregion.NewUsecase(regionRepo),
 	}
 }

@@ -98,7 +98,11 @@ type Address struct {
 	District      string
 	City          string
 	Province      string
+	Village       string
+	RegionCode    *string
 	PostalCode    string
+	Latitude      *float64
+	Longitude     *float64
 	AreaID        *string
 	Note          string
 	IsDefault     bool
@@ -111,13 +115,15 @@ func (Address) TableName() string { return "customer_addresses" }
 func (m *Address) ToEntity() *entity.Address {
 	return &entity.Address{ID: m.ID, CustomerID: m.CustomerID, Label: m.Label,
 		RecipientName: m.RecipientName, Phone: m.Phone, AddressLine: m.AddressLine,
-		District: m.District, City: m.City, Province: m.Province, PostalCode: m.PostalCode,
+		District: m.District, City: m.City, Province: m.Province, Village: m.Village,
+		RegionCode: deref(m.RegionCode), PostalCode: m.PostalCode, Latitude: m.Latitude, Longitude: m.Longitude,
 		AreaID: m.AreaID, Note: m.Note, IsDefault: m.IsDefault, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
 func ToAddressModel(a *entity.Address) *Address {
 	return &Address{ID: a.ID, CustomerID: a.CustomerID, Label: a.Label,
 		RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
-		District: a.District, City: a.City, Province: a.Province, PostalCode: a.PostalCode,
+		District: a.District, City: a.City, Province: a.Province, Village: a.Village,
+		RegionCode: nilIfEmpty(a.RegionCode), PostalCode: a.PostalCode, Latitude: a.Latitude, Longitude: a.Longitude,
 		AreaID: a.AreaID, Note: a.Note, IsDefault: a.IsDefault}
 }

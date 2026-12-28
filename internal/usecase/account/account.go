@@ -22,13 +22,14 @@ var _ usecase.AccountUsecase = (*Usecase)(nil)
 type Usecase struct {
 	customers repository.CustomerRepository
 	addresses repository.AddressRepository
+	regions   repository.RegionRepository
 	sessions  repository.SessionRepository
 	tm        usecase.TransactionManager
 }
 
 func NewUsecase(customers repository.CustomerRepository, addresses repository.AddressRepository,
-	sessions repository.SessionRepository, tm usecase.TransactionManager) *Usecase {
-	return &Usecase{customers: customers, addresses: addresses, sessions: sessions, tm: tm}
+	regions repository.RegionRepository, sessions repository.SessionRepository, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{customers: customers, addresses: addresses, regions: regions, sessions: sessions, tm: tm}
 }
 
 func (u *Usecase) Get(ctx context.Context, customerID string) (*entity.Customer, error) {

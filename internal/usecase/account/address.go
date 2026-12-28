@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -30,7 +31,7 @@ func (u *Usecase) ListAddresses(ctx context.Context, customerID string) ([]entit
 // CreateAddress makes the first address the default; a new default replaces
 // the old one.
 func (u *Usecase) CreateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error) {
-	a, err := cleanAddress(in)
+	a, err := u.cleanAddress(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +69,7 @@ func (u *Usecase) UpdateAddress(ctx context.Context, customerID string, in entit
 	if !validID(in.ID) {
 		return nil, errAddressNotFound()
 	}
-	a, err := cleanAddress(in)
+	a, err := u.cleanAddress(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -172,15 +173,14 @@ type textField struct {
 	req   bool
 }
 
-func cleanAddress(in entity.Address) (entity.Address, error) {
+// cleanAddress trims and checks the input, and takes the region names and,
+// when none was given, the postal code from the village (RFC 0007).
+func (u *Usecase) cleanAddress(ctx context.Context, in entity.Address) (entity.Address, error) {
 	a := in
 	fields := []textField{
 		{"label", &a.Label, 30, true},
 		{"recipient_name", &a.RecipientName, auth.MaxNameLen, true},
 		{"address_line", &a.AddressLine, 200, true},
-		{"district", &a.District, 100, true},
-		{"city", &a.City, 100, true},
-		{"province", &a.Province, 100, true},
 		{"note", &a.Note, 200, false},
 	}
 	for _, f := range fields {
@@ -202,11 +202,72 @@ func cleanAddress(in entity.Address) (entity.Address, error) {
 		return a, invalid("phone", "required")
 	}
 	a.Phone = *phone
+
+	villagePostal, err := u.fillRegion(ctx, &a)
+	if err != nil {
+		return a, err
+	}
 	a.PostalCode = strings.TrimSpace(a.PostalCode)
+	if a.PostalCode == "" {
+		a.PostalCode = villagePostal
+	}
 	if !isPostalCode(a.PostalCode) {
 		return a, invalid("postal_code", "5 digits")
 	}
-	return a, nil
+	return a, cleanPin(&a)
+}
+
+// fillRegion copies the names of the village and its ancestors onto a and
+// returns the village's postal code.
+func (u *Usecase) fillRegion(ctx context.Context, a *entity.Address) (string, error) {
+	a.RegionCode = strings.TrimSpace(a.RegionCode)
+	path := entity.RegionPath(a.RegionCode)
+	if len(path) != entity.RegionVillage {
+		return "", invalid("region_code", "choose a village")
+	}
+	found, err := u.regions.FindMany(ctx, path)
+	if err != nil {
+		return "", internal(ctx, "failed to load regions", err)
+	}
+	byLevel := map[int]entity.Region{}
+	for _, r := range found {
+		byLevel[r.Level] = r
+	}
+	if len(byLevel) != entity.RegionVillage {
+		return "", invalid("region_code", "unknown village")
+	}
+	a.Province = byLevel[entity.RegionProvince].Name
+	a.City = byLevel[entity.RegionCity].Name
+	a.District = byLevel[entity.RegionDistrict].Name
+	a.Village = byLevel[entity.RegionVillage].Name
+	return byLevel[entity.RegionVillage].PostalCode, nil
+}
+
+// Indonesia's bounding box, roughly; a pin outside it is a mistake.
+const (
+	minLat, maxLat = -11.5, 6.5
+	minLng, maxLng = 94.5, 141.5
+)
+
+// cleanPin needs both coordinates or neither, inside Indonesia, kept to six
+// decimals (about 10 cm).
+func cleanPin(a *entity.Address) error {
+	if (a.Latitude == nil) != (a.Longitude == nil) {
+		return invalid("latitude", "set both latitude and longitude, or neither")
+	}
+	if a.Latitude == nil {
+		return nil
+	}
+	lat, lng := *a.Latitude, *a.Longitude
+	if math.IsNaN(lat) || lat < minLat || lat > maxLat {
+		return invalid("latitude", "outside Indonesia")
+	}
+	if math.IsNaN(lng) || lng < minLng || lng > maxLng {
+		return invalid("longitude", "outside Indonesia")
+	}
+	lat, lng = math.Round(lat*1e6)/1e6, math.Round(lng*1e6)/1e6
+	a.Latitude, a.Longitude = &lat, &lng
+	return nil
 }
 
 func isPostalCode(s string) bool {

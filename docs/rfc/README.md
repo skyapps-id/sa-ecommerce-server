@@ -29,3 +29,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0004](0004-core-commerce-flow.md) | Alur Bisnis Inti (Katalog sampai Pengiriman) | Draft |
 | [0005](0005-multi-language.md) | Multi-bahasa (Indonesia & Inggris) | Accepted |
 | [0006](0006-auth.md) | Auth Admin & Customer | Accepted |
+| [0007](0007-addresses-regions.md) | Alamat & Data Wilayah | Accepted |

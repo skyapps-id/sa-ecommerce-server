@@ -60,8 +60,10 @@ type Session struct {
 	CreatedAt   time.Time
 }
 
-// Address is a saved shipping address. AreaID is the courier area (Biteship),
-// filled in at checkout once shipping lands (RFC 0004 §6).
+// Address is a saved shipping address. RegionCode is the village (RFC 0007);
+// Province, City, District and Village are the names at the time of saving.
+// Latitude and Longitude are the optional map pin, both set or both nil.
+// AreaID is the courier area (Biteship), if shipping ever needs it.
 type Address struct {
 	ID            string
 	CustomerID    string
@@ -72,7 +74,11 @@ type Address struct {
 	District      string
 	City          string
 	Province      string
+	Village       string
+	RegionCode    string
 	PostalCode    string
+	Latitude      *float64
+	Longitude     *float64
 	AreaID        *string
 	Note          string
 	IsDefault     bool
@@ -81,7 +87,7 @@ type Address struct {
 }
 
 // MaxAddresses caps the saved addresses per customer.
-const MaxAddresses = 10
+const MaxAddresses = 20
 
 // Client identifies the device behind a sign-in, for the sessions table.
 type Client struct {

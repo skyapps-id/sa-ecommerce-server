@@ -13,7 +13,7 @@ Terakhir diperbarui: 2026-12-28
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
 | M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
-| M2 | Auth admin & customer | 0006 | 🟡 inti selesai, tinggal Google & reset password |
+| M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | M3 | Keranjang & checkout | 0004 §3–4 | ⚪ belum mulai |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
@@ -30,7 +30,8 @@ Terakhir diperbarui: 2026-12-28
 - [x] Auth: sesi opaque di DB, cookie `httpOnly` (RFC 0006, diputuskan 2026-12-28)
 - [ ] ❓ Guest checkout (RFC 0004 A4)
 - [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)
-- [ ] ❓ Ongkir: Biteship (RFC 0004 A6)
+- [ ] ❓ Ongkir: Biteship (RFC 0004 A6) — tujuan cukup kode pos + titik peta (RFC 0007 W8)
+- [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
 - [ ] ❓ Layanan email (RFC 0004 no. 3)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
@@ -113,7 +114,8 @@ Terakhir diperbarui: 2026-12-28
 - [x] Login admin (cookie `httpOnly`) + middleware untuk `/v1/admin/*` + cek Origin (CSRF)
 - [x] CLI buat admin: `make admin-create EMAIL=… NAME=…`
 - [x] Registrasi, login, logout customer (Bearer token lewat server front)
-- [x] Profil, ganti password (mencabut sesi lain), alamat tersimpan (maks. 10, satu utama)
+- [x] Profil, ganti password (mencabut sesi lain), alamat tersimpan (satu utama)
+- [x] Alamat seperti marketplace (RFC 0007): tabel `regions` Kemendagri (±91 ribu wilayah, kode pos kelurahan), `GET /v1/regions`, alamat pakai kode kelurahan + titik peta opsional, maks. 20
 - [x] Rate limit login (5/email, 20/IP per 15 menit) & daftar (10/IP per jam)
 - [x] Skema siap login Google: `password_hash` boleh kosong, `customer_identities`, `email_verified_at`, `avatar_url`
 - [x] Test usecase auth & akun, middleware
@@ -126,14 +128,15 @@ Terakhir diperbarui: 2026-12-28
 - [x] Admin: halaman login, guard route (kembali ke halaman asal), menu akun + logout
 - [x] Front: login, daftar, akun (profil, password), alamat tersimpan — id & en, `noindex`
 - [x] Front: halaman katalog jadi `private` saat login (`Vary: Cookie`)
-- [x] Uji di browser: admin & front (headless Chrome)
+- [x] Front alamat (RFC 0007): daftar + dialog Tambah Alamat Baru, label cepat, pilih wilayah bertingkat, kode pos otomatis, peta Leaflet; layar penuh di HP
+- [x] Uji di browser: admin & front (headless Chrome), alamat di HP 390px & desktop
 
 ## M3 — Keranjang & Checkout
 
 ### Server
 - [ ] Migrasi `carts`, `cart_items`, `orders`, `order_items`, `order_status_histories`
 - [ ] Keranjang guest (token) + gabung saat login
-- [ ] Integrasi Biteship: cari area, tarif ongkir
+- [ ] Integrasi Biteship: tarif ongkir dari kode pos/titik alamat
 - [ ] Pengaturan toko: alamat asal pengiriman
 - [ ] Buat pesanan: hitung ulang harga, reservasi stok, idempotency key
 - [ ] Aturan transisi status sebagai fungsi murni + test

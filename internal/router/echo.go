@@ -15,6 +15,7 @@ import (
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
+	handlerregion "sa-ecommerce/server/internal/handler/region"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -33,6 +34,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
 	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, cfg.CookieSecure)
 	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
+	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -69,6 +71,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
+	v1.GET("/regions", regionH.Provinces)
+	v1.GET("/regions/:code/children", regionH.Children)
 
 	// Customer auth & account (bearer token from the front server)
 	auth := v1.Group("/auth")

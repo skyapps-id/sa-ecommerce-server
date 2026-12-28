@@ -79,11 +79,15 @@ type AddressRequest struct {
 	RecipientName string `json:"recipient_name" validate:"required,max=100"`
 	Phone         string `json:"phone" validate:"required,max=20"`
 	AddressLine   string `json:"address_line" validate:"required,max=200"`
-	District      string `json:"district" validate:"required,max=100"`
-	City          string `json:"city" validate:"required,max=100"`
-	Province      string `json:"province" validate:"required,max=100"`
-	PostalCode    string `json:"postal_code" validate:"required,len=5,numeric"`
-	Note          string `json:"note" validate:"max=200"`
+	// RegionCode is the village (kelurahan/desa) from /v1/regions; the server
+	// fills in the province, city, district and village names.
+	RegionCode string `json:"region_code" validate:"required,max=13" example:"31.71.01.1001"`
+	// PostalCode defaults to the village's postal code when empty.
+	PostalCode string `json:"postal_code" validate:"omitempty,len=5,numeric"`
+	// Latitude and Longitude are the optional map pin: send both or neither.
+	Latitude  *float64 `json:"latitude" validate:"omitempty,latitude"`
+	Longitude *float64 `json:"longitude" validate:"omitempty,longitude"`
+	Note      string   `json:"note" validate:"max=200"`
 	// IsDefault makes this the default address; the default cannot be unset
 	// directly, only replaced.
 	IsDefault bool `json:"is_default"`
@@ -91,29 +95,35 @@ type AddressRequest struct {
 
 func (r AddressRequest) Entity(id string) entity.Address {
 	return entity.Address{ID: id, Label: r.Label, RecipientName: r.RecipientName, Phone: r.Phone,
-		AddressLine: r.AddressLine, District: r.District, City: r.City, Province: r.Province,
-		PostalCode: r.PostalCode, Note: r.Note, IsDefault: r.IsDefault}
+		AddressLine: r.AddressLine, RegionCode: r.RegionCode, PostalCode: r.PostalCode,
+		Latitude: r.Latitude, Longitude: r.Longitude, Note: r.Note, IsDefault: r.IsDefault}
 }
 
 type AddressResponse struct {
-	ID            string    `json:"id"`
-	Label         string    `json:"label"`
-	RecipientName string    `json:"recipient_name"`
-	Phone         string    `json:"phone"`
-	AddressLine   string    `json:"address_line"`
-	District      string    `json:"district"`
-	City          string    `json:"city"`
-	Province      string    `json:"province"`
-	PostalCode    string    `json:"postal_code"`
-	Note          string    `json:"note"`
-	IsDefault     bool      `json:"is_default"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	RecipientName string `json:"recipient_name"`
+	Phone         string `json:"phone"`
+	AddressLine   string `json:"address_line"`
+	Village       string `json:"village"`
+	District      string `json:"district"`
+	City          string `json:"city"`
+	Province      string `json:"province"`
+	// RegionCode is empty only on addresses saved before regions existed.
+	RegionCode string    `json:"region_code"`
+	PostalCode string    `json:"postal_code"`
+	Latitude   *float64  `json:"latitude"`
+	Longitude  *float64  `json:"longitude"`
+	Note       string    `json:"note"`
+	IsDefault  bool      `json:"is_default"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func ToAddressResponse(a *entity.Address) AddressResponse {
 	return AddressResponse{ID: a.ID, Label: a.Label, RecipientName: a.RecipientName, Phone: a.Phone,
-		AddressLine: a.AddressLine, District: a.District, City: a.City, Province: a.Province,
-		PostalCode: a.PostalCode, Note: a.Note, IsDefault: a.IsDefault, UpdatedAt: a.UpdatedAt}
+		AddressLine: a.AddressLine, Village: a.Village, District: a.District, City: a.City, Province: a.Province,
+		RegionCode: a.RegionCode, PostalCode: a.PostalCode, Latitude: a.Latitude, Longitude: a.Longitude,
+		Note: a.Note, IsDefault: a.IsDefault, UpdatedAt: a.UpdatedAt}
 }
 
 type AddressListResponse struct {

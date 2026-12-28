@@ -197,7 +197,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The first address becomes the default. At most 10 addresses.",
+                "description": "The first address becomes the default. At most 20 addresses. Region names and, when empty, the postal code come from region_code.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1735,6 +1735,85 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/v1/regions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Regions"
+                ],
+                "summary": "List provinces",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/RegionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/regions/{code}/children": {
+            "get": {
+                "description": "Cities under a province, districts under a city, villages under a district. Villages carry their postal code.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Regions"
+                ],
+                "summary": "List the regions under a region",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "31.71.01",
+                        "description": "Region code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/RegionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "REGION_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -1753,26 +1832,15 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "address_line",
-                "city",
-                "district",
                 "label",
                 "phone",
-                "postal_code",
-                "province",
-                "recipient_name"
+                "recipient_name",
+                "region_code"
             ],
             "properties": {
                 "address_line": {
                     "type": "string",
                     "maxLength": 200
-                },
-                "city": {
-                    "type": "string",
-                    "maxLength": 100
-                },
-                "district": {
-                    "type": "string",
-                    "maxLength": 100
                 },
                 "is_default": {
                     "description": "IsDefault makes this the default address; the default cannot be unset\ndirectly, only replaced.",
@@ -1781,6 +1849,13 @@ const docTemplate = `{
                 "label": {
                     "type": "string",
                     "maxLength": 30
+                },
+                "latitude": {
+                    "description": "Latitude and Longitude are the optional map pin: send both or neither.",
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
                 },
                 "note": {
                     "type": "string",
@@ -1791,15 +1866,18 @@ const docTemplate = `{
                     "maxLength": 20
                 },
                 "postal_code": {
+                    "description": "PostalCode defaults to the village's postal code when empty.",
                     "type": "string"
-                },
-                "province": {
-                    "type": "string",
-                    "maxLength": 100
                 },
                 "recipient_name": {
                     "type": "string",
                     "maxLength": 100
+                },
+                "region_code": {
+                    "description": "RegionCode is the village (kelurahan/desa) from /v1/regions; the server\nfills in the province, city, district and village names.",
+                    "type": "string",
+                    "maxLength": 13,
+                    "example": "31.71.01.1001"
                 }
             }
         },
@@ -1824,6 +1902,12 @@ const docTemplate = `{
                 "label": {
                     "type": "string"
                 },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
                 "note": {
                     "type": "string"
                 },
@@ -1839,7 +1923,14 @@ const docTemplate = `{
                 "recipient_name": {
                     "type": "string"
                 },
+                "region_code": {
+                    "description": "RegionCode is empty only on addresses saved before regions existed.",
+                    "type": "string"
+                },
                 "updated_at": {
+                    "type": "string"
+                },
+                "village": {
                     "type": "string"
                 }
             }
@@ -2673,6 +2764,52 @@ const docTemplate = `{
                 },
                 "weight_gram": {
                     "type": "integer"
+                }
+            }
+        },
+        "RegionListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RegionResponse"
+                    }
+                }
+            }
+        },
+        "RegionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "31.71.01.1001"
+                },
+                "latitude": {
+                    "description": "Latitude and Longitude are the centre of a province or city (levels 1, 2).",
+                    "type": "number"
+                },
+                "level": {
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3,
+                        4
+                    ],
+                    "example": 4
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gambir"
+                },
+                "postal_code": {
+                    "description": "PostalCode is set on villages (level 4).",
+                    "type": "string",
+                    "example": "10110"
                 }
             }
         },

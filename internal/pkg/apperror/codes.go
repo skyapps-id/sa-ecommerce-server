@@ -34,6 +34,9 @@ const (
 	TooManyAttempts     = "TOO_MANY_ATTEMPTS"
 	AddressNotFound     = "ADDRESS_NOT_FOUND"
 	AddressLimitReached = "ADDRESS_LIMIT_REACHED"
+
+	// Regions (RFC 0007)
+	RegionNotFound = "REGION_NOT_FOUND"
 )
 
 var codeMap = map[string]int{
@@ -63,6 +66,8 @@ var codeMap = map[string]int{
 	TooManyAttempts:     http.StatusTooManyRequests,
 	AddressNotFound:     http.StatusNotFound,
 	AddressLimitReached: http.StatusConflict,
+
+	RegionNotFound: http.StatusNotFound,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

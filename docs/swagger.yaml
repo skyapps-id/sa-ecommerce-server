@@ -12,12 +12,6 @@ definitions:
       address_line:
         maxLength: 200
         type: string
-      city:
-        maxLength: 100
-        type: string
-      district:
-        maxLength: 100
-        type: string
       is_default:
         description: |-
           IsDefault makes this the default address; the default cannot be unset
@@ -26,6 +20,12 @@ definitions:
       label:
         maxLength: 30
         type: string
+      latitude:
+        description: 'Latitude and Longitude are the optional map pin: send both or
+          neither.'
+        type: number
+      longitude:
+        type: number
       note:
         maxLength: 200
         type: string
@@ -33,22 +33,24 @@ definitions:
         maxLength: 20
         type: string
       postal_code:
-        type: string
-      province:
-        maxLength: 100
+        description: PostalCode defaults to the village's postal code when empty.
         type: string
       recipient_name:
         maxLength: 100
         type: string
+      region_code:
+        description: |-
+          RegionCode is the village (kelurahan/desa) from /v1/regions; the server
+          fills in the province, city, district and village names.
+        example: 31.71.01.1001
+        maxLength: 13
+        type: string
     required:
     - address_line
-    - city
-    - district
     - label
     - phone
-    - postal_code
-    - province
     - recipient_name
+    - region_code
     type: object
   AddressResponse:
     properties:
@@ -64,6 +66,10 @@ definitions:
         type: boolean
       label:
         type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
       note:
         type: string
       phone:
@@ -74,7 +80,12 @@ definitions:
         type: string
       recipient_name:
         type: string
+      region_code:
+        description: RegionCode is empty only on addresses saved before regions existed.
+        type: string
       updated_at:
+        type: string
+      village:
         type: string
     type: object
   AdminResponse:
@@ -657,6 +668,40 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  RegionListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/RegionResponse'
+        type: array
+    type: object
+  RegionResponse:
+    properties:
+      code:
+        example: 31.71.01.1001
+        type: string
+      latitude:
+        description: Latitude and Longitude are the centre of a province or city (levels
+          1, 2).
+        type: number
+      level:
+        enum:
+        - 1
+        - 2
+        - 3
+        - 4
+        example: 4
+        type: integer
+      longitude:
+        type: number
+      name:
+        example: Gambir
+        type: string
+      postal_code:
+        description: PostalCode is set on villages (level 4).
+        example: "10110"
+        type: string
+    type: object
   RegisterRequest:
     properties:
       email:
@@ -801,7 +846,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: The first address becomes the default. At most 10 addresses.
+      description: The first address becomes the default. At most 20 addresses. Region
+        names and, when empty, the postal code come from region_code.
       parameters:
       - description: Address
         in: body
@@ -1738,6 +1784,53 @@ paths:
       summary: Get product by slug
       tags:
       - Products
+  /v1/regions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RegionListResponse'
+              type: object
+      summary: List provinces
+      tags:
+      - Regions
+  /v1/regions/{code}/children:
+    get:
+      description: Cities under a province, districts under a city, villages under
+        a district. Villages carry their postal code.
+      parameters:
+      - description: Region code
+        example: 31.71.01
+        in: path
+        name: code
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RegionListResponse'
+              type: object
+        "404":
+          description: REGION_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List the regions under a region
+      tags:
+      - Regions
 securityDefinitions:
   BearerAuth:
     description: 'Customer session: "Bearer <token>" from /v1/auth/login. Admin endpoints
