@@ -34,6 +34,8 @@ const (
 	TooManyAttempts     = "TOO_MANY_ATTEMPTS"
 	AddressNotFound     = "ADDRESS_NOT_FOUND"
 	AddressLimitReached = "ADDRESS_LIMIT_REACHED"
+	// AddressPinRequired: a saved address has no map pin and cannot be shipped to yet.
+	AddressPinRequired = "ADDRESS_PIN_REQUIRED"
 
 	// Regions (RFC 0007)
 	RegionNotFound = "REGION_NOT_FOUND"
@@ -87,6 +89,7 @@ var codeMap = map[string]int{
 	TooManyAttempts:     http.StatusTooManyRequests,
 	AddressNotFound:     http.StatusNotFound,
 	AddressLimitReached: http.StatusConflict,
+	AddressPinRequired:  http.StatusUnprocessableEntity,
 
 	RegionNotFound: http.StatusNotFound,
 

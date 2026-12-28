@@ -67,7 +67,8 @@ func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	uc := newUC()
 	ctx := context.Background()
 	_, err := uc.SaveSettings(ctx, entity.ShippingSettings{
-		Origin:          entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. Contoh 1"},
+		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. Contoh 1",
+			Latitude: fp(-6.87), Longitude: fp(107.59)},
 		EnabledCouriers: []string{"kilat", "kilat"},
 		StoreCourier: entity.StoreCourier{Enabled: true, MaxWeightGram: 10000, Zones: []entity.StoreCourierZone{
 			{RegionCode: "32.73", Price: rp(10000), Etd: "Hari ini"},
@@ -132,6 +133,9 @@ func TestSaveSettingsRejects(t *testing.T) {
 			{RegionCode: "32", Price: decimal.RequireFromString("1000.5")}}}},
 		"pickup without address": {Pickup: entity.StorePickup{Enabled: true}},
 		"origin not a village":   {Origin: entity.ShippingOrigin{RegionCode: "32.73"}},
+		"origin without pin":     {Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001"}},
+		"origin pin abroad": {Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001",
+			Latitude: fp(35.6), Longitude: fp(139.7)}},
 	}
 	for name, in := range cases {
 		if _, err := uc.SaveSettings(context.Background(), in); codeOf(err) != apperror.ValidationFailed {
@@ -147,3 +151,5 @@ func TestNoOriginSkipsProvider(t *testing.T) {
 		t.Fatalf("nothing configured should quote nothing: %+v, %v", opts, err)
 	}
 }
+
+func fp(v float64) *float64 { return &v }

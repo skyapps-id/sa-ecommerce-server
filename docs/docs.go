@@ -2487,6 +2487,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
+                    },
+                    "422": {
+                        "description": "ADDRESS_PIN_REQUIRED (details: address_id): the saved address has no map pin",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
                     }
                 }
             }

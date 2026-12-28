@@ -73,8 +73,9 @@ func (u *Usecase) loadCart(ctx context.Context, tx *gorm.DB, owner usecase.CartO
 	return &cartState{cart: cart, lines: lines, subtotal: view.Subtotal(), weight: view.WeightGram()}, nil
 }
 
-// destination resolves where the order goes; nil for pick-up.
-func (u *Usecase) destination(ctx context.Context, customerID string, d *usecase.Destination) (*entity.Address, error) {
+// destination resolves where the order goes; nil for pick-up. An order needs
+// the map pin (couriers and distance-based fees use it); a quote does not.
+func (u *Usecase) destination(ctx context.Context, customerID string, d *usecase.Destination, needPin bool) (*entity.Address, error) {
 	if d == nil {
 		return nil, nil
 	}
@@ -82,12 +83,20 @@ func (u *Usecase) destination(ctx context.Context, customerID string, d *usecase
 		if customerID == "" {
 			return nil, apperror.New(apperror.AddressNotFound, "address not found")
 		}
-		return u.Accounts.FindAddress(ctx, customerID, d.AddressID)
+		a, err := u.Accounts.FindAddress(ctx, customerID, d.AddressID)
+		if err != nil {
+			return nil, err
+		}
+		if needPin && (a.Latitude == nil || a.Longitude == nil) {
+			return nil, apperror.New(apperror.AddressPinRequired, "pin this address on the map before shipping to it").
+				WithDetails(map[string]string{"address_id": a.ID})
+		}
+		return a, nil
 	}
 	if d.Address == nil {
 		return nil, invalid("address", "required")
 	}
-	a, err := u.Accounts.CheckAddress(ctx, *d.Address)
+	a, err := u.Accounts.CheckAddress(ctx, *d.Address, needPin)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +115,7 @@ func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usec
 	if err != nil {
 		return nil, wrap(ctx, "failed to read cart", err)
 	}
-	addr, err := u.destination(ctx, owner.CustomerID, dest)
+	addr, err := u.destination(ctx, owner.CustomerID, dest, false)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +146,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	pickup := in.CourierCode == entity.CourierPickup
 	var addr *entity.Address
 	if !pickup {
-		if addr, err = u.destination(ctx, in.Owner.CustomerID, &in.Destination); err != nil {
+		if addr, err = u.destination(ctx, in.Owner.CustomerID, &in.Destination, true); err != nil {
 			return nil, err
 		}
 	}

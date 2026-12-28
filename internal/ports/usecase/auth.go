@@ -35,7 +35,8 @@ type AccountUsecase interface {
 	DeleteAddress(ctx context.Context, customerID, id string) error
 	// CheckAddress cleans an address without saving it (guest checkout); the
 	// label is not required.
-	CheckAddress(ctx context.Context, in entity.Address) (entity.Address, error)
+	// CheckAddress validates an address typed at checkout; needPin makes the map pin required.
+	CheckAddress(ctx context.Context, in entity.Address, needPin bool) (entity.Address, error)
 	// FindAddress returns one of the customer's saved addresses.
 	FindAddress(ctx context.Context, customerID, id string) (*entity.Address, error)
 }

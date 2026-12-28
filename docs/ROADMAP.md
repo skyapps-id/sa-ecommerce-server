@@ -153,7 +153,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Admin: halaman login, guard route (kembali ke halaman asal), menu akun + logout
 - [x] Front: login, daftar, akun (profil, password), alamat tersimpan — id & en, `noindex`
 - [x] Front: halaman katalog jadi `private` saat login (`Vary: Cookie`)
-- [x] Front alamat (RFC 0007): daftar + dialog Tambah Alamat Baru, label cepat, pilih wilayah bertingkat, kode pos otomatis, peta Leaflet; layar penuh di HP
+- [x] Front alamat (RFC 0007): daftar + dialog Tambah Alamat Baru, label cepat, pilih wilayah bertingkat, kode pos otomatis, peta MapLibre (OSM) dengan pin wajib; layar penuh di HP
 - [x] Uji di browser: admin & front (headless Chrome), alamat di HP 390px & desktop
 
 ## M3 — Keranjang & Checkout

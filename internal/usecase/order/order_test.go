@@ -253,9 +253,12 @@ func (f fakePayments) FinishNotification(context.Context, string, time.Time, str
 
 type fakeAccounts struct{ usecase.AccountUsecase }
 
-func (fakeAccounts) CheckAddress(_ context.Context, a entity.Address) (entity.Address, error) {
+func (fakeAccounts) CheckAddress(_ context.Context, a entity.Address, needPin bool) (entity.Address, error) {
 	if a.RegionCode == "" {
 		return a, apperror.New(apperror.ValidationFailed, "invalid region_code")
+	}
+	if needPin && a.Latitude == nil {
+		return a, apperror.New(apperror.ValidationFailed, "invalid latitude")
 	}
 	a.City = "Kota Bandung"
 	return a, nil
@@ -319,7 +322,8 @@ func (f *fixture) input(key string) usecase.CheckoutInput {
 		Owner:       usecase.CartOwner{Token: cartToken},
 		ContactName: "Budi", Email: "Budi@Example.com", Phone: "0812-3456-7890",
 		Destination: usecase.Destination{Address: &entity.Address{RecipientName: "Budi", Phone: "081234567890",
-			AddressLine: "Jl. Mawar 1", RegionCode: "32.73.01.1001", PostalCode: "40153"}},
+			AddressLine: "Jl. Mawar 1", RegionCode: "32.73.01.1001", PostalCode: "40153",
+			Latitude: ptr(-6.87), Longitude: ptr(107.59)}},
 		CourierCode: "kilat", ServiceCode: "REG", ExpectedTotal: rp(143000),
 		IdempotencyKey: key, Locale: "en",
 	}
@@ -413,6 +417,9 @@ func TestPlaceRejects(t *testing.T) {
 		"unknown courier": {func(_ *fixture, in *usecase.CheckoutInput) { in.CourierCode = "jne" }, apperror.ShippingUnavailable},
 		"no address": {func(_ *fixture, in *usecase.CheckoutInput) {
 			in.Destination = usecase.Destination{}
+		}, apperror.ValidationFailed},
+		"no pin": {func(_ *fixture, in *usecase.CheckoutInput) {
+			in.Destination.Address.Latitude, in.Destination.Address.Longitude = nil, nil
 		}, apperror.ValidationFailed},
 		"empty cart":   {func(f *fixture, _ *usecase.CheckoutInput) { f.w.items = nil }, apperror.CartEmpty},
 		"out of stock": {func(f *fixture, _ *usecase.CheckoutInput) { f.w.variants[f.v2].StockReserved = 1 }, apperror.CartNotReady},
@@ -563,3 +570,5 @@ func TestOrderNo(t *testing.T) {
 		t.Fatalf("order no = %q", no)
 	}
 }
+
+func ptr(v float64) *float64 { return &v }

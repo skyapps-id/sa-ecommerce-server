@@ -2939,6 +2939,11 @@ paths:
             SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT'
           schema:
             $ref: '#/definitions/ErrorResponse'
+        "422":
+          description: 'ADDRESS_PIN_REQUIRED (details: address_id): the saved address
+            has no map pin'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Place the order

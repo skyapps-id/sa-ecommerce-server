@@ -62,7 +62,8 @@ func strp(s string) *string { return &s }
 
 func address(label string) entity.Address {
 	return entity.Address{Label: label, RecipientName: "Budi", Phone: "0812 3456 7890",
-		AddressLine: "Jl. Merdeka No. 1", RegionCode: regionfake.Village}
+		AddressLine: "Jl. Merdeka No. 1", RegionCode: regionfake.Village,
+		Latitude: fp(-6.17), Longitude: fp(106.81)}
 }
 
 func fp(v float64) *float64 { return &v }
@@ -217,7 +218,8 @@ func TestAddressValidation(t *testing.T) {
 		{"region_code", func(a *entity.Address) { a.RegionCode = "" }},
 		{"region_code", func(a *entity.Address) { a.RegionCode = "31.71.01" }},
 		{"region_code", func(a *entity.Address) { a.RegionCode = "31.71.01.9999" }},
-		{"latitude", func(a *entity.Address) { a.Latitude = fp(-6.2) }},
+		{"latitude", func(a *entity.Address) { a.Longitude = nil }},
+		{"latitude", func(a *entity.Address) { a.Latitude, a.Longitude = nil, nil }},
 		{"latitude", func(a *entity.Address) { a.Latitude, a.Longitude = fp(35.6), fp(139.7) }},
 		{"longitude", func(a *entity.Address) { a.Latitude, a.Longitude = fp(-6.2), fp(150) }},
 	}
@@ -255,7 +257,7 @@ func TestAddressTakesRegionNamesAndPostalCode(t *testing.T) {
 	in = address("Kantor")
 	in.ID, in.PostalCode = a.ID, "10151"
 	a, err = e.uc.UpdateAddress(ctx, c.ID, in)
-	if err != nil || a.PostalCode != "10151" || a.Latitude != nil {
+	if err != nil || a.PostalCode != "10151" || *a.Latitude != -6.17 {
 		t.Fatalf("update = %+v, %v", a, err)
 	}
 }

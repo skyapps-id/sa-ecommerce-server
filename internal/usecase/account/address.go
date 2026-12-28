@@ -31,7 +31,7 @@ func (u *Usecase) ListAddresses(ctx context.Context, customerID string) ([]entit
 // CreateAddress makes the first address the default; a new default replaces
 // the old one.
 func (u *Usecase) CreateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error) {
-	a, err := u.cleanAddress(ctx, in)
+	a, err := u.cleanAddress(ctx, in, true)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func (u *Usecase) UpdateAddress(ctx context.Context, customerID string, in entit
 	if !validID(in.ID) {
 		return nil, errAddressNotFound()
 	}
-	a, err := u.cleanAddress(ctx, in)
+	a, err := u.cleanAddress(ctx, in, true)
 	if err != nil {
 		return nil, err
 	}
@@ -136,11 +136,11 @@ func (u *Usecase) DeleteAddress(ctx context.Context, customerID, id string) erro
 	return wrap(ctx, "failed to delete address", err)
 }
 
-func (u *Usecase) CheckAddress(ctx context.Context, in entity.Address) (entity.Address, error) {
+func (u *Usecase) CheckAddress(ctx context.Context, in entity.Address, needPin bool) (entity.Address, error) {
 	if strings.TrimSpace(in.Label) == "" {
 		in.Label = "Checkout"
 	}
-	a, err := u.cleanAddress(ctx, in)
+	a, err := u.cleanAddress(ctx, in, needPin)
 	a.ID, a.CustomerID, a.IsDefault = "", "", false
 	return a, err
 }
@@ -203,7 +203,8 @@ type textField struct {
 
 // cleanAddress trims and checks the input, and takes the region names and,
 // when none was given, the postal code from the village (RFC 0007).
-func (u *Usecase) cleanAddress(ctx context.Context, in entity.Address) (entity.Address, error) {
+// cleanAddress checks an address; needPin makes the map pin required.
+func (u *Usecase) cleanAddress(ctx context.Context, in entity.Address, needPin bool) (entity.Address, error) {
 	a := in
 	fields := []textField{
 		{"label", &a.Label, 30, true},
@@ -242,7 +243,7 @@ func (u *Usecase) cleanAddress(ctx context.Context, in entity.Address) (entity.A
 	if !isPostalCode(a.PostalCode) {
 		return a, invalid("postal_code", "5 digits")
 	}
-	return a, cleanPin(&a)
+	return a, cleanPin(&a, needPin)
 }
 
 // fillRegion copies the names of the village and its ancestors onto a and
@@ -277,13 +278,16 @@ const (
 	minLng, maxLng = 94.5, 141.5
 )
 
-// cleanPin needs both coordinates or neither, inside Indonesia, kept to six
-// decimals (about 10 cm).
-func cleanPin(a *entity.Address) error {
+// cleanPin needs both coordinates or neither (both when needPin), inside
+// Indonesia, kept to six decimals (about 10 cm).
+func cleanPin(a *entity.Address, needPin bool) error {
 	if (a.Latitude == nil) != (a.Longitude == nil) {
 		return invalid("latitude", "set both latitude and longitude, or neither")
 	}
 	if a.Latitude == nil {
+		if needPin {
+			return invalid("latitude", "required: pin the address on the map")
+		}
 		return nil
 	}
 	lat, lng := *a.Latitude, *a.Longitude

@@ -6,6 +6,7 @@ package shipping
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -173,8 +174,14 @@ func (u *Usecase) clean(ctx context.Context, in entity.ShippingSettings) (entity
 	if o.PostalCode != "" && !isPostalCode(o.PostalCode) {
 		return s, invalid("origin.postal_code", "5 digits")
 	}
-	if (o.Latitude == nil) != (o.Longitude == nil) {
-		return s, invalid("origin.latitude", "set both latitude and longitude, or neither")
+	// Carriers collect here and distance-based fees start here: a set origin needs its pin.
+	if (o.Latitude == nil) != (o.Longitude == nil) || (o.RegionCode != "" && o.Latitude == nil) {
+		return s, invalid("origin.latitude", "required: pin the store on the map")
+	}
+	if o.Latitude == nil {
+		// No origin yet: nothing more to check.
+	} else if lat, lng := *o.Latitude, *o.Longitude; math.IsNaN(lat) || lat < -11.5 || lat > 6.5 || math.IsNaN(lng) || lng < 94.5 || lng > 141.5 {
+		return s, invalid("origin.latitude", "outside Indonesia")
 	}
 
 	// Provider couriers: only codes the provider knows, once each.

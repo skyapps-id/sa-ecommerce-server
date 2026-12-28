@@ -24,7 +24,7 @@ Di RFC 0006, alamat diketik bebas: kecamatan, kota, provinsi, dan kode pos. Akib
 - Tabel `regions` berisi semua wilayah administrasi beserta kode pos kelurahan dan koordinat pusat provinsi dan kota/kabupaten.
 - Endpoint publik untuk membaca wilayah per tingkat.
 - Alamat menyimpan kode kelurahan. Nama wilayah diisi server dari kode itu, bukan dari input pembeli.
-- Titik lokasi opsional berupa latitude dan longitude, untuk kurir instan.
+- Titik lokasi berupa latitude dan longitude, wajib untuk alamat kirim (lihat W10).
 - Batas alamat naik dari 10 menjadi 20.
 
 ## Bukan Tujuan
@@ -45,9 +45,10 @@ Di RFC 0006, alamat diketik bebas: kecamatan, kota, provinsi, dan kode pos. Akib
 | W4 | Alamat menyimpan `region_code` (kode kelurahan) dan salinan nama `province`, `city`, `district`, `village`. Kalau nanti data wilayah diperbarui, alamat lama tetap terbaca. Karena itu `region_code` sengaja tidak memakai FK. |
 | W5 | Kode pos boleh dikosongkan. Kalau kosong, server memakai kode pos kelurahan. Pembeli boleh mengubahnya karena satu kelurahan kadang punya lebih dari satu kode pos. |
 | W6 | Titik lokasi `latitude` dan `longitude` bertipe `numeric(9,6)`. Keduanya diisi atau keduanya kosong, dan harus berada di dalam kotak batas Indonesia (lintang −11,5 sampai 6,5; bujur 94,5 sampai 141,5). |
-| W7 | Peta memakai Leaflet. Alamat tile diatur dengan `PUBLIC_MAP_TILE_URL`; nilai bawaannya OpenStreetMap, yang hanya untuk pengembangan. Produksi butuh penyedia tile (MapTiler, Stadia, dan sejenisnya) karena kebijakan tile OSM tidak mengizinkan pemakaian besar. Peta dimuat hanya saat dibuka, lalu diarahkan ke koordinat kota/kabupaten yang dipilih. |
+| W7 | Peta memakai MapLibre GL dengan data OpenStreetMap. Gaya peta diatur lewat `PUBLIC_MAP_STYLE_URL`; nilai bawaannya OpenFreeMap (`https://tiles.openfreemap.org/styles/liberty`), yang gratis tanpa kunci API. Kalau perlu, nilainya bisa diganti ke penyedia lain (MapTiler, Stadia, atau server tile sendiri). Peta dimuat hanya saat dibuka, lalu diarahkan ke koordinat kota/kabupaten yang dipilih. |
 | W8 | Untuk ongkir (RFC 0004), API tarif Biteship menerima kode pos tujuan, dan koordinat untuk kurir instan. Jadi tujuan pengiriman cukup diambil dari alamat, dan endpoint `/v1/shipping/areas` kemungkinan tidak perlu. Kolom `area_id` tetap ada untuk berjaga-jaga. |
 | W9 | Batas 20 alamat per akun. |
+| W10 | Pin peta wajib. Membuat atau mengubah alamat tanpa pin dijawab `VALIDATION_FAILED` (detail `latitude`). Alamat lama tanpa pin tetap tersimpan, tetapi checkout yang memakainya dijawab `ADDRESS_PIN_REQUIRED` (422, detail `address_id`) sampai pembeli menandainya. Hitung ongkir tetap jalan tanpa pin. Alamat asal toko juga wajib punya pin begitu wilayahnya diisi. |
 
 ### Model data
 
@@ -88,7 +89,7 @@ Body alamat (`POST`/`PUT /v1/account/addresses`) sekarang berisi `region_code`, 
 
 - **API area Biteship sebagai satu-satunya sumber wilayah.** Ini membuat alamat bergantung pada akun Biteship dan kuotanya. Selain itu, area Biteship tidak berjenjang sampai kelurahan.
 - **API wilayah pihak ketiga yang dipanggil langsung dari browser.** Ada risiko layanannya mati atau terkena batas pemakaian. Data statis ±4 MB di DB lebih andal.
-- **Google Maps.** Butuh API key berbayar. Leaflet dengan tile yang bisa diganti tidak mengikat ke vendor tertentu.
+- **Google Maps.** Butuh API key berbayar. MapLibre GL dengan gaya peta yang bisa diganti tidak mengikat ke vendor tertentu. Leaflet juga sempat dipakai, lalu diganti MapLibre (vektor, lebih tajam, dan rotasi/zoom halus di HP).
 
 ## Dampak
 
