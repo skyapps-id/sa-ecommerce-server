@@ -1,6 +1,6 @@
 # RFC — SA E-commerce
 
-Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain sistem e-commerce.
+Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain sistem e-commerce. Progres implementasi dilacak di [ROADMAP](../ROADMAP.md).
 
 ## Proses
 
@@ -26,3 +26,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0001](0001-ecommerce-foundation.md) | Fondasi Sistem E-commerce | Draft |
 | [0002](0002-server-code-structure.md) | Struktur Kode & Konvensi Server | Accepted |
 | [0003](0003-ui-stack-structure.md) | Stack & Struktur UI | Accepted |
+| [0004](0004-core-commerce-flow.md) | Alur Bisnis Inti (Katalog sampai Pengiriman) | Draft |

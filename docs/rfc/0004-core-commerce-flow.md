@@ -1,0 +1,298 @@
+# RFC 0004: Alur Bisnis Inti (Katalog sampai Pengiriman)
+
+- **Status:** Draft
+- **Penulis:**
+- **Tanggal:** 2026-12-28
+- **Terkait:** RFC 0001 (domain & status pesanan), RFC 0002 (konvensi server), RFC 0003 (UI); [ROADMAP](../ROADMAP.md)
+
+## Ringkasan
+
+RFC ini merinci alur bisnis inti toko: produk dan varian, stok, keranjang, checkout, pesanan, pembayaran, dan pengiriman. Isinya mencakup model data, aturan bisnis, transisi status, dan daftar endpoint. Tujuannya agar server dan UI bisa dikerjakan per modul dengan kontrak yang sama.
+
+Auth (login admin dan customer) dibahas di RFC terpisah. RFC ini hanya mengasumsikan ada `customer_id` opsional dan endpoint admin yang dilindungi.
+
+## Asumsi
+
+Asumsi ini dipakai sampai diputuskan lain. Kalau ada yang berubah, cukup ubah baris di tabel ini beserta bagian yang terdampak.
+
+| # | Asumsi | Dampak kalau diubah |
+|---|---|---|
+| A1 | **Single seller.** Satu toko, satu gudang/alamat asal pengiriman. | Marketplace butuh tabel `sellers` dan pesanan dipecah per seller. |
+| A2 | **Uang disimpan sebagai `BIGINT` rupiah** (`int64` di Go, `number` di TS). Rupiah tidak memakai sen. Menutup pertanyaan no. 2 di RFC 0002. | Semua kolom harga, total, dan pembayaran. |
+| A3 | **Setiap produk punya minimal satu varian.** Produk tanpa pilihan (ukuran/warna) punya satu varian default. Harga, berat, dan stok ada di varian. | Query katalog dan keranjang. |
+| A4 | **Guest boleh checkout** dengan nama, email, dan nomor HP. Akun customer opsional. | Order wajib punya `customer_id`, alur checkout jadi butuh login. |
+| A5 | **Pembayaran memakai Midtrans Snap** (VA, e-wallet, QRIS, kartu dalam satu halaman). | Ganti adapter `payment` (mis. Xendit). Model data tetap. |
+| A6 | **Ongkir memakai Biteship** (tarif banyak kurir lewat satu API). Resi diinput manual oleh admin di MVP. | Ganti adapter `shipping` (mis. RajaOngkir). |
+| A7 | Harga sudah termasuk pajak. Belum ada voucher atau diskon di MVP, tapi kolom `discount` disiapkan. | Perhitungan total di checkout. |
+| A8 | Batas waktu bayar **24 jam**, sama dengan masa berlaku transaksi Midtrans. | Worker kedaluwarsa dan konfigurasi Midtrans. |
+
+## Gambaran Alur
+
+```
+Admin                         Pembeli (front)                    Sistem
+─────                         ───────────────                    ──────
+Buat kategori & produk  ──►   Lihat katalog / cari
+Atur varian, harga, stok      Tambah ke keranjang
+                              Isi alamat, pilih kurir   ──►  Hitung ongkir (Biteship)
+                              Buat pesanan              ──►  Reservasi stok, order PENDING_PAYMENT
+                              Bayar (Midtrans Snap)     ──►  Webhook: PAID, stok dipotong
+Proses pesanan (PROCESSING)
+Input resi (SHIPPED)    ──►   Lacak pesanan
+Tandai diterima (DELIVERED)                             ──►  Otomatis COMPLETED setelah 3 hari
+                                                        ──►  Tidak dibayar 24 jam: EXPIRED, stok dilepas
+```
+
+## 1. Katalog
+
+### Model data
+
+```
+products
+  id               uuid PK
+  category_id      uuid FK categories (RESTRICT)
+  name             text
+  slug             text UNIQUE
+  description      text            -- markdown/HTML yang sudah disanitasi
+  status           text            -- draft | active | archived
+  option_names     jsonb           -- mis. ["Ukuran","Warna"], maksimal 3, [] untuk varian default
+  created_at, updated_at
+
+product_variants
+  id               uuid PK
+  product_id       uuid FK products (CASCADE)
+  sku              text UNIQUE
+  options          jsonb           -- mis. {"Ukuran":"M","Warna":"Merah"}, {} untuk varian default
+  price            bigint          -- rupiah, > 0
+  compare_at_price bigint NULL     -- harga coret, harus > price
+  weight_gram      int             -- > 0, dipakai untuk ongkir
+  stock_on_hand    int             -- stok fisik
+  stock_reserved   int             -- dipesan tapi belum dibayar
+  is_active        bool
+  sort_order       int
+  created_at, updated_at
+  CHECK (stock_reserved >= 0 AND stock_on_hand >= stock_reserved)
+  UNIQUE (product_id, options)
+
+product_images
+  id, product_id FK (CASCADE), variant_id FK NULL, object_key, url, alt, sort_order, created_at
+```
+
+### Aturan
+
+- Slug dibuat dari nama, sama seperti kategori. Slug bentrok menghasilkan `409 PRODUCT_SLUG_TAKEN`.
+- Produk tampil di front hanya jika `status = active`, punya minimal satu varian aktif, dan kategorinya aktif.
+- Stok tersedia dihitung sebagai `stock_on_hand - stock_reserved`. Front hanya menampilkan "tersedia/habis/sisa sedikit", bukan angka pasti.
+- Produk yang pernah dipesan tidak boleh dihapus, hanya di-`archived`. Histori pesanan memakai snapshot (lihat bagian 4).
+- Gambar disimpan di object storage S3-compatible. Server menerima upload multipart, memvalidasi tipe (JPEG/PNG/WebP) dan ukuran (maks 5 MB), lalu menyimpan `object_key`.
+
+## 2. Stok
+
+Setiap perubahan stok dicatat di ledger agar bisa diaudit:
+
+```
+stock_movements
+  id, variant_id FK, delta_on_hand int, delta_reserved int,
+  reason text      -- adjustment | order_reserve | order_commit | order_release
+  ref_type, ref_id -- mis. ("order", <order_id>)
+  note, actor_id NULL, created_at
+```
+
+| Kejadian | on_hand | reserved |
+|---|---|---|
+| Admin menambah/mengurangi stok | ± n | 0 |
+| Pesanan dibuat | 0 | + qty |
+| Pesanan dibayar | − qty | − qty |
+| Pesanan batal/kedaluwarsa sebelum bayar | 0 | − qty |
+| Pesanan batal setelah bayar (refund) | + qty (kalau barang kembali) | 0 |
+
+Reservasi dilakukan dengan update bersyarat di dalam transaksi pembuatan pesanan. Tidak ada read-then-write:
+
+```sql
+UPDATE product_variants
+SET stock_reserved = stock_reserved + $qty
+WHERE id = $id AND is_active AND stock_on_hand - stock_reserved >= $qty;
+-- 0 baris terpengaruh → OUT_OF_STOCK, seluruh transaksi di-rollback
+```
+
+Varian diproses berurutan menurut `id` untuk menghindari deadlock antar checkout.
+
+## 3. Keranjang
+
+```
+carts       id, token text UNIQUE, customer_id NULL, expires_at, created_at, updated_at
+cart_items  id, cart_id FK (CASCADE), variant_id FK, quantity int (1..99), created_at, updated_at
+            UNIQUE (cart_id, variant_id)
+```
+
+- Keranjang disimpan di server. Guest diidentifikasi dengan `token` acak (32 byte).
+- Front menyimpan token di cookie `httpOnly` miliknya sendiri, lalu meneruskannya ke API lewat header `X-Cart-Token` dari `+page.server.ts`/form action. Token tidak pernah dibaca JavaScript di browser.
+- Keranjang hanya menyimpan `variant_id` dan jumlah. Harga dan stok selalu dibaca ulang dari katalog saat keranjang ditampilkan, dan item yang bermasalah (habis, nonaktif, stok kurang) ditandai.
+- Masa berlaku 30 hari sejak update terakhir. Saat customer login, keranjang guest digabung ke keranjang akunnya (jumlah dijumlahkan, dibatasi stok).
+
+## 4. Checkout & Pesanan
+
+### Langkah checkout
+
+1. **Kontak & alamat.** Nama, email, HP, alamat lengkap, dan area tujuan (dari pencarian area Biteship).
+2. **Pilih kurir.** Server menghitung total berat dari keranjang lalu meminta tarif ke Biteship.
+3. **Review & buat pesanan.** `POST /v1/checkout/orders` dengan header `Idempotency-Key`.
+4. **Bayar.** Respons berisi `snap_token`/`redirect_url` Midtrans.
+
+Saat membuat pesanan, server **menghitung ulang semuanya** dan tidak percaya angka dari klien: harga varian, ongkir (tarif diambil ulang dan dicocokkan dengan kurir yang dipilih), dan total. Kalau harga berubah sejak keranjang ditampilkan, server menolak dengan `409 PRICE_CHANGED` dan UI menampilkan harga baru.
+
+Dalam satu transaksi: reservasi stok → insert `orders` + `order_items` → catat `stock_movements` → kosongkan keranjang. Pembuatan transaksi Midtrans dilakukan setelah commit. Kalau gagal, pesanan tetap ada dan pembeli bisa mencoba bayar lagi dari halaman pesanan.
+
+### Model data
+
+```
+orders
+  id               uuid PK
+  order_no         text UNIQUE     -- SA-YYMMDD-XXXXX (5 karakter acak base32, tanpa huruf ambigu)
+  customer_id      uuid NULL
+  access_token     text            -- untuk guest membuka halaman pesanan dari link email
+  status           text
+  contact_name, email, phone
+  shipping_address jsonb           -- snapshot alamat + area id
+  courier_code, courier_service, shipping_etd
+  subtotal, shipping_cost, discount, total   bigint
+  total_weight_gram int
+  note             text
+  idempotency_key  text UNIQUE
+  expires_at, paid_at, shipped_at, delivered_at, completed_at, cancelled_at  timestamptz NULL
+  cancel_reason    text
+  created_at, updated_at
+
+order_items
+  id, order_id FK (CASCADE), product_id, variant_id,
+  product_name, variant_label, sku, image_url,   -- snapshot
+  price bigint, quantity int, weight_gram int, line_total bigint
+
+order_status_histories
+  id, order_id FK, from_status, to_status, actor text (system|admin|customer), actor_id NULL, note, created_at
+```
+
+### Status & transisi
+
+```
+PENDING_PAYMENT ──► PAID ──► PROCESSING ──► SHIPPED ──► DELIVERED ──► COMPLETED
+       │              │           │
+       ├──► EXPIRED   └───────────┴──► CANCELLED (refund manual)
+       └──► CANCELLED
+```
+
+| Dari | Ke | Oleh | Efek |
+|---|---|---|---|
+| PENDING_PAYMENT | PAID | sistem (webhook) | Stok dipotong (commit), `paid_at` |
+| PENDING_PAYMENT | EXPIRED | sistem (worker/webhook) | Reservasi dilepas |
+| PENDING_PAYMENT | CANCELLED | customer/admin | Reservasi dilepas, transaksi Midtrans dibatalkan |
+| PAID | PROCESSING | admin | — |
+| PAID, PROCESSING | CANCELLED | admin | Refund manual, stok dikembalikan opsional |
+| PROCESSING | SHIPPED | admin (input resi) | Buat `shipments`, `shipped_at` |
+| SHIPPED | DELIVERED | admin | `delivered_at` |
+| DELIVERED | COMPLETED | sistem (3 hari) / customer | `completed_at` |
+
+Transisi di luar tabel ini ditolak dengan `409 ORDER_INVALID_TRANSITION`. Aturan transisi ditulis sebagai fungsi murni di `entity` dan wajib punya unit test. Update status memakai `WHERE status = <status lama>` agar dua proses tidak bisa mengubah pesanan yang sama bersamaan.
+
+### Worker
+
+Worker berjalan di dalam proses server (ticker tiap 1 menit), tanpa queue eksternal di MVP:
+
+- Pesanan `PENDING_PAYMENT` dengan `expires_at < now()` diubah ke EXPIRED. Query memakai `FOR UPDATE SKIP LOCKED LIMIT 100` agar aman kalau server berjalan lebih dari satu instance.
+- Pesanan `DELIVERED` lebih dari 3 hari diubah ke COMPLETED.
+
+## 5. Pembayaran
+
+```
+payments
+  id, order_id FK, provider text ('midtrans'), provider_ref text,   -- transaction_id
+  method text NULL, amount bigint, status text,                    -- pending | paid | failed | expired | refunded
+  snap_token, redirect_url, paid_at, created_at, updated_at
+  UNIQUE (provider, provider_ref)
+
+payment_notifications
+  id, provider, provider_ref, payload jsonb, signature_valid bool, processed_at NULL, created_at
+```
+
+- Webhook `POST /v1/payments/midtrans/notifications` mencatat payload mentah ke `payment_notifications` sebelum diproses.
+- Signature diverifikasi (`SHA512(order_id + status_code + gross_amount + server_key)`), lalu status dicek ulang ke API Midtrans. Payload webhook tidak dipercaya mentah-mentah.
+- `gross_amount` harus sama dengan `orders.total`. Kalau berbeda, pembayaran ditolak dan dicatat.
+- Pemrosesan idempoten: notifikasi yang sama boleh datang berkali-kali, transisi status yang sudah terjadi diabaikan.
+- **Bayar terlambat** (pesanan sudah EXPIRED): kalau stok masih cukup, reservasi dibuat ulang dan pesanan menjadi PAID. Kalau tidak, pembayaran dicatat sebagai `paid`, pesanan tetap EXPIRED, dan pesanan muncul di daftar "perlu refund" di admin.
+- Kredensial Midtrans (server key, mode sandbox/production) diatur lewat env.
+
+## 6. Pengiriman
+
+```
+shipments
+  id, order_id FK UNIQUE, courier_code, courier_service, tracking_no,
+  status text (shipped | delivered), shipped_at, delivered_at, created_at, updated_at
+```
+
+- Alamat asal (area Biteship, alamat, kontak) disimpan di pengaturan toko yang bisa diubah admin.
+- MVP: tarif dari Biteship, resi diinput manual oleh admin. Pembuatan order kurir otomatis dan pelacakan lewat webhook Biteship menyusul.
+
+## 7. Endpoint
+
+Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan dilindungi middleware auth (RFC auth). Endpoint tulis kategori yang sekarang ada di `/v1/categories` ikut dipindah ke `/v1/admin/categories`, sedangkan GET tetap publik.
+
+### Publik
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/v1/categories/slug/:slug` | Detail kategori untuk halaman `/kategori/[slug]` |
+| GET | `/v1/products` | Filter `category`, `q`, `sort` (terbaru, termurah, termahal), pagination |
+| GET | `/v1/products/slug/:slug` | Detail produk + varian + gambar |
+| POST | `/v1/carts` | Buat keranjang, mengembalikan token |
+| GET | `/v1/carts/current` | Header `X-Cart-Token` |
+| PUT | `/v1/carts/current/items/:variant_id` | Set jumlah (0 berarti hapus) |
+| GET | `/v1/shipping/areas?q=` | Cari area tujuan |
+| POST | `/v1/checkout/shipping-rates` | Tarif untuk keranjang + area tujuan |
+| POST | `/v1/checkout/orders` | Buat pesanan, header `Idempotency-Key` |
+| GET | `/v1/orders/:order_no` | Guest: `?token=`, customer: dari sesi |
+| POST | `/v1/orders/:order_no/payment` | Buat ulang transaksi bayar kalau yang lama gagal |
+| POST | `/v1/orders/:order_no/cancel` | Hanya saat PENDING_PAYMENT |
+| POST | `/v1/payments/midtrans/notifications` | Webhook, tanpa auth, diverifikasi signature |
+
+### Admin
+
+| Method | Path | Keterangan |
+|---|---|---|
+| CRUD | `/v1/admin/categories` | Pindahan dari route sekarang |
+| CRUD | `/v1/admin/products` | Termasuk status draft/active/archived |
+| CRUD | `/v1/admin/products/:id/variants` | |
+| POST | `/v1/admin/variants/:id/stock-adjustments` | `{delta, note}`, tercatat di ledger |
+| POST | `/v1/admin/uploads/images` | Multipart |
+| GET | `/v1/admin/orders` | Filter status, tanggal, cari order_no/email |
+| GET | `/v1/admin/orders/:id` | Detail + histori status + pembayaran |
+| POST | `/v1/admin/orders/:id/{process,ship,deliver,cancel}` | `ship` menerima `{tracking_no}` |
+| GET/PUT | `/v1/admin/settings/store` | Alamat asal, kontak toko |
+
+### Kode error baru
+
+`PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `VARIANT_NOT_FOUND`, `VARIANT_SKU_TAKEN`, `OUT_OF_STOCK`, `CART_NOT_FOUND`, `CART_EMPTY`, `PRICE_CHANGED`, `SHIPPING_UNAVAILABLE`, `ORDER_NOT_FOUND`, `ORDER_INVALID_TRANSITION`, `IDEMPOTENCY_CONFLICT`, `PAYMENT_SIGNATURE_INVALID`, `PAYMENT_AMOUNT_MISMATCH`. Semua ditambahkan ke `apperror` beserta pesan Indonesianya di `ERROR_MESSAGES`.
+
+## Alternatif yang Dipertimbangkan
+
+- **Stok terpisah di tabel `inventories`** (RFC 0001). Ditunda: single gudang (A1) membuat kolom di varian cukup, dan pemindahan ke tabel per gudang nanti cukup satu migrasi.
+- **Reservasi stok saat masuk keranjang.** Ditolak: stok bisa "terkunci" oleh keranjang yang ditinggal. Reservasi baru dibuat saat pesanan dibuat.
+- **Keranjang di localStorage.** Ditolak: tidak bisa divalidasi server dan tidak ikut saat pindah perangkat setelah login.
+- **Queue eksternal (Redis/RabbitMQ) untuk worker.** Belum perlu. Ticker di proses dengan `SKIP LOCKED` cukup sampai volume besar.
+
+## Dampak
+
+- **Keamanan:** harga dihitung ulang di server, signature webhook diverifikasi, token keranjang dan akses pesanan acak dan tidak bisa ditebak, idempotency untuk checkout.
+- **Konsistensi:** reservasi stok bersyarat dalam transaksi mencegah overselling, dan ledger stok bisa direkonsiliasi dengan `stock_on_hand`.
+- **Migrasi:** route tulis kategori pindah ke `/v1/admin/categories`, jadi admin UI dan `@sa-ecommerce/api` ikut diubah.
+- **Operasional:** butuh akun Midtrans dan Biteship (sandbox untuk dev), object storage, dan email untuk notifikasi pesanan guest.
+
+## Pertanyaan Terbuka
+
+1. Konfirmasi asumsi A1 sampai A8, terutama guest checkout (A4), Midtrans (A5), dan Biteship (A6).
+2. Object storage yang dipakai: S3, Cloudflare R2, atau MinIO self-hosted?
+3. Layanan email untuk konfirmasi pesanan (SMTP biasa, Resend, Mailgun)?
+4. Perlukah batas jumlah per produk per pesanan (mis. untuk barang promo)?
+5. Refund: cukup manual di dashboard Midtrans di MVP, atau perlu API refund?
+
+## Rencana Implementasi
+
+Urutan dan progresnya dilacak di [ROADMAP](../ROADMAP.md). Setiap modul dikerjakan sebagai satu slice lengkap mengikuti RFC 0002 (migrasi, entity, repository, usecase + test, handler, swagger, `pnpm gen:api`, lalu UI).

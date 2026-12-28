@@ -99,5 +99,5 @@ Slice **category** (`/v1/categories`) adalah contoh referensi lengkap untuk pola
 ## Pertanyaan Terbuka
 
 1. Auth: JWT + refresh token (license-manager) atau token sesi opaque yang disimpan di DB (SA-POS)?
-2. Uang: `decimal.Decimal` + kolom `numeric` (SA-POS) atau `int64` rupiah (RFC 0001)?
+2. Uang: `decimal.Decimal` + kolom `numeric` (SA-POS) atau `int64` rupiah (RFC 0001)? RFC 0004 mengusulkan `BIGINT` rupiah (asumsi A2).
 3. ~~Kontrak untuk UI: cukup swagger.json hasil swag, atau perlu `api/openapi.yaml` OpenAPI 3?~~ **Diputuskan:** cukup swagger.json, dikonversi otomatis ke tipe TypeScript (RFC 0003).
