@@ -25,7 +25,7 @@ Proyek baru dimulai dari nol. Dibutuhkan kesepakatan awal soal batasan MVP, pemb
 - Marketplace multi-seller.
 - Aplikasi mobile native.
 - Rekomendasi produk berbasis ML.
-- Multi-mata uang / multi-bahasa.
+- Multi-mata uang. (Multi-bahasa id/en masuk MVP lewat RFC 0005.)
 
 ## Desain yang Diusulkan
 

@@ -11,8 +11,10 @@ import (
 	"sa-ecommerce/server/internal/utils"
 )
 
+// SlugTaken reports whether another product uses slug in any language.
 func (r *Repository) SlugTaken(ctx context.Context, tx *gorm.DB, slug, exceptID string) (bool, error) {
-	query := tx.WithContext(ctx).Model(&model.Product{}).Where("slug = ?", slug)
+	cond, args := model.AnySlug("", slug)
+	query := tx.WithContext(ctx).Model(&model.Product{}).Where(cond, args...)
 	if exceptID != "" {
 		query = query.Where("id <> ?", exceptID)
 	}
@@ -39,6 +41,7 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 			"description":  p.Description,
 			"status":       string(p.Status),
 			"option_names": model.JSONStrings(p.OptionNames),
+			"translations": model.ProductTranslations(p.Translations),
 			"updated_at":   clock.Now(),
 		}).Error
 }

@@ -5,6 +5,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
@@ -12,8 +13,9 @@ import (
 // @Description Active products of active categories with at least one active variant.
 // @Tags Products
 // @Produce json
-// @Param category query string false "Category slug, including its sub-categories"
-// @Param q query string false "Name contains"
+// @Param category query string false "Category slug in any language, including its sub-categories"
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Param q query string false "Name contains, in any language"
 // @Param sort query string false "newest (default), price_asc or price_desc"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
@@ -32,13 +34,15 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToPublicProductListResponse(out, page, limit))
+	return response.OK(c, model.ToPublicProductListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Get product by slug
 // @Tags Products
 // @Produce json
+// @Description The slug may be in any language; compare it with slugs to redirect.
 // @Param slug path string true "Product slug"
+// @Param locale query string false "id (default) or en" Enums(id, en)
 // @Success 200 {object} response.SuccessResponse{data=model.PublicProductResponse}
 // @Failure 404 {object} response.ErrorResponse
 // @Router /v1/products/slug/{slug} [get]
@@ -47,5 +51,5 @@ func (h *ProductHandler) PublicGetBySlug(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToPublicProductResponse(out))
+	return response.OK(c, model.ToPublicProductResponse(out, locale.Parse(c.QueryParam("locale"))))
 }

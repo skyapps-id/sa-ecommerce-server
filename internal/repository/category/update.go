@@ -15,11 +15,12 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, c *entity.Category
 		Model(&model.Category{}).
 		Where("id = ?", c.ID).
 		Updates(map[string]any{
-			"parent_id":  c.ParentID,
-			"name":       c.Name,
-			"slug":       c.Slug,
-			"is_active":  c.IsActive,
-			"sort_order": c.SortOrder,
-			"updated_at": clock.Now(),
+			"parent_id":    c.ParentID,
+			"name":         c.Name,
+			"slug":         c.Slug,
+			"is_active":    c.IsActive,
+			"sort_order":   c.SortOrder,
+			"translations": model.CategoryTranslations(c.Translations),
+			"updated_at":   clock.Now(),
 		}).Error
 }

@@ -9,6 +9,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/locale"
 )
 
 func (u *Usecase) Create(ctx context.Context, in entity.Product) (*entity.Product, error) {
@@ -49,10 +50,8 @@ func (u *Usecase) save(ctx context.Context, in *entity.Product, create bool) (*e
 		} else if err != nil {
 			return internal(ctx, "failed to read category", err)
 		}
-		if taken, err := u.products.SlugTaken(ctx, tx, in.Slug, in.ID); err != nil {
-			return internal(ctx, "failed to check product slug", err)
-		} else if taken {
-			return errSlugTaken()
+		if err := u.checkSlugs(ctx, tx, in); err != nil {
+			return err
 		}
 		if err := u.checkSKUs(ctx, tx, in, existing); err != nil {
 			return err
@@ -161,6 +160,32 @@ func (u *Usecase) saveVariants(ctx context.Context, tx *gorm.DB, in *entity.Prod
 				Reason:      entity.StockReasonInitial,
 			}); err != nil {
 				return internal(ctx, "failed to record stock", err)
+			}
+		}
+	}
+	return nil
+}
+
+// checkSlugs refuses a slug, in any language, that another product uses in
+// any language (RFC 0005 L6).
+func (u *Usecase) checkSlugs(ctx context.Context, tx *gorm.DB, in *entity.Product) error {
+	check := func(field, s string) error {
+		taken, err := u.products.SlugTaken(ctx, tx, s, in.ID)
+		if err != nil {
+			return internal(ctx, "failed to check product slug", err)
+		}
+		if taken {
+			return errSlugTaken(field)
+		}
+		return nil
+	}
+	if err := check("slug", in.Slug); err != nil {
+		return err
+	}
+	for _, loc := range locale.Translated {
+		if t, ok := in.Translations[loc]; ok {
+			if err := check("translations."+loc+".slug", t.Slug); err != nil {
+				return err
 			}
 		}
 	}

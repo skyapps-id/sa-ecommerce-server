@@ -10,6 +10,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/slug"
 )
@@ -61,6 +62,9 @@ func normalize(p *entity.Product) error {
 		return invalid("category_id", "must be a uuid")
 	}
 	if err := normalizeOptionNames(p); err != nil {
+		return err
+	}
+	if err := normalizeTranslations(p); err != nil {
 		return err
 	}
 	if err := normalizeVariants(p); err != nil {
@@ -216,4 +220,70 @@ func priceProblem(d decimal.Decimal) string {
 		return "must be between 1 and 1000000000000"
 	}
 	return ""
+}
+
+// normalizeTranslations trims each translation and drops empty ones. Errors
+// are keyed like translations.en.name (RFC 0005).
+func normalizeTranslations(p *entity.Product) error {
+	locs := make([]string, 0, len(p.Translations))
+	for loc := range p.Translations {
+		locs = append(locs, loc)
+	}
+	sort.Strings(locs)
+
+	out := make(map[string]entity.ProductTranslation, len(locs))
+	for _, loc := range locs {
+		t := p.Translations[loc]
+		prefix := "translations." + loc + "."
+		if !locale.IsTranslated(loc) {
+			return invalid("translations."+loc, "unsupported language")
+		}
+		t.Name = strings.TrimSpace(t.Name)
+		t.Description = strings.TrimSpace(t.Description)
+		anyOption := false
+		for i := range t.OptionNames {
+			t.OptionNames[i] = strings.TrimSpace(t.OptionNames[i])
+			anyOption = anyOption || t.OptionNames[i] != ""
+		}
+		if t.Name == "" && strings.TrimSpace(t.Slug) == "" && t.Description == "" && !anyOption {
+			continue
+		}
+
+		if t.Name == "" || utf8.RuneCountInString(t.Name) > maxNameLen {
+			return invalid(prefix+"name", fmt.Sprintf("required, at most %d characters", maxNameLen))
+		}
+		source := t.Slug
+		if strings.TrimSpace(source) == "" {
+			source = t.Name
+		}
+		t.Slug = slug.Make(source)
+		if t.Slug == "" || len(t.Slug) > maxSlugLen {
+			return invalid(prefix+"slug", fmt.Sprintf("needs letters or digits, at most %d characters", maxSlugLen))
+		}
+		if utf8.RuneCountInString(t.Description) > maxDescriptionLen {
+			return invalid(prefix+"description", fmt.Sprintf("at most %d characters", maxDescriptionLen))
+		}
+
+		if !anyOption {
+			t.OptionNames = nil
+		} else {
+			if len(t.OptionNames) != len(p.OptionNames) {
+				return invalid(prefix+"option_names", "one name per product option")
+			}
+			seen := map[string]bool{}
+			for i, name := range t.OptionNames {
+				field := fmt.Sprintf("%soption_names[%d]", prefix, i)
+				if name == "" || utf8.RuneCountInString(name) > maxOptionNameLen {
+					return invalid(field, fmt.Sprintf("required, at most %d characters", maxOptionNameLen))
+				}
+				if seen[strings.ToLower(name)] {
+					return invalid(field, "duplicate option")
+				}
+				seen[strings.ToLower(name)] = true
+			}
+		}
+		out[loc] = t
+	}
+	p.Translations = out
+	return nil
 }

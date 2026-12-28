@@ -11,7 +11,8 @@ import (
 func (r *Repository) FindAll(ctx context.Context, f entity.CategoryFilter) (*entity.CategoryListResult, error) {
 	query := r.db.WithContext(ctx).Model(&model.Category{})
 	if f.Search != "" {
-		query = query.Where("name ILIKE ?", "%"+f.Search+"%")
+		cond, args := model.AnyName("", "%"+f.Search+"%")
+		query = query.Where(cond, args...)
 	}
 	switch {
 	case f.ParentID != nil:

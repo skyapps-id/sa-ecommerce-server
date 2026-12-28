@@ -44,10 +44,16 @@ func (f *fakeRepo) FindBySlug(_ context.Context, slug string) (*entity.Category,
 	return nil, gorm.ErrRecordNotFound
 }
 
+// SlugTaken matches any language, like the real repository.
 func (f *fakeRepo) SlugTaken(_ context.Context, _ *gorm.DB, slug, exceptID string) (bool, error) {
 	for _, c := range f.rows {
-		if c.Slug == slug && c.ID != exceptID {
-			return true, nil
+		if c.ID == exceptID {
+			continue
+		}
+		for _, s := range c.Slugs() {
+			if s == slug {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
@@ -203,4 +209,55 @@ func TestGetActiveBySlug(t *testing.T) {
 	wantCode(t, err, apperror.CategoryNotFound)
 	_, err = uc.GetActiveBySlug(context.Background(), "tidak-ada")
 	wantCode(t, err, apperror.CategoryNotFound)
+}
+
+func TestTranslations(t *testing.T) {
+	uc, _ := newTestUsecase(t)
+	out := mustCreate(t, uc, entity.Category{Name: "Pakaian Pria", Translations: map[string]entity.CategoryTranslation{
+		"en": {Name: "  Men's Clothing "},
+	}})
+	if got := out.Translations["en"]; got.Name != "Men's Clothing" || got.Slug != "men-s-clothing" {
+		t.Errorf("en = %+v", got)
+	}
+	if got := out.Localized("en"); got.Name != "Men's Clothing" || got.Slug != "men-s-clothing" {
+		t.Errorf("Localized(en) = %+v", got)
+	}
+	if got := out.Slugs(); got["id"] != "pakaian-pria" || got["en"] != "men-s-clothing" {
+		t.Errorf("Slugs = %v", got)
+	}
+
+	// An empty translation is dropped; the category falls back to id.
+	plain := mustCreate(t, uc, entity.Category{Name: "Sepatu", Translations: map[string]entity.CategoryTranslation{"en": {}}})
+	if len(plain.Translations) != 0 || plain.Slugs()["en"] != "sepatu" {
+		t.Errorf("empty translation kept: %+v", plain.Translations)
+	}
+}
+
+func TestTranslationErrors(t *testing.T) {
+	uc, _ := newTestUsecase(t)
+	mustCreate(t, uc, entity.Category{Name: "Pakaian Pria", Translations: map[string]entity.CategoryTranslation{"en": {Name: "Shoes"}}})
+
+	cases := []struct {
+		label, field, code string
+		in                 entity.Category
+	}{
+		{"slug without name", "translations.en.name", apperror.ValidationFailed,
+			entity.Category{Name: "Tas", Translations: map[string]entity.CategoryTranslation{"en": {Slug: "bags"}}}},
+		{"unsupported language", "translations.fr", apperror.ValidationFailed,
+			entity.Category{Name: "Tas", Translations: map[string]entity.CategoryTranslation{"fr": {Name: "Sacs"}}}},
+		// "shoes" is another category's en slug, so it cannot be an id slug.
+		{"id slug used in en", "slug", apperror.CategorySlugTaken, entity.Category{Name: "Shoes"}},
+		{"en slug used in id", "translations.en.slug", apperror.CategorySlugTaken,
+			entity.Category{Name: "Tas", Translations: map[string]entity.CategoryTranslation{"en": {Name: "Pakaian Pria"}}}},
+	}
+	for _, tc := range cases {
+		_, err := uc.Create(context.Background(), tc.in)
+		var ae *apperror.AppError
+		if !errors.As(err, &ae) || ae.BizCode != tc.code || ae.Details[tc.field] == "" {
+			t.Errorf("%s: want %s on %s, got %v", tc.label, tc.code, tc.field, err)
+		}
+	}
+
+	// The same category may use one slug in both languages.
+	mustCreate(t, uc, entity.Category{Name: "Batik", Translations: map[string]entity.CategoryTranslation{"en": {Name: "Batik"}}})
 }

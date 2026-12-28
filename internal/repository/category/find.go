@@ -19,10 +19,12 @@ func (r *Repository) FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*
 	return m.ToEntity(), nil
 }
 
+// FindBySlug matches the slug in any language.
 func (r *Repository) FindBySlug(ctx context.Context, slug string) (*entity.Category, error) {
 	var m model.Category
+	cond, args := model.AnySlug("", slug)
 	if err := r.db.WithContext(ctx).
-		Where("slug = ?", slug).
+		Where(cond, args...).
 		Take(&m).Error; err != nil {
 		return nil, err
 	}

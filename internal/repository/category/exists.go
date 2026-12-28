@@ -8,10 +8,12 @@ import (
 	"sa-ecommerce/server/internal/repository/model"
 )
 
+// SlugTaken reports whether another category uses slug in any language.
 func (r *Repository) SlugTaken(ctx context.Context, tx *gorm.DB, slug, exceptID string) (bool, error) {
+	cond, args := model.AnySlug("", slug)
 	query := tx.WithContext(ctx).
 		Model(&model.Category{}).
-		Where("slug = ?", slug)
+		Where(cond, args...)
 	if exceptID != "" {
 		query = query.Where("id <> ?", exceptID)
 	}

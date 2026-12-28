@@ -771,8 +771,18 @@ const docTemplate = `{
                 "summary": "List active categories",
                 "parameters": [
                     {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
                         "type": "string",
-                        "description": "Name contains",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name contains, in any language",
                         "name": "search",
                         "in": "query"
                     },
@@ -813,7 +823,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/CategoryListResponse"
+                                            "$ref": "#/definitions/PublicCategoryListResponse"
                                         }
                                     }
                                 }
@@ -831,6 +841,7 @@ const docTemplate = `{
         },
         "/v1/categories/slug/{slug}": {
             "get": {
+                "description": "The slug may be in any language; compare it with slugs to redirect.",
                 "produces": [
                     "application/json"
                 ],
@@ -845,6 +856,16 @@ const docTemplate = `{
                         "name": "slug",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -859,7 +880,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/CategoryResponse"
+                                            "$ref": "#/definitions/PublicCategoryResponse"
                                         }
                                     }
                                 }
@@ -888,13 +909,23 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Category slug, including its sub-categories",
+                        "description": "Category slug in any language, including its sub-categories",
                         "name": "category",
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
                         "type": "string",
-                        "description": "Name contains",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name contains, in any language",
                         "name": "q",
                         "in": "query"
                     },
@@ -947,6 +978,7 @@ const docTemplate = `{
         },
         "/v1/products/slug/{slug}": {
             "get": {
+                "description": "The slug may be in any language; compare it with slugs to redirect.",
                 "produces": [
                     "application/json"
                 ],
@@ -961,6 +993,16 @@ const docTemplate = `{
                         "name": "slug",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1045,6 +1087,13 @@ const docTemplate = `{
                 },
                 "sort_order": {
                     "type": "integer"
+                },
+                "translations": {
+                    "description": "Translations by language other than id, e.g. {\"en\": {...}}; an empty\nname removes the translation.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/CategoryTranslationRequest"
+                    }
                 }
             }
         },
@@ -1072,7 +1121,39 @@ const docTemplate = `{
                 "sort_order": {
                     "type": "integer"
                 },
+                "translations": {
+                    "description": "Translations always has an object; missing languages fall back to id.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/CategoryTranslationResponse"
+                    }
+                },
                 "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "CategoryTranslationRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "slug": {
+                    "description": "Slug is generated from the name when empty.",
+                    "type": "string",
+                    "maxLength": 120
+                }
+            }
+        },
+        "CategoryTranslationResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "slug": {
                     "type": "string"
                 }
             }
@@ -1221,6 +1302,13 @@ const docTemplate = `{
                         "archived"
                     ]
                 },
+                "translations": {
+                    "description": "Translations by language other than id, e.g. {\"en\": {...}}; an empty\ntranslation is dropped.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/ProductTranslationRequest"
+                    }
+                },
                 "variants": {
                     "type": "array",
                     "maxItems": 100,
@@ -1274,6 +1362,13 @@ const docTemplate = `{
                         "active",
                         "archived"
                     ]
+                },
+                "translations": {
+                    "description": "Translations always has an object; missing languages fall back to id.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/ProductTranslationResponse"
+                    }
                 },
                 "updated_at": {
                     "type": "string"
@@ -1335,6 +1430,52 @@ const docTemplate = `{
                 },
                 "variant_count": {
                     "type": "integer"
+                }
+            }
+        },
+        "ProductTranslationRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 150
+                },
+                "option_names": {
+                    "description": "OptionNames translate option_names by position; empty keeps them.",
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "description": "Slug is generated from the name when empty.",
+                    "type": "string",
+                    "maxLength": 160
+                }
+            }
+        },
+        "ProductTranslationResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "option_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
                 }
             }
         },
@@ -1429,6 +1570,49 @@ const docTemplate = `{
                 }
             }
         },
+        "PublicCategoryListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PublicCategoryResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "PublicCategoryResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "parent_id": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "slugs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "sort_order": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "PublicProductListResponse": {
             "type": "object",
             "properties": {
@@ -1473,6 +1657,13 @@ const docTemplate = `{
                 "slug": {
                     "type": "string"
                 },
+                "slugs": {
+                    "description": "Slugs maps every language to the slug, for language links and hreflang.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "updated_at": {
                     "type": "string"
                 },
@@ -1516,6 +1707,12 @@ const docTemplate = `{
                 },
                 "slug": {
                     "type": "string"
+                },
+                "slugs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },

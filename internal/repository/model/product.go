@@ -9,42 +9,45 @@ import (
 )
 
 type Product struct {
-	ID          string `gorm:"primaryKey"`
-	CategoryID  string
-	Name        string
-	Slug        string
-	Description string
-	Status      string
-	OptionNames JSONStrings `gorm:"type:jsonb"`
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID           string `gorm:"primaryKey"`
+	CategoryID   string
+	Name         string
+	Slug         string
+	Description  string
+	Status       string
+	OptionNames  JSONStrings         `gorm:"type:jsonb"`
+	Translations ProductTranslations `gorm:"type:jsonb"`
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 func (Product) TableName() string { return "products" }
 
 func (m *Product) ToEntity() *entity.Product {
 	return &entity.Product{
-		ID:          m.ID,
-		CategoryID:  m.CategoryID,
-		Name:        m.Name,
-		Slug:        m.Slug,
-		Description: m.Description,
-		Status:      entity.ProductStatus(m.Status),
-		OptionNames: append([]string{}, m.OptionNames...),
-		CreatedAt:   m.CreatedAt,
-		UpdatedAt:   m.UpdatedAt,
+		ID:           m.ID,
+		CategoryID:   m.CategoryID,
+		Name:         m.Name,
+		Slug:         m.Slug,
+		Description:  m.Description,
+		Status:       entity.ProductStatus(m.Status),
+		OptionNames:  append([]string{}, m.OptionNames...),
+		Translations: map[string]entity.ProductTranslation(m.Translations),
+		CreatedAt:    m.CreatedAt,
+		UpdatedAt:    m.UpdatedAt,
 	}
 }
 
 func ToProductModel(p *entity.Product) *Product {
 	return &Product{
-		ID:          p.ID,
-		CategoryID:  p.CategoryID,
-		Name:        p.Name,
-		Slug:        p.Slug,
-		Description: p.Description,
-		Status:      string(p.Status),
-		OptionNames: JSONStrings(p.OptionNames),
+		ID:           p.ID,
+		CategoryID:   p.CategoryID,
+		Name:         p.Name,
+		Slug:         p.Slug,
+		Description:  p.Description,
+		Status:       string(p.Status),
+		OptionNames:  JSONStrings(p.OptionNames),
+		Translations: ProductTranslations(p.Translations),
 	}
 }
 
@@ -144,32 +147,36 @@ func ToStockMovementModel(s *entity.StockMovement) *StockMovement {
 
 // ProductSummaryRow is scanned from the list query, not a table.
 type ProductSummaryRow struct {
-	ID               string
-	Name             string
-	Slug             string
-	Status           string
-	CategoryID       string
-	CategoryName     string
-	CategorySlug     string
-	CategoryIsActive bool
-	PriceMin         decimal.Decimal
-	PriceMax         decimal.Decimal
-	CompareAtPrice   *decimal.Decimal
-	Available        int
-	VariantCount     int
-	ImageURL         *string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                   string
+	Name                 string
+	Slug                 string
+	Status               string
+	CategoryID           string
+	CategoryName         string
+	CategorySlug         string
+	CategoryIsActive     bool
+	Translations         ProductTranslations
+	CategoryTranslations CategoryTranslations
+	PriceMin             decimal.Decimal
+	PriceMax             decimal.Decimal
+	CompareAtPrice       *decimal.Decimal
+	Available            int
+	VariantCount         int
+	ImageURL             *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 func (r *ProductSummaryRow) ToEntity() entity.ProductSummary {
 	return entity.ProductSummary{
-		ID:     r.ID,
-		Name:   r.Name,
-		Slug:   r.Slug,
-		Status: entity.ProductStatus(r.Status),
+		ID:           r.ID,
+		Name:         r.Name,
+		Slug:         r.Slug,
+		Translations: map[string]entity.ProductTranslation(r.Translations),
+		Status:       entity.ProductStatus(r.Status),
 		Category: entity.CategoryRef{
 			ID: r.CategoryID, Name: r.CategoryName, Slug: r.CategorySlug, IsActive: r.CategoryIsActive,
+			Translations: map[string]entity.CategoryTranslation(r.CategoryTranslations),
 		},
 		PriceMin:       r.PriceMin,
 		PriceMax:       r.PriceMax,

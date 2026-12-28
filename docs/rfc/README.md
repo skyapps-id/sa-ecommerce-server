@@ -27,3 +27,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0002](0002-server-code-structure.md) | Struktur Kode & Konvensi Server | Accepted |
 | [0003](0003-ui-stack-structure.md) | Stack & Struktur UI | Accepted |
 | [0004](0004-core-commerce-flow.md) | Alur Bisnis Inti (Katalog sampai Pengiriman) | Draft |
+| [0005](0005-multi-language.md) | Multi-bahasa (Indonesia & Inggris) | Accepted |

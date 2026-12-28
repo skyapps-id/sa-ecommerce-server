@@ -10,9 +10,9 @@ import (
 
 // Prices and availability count active variants only; variant_count counts all.
 const listSelect = `
-SELECT p.id, p.name, p.slug, p.status, p.created_at, p.updated_at,
+SELECT p.id, p.name, p.slug, p.translations, p.status, p.created_at, p.updated_at,
        c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-       c.is_active AS category_is_active,
+       c.is_active AS category_is_active, c.translations AS category_translations,
        COALESCE(agg.price_min, 0) AS price_min,
        COALESCE(agg.price_max, 0) AS price_max,
        cheapest.compare_at_price,
@@ -59,8 +59,9 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		args = append(args, string(*f.Status))
 	}
 	if f.Search != "" {
-		where = append(where, "p.name ILIKE ?")
-		args = append(args, "%"+escapeLike(f.Search)+"%")
+		cond, a := model.AnyName("p.", "%"+escapeLike(f.Search)+"%")
+		where = append(where, cond)
+		args = append(args, a...)
 	}
 	if f.CategoryID != "" {
 		where = append(where, categoryTree)

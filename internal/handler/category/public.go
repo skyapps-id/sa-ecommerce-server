@@ -5,18 +5,20 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
 // @Summary List active categories
 // @Tags Categories
 // @Produce json
-// @Param search query string false "Name contains"
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Param search query string false "Name contains, in any language"
 // @Param parent_id query string false "Children of this category"
 // @Param top_level query bool false "Only categories without a parent"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
-// @Success 200 {object} response.SuccessResponse{data=model.CategoryListResponse}
+// @Success 200 {object} response.SuccessResponse{data=model.PublicCategoryListResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Router /v1/categories [get]
 func (h *CategoryHandler) PublicList(c echo.Context) error {
@@ -36,14 +38,16 @@ func (h *CategoryHandler) PublicList(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToCategoryListResponse(out, page, limit))
+	return response.OK(c, model.ToPublicCategoryListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Get active category by slug
 // @Tags Categories
 // @Produce json
+// @Description The slug may be in any language; compare it with slugs to redirect.
 // @Param slug path string true "Category slug"
-// @Success 200 {object} response.SuccessResponse{data=model.CategoryResponse}
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Success 200 {object} response.SuccessResponse{data=model.PublicCategoryResponse}
 // @Failure 404 {object} response.ErrorResponse
 // @Router /v1/categories/slug/{slug} [get]
 func (h *CategoryHandler) GetBySlug(c echo.Context) error {
@@ -51,5 +55,5 @@ func (h *CategoryHandler) GetBySlug(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToCategoryResponse(out))
+	return response.OK(c, model.ToPublicCategoryResponse(out, locale.Parse(c.QueryParam("locale"))))
 }

@@ -36,15 +36,18 @@ type Product struct {
 	OptionNames []string
 	Variants    []ProductVariant
 	Images      []ProductImage
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Translations by language other than the default (RFC 0005).
+	Translations map[string]ProductTranslation
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type CategoryRef struct {
-	ID       string
-	Name     string
-	Slug     string
-	IsActive bool
+	ID           string
+	Name         string
+	Slug         string
+	IsActive     bool
+	Translations map[string]CategoryTranslation
 }
 
 // ProductVariant carries price (rupiah, see pkg/money), weight and stock. Options keys equal
@@ -108,13 +111,14 @@ type ProductFilter struct {
 
 // ProductSummary is one row of a product list; prices come from active variants.
 type ProductSummary struct {
-	ID       string
-	Name     string
-	Slug     string
-	Status   ProductStatus
-	Category CategoryRef
-	PriceMin decimal.Decimal
-	PriceMax decimal.Decimal
+	ID           string
+	Name         string
+	Slug         string
+	Translations map[string]ProductTranslation
+	Status       ProductStatus
+	Category     CategoryRef
+	PriceMin     decimal.Decimal
+	PriceMax     decimal.Decimal
 	// CompareAtPrice belongs to the cheapest active variant.
 	CompareAtPrice *decimal.Decimal
 	Available      int

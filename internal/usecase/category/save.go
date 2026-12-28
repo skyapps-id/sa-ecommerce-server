@@ -10,6 +10,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/slug"
 )
 
@@ -33,6 +34,9 @@ func (u *Usecase) save(ctx context.Context, in *entity.Category, create bool) (*
 	if in.ParentID != nil && !validID(*in.ParentID) {
 		return nil, invalid("parent_id", "must be a uuid")
 	}
+	if err := normalizeTranslations(in); err != nil {
+		return nil, err
+	}
 
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		if !create {
@@ -45,10 +49,8 @@ func (u *Usecase) save(ctx context.Context, in *entity.Category, create bool) (*
 		if err := u.checkParent(ctx, tx, in); err != nil {
 			return err
 		}
-		if taken, err := u.categories.SlugTaken(ctx, tx, in.Slug, in.ID); err != nil {
-			return internal(ctx, "failed to check category slug", err)
-		} else if taken {
-			return errSlugTaken()
+		if err := u.checkSlugs(ctx, tx, in); err != nil {
+			return err
 		}
 
 		var err error
@@ -57,8 +59,11 @@ func (u *Usecase) save(ctx context.Context, in *entity.Category, create bool) (*
 		} else {
 			err = u.categories.Update(ctx, tx, in)
 		}
-		if isUniqueViolation(err) {
-			return errSlugTaken()
+		switch uniqueViolation(err) {
+		case "uq_categories_slug":
+			return errSlugTaken("slug")
+		case "uq_categories_slug_en":
+			return errSlugTaken("translations.en.slug")
 		}
 		if err != nil {
 			return internal(ctx, "failed to save category", err)
@@ -99,7 +104,63 @@ func (u *Usecase) checkParent(ctx context.Context, tx *gorm.DB, in *entity.Categ
 	}
 }
 
-func errSlugTaken() error {
+// errSlugTaken names the field: slug or translations.en.slug.
+func errSlugTaken(field string) error {
 	return apperror.New(apperror.CategorySlugTaken, "category slug already used").
-		WithDetails(map[string]string{"slug": "taken"})
+		WithDetails(map[string]string{field: "taken"})
+}
+
+// normalizeTranslations trims each translation and drops empty ones (RFC 0005).
+func normalizeTranslations(in *entity.Category) error {
+	out := make(map[string]entity.CategoryTranslation, len(in.Translations))
+	for loc, t := range in.Translations {
+		if !locale.IsTranslated(loc) {
+			return invalid("translations."+loc, "unsupported language")
+		}
+		prefix := "translations." + loc + "."
+		t.Name = strings.TrimSpace(t.Name)
+		if t.Name == "" && strings.TrimSpace(t.Slug) == "" {
+			continue
+		}
+		if t.Name == "" || utf8.RuneCountInString(t.Name) > 100 {
+			return invalid(prefix+"name", "required, at most 100 characters")
+		}
+		source := t.Slug
+		if strings.TrimSpace(source) == "" {
+			source = t.Name
+		}
+		t.Slug = slug.Make(source)
+		if t.Slug == "" || len(t.Slug) > 120 {
+			return invalid(prefix+"slug", "needs letters or digits, at most 120 characters")
+		}
+		out[loc] = t
+	}
+	in.Translations = out
+	return nil
+}
+
+// checkSlugs refuses a slug, in any language, that another category uses in
+// any language (RFC 0005 L6).
+func (u *Usecase) checkSlugs(ctx context.Context, tx *gorm.DB, in *entity.Category) error {
+	check := func(field, s string) error {
+		taken, err := u.categories.SlugTaken(ctx, tx, s, in.ID)
+		if err != nil {
+			return internal(ctx, "failed to check category slug", err)
+		}
+		if taken {
+			return errSlugTaken(field)
+		}
+		return nil
+	}
+	if err := check("slug", in.Slug); err != nil {
+		return err
+	}
+	for _, loc := range locale.Translated {
+		if t, ok := in.Translations[loc]; ok {
+			if err := check("translations."+loc+".slug", t.Slug); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

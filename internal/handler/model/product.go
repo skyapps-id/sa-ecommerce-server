@@ -23,6 +23,35 @@ type ProductRequest struct {
 	OptionNames []string                `json:"option_names" validate:"max=3"`
 	Variants    []ProductVariantRequest `json:"variants" validate:"required,min=1,max=100,dive"`
 	Images      []ProductImageRequest   `json:"images" validate:"max=10,dive"`
+	// Translations by language other than id, e.g. {"en": {...}}; an empty
+	// translation is dropped.
+	Translations map[string]ProductTranslationRequest `json:"translations"`
+}
+
+type ProductTranslationRequest struct {
+	Name string `json:"name" validate:"max=150"`
+	// Slug is generated from the name when empty.
+	Slug        string `json:"slug" validate:"max=160"`
+	Description string `json:"description" validate:"max=5000"`
+	// OptionNames translate option_names by position; empty keeps them.
+	OptionNames []string `json:"option_names" validate:"max=3"`
+}
+
+type ProductTranslationResponse struct {
+	Name        string   `json:"name"`
+	Slug        string   `json:"slug"`
+	Description string   `json:"description"`
+	OptionNames []string `json:"option_names"`
+}
+
+func productTranslations(m map[string]entity.ProductTranslation) map[string]ProductTranslationResponse {
+	out := make(map[string]ProductTranslationResponse, len(m))
+	for loc, t := range m {
+		out[loc] = ProductTranslationResponse{
+			Name: t.Name, Slug: t.Slug, Description: t.Description, OptionNames: optionNames(t.OptionNames),
+		}
+	}
+	return out
 }
 
 type ProductVariantRequest struct {
@@ -67,6 +96,14 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 		OptionNames: r.OptionNames,
 		Variants:    make([]entity.ProductVariant, len(r.Variants)),
 		Images:      make([]entity.ProductImage, len(r.Images)),
+	}
+	if len(r.Translations) > 0 {
+		p.Translations = make(map[string]entity.ProductTranslation, len(r.Translations))
+		for loc, t := range r.Translations {
+			p.Translations[loc] = entity.ProductTranslation{
+				Name: t.Name, Slug: t.Slug, Description: t.Description, OptionNames: t.OptionNames,
+			}
+		}
 	}
 	for i, v := range r.Variants {
 		active := true
@@ -142,8 +179,10 @@ type ProductResponse struct {
 	OptionNames []string                 `json:"option_names"`
 	Variants    []ProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse   `json:"images"`
-	CreatedAt   string                   `json:"created_at"`
-	UpdatedAt   string                   `json:"updated_at"`
+	// Translations always has an object; missing languages fall back to id.
+	Translations map[string]ProductTranslationResponse `json:"translations"`
+	CreatedAt    string                                `json:"created_at"`
+	UpdatedAt    string                                `json:"updated_at"`
 }
 
 type ProductVariantResponse struct {
@@ -162,18 +201,19 @@ type ProductVariantResponse struct {
 
 func ToProductResponse(p *entity.Product) ProductResponse {
 	out := ProductResponse{
-		ID:          p.ID,
-		CategoryID:  p.CategoryID,
-		Category:    toCategoryRef(p.Category),
-		Name:        p.Name,
-		Slug:        p.Slug,
-		Description: p.Description,
-		Status:      string(p.Status),
-		OptionNames: optionNames(p.OptionNames),
-		Variants:    make([]ProductVariantResponse, len(p.Variants)),
-		Images:      toImages(p.Images),
-		CreatedAt:   p.CreatedAt.UTC().Format(time.RFC3339),
-		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
+		ID:           p.ID,
+		CategoryID:   p.CategoryID,
+		Category:     toCategoryRef(p.Category),
+		Name:         p.Name,
+		Slug:         p.Slug,
+		Description:  p.Description,
+		Status:       string(p.Status),
+		OptionNames:  optionNames(p.OptionNames),
+		Variants:     make([]ProductVariantResponse, len(p.Variants)),
+		Images:       toImages(p.Images),
+		Translations: productTranslations(p.Translations),
+		CreatedAt:    p.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt:    p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	for i := range p.Variants {
 		out.Variants[i] = ToProductVariantResponse(&p.Variants[i], p.OptionNames)
@@ -246,10 +286,12 @@ func ToProductListResponse(r *entity.ProductListResult, page, limit int) Product
 // Storefront responses: no stock counts, only whether a variant can be bought.
 
 type PublicProductResponse struct {
-	ID          string                         `json:"id"`
-	Category    CategoryRefResponse            `json:"category"`
-	Name        string                         `json:"name"`
-	Slug        string                         `json:"slug"`
+	ID       string              `json:"id"`
+	Category CategoryRefResponse `json:"category"`
+	Name     string              `json:"name"`
+	Slug     string              `json:"slug"`
+	// Slugs maps every language to the slug, for language links and hreflang.
+	Slugs       map[string]string              `json:"slugs"`
 	Description string                         `json:"description"`
 	OptionNames []string                       `json:"option_names"`
 	Variants    []PublicProductVariantResponse `json:"variants"`
@@ -270,8 +312,13 @@ type PublicProductVariantResponse struct {
 	LowStock bool `json:"low_stock"`
 }
 
-func ToPublicProductResponse(p *entity.Product) PublicProductResponse {
+// ToPublicProductResponse renders the product in loc (RFC 0005).
+func ToPublicProductResponse(product *entity.Product, loc string) PublicProductResponse {
+	slugs := product.Slugs()
+	l := product.Localized(loc)
+	p := &l
 	out := PublicProductResponse{
+		Slugs:       slugs,
 		ID:          p.ID,
 		Category:    toCategoryRef(p.Category),
 		Name:        p.Name,
@@ -303,6 +350,7 @@ type PublicProductSummaryResponse struct {
 	ID             string              `json:"id"`
 	Name           string              `json:"name"`
 	Slug           string              `json:"slug"`
+	Slugs          map[string]string   `json:"slugs"`
 	Category       CategoryRefResponse `json:"category"`
 	PriceMin       string              `json:"price_min" example:"75000"`
 	PriceMax       string              `json:"price_max" example:"85000"`
@@ -316,13 +364,15 @@ type PublicProductListResponse struct {
 	Pagination response.HasMorePaginationMeta `json:"pagination"`
 }
 
-func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int) PublicProductListResponse {
+func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int, loc string) PublicProductListResponse {
 	out := PublicProductListResponse{
 		List:       make([]PublicProductSummaryResponse, len(r.Items)),
 		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
 	}
-	for i, s := range r.Items {
+	for i, item := range r.Items {
+		s := item.Localized(loc)
 		out.List[i] = PublicProductSummaryResponse{
+			Slugs:          item.Slugs(),
 			ID:             s.ID,
 			Name:           s.Name,
 			Slug:           s.Slug,

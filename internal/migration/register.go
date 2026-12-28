@@ -4,4 +4,5 @@ package migration
 func RegisterAll(m *Migrator) {
 	m.Register(categoriesMigration())
 	m.Register(productsMigration())
+	m.Register(translationsMigration())
 }

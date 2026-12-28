@@ -13,13 +13,15 @@ func (r *Repository) FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*
 	return r.find(r.conn(ctx, tx), "id = ?", id)
 }
 
+// FindBySlug matches the slug in any language.
 func (r *Repository) FindBySlug(ctx context.Context, slug string) (*entity.Product, error) {
-	return r.find(r.db.WithContext(ctx), "slug = ?", slug)
+	cond, args := model.AnySlug("", slug)
+	return r.find(r.db.WithContext(ctx), cond, args...)
 }
 
-func (r *Repository) find(db *gorm.DB, cond string, arg string) (*entity.Product, error) {
+func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Product, error) {
 	var m model.Product
-	if err := db.Where(cond, arg).Take(&m).Error; err != nil {
+	if err := db.Where(cond, args...).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	p := m.ToEntity()
@@ -28,7 +30,10 @@ func (r *Repository) find(db *gorm.DB, cond string, arg string) (*entity.Product
 	if err := db.Where("id = ?", p.CategoryID).Take(&cat).Error; err != nil {
 		return nil, err
 	}
-	p.Category = &entity.CategoryRef{ID: cat.ID, Name: cat.Name, Slug: cat.Slug, IsActive: cat.IsActive}
+	p.Category = &entity.CategoryRef{
+		ID: cat.ID, Name: cat.Name, Slug: cat.Slug, IsActive: cat.IsActive,
+		Translations: map[string]entity.CategoryTranslation(cat.Translations),
+	}
 
 	var variants []model.ProductVariant
 	if err := db.Where("product_id = ?", p.ID).

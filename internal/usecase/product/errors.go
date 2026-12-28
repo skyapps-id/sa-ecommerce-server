@@ -17,9 +17,10 @@ func errVariantNotFound() error {
 	return apperror.New(apperror.VariantNotFound, "variant not found")
 }
 
-func errSlugTaken() error {
+// errSlugTaken names the field: slug or translations.en.slug.
+func errSlugTaken(field string) error {
 	return apperror.New(apperror.ProductSlugTaken, "product slug already used").
-		WithDetails(map[string]string{"slug": "taken"})
+		WithDetails(map[string]string{field: "taken"})
 }
 
 func errSKUTaken(field string) error {
@@ -61,7 +62,9 @@ func uniqueViolation(err error) string {
 func saveError(ctx context.Context, msg string, err error) error {
 	switch uniqueViolation(err) {
 	case "uq_products_slug":
-		return errSlugTaken()
+		return errSlugTaken("slug")
+	case "uq_products_slug_en":
+		return errSlugTaken("translations.en.slug")
 	case "uq_product_variants_sku":
 		return errSKUTaken("variants")
 	case "uq_product_variants_options":

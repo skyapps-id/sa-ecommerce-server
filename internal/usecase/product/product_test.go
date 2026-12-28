@@ -60,10 +60,16 @@ func (f *fakeStore) FindBySlug(ctx context.Context, slug string) (*entity.Produc
 	return nil, gorm.ErrRecordNotFound
 }
 
+// SlugTaken matches any language, like the real repository.
 func (f *fakeStore) SlugTaken(_ context.Context, _ *gorm.DB, slug, exceptID string) (bool, error) {
 	for _, p := range f.products {
-		if p.Slug == slug && p.ID != exceptID {
-			return true, nil
+		if p.ID == exceptID {
+			continue
+		}
+		for _, s := range p.Slugs() {
+			if s == slug {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
@@ -492,5 +498,94 @@ func TestNormalizePriceDecimals(t *testing.T) {
 	p.Variants[0].Price = decimal.RequireFromString("75000.00")
 	if err := normalize(&p); err != nil {
 		t.Fatalf("75000.00 should be valid: %v", err)
+	}
+}
+
+func TestNormalizeTranslations(t *testing.T) {
+	p := shirt("0195f6a0-0000-7000-8000-000000000001")
+	p.Translations = map[string]entity.ProductTranslation{
+		"en": {Name: " Plain Tee ", Description: " Soft cotton. ", OptionNames: []string{" Size "}},
+	}
+	if err := normalize(&p); err != nil {
+		t.Fatal(err)
+	}
+	got := p.Translations["en"]
+	if got.Name != "Plain Tee" || got.Slug != "plain-tee" || got.Description != "Soft cotton." || got.OptionNames[0] != "Size" {
+		t.Errorf("en = %+v", got)
+	}
+
+	cases := []struct {
+		label, field string
+		tr           entity.ProductTranslation
+	}{
+		{"description without name", "translations.en.name", entity.ProductTranslation{Description: "x"}},
+		{"too many option names", "translations.en.option_names", entity.ProductTranslation{Name: "Tee", OptionNames: []string{"Size", "Color"}}},
+		{"blank option name", "translations.en.option_names", entity.ProductTranslation{Name: "Tee", OptionNames: []string{"Size", " "}}},
+	}
+	for _, tc := range cases {
+		p := shirt("0195f6a0-0000-7000-8000-000000000001")
+		p.Translations = map[string]entity.ProductTranslation{"en": tc.tr}
+		err := normalize(&p)
+		var ae *apperror.AppError
+		if !errors.As(err, &ae) || ae.Details[tc.field] == "" {
+			t.Errorf("%s: want error on %s, got %v", tc.label, tc.field, err)
+		}
+	}
+
+	// An empty translation is dropped.
+	p = shirt("0195f6a0-0000-7000-8000-000000000001")
+	p.Translations = map[string]entity.ProductTranslation{"en": {OptionNames: []string{""}}}
+	if err := normalize(&p); err != nil || len(p.Translations) != 0 {
+		t.Errorf("empty translation: err %v, kept %+v", err, p.Translations)
+	}
+}
+
+func TestLocalizedRenamesOptions(t *testing.T) {
+	p := entity.Product{
+		Name: "Kaos", Slug: "kaos", Description: "Katun.",
+		OptionNames: []string{"Ukuran", "Warna"},
+		Category: &entity.CategoryRef{Name: "Pakaian", Slug: "pakaian",
+			Translations: map[string]entity.CategoryTranslation{"en": {Name: "Clothing", Slug: "clothing"}}},
+		Variants: []entity.ProductVariant{{Options: map[string]string{"Ukuran": "M", "Warna": "Hitam"}}},
+		Translations: map[string]entity.ProductTranslation{
+			"en": {Name: "Tee", Slug: "tee", OptionNames: []string{"Size", "Color"}},
+		},
+	}
+	en := p.Localized("en")
+	if en.Name != "Tee" || en.Slug != "tee" || en.Description != "Katun." {
+		t.Errorf("en text = %q %q %q (description falls back to id)", en.Name, en.Slug, en.Description)
+	}
+	if en.Category.Name != "Clothing" || en.Category.Slug != "clothing" {
+		t.Errorf("en category = %+v", en.Category)
+	}
+	if en.OptionNames[0] != "Size" || en.Variants[0].Options["Color"] != "Hitam" || en.Variants[0].Label(en.OptionNames) != "M / Hitam" {
+		t.Errorf("en options = %v %v", en.OptionNames, en.Variants[0].Options)
+	}
+	// The original is untouched, and id is the original.
+	if p.Variants[0].Options["Ukuran"] != "M" || p.Category.Name != "Pakaian" || p.Localized("id").Name != "Kaos" {
+		t.Error("Localized changed the original")
+	}
+	if s := p.Slugs(); s["id"] != "kaos" || s["en"] != "tee" {
+		t.Errorf("Slugs = %v", s)
+	}
+}
+
+func TestSlugTakenAcrossLanguages(t *testing.T) {
+	uc, _, cat := newTestUsecase(t)
+	first := shirt(cat)
+	first.Translations = map[string]entity.ProductTranslation{"en": {Name: "Plain Tee"}}
+	if _, err := uc.Create(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+
+	other := shirt(cat)
+	other.Name = "Plain Tee"
+	for i := range other.Variants {
+		other.Variants[i].SKU += "-2"
+	}
+	_, err := uc.Create(context.Background(), other)
+	var ae *apperror.AppError
+	if !errors.As(err, &ae) || ae.BizCode != apperror.ProductSlugTaken || ae.Details["slug"] != "taken" {
+		t.Errorf("want PRODUCT_SLUG_TAKEN on slug, got %v", err)
 	}
 }

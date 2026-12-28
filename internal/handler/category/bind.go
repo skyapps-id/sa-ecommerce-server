@@ -18,5 +18,5 @@ func bindCategory(c echo.Context, id string) (entity.Category, error) {
 		active = *req.IsActive
 	}
 	return entity.Category{ID: id, ParentID: req.ParentID, Name: req.Name, Slug: req.Slug,
-		IsActive: active, SortOrder: req.SortOrder}, nil
+		IsActive: active, SortOrder: req.SortOrder, Translations: req.TranslationsEntity()}, nil
 }

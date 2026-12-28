@@ -10,8 +10,10 @@ type Category struct {
 	Slug      string
 	IsActive  bool
 	SortOrder int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// Translations by language other than the default (RFC 0005).
+	Translations map[string]CategoryTranslation
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type CategoryFilter struct {

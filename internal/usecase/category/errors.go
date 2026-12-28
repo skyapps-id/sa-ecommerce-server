@@ -33,8 +33,12 @@ func isForeignKeyViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }
 
-// isUniqueViolation catches a slug taken by a concurrent request (SQLSTATE 23505).
-func isUniqueViolation(err error) bool {
+// uniqueViolation returns the constraint a concurrent request beat us to
+// (SQLSTATE 23505), or "".
+func uniqueViolation(err error) string {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return pgErr.ConstraintName
+	}
+	return ""
 }

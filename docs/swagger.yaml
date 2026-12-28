@@ -34,6 +34,13 @@ definitions:
         type: string
       sort_order:
         type: integer
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/CategoryTranslationRequest'
+        description: |-
+          Translations by language other than id, e.g. {"en": {...}}; an empty
+          name removes the translation.
+        type: object
     required:
     - name
     type: object
@@ -53,7 +60,30 @@ definitions:
         type: string
       sort_order:
         type: integer
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/CategoryTranslationResponse'
+        description: Translations always has an object; missing languages fall back
+          to id.
+        type: object
       updated_at:
+        type: string
+    type: object
+  CategoryTranslationRequest:
+    properties:
+      name:
+        maxLength: 100
+        type: string
+      slug:
+        description: Slug is generated from the name when empty.
+        maxLength: 120
+        type: string
+    type: object
+  CategoryTranslationResponse:
+    properties:
+      name:
+        type: string
+      slug:
         type: string
     type: object
   ErrorBody:
@@ -151,6 +181,13 @@ definitions:
         - active
         - archived
         type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/ProductTranslationRequest'
+        description: |-
+          Translations by language other than id, e.g. {"en": {...}}; an empty
+          translation is dropped.
+        type: object
       variants:
         items:
           $ref: '#/definitions/ProductVariantRequest'
@@ -192,6 +229,12 @@ definitions:
         - active
         - archived
         type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/ProductTranslationResponse'
+        description: Translations always has an object; missing languages fall back
+          to id.
+        type: object
       updated_at:
         type: string
       variants:
@@ -234,6 +277,38 @@ definitions:
         type: string
       variant_count:
         type: integer
+    type: object
+  ProductTranslationRequest:
+    properties:
+      description:
+        maxLength: 5000
+        type: string
+      name:
+        maxLength: 150
+        type: string
+      option_names:
+        description: OptionNames translate option_names by position; empty keeps them.
+        items:
+          type: string
+        maxItems: 3
+        type: array
+      slug:
+        description: Slug is generated from the name when empty.
+        maxLength: 160
+        type: string
+    type: object
+  ProductTranslationResponse:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      option_names:
+        items:
+          type: string
+        type: array
+      slug:
+        type: string
     type: object
   ProductVariantRequest:
     properties:
@@ -302,6 +377,34 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  PublicCategoryListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PublicCategoryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PublicCategoryResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      parent_id:
+        type: string
+      slug:
+        type: string
+      slugs:
+        additionalProperties:
+          type: string
+        type: object
+      sort_order:
+        type: integer
+      updated_at:
+        type: string
+    type: object
   PublicProductListResponse:
     properties:
       list:
@@ -331,6 +434,12 @@ definitions:
         type: array
       slug:
         type: string
+      slugs:
+        additionalProperties:
+          type: string
+        description: Slugs maps every language to the slug, for language links and
+          hreflang.
+        type: object
       updated_at:
         type: string
       variants:
@@ -361,6 +470,10 @@ definitions:
         type: string
       slug:
         type: string
+      slugs:
+        additionalProperties:
+          type: string
+        type: object
     type: object
   PublicProductVariantResponse:
     properties:
@@ -867,7 +980,14 @@ paths:
   /v1/categories:
     get:
       parameters:
-      - description: Name contains
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Name contains, in any language
         in: query
         name: search
         type: string
@@ -897,7 +1017,7 @@ paths:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/CategoryListResponse'
+                  $ref: '#/definitions/PublicCategoryListResponse'
               type: object
         "400":
           description: Bad Request
@@ -908,11 +1028,19 @@ paths:
       - Categories
   /v1/categories/slug/{slug}:
     get:
+      description: The slug may be in any language; compare it with slugs to redirect.
       parameters:
       - description: Category slug
         in: path
         name: slug
         required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
         type: string
       produces:
       - application/json
@@ -924,7 +1052,7 @@ paths:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/CategoryResponse'
+                  $ref: '#/definitions/PublicCategoryResponse'
               type: object
         "404":
           description: Not Found
@@ -937,11 +1065,18 @@ paths:
     get:
       description: Active products of active categories with at least one active variant.
       parameters:
-      - description: Category slug, including its sub-categories
+      - description: Category slug in any language, including its sub-categories
         in: query
         name: category
         type: string
-      - description: Name contains
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Name contains, in any language
         in: query
         name: q
         type: string
@@ -978,11 +1113,19 @@ paths:
       - Products
   /v1/products/slug/{slug}:
     get:
+      description: The slug may be in any language; compare it with slugs to redirect.
       parameters:
       - description: Product slug
         in: path
         name: slug
         required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
         type: string
       produces:
       - application/json
