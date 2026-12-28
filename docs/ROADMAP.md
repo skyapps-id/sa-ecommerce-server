@@ -12,6 +12,7 @@ Terakhir diperbarui: 2026-12-28
 |---|---|---|---|
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
 | M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
+| ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer | (RFC auth, belum ditulis) | ⚪ belum mulai |
 | M3 | Keranjang & checkout | 0004 §3–4 | ⚪ belum mulai |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
@@ -24,6 +25,8 @@ Terakhir diperbarui: 2026-12-28
 - [x] Stack UI: SvelteKit 3, dua app front + admin (RFC 0003)
 - [x] Kontrak API: swagger.json → tipe TypeScript (RFC 0003)
 - [x] Tipe uang: `shopspring/decimal` + `numeric(18,2)`, JSON string (RFC 0004 A2, diputuskan 2026-12-28)
+- [x] Multi bahasa: id di root, en di `/en`, terjemahan di kolom `translations jsonb` (RFC 0005, diputuskan 2026-12-28)
+- [ ] ❓ Terjemahan nilai opsi varian & alt gambar (RFC 0005)
 - [ ] ❓ Auth: JWT + refresh token atau sesi opaque di DB (RFC 0002 no. 1)
 - [ ] ❓ Guest checkout (RFC 0004 A4)
 - [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)
@@ -82,6 +85,25 @@ Terakhir diperbarui: 2026-12-28
 - [x] Front: daftar & pencarian produk (`/search`, noindex)
 - [x] Front: halaman produk `/products/[slug]` + JSON-LD `Product` & `BreadcrumbList`
 - [x] Front: sitemap berisi kategori & produk
+
+## ML — Multi Bahasa (RFC 0005)
+
+### Server
+- [x] Paket `locale` (id default, en)
+- [x] Migrasi kolom `translations jsonb` di `products` & `categories` + unique index slug en
+- [x] Admin: baca & simpan `translations`, validasi `translations.en.*`, slug unik lintas bahasa
+- [x] Publik: `?locale=id|en`, `slugs: {id, en}`, cari slug & nama di semua bahasa, fallback per field ke id
+- [x] Nama opsi varian ikut diterjemahkan (key opsi varian di-remap)
+- [x] Test usecase & entity terjemahan
+
+### UI
+- [x] `@sa-ecommerce/api`: tipe locale & terjemahan, pesan error id/en
+- [x] Front: rute `[[lang=lang]]` (id di root, en di `/en`), kamus teks id/en
+- [x] Front: hreflang + x-default, `og:locale`, `<html lang>`, sitemap dengan alternate
+- [x] Front: redirect 301 bila slug milik bahasa lain
+- [x] Admin: toggle bahasa (disimpan di localStorage), seluruh teks id/en
+- [x] Admin: isian bahasa Inggris di form produk & kategori
+- [ ] Bahasa email transaksi (ikut M3/M5)
 
 ## M2 — Auth
 
