@@ -45,6 +45,19 @@ const (
 	// Banners (RFC 0008)
 	BannerNotFound     = "BANNER_NOT_FOUND"
 	BannerLimitReached = "BANNER_LIMIT_REACHED"
+
+	// Checkout & orders (RFC 0004 §4–5)
+	CartEmpty               = "CART_EMPTY"
+	CartNotReady            = "CART_NOT_READY"
+	PriceChanged            = "PRICE_CHANGED"
+	ShippingUnavailable     = "SHIPPING_UNAVAILABLE"
+	OrderNotFound           = "ORDER_NOT_FOUND"
+	OrderInvalidTransition  = "ORDER_INVALID_TRANSITION"
+	OrderExpired            = "ORDER_EXPIRED"
+	IdempotencyConflict     = "IDEMPOTENCY_CONFLICT"
+	PaymentUnavailable      = "PAYMENT_UNAVAILABLE"
+	PaymentSignatureInvalid = "PAYMENT_SIGNATURE_INVALID"
+	PaymentAmountMismatch   = "PAYMENT_AMOUNT_MISMATCH"
 )
 
 var codeMap = map[string]int{
@@ -82,6 +95,18 @@ var codeMap = map[string]int{
 
 	BannerNotFound:     http.StatusNotFound,
 	BannerLimitReached: http.StatusConflict,
+
+	CartEmpty:               http.StatusConflict,
+	CartNotReady:            http.StatusConflict,
+	PriceChanged:            http.StatusConflict,
+	ShippingUnavailable:     http.StatusConflict,
+	OrderNotFound:           http.StatusNotFound,
+	OrderInvalidTransition:  http.StatusConflict,
+	OrderExpired:            http.StatusConflict,
+	IdempotencyConflict:     http.StatusConflict,
+	PaymentUnavailable:      http.StatusServiceUnavailable,
+	PaymentSignatureInvalid: http.StatusUnauthorized,
+	PaymentAmountMismatch:   http.StatusBadRequest,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

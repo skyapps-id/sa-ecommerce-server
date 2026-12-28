@@ -1,6 +1,6 @@
 # RFC 0009: Flash Sale
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Penulis:** Tim SA E-commerce
 - **Tanggal:** 2026-12-28
 - **Terkait:** RFC 0004 (stok, keranjang, checkout), RFC 0005 (multi-bahasa), RFC 0008 (banner)
@@ -146,6 +146,8 @@ Kode error baru: `FLASH_SALE_NOT_FOUND`, `FLASH_SALE_OVERLAP`, `FLASH_SALE_LOCKE
 - **Ketergantungan:** klaim kuota (§3) baru bisa berjalan setelah checkout (M3) selesai. Sebelum itu, flash sale hanya bisa tampil di katalog dan keranjang.
 
 ## Pertanyaan Terbuka
+
+Diputuskan 2026-12-28: semua usulan di bawah diterima (satu sesi pada satu waktu, wajib login untuk item yang punya batas per pembeli, kelebihan kuota ditolak, batas bayar 30 menit untuk pesanan berisi item flash, item flash tidak digabung dengan voucher).
 
 1. **Bolehkah dua sesi berjalan bersamaan?** Usulan: tidak. Satu sesi pada satu waktu, seperti slot jam di marketplace. Ini membuat beranda dan hitung mundur sederhana.
 2. **Apakah pembeli wajib login untuk membeli item flash?** Usulan: wajib, bila item punya `per_customer_limit`. Batas per pembeli tidak bisa dijaga untuk tamu, karena satu orang bisa checkout berkali-kali dengan email berbeda.

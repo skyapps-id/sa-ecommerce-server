@@ -1,0 +1,116 @@
+// Package order shows a shopper's orders. A guest proves access with the
+// order's token in X-Order-Token (sent by the front server, never in a URL);
+// a signed-in customer with the bearer token.
+package order
+
+import (
+	"github.com/labstack/echo/v4"
+
+	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/middleware"
+	"sa-ecommerce/server/internal/pkg/locale"
+	"sa-ecommerce/server/internal/pkg/response"
+	"sa-ecommerce/server/internal/ports/usecase"
+)
+
+const tokenHeader = "X-Order-Token"
+
+type OrderHandler struct {
+	uc usecase.OrderUsecase
+}
+
+func NewOrderHandler(uc usecase.OrderUsecase) *OrderHandler {
+	return &OrderHandler{uc: uc}
+}
+
+func access(c echo.Context) usecase.OrderAccess {
+	a := usecase.OrderAccess{Token: c.Request().Header.Get(tokenHeader)}
+	if cu := middleware.CustomerFrom(c); cu != nil {
+		a.CustomerID = cu.Subject.ID
+	}
+	return a
+}
+
+func reply(c echo.Context, v any) error {
+	c.Response().Header().Set(echo.HeaderCacheControl, "private, no-store")
+	return response.OK(c, v)
+}
+
+// @Summary Get an order
+// @Tags Orders
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND, also when the token does not match"
+// @Router /v1/orders/{order_no} [get]
+func (h *OrderHandler) Get(c echo.Context) error {
+	o, err := h.uc.Get(c.Request().Context(), c.Param("order_no"), access(c))
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderResponse(o))
+}
+
+// @Summary Cancel an unpaid order
+// @Description Only while waiting for payment; the stock goes back.
+// @Tags Orders
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/orders/{order_no}/cancel [post]
+func (h *OrderHandler) Cancel(c echo.Context) error {
+	o, err := h.uc.Cancel(c.Request().Context(), c.Param("order_no"), access(c))
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderResponse(o))
+}
+
+// @Summary Pay an order
+// @Description Returns the payment page: the pending attempt, or a new one when the last failed or expired.
+// @Tags Orders
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Param locale query string false "Language of the page after paying" Enums(id, en)
+// @Success 200 {object} response.SuccessResponse{data=model.PayOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION or ORDER_EXPIRED"
+// @Failure 503 {object} response.ErrorResponse "PAYMENT_UNAVAILABLE"
+// @Router /v1/orders/{order_no}/pay [post]
+func (h *OrderHandler) Pay(c echo.Context) error {
+	p, err := h.uc.Pay(c.Request().Context(), c.Param("order_no"), access(c), locale.Parse(c.QueryParam("locale")))
+	if err != nil {
+		return err
+	}
+	return reply(c, model.PayOrderResponse{RedirectURL: p.RedirectURL})
+}
+
+// @Summary My orders
+// @Tags Account
+// @Produce json
+// @Security BearerAuth
+// @Param page query int false "Page (default 1)"
+// @Param limit query int false "Rows per page (default 20, max 50)"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderListResponse}
+// @Failure 401 {object} response.ErrorResponse
+// @Router /v1/account/orders [get]
+func (h *OrderHandler) ListMine(c echo.Context) error {
+	page, limit := response.ParsePagination(c)
+	if limit > 50 {
+		limit = 50
+	}
+	cu := middleware.CustomerFrom(c)
+	list, more, err := h.uc.ListMine(c.Request().Context(), cu.Subject.ID, page, limit)
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderListResponse(list, page, limit, more))
+}

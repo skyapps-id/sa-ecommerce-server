@@ -1,0 +1,315 @@
+package order
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/pkg/contact"
+	"sa-ecommerce/server/internal/pkg/token"
+	"sa-ecommerce/server/internal/ports/shipping"
+	"sa-ecommerce/server/internal/ports/usecase"
+)
+
+const (
+	maxNameLen = 100
+	maxNoteLen = 300
+)
+
+var idempotencyKey = regexp.MustCompile(`^[A-Za-z0-9_-]{16,100}$`)
+
+// cartState is the cart as checkout reads it: every line must be buyable.
+type cartState struct {
+	cart     *entity.Cart
+	lines    []entity.CartLine
+	subtotal decimal.Decimal
+	weight   int
+}
+
+// loadCart reads the owner's cart (a customer's, else the guest's) and
+// refuses an empty cart or one with lines that cannot be bought as they stand.
+func (u *Usecase) loadCart(ctx context.Context, tx *gorm.DB, owner usecase.CartOwner) (*cartState, error) {
+	var cart *entity.Cart
+	var err error
+	switch {
+	case owner.CustomerID != "":
+		cart, err = u.Carts.FindByCustomer(ctx, tx, owner.CustomerID)
+	case owner.Token != "":
+		cart, err = u.Carts.FindGuest(ctx, tx, token.Hash(owner.Token), clock.Now())
+	default:
+		err = gorm.ErrRecordNotFound
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperror.New(apperror.CartEmpty, "the cart is empty")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if tx != nil {
+		if err := u.Carts.Lock(ctx, tx, cart.ID); err != nil {
+			return nil, err
+		}
+	}
+	lines, err := u.Carts.Lines(ctx, tx, cart.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(lines) == 0 {
+		return nil, apperror.New(apperror.CartEmpty, "the cart is empty")
+	}
+	view := entity.CartView{Cart: cart, Lines: lines}
+	if view.HasProblems() {
+		return nil, apperror.New(apperror.CartNotReady, "some items cannot be bought as they are; review the cart")
+	}
+	return &cartState{cart: cart, lines: lines, subtotal: view.Subtotal(), weight: view.WeightGram()}, nil
+}
+
+// destination resolves where the order goes; nil for pick-up.
+func (u *Usecase) destination(ctx context.Context, customerID string, d *usecase.Destination) (*entity.Address, error) {
+	if d == nil {
+		return nil, nil
+	}
+	if d.AddressID != "" {
+		if customerID == "" {
+			return nil, apperror.New(apperror.AddressNotFound, "address not found")
+		}
+		return u.Accounts.FindAddress(ctx, customerID, d.AddressID)
+	}
+	if d.Address == nil {
+		return nil, invalid("address", "required")
+	}
+	a, err := u.Accounts.CheckAddress(ctx, *d.Address)
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func location(a *entity.Address) *shipping.Location {
+	if a == nil {
+		return nil
+	}
+	return &shipping.Location{PostalCode: a.PostalCode, RegionCode: a.RegionCode, Latitude: a.Latitude, Longitude: a.Longitude}
+}
+
+func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination) (*usecase.ShippingQuote, error) {
+	cs, err := u.loadCart(ctx, nil, owner)
+	if err != nil {
+		return nil, wrap(ctx, "failed to read cart", err)
+	}
+	addr, err := u.destination(ctx, owner.CustomerID, dest)
+	if err != nil {
+		return nil, err
+	}
+	opts, err := u.Shipping.Options(ctx, location(addr), cs.weight, cs.subtotal)
+	if err != nil {
+		return nil, err
+	}
+	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts}, nil
+}
+
+func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
+	if !idempotencyKey.MatchString(in.IdempotencyKey) {
+		return nil, invalid("idempotency_key", "16 to 100 letters, digits, - or _")
+	}
+	if placed, err := u.replay(ctx, in); placed != nil || err != nil {
+		return placed, err
+	}
+
+	o, err := u.checkContact(in)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := u.loadCart(ctx, nil, in.Owner)
+	if err != nil {
+		return nil, wrap(ctx, "failed to read cart", err)
+	}
+
+	pickup := in.CourierCode == entity.CourierPickup
+	var addr *entity.Address
+	if !pickup {
+		if addr, err = u.destination(ctx, in.Owner.CustomerID, &in.Destination); err != nil {
+			return nil, err
+		}
+	}
+	opts, err := u.Shipping.Options(ctx, location(addr), cs.weight, cs.subtotal)
+	if err != nil {
+		return nil, err
+	}
+	var rate *entity.ShippingRate
+	for i := range opts {
+		if opts[i].CourierCode == in.CourierCode && opts[i].ServiceCode == in.ServiceCode {
+			rate = &opts[i]
+		}
+	}
+	if rate == nil {
+		return nil, apperror.New(apperror.ShippingUnavailable, "this delivery option is not available; choose another")
+	}
+
+	total := cs.subtotal.Add(rate.Price)
+	if !total.Equal(in.ExpectedTotal) {
+		return nil, priceChanged(total)
+	}
+
+	now := clock.Now()
+	o.Status = entity.OrderPendingPayment
+	if in.Owner.CustomerID != "" {
+		id := in.Owner.CustomerID
+		o.CustomerID = &id
+	}
+	if addr != nil {
+		snap := entity.OrderAddressFrom(*addr)
+		o.Address = &snap
+	}
+	o.CourierCode, o.CourierName = rate.CourierCode, rate.CourierName
+	o.CourierService, o.ServiceName, o.ShippingEtd = rate.ServiceCode, rate.ServiceName, rate.Etd
+	o.ShippingCost, o.Discount = rate.Price, decimal.Zero
+	o.IdempotencyKey = in.IdempotencyKey
+	o.ExpiresAt = now.Add(u.cfg.PaymentTTL)
+	if o.OrderNo, err = newOrderNo(now); err != nil {
+		return nil, internal(ctx, "failed to number order", err)
+	}
+
+	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+		// Read again under the cart's lock: what is reserved is what was priced.
+		locked, err := u.loadCart(ctx, tx, in.Owner)
+		if err != nil {
+			return err
+		}
+		if !locked.subtotal.Equal(cs.subtotal) || locked.weight != cs.weight {
+			return priceChanged(locked.subtotal.Add(rate.Price))
+		}
+		o.Subtotal = locked.subtotal
+		o.Total = locked.subtotal.Add(rate.Price)
+		o.TotalWeightGram = locked.weight
+		o.Items = itemsFrom(locked.lines)
+		if err := u.Orders.Create(ctx, tx, o); err != nil {
+			return err
+		}
+		for _, it := range sortedItems(o.Items) {
+			ok, err := u.Stock.Reserve(ctx, tx, it.VariantID, it.Quantity)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return apperror.New(apperror.OutOfStock, "not enough stock").
+					WithDetails(map[string]string{"variant_id": it.VariantID})
+			}
+			if err := u.record(ctx, tx, o, it.VariantID, 0, it.Quantity, entity.StockReasonOrderReserve); err != nil {
+				return err
+			}
+		}
+		if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
+			return err
+		}
+		return u.Carts.Delete(ctx, tx, locked.cart.ID)
+	})
+	if isUniqueViolation(err) {
+		// Two requests with the same key raced: answer with the one that won.
+		if placed, rerr := u.replay(ctx, in); placed != nil || rerr != nil {
+			return placed, rerr
+		}
+	}
+	if err != nil {
+		return nil, wrap(ctx, "failed to place order", err)
+	}
+
+	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
+	if p, err := u.startPayment(ctx, o, in.Locale); err == nil {
+		o.Payment = p
+		placed.RedirectURL = p.RedirectURL
+	}
+	return placed, nil
+}
+
+// replay answers a repeated Place with the order the key already made.
+func (u *Usecase) replay(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
+	o, err := u.Orders.FindByIdempotencyKey(ctx, nil, in.IdempotencyKey)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, internal(ctx, "failed to read order", err)
+	}
+	mine := o.CustomerID == nil && in.Owner.CustomerID == "" ||
+		o.CustomerID != nil && *o.CustomerID == in.Owner.CustomerID
+	if !mine {
+		return nil, apperror.New(apperror.IdempotencyConflict, "this checkout key belongs to another order")
+	}
+	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
+	if o.Payment != nil && o.Payment.Status == entity.PaymentPending {
+		placed.RedirectURL = o.Payment.RedirectURL
+	}
+	return placed, nil
+}
+
+func (u *Usecase) checkContact(in usecase.CheckoutInput) (*entity.Order, error) {
+	o := &entity.Order{
+		ContactName: strings.TrimSpace(in.ContactName),
+		Note:        strings.TrimSpace(in.Note),
+	}
+	if n := utf8.RuneCountInString(o.ContactName); n == 0 || n > maxNameLen {
+		return nil, invalid("contact_name", "required, at most 100 characters")
+	}
+	email, ok := contact.NormalizeEmail(in.Email)
+	if !ok {
+		return nil, invalid("email", "a valid email address")
+	}
+	phone, ok := contact.NormalizePhone(in.Phone)
+	if !ok {
+		return nil, invalid("phone", "8 to 15 digits, may start with +")
+	}
+	if utf8.RuneCountInString(o.Note) > maxNoteLen {
+		return nil, invalid("note", "at most 300 characters")
+	}
+	o.Email, o.Phone = email, phone
+	return o, nil
+}
+
+// itemsFrom copies the lines as sold, in the store's default language.
+func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
+	out := make([]entity.OrderItem, len(lines))
+	for i, l := range lines {
+		out[i] = entity.OrderItem{
+			ProductID:    l.Product.ID,
+			VariantID:    l.Variant.ID,
+			ProductName:  l.Product.Name,
+			ProductSlug:  l.Product.Slug,
+			VariantLabel: l.Variant.Label(l.Product.OptionNames),
+			SKU:          l.Variant.SKU,
+			ImageURL:     l.ImageURL,
+			Price:        l.Variant.Price,
+			Quantity:     l.Item.Quantity,
+			WeightGram:   l.Variant.WeightGram,
+			LineTotal:    l.Total(),
+		}
+	}
+	return out
+}
+
+func priceChanged(total decimal.Decimal) error {
+	return apperror.New(apperror.PriceChanged, "prices or delivery changed; review the new total").
+		WithDetails(map[string]string{"total": total.StringFixed(0)})
+}
+
+func customerRef(owner usecase.CartOwner) *string {
+	if owner.CustomerID == "" {
+		return nil
+	}
+	id := owner.CustomerID
+	return &id
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

@@ -29,6 +29,26 @@ type Config struct {
 		CustomerTTL time.Duration
 	}
 
+	// PublicURL is this API's own base URL, for links it hands out (the
+	// sandbox payment page); FrontURL is the store's.
+	PublicURL string
+	FrontURL  string
+
+	// Payment and shipping providers are adapters picked by name; "sandbox"
+	// is built in for development and tests.
+	Payment struct {
+		Provider      string
+		SandboxSecret string
+	}
+	Shipping struct {
+		Provider string
+	}
+	Order struct {
+		PaymentTTL time.Duration
+		// TokenSecret derives guest order links; keep it stable, or old links stop working.
+		TokenSecret string
+	}
+
 	// Uploads go to local disk until object storage is chosen (RFC 0004).
 	Upload struct {
 		Dir       string
@@ -64,6 +84,14 @@ func Load() *Config {
 
 	cfg.Session.AdminTTL = getEnvDuration("SESSION_ADMIN_TTL", 12*time.Hour)
 	cfg.Session.CustomerTTL = getEnvDuration("SESSION_CUSTOMER_TTL", 30*24*time.Hour)
+
+	cfg.PublicURL = getEnv("PUBLIC_API_URL", "http://localhost:8080")
+	cfg.FrontURL = getEnv("FRONT_URL", "http://localhost:5173")
+	cfg.Payment.Provider = getEnv("PAYMENT_PROVIDER", "sandbox")
+	cfg.Payment.SandboxSecret = getEnv("PAYMENT_SANDBOX_SECRET", "")
+	cfg.Shipping.Provider = getEnv("SHIPPING_PROVIDER", "sandbox")
+	cfg.Order.PaymentTTL = getEnvDuration("ORDER_PAYMENT_TTL", 24*time.Hour)
+	cfg.Order.TokenSecret = getEnv("ORDER_TOKEN_SECRET", "")
 
 	cfg.Upload.Dir = getEnv("UPLOAD_DIR", "./uploads")
 	cfg.Upload.PublicURL = getEnv("UPLOAD_PUBLIC_URL", "http://localhost:8080/uploads")

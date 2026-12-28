@@ -1,0 +1,387 @@
+package model
+
+import (
+	"fmt"
+	"time"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/money"
+	"sa-ecommerce/server/internal/pkg/response"
+	"sa-ecommerce/server/internal/ports/usecase"
+)
+
+// CheckoutAddressRequest is an address typed at checkout, not saved.
+type CheckoutAddressRequest struct {
+	RecipientName string `json:"recipient_name" validate:"required,max=100"`
+	Phone         string `json:"phone" validate:"required,max=20"`
+	AddressLine   string `json:"address_line" validate:"required,max=200"`
+	// RegionCode is the village from /v1/regions.
+	RegionCode string   `json:"region_code" validate:"required,max=13" example:"31.71.01.1001"`
+	PostalCode string   `json:"postal_code" validate:"omitempty,len=5,numeric"`
+	Latitude   *float64 `json:"latitude" validate:"omitempty,latitude"`
+	Longitude  *float64 `json:"longitude" validate:"omitempty,longitude"`
+	Note       string   `json:"note" validate:"max=200"`
+}
+
+func (r *CheckoutAddressRequest) entity() *entity.Address {
+	if r == nil {
+		return nil
+	}
+	return &entity.Address{RecipientName: r.RecipientName, Phone: r.Phone, AddressLine: r.AddressLine,
+		RegionCode: r.RegionCode, PostalCode: r.PostalCode, Latitude: r.Latitude, Longitude: r.Longitude, Note: r.Note}
+}
+
+// DestinationRequest is a saved address (signed in) or a typed one; neither
+// means pick-up only.
+type DestinationRequest struct {
+	AddressID string                  `json:"address_id" validate:"omitempty,uuid"`
+	Address   *CheckoutAddressRequest `json:"address"`
+}
+
+func (r DestinationRequest) Destination() *usecase.Destination {
+	if r.AddressID == "" && r.Address == nil {
+		return nil
+	}
+	return &usecase.Destination{AddressID: r.AddressID, Address: r.Address.entity()}
+}
+
+type CheckoutQuoteRequest struct {
+	DestinationRequest
+}
+
+type ShippingOptionResponse struct {
+	CourierCode string `json:"courier_code" example:"kilat"`
+	CourierName string `json:"courier_name" example:"Kilat Express (sandbox)"`
+	ServiceCode string `json:"service_code" example:"REG"`
+	ServiceName string `json:"service_name" example:"Reguler"`
+	Price       string `json:"price" example:"18000"`
+	// Etd is in days, e.g. "2-3"; free text for the store's own courier.
+	Etd string `json:"etd" example:"2-3"`
+	// Kind is provider, store (the store's own courier) or pickup.
+	Kind string `json:"kind" enums:"provider,store,pickup"`
+}
+
+type PickupResponse struct {
+	Name         string `json:"name"`
+	Address      string `json:"address"`
+	Hours        string `json:"hours"`
+	Instructions string `json:"instructions"`
+}
+
+type CheckoutQuoteResponse struct {
+	Subtotal   string                   `json:"subtotal" example:"150000"`
+	WeightGram int                      `json:"weight_gram"`
+	Options    []ShippingOptionResponse `json:"options"`
+	// Pickup is set when collecting at the store is offered.
+	Pickup *PickupResponse `json:"pickup"`
+}
+
+func ToShippingOptions(rates []entity.ShippingRate) []ShippingOptionResponse {
+	out := make([]ShippingOptionResponse, len(rates))
+	for i, r := range rates {
+		kind := "provider"
+		switch r.CourierCode {
+		case entity.CourierStore:
+			kind = "store"
+		case entity.CourierPickup:
+			kind = "pickup"
+		}
+		out[i] = ShippingOptionResponse{CourierCode: r.CourierCode, CourierName: r.CourierName,
+			ServiceCode: r.ServiceCode, ServiceName: r.ServiceName, Price: money.String(r.Price), Etd: r.Etd, Kind: kind}
+	}
+	return out
+}
+
+func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSettings) CheckoutQuoteResponse {
+	out := CheckoutQuoteResponse{Subtotal: money.String(q.Subtotal), WeightGram: q.WeightGram,
+		Options: ToShippingOptions(q.Options)}
+	if s != nil && s.Pickup.Enabled {
+		out.Pickup = &PickupResponse{Name: s.Pickup.Name, Address: s.Pickup.Address,
+			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions}
+	}
+	return out
+}
+
+type PlaceOrderRequest struct {
+	ContactName string `json:"contact_name" validate:"required,max=100"`
+	Email       string `json:"email" validate:"required,max=254"`
+	Phone       string `json:"phone" validate:"required,max=20"`
+	DestinationRequest
+	CourierCode string `json:"courier_code" validate:"required,max=50"`
+	ServiceCode string `json:"service_code" validate:"required,max=50"`
+	// ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.
+	ExpectedTotal string `json:"expected_total" validate:"required" example:"168000"`
+	Note          string `json:"note" validate:"max=300"`
+}
+
+func (r PlaceOrderRequest) Input() (usecase.CheckoutInput, error) {
+	var dec DecimalFields
+	in := usecase.CheckoutInput{ContactName: r.ContactName, Email: r.Email, Phone: r.Phone,
+		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note,
+		ExpectedTotal: dec.Parse("expected_total", r.ExpectedTotal)}
+	if d := r.Destination(); d != nil {
+		in.Destination = *d
+	}
+	return in, dec.Err()
+}
+
+type OrderAddressResponse struct {
+	RecipientName string   `json:"recipient_name"`
+	Phone         string   `json:"phone"`
+	AddressLine   string   `json:"address_line"`
+	Village       string   `json:"village"`
+	District      string   `json:"district"`
+	City          string   `json:"city"`
+	Province      string   `json:"province"`
+	PostalCode    string   `json:"postal_code"`
+	Latitude      *float64 `json:"latitude"`
+	Longitude     *float64 `json:"longitude"`
+	Note          string   `json:"note"`
+}
+
+type OrderItemResponse struct {
+	ProductID    string  `json:"product_id"`
+	VariantID    string  `json:"variant_id"`
+	ProductName  string  `json:"product_name"`
+	ProductSlug  string  `json:"product_slug"`
+	VariantLabel string  `json:"variant_label"`
+	SKU          string  `json:"sku"`
+	ImageURL     *string `json:"image_url"`
+	Price        string  `json:"price" example:"75000"`
+	Quantity     int     `json:"quantity"`
+	LineTotal    string  `json:"line_total" example:"150000"`
+}
+
+type PaymentResponse struct {
+	Status string  `json:"status" enums:"pending,paid,failed,expired"`
+	Method *string `json:"method"`
+	// RedirectURL is the payment page, while the attempt is pending.
+	RedirectURL *string    `json:"redirect_url"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	PaidAt      *time.Time `json:"paid_at"`
+}
+
+type OrderResponse struct {
+	OrderNo     string                `json:"order_no" example:"SA-261228-7KQ2M"`
+	Status      string                `json:"status" enums:"PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
+	ContactName string                `json:"contact_name"`
+	Email       string                `json:"email"`
+	Phone       string                `json:"phone"`
+	Address     *OrderAddressResponse `json:"address"`
+	CourierCode string                `json:"courier_code"`
+	CourierName string                `json:"courier_name"`
+	ServiceCode string                `json:"service_code"`
+	ServiceName string                `json:"service_name"`
+	ShippingEtd string                `json:"shipping_etd"`
+	// IsPickup: the shopper collects the order at the store.
+	IsPickup        bool                `json:"is_pickup"`
+	Subtotal        string              `json:"subtotal"`
+	ShippingCost    string              `json:"shipping_cost"`
+	Discount        string              `json:"discount"`
+	Total           string              `json:"total"`
+	TotalWeightGram int                 `json:"total_weight_gram"`
+	Note            string              `json:"note"`
+	ExpiresAt       time.Time           `json:"expires_at"`
+	PaidAt          *time.Time          `json:"paid_at"`
+	CancelledAt     *time.Time          `json:"cancelled_at"`
+	CreatedAt       time.Time           `json:"created_at"`
+	Items           []OrderItemResponse `json:"items"`
+	// Payment is the latest attempt, if any.
+	Payment *PaymentResponse `json:"payment"`
+}
+
+func ToOrderResponse(o *entity.Order) OrderResponse {
+	out := OrderResponse{
+		OrderNo: o.OrderNo, Status: string(o.Status), ContactName: o.ContactName, Email: o.Email, Phone: o.Phone,
+		CourierCode: o.CourierCode, CourierName: o.CourierName, ServiceCode: o.CourierService,
+		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd, IsPickup: o.CourierCode == entity.CourierPickup,
+		Subtotal: money.String(o.Subtotal), ShippingCost: money.String(o.ShippingCost),
+		Discount: money.String(o.Discount), Total: money.String(o.Total), TotalWeightGram: o.TotalWeightGram,
+		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt, CreatedAt: o.CreatedAt,
+		Items: make([]OrderItemResponse, len(o.Items)),
+	}
+	if a := o.Address; a != nil {
+		out.Address = &OrderAddressResponse{RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
+			Village: a.Village, District: a.District, City: a.City, Province: a.Province, PostalCode: a.PostalCode,
+			Latitude: a.Latitude, Longitude: a.Longitude, Note: a.Note}
+	}
+	for i, it := range o.Items {
+		out.Items[i] = OrderItemResponse{ProductID: it.ProductID, VariantID: it.VariantID, ProductName: it.ProductName,
+			ProductSlug: it.ProductSlug, VariantLabel: it.VariantLabel, SKU: it.SKU, ImageURL: it.ImageURL,
+			Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
+	}
+	if p := o.Payment; p != nil {
+		pr := &PaymentResponse{Status: p.Status, Method: p.Method, ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt}
+		if p.Status == entity.PaymentPending && p.RedirectURL != "" {
+			url := p.RedirectURL
+			pr.RedirectURL = &url
+		}
+		out.Payment = pr
+	}
+	return out
+}
+
+type PlaceOrderResponse struct {
+	Order OrderResponse `json:"order"`
+	// AccessToken opens the order without signing in: keep it (X-Order-Token).
+	AccessToken string `json:"access_token"`
+	// RedirectURL is the payment page; empty when the gateway could not be
+	// reached (pay later from the order page).
+	RedirectURL string `json:"redirect_url"`
+}
+
+type PayOrderResponse struct {
+	RedirectURL string `json:"redirect_url"`
+}
+
+type OrderListResponse struct {
+	List       []OrderResponse                `json:"list"`
+	Pagination response.HasMorePaginationMeta `json:"pagination"`
+}
+
+func ToOrderListResponse(orders []entity.Order, page, limit int, hasMore bool) OrderListResponse {
+	out := OrderListResponse{List: make([]OrderResponse, len(orders)),
+		Pagination: response.NewHasMorePaginationMeta(page, limit, hasMore)}
+	for i := range orders {
+		out.List[i] = ToOrderResponse(&orders[i])
+	}
+	return out
+}
+
+// Admin shipping settings
+
+type ShippingOriginRequest struct {
+	ContactName string   `json:"contact_name" validate:"max=100"`
+	Phone       string   `json:"phone" validate:"max=20"`
+	AddressLine string   `json:"address_line" validate:"max=200"`
+	RegionCode  string   `json:"region_code" validate:"max=13" example:"32.73.01.1001"`
+	PostalCode  string   `json:"postal_code" validate:"omitempty,len=5,numeric"`
+	Latitude    *float64 `json:"latitude" validate:"omitempty,latitude"`
+	Longitude   *float64 `json:"longitude" validate:"omitempty,longitude"`
+}
+
+type StoreCourierZoneRequest struct {
+	// RegionCode is a province, city, district or village code.
+	RegionCode string `json:"region_code" validate:"required,max=13" example:"32.73"`
+	Price      string `json:"price" validate:"required" example:"10000"`
+	Etd        string `json:"etd" validate:"max=20" example:"Hari ini"`
+}
+
+type StoreCourierRequest struct {
+	Enabled       bool                      `json:"enabled"`
+	Name          string                    `json:"name" validate:"max=60"`
+	MaxWeightGram int                       `json:"max_weight_gram" validate:"min=0"`
+	Zones         []StoreCourierZoneRequest `json:"zones" validate:"max=200,dive"`
+}
+
+type StorePickupRequest struct {
+	Enabled      bool   `json:"enabled"`
+	Name         string `json:"name" validate:"max=60"`
+	Address      string `json:"address" validate:"max=300"`
+	Hours        string `json:"hours" validate:"max=100"`
+	Instructions string `json:"instructions" validate:"max=300"`
+}
+
+type ShippingSettingsRequest struct {
+	Origin ShippingOriginRequest `json:"origin"`
+	// EnabledCouriers are provider courier codes to offer; empty offers all.
+	EnabledCouriers []string            `json:"enabled_couriers" validate:"max=50"`
+	StoreCourier    StoreCourierRequest `json:"store_courier"`
+	Pickup          StorePickupRequest  `json:"pickup"`
+}
+
+func (r ShippingSettingsRequest) Entity() (entity.ShippingSettings, error) {
+	var dec DecimalFields
+	s := entity.ShippingSettings{
+		Origin: entity.ShippingOrigin{ContactName: r.Origin.ContactName, Phone: r.Origin.Phone,
+			AddressLine: r.Origin.AddressLine, RegionCode: r.Origin.RegionCode, PostalCode: r.Origin.PostalCode,
+			Latitude: r.Origin.Latitude, Longitude: r.Origin.Longitude},
+		EnabledCouriers: append([]string{}, r.EnabledCouriers...),
+		StoreCourier: entity.StoreCourier{Enabled: r.StoreCourier.Enabled, Name: r.StoreCourier.Name,
+			MaxWeightGram: r.StoreCourier.MaxWeightGram},
+		Pickup: entity.StorePickup{Enabled: r.Pickup.Enabled, Name: r.Pickup.Name, Address: r.Pickup.Address,
+			Hours: r.Pickup.Hours, Instructions: r.Pickup.Instructions},
+	}
+	for i, z := range r.StoreCourier.Zones {
+		price := dec.Parse(fmt.Sprintf("store_courier.zones[%d].price", i), z.Price)
+		s.StoreCourier.Zones = append(s.StoreCourier.Zones,
+			entity.StoreCourierZone{RegionCode: z.RegionCode, Price: price, Etd: z.Etd})
+	}
+	return s, dec.Err()
+}
+
+type ShippingOriginResponse struct {
+	ContactName string   `json:"contact_name"`
+	Phone       string   `json:"phone"`
+	AddressLine string   `json:"address_line"`
+	RegionCode  string   `json:"region_code"`
+	Village     string   `json:"village"`
+	District    string   `json:"district"`
+	City        string   `json:"city"`
+	Province    string   `json:"province"`
+	PostalCode  string   `json:"postal_code"`
+	Latitude    *float64 `json:"latitude"`
+	Longitude   *float64 `json:"longitude"`
+}
+
+type StoreCourierZoneResponse struct {
+	RegionCode string `json:"region_code"`
+	// Name is the area's name, filled by the server.
+	Name  string `json:"name"`
+	Price string `json:"price"`
+	Etd   string `json:"etd"`
+}
+
+type StoreCourierResponse struct {
+	Enabled       bool                       `json:"enabled"`
+	Name          string                     `json:"name"`
+	MaxWeightGram int                        `json:"max_weight_gram"`
+	Zones         []StoreCourierZoneResponse `json:"zones"`
+}
+
+type StorePickupResponse struct {
+	Enabled      bool   `json:"enabled"`
+	Name         string `json:"name"`
+	Address      string `json:"address"`
+	Hours        string `json:"hours"`
+	Instructions string `json:"instructions"`
+}
+
+type CourierResponse struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+type ShippingSettingsResponse struct {
+	Origin          ShippingOriginResponse `json:"origin"`
+	EnabledCouriers []string               `json:"enabled_couriers"`
+	StoreCourier    StoreCourierResponse   `json:"store_courier"`
+	Pickup          StorePickupResponse    `json:"pickup"`
+	// Provider is the courier rate adapter in use; Couriers what it can quote.
+	Provider string            `json:"provider" example:"sandbox"`
+	Couriers []CourierResponse `json:"couriers"`
+}
+
+func ToShippingSettingsResponse(s *entity.ShippingSettings, provider string, couriers []entity.Courier) ShippingSettingsResponse {
+	o := s.Origin
+	out := ShippingSettingsResponse{
+		Origin: ShippingOriginResponse{ContactName: o.ContactName, Phone: o.Phone, AddressLine: o.AddressLine,
+			RegionCode: o.RegionCode, Village: o.Village, District: o.District, City: o.City, Province: o.Province,
+			PostalCode: o.PostalCode, Latitude: o.Latitude, Longitude: o.Longitude},
+		EnabledCouriers: append([]string{}, s.EnabledCouriers...),
+		StoreCourier: StoreCourierResponse{Enabled: s.StoreCourier.Enabled, Name: s.StoreCourier.Name,
+			MaxWeightGram: s.StoreCourier.MaxWeightGram, Zones: make([]StoreCourierZoneResponse, len(s.StoreCourier.Zones))},
+		Pickup: StorePickupResponse{Enabled: s.Pickup.Enabled, Name: s.Pickup.Name, Address: s.Pickup.Address,
+			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions},
+		Provider: provider,
+		Couriers: make([]CourierResponse, len(couriers)),
+	}
+	for i, z := range s.StoreCourier.Zones {
+		out.StoreCourier.Zones[i] = StoreCourierZoneResponse{RegionCode: z.RegionCode, Name: z.Name,
+			Price: money.String(z.Price), Etd: z.Etd}
+	}
+	for i, c := range couriers {
+		out.Couriers[i] = CourierResponse{Code: c.Code, Name: c.Name}
+	}
+	return out
+}

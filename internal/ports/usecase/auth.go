@@ -33,4 +33,9 @@ type AccountUsecase interface {
 	CreateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error)
 	UpdateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error)
 	DeleteAddress(ctx context.Context, customerID, id string) error
+	// CheckAddress cleans an address without saving it (guest checkout); the
+	// label is not required.
+	CheckAddress(ctx context.Context, in entity.Address) (entity.Address, error)
+	// FindAddress returns one of the customer's saved addresses.
+	FindAddress(ctx context.Context, customerID, id string) (*entity.Address, error)
 }

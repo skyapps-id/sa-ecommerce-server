@@ -36,4 +36,12 @@ type StockRepository interface {
 	AdjustOnHand(ctx context.Context, tx *gorm.DB, variantID string, delta int) (ok bool, err error)
 	// Record assigns m.ID.
 	Record(ctx context.Context, tx *gorm.DB, m *entity.StockMovement) error
+
+	// Reserve holds qty for an order if that much is available and the variant
+	// is active; ok is false when refused (RFC 0004 §2).
+	Reserve(ctx context.Context, tx *gorm.DB, variantID string, qty int) (ok bool, err error)
+	// Release gives a reservation back.
+	Release(ctx context.Context, tx *gorm.DB, variantID string, qty int) error
+	// Commit turns a reservation into a sale: on hand and reserved both drop by qty.
+	Commit(ctx context.Context, tx *gorm.DB, variantID string, qty int) error
 }

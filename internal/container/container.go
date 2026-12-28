@@ -2,9 +2,17 @@
 package container
 
 import (
+	"crypto/rand"
+	"fmt"
+
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/config"
+	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
+	"sa-ecommerce/server/internal/pkg/logger"
+	"sa-ecommerce/server/internal/ports/payment"
+	"sa-ecommerce/server/internal/ports/shipping"
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
@@ -12,9 +20,12 @@ import (
 	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
+	repoorder "sa-ecommerce/server/internal/repository/order"
+	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
 	reporegion "sa-ecommerce/server/internal/repository/region"
 	reposession "sa-ecommerce/server/internal/repository/session"
+	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
 	"sa-ecommerce/server/internal/storage/local"
 	"sa-ecommerce/server/internal/usecase"
@@ -24,8 +35,10 @@ import (
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
+	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
 	usecaseregion "sa-ecommerce/server/internal/usecase/region"
+	usecaseshipping "sa-ecommerce/server/internal/usecase/shipping"
 )
 
 // Container exposes only usecase interfaces to the router.
@@ -38,9 +51,17 @@ type Container struct {
 	RegionUsecase   portsusecase.RegionUsecase
 	CartUsecase     portsusecase.CartUsecase
 	BannerUsecase   portsusecase.BannerUsecase
+	ShippingUsecase portsusecase.ShippingUsecase
+	OrderUsecase    portsusecase.OrderUsecase
+	// PaymentSandbox is set only when the sandbox gateway is in use: its
+	// payment page signs callbacks with it.
+	PaymentSandbox *paymentsandbox.Gateway
 }
 
-func New(cfg *config.Config, db *gorm.DB) *Container {
+// New wires everything; it fails on an unknown provider name, and outside
+// local development (COOKIE_SECURE=true) on sandbox providers or a missing
+// order token secret.
+func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	tm := usecase.NewTransactionManager(db)
 
 	categoryRepo := repocategory.NewRepository(db)
@@ -50,6 +71,34 @@ func New(cfg *config.Config, db *gorm.DB) *Container {
 	sessionRepo := reposession.NewRepository(db)
 	regionRepo := reporegion.NewRepository(db)
 	ttl := usecaseauth.TTL{Admin: cfg.Session.AdminTTL, Customer: cfg.Session.CustomerTTL}
+	addressRepo := repoaddress.NewRepository(db)
+	cartRepo := repocart.NewRepository(db)
+
+	gateway, sandboxGW, err := paymentGateway(cfg)
+	if err != nil {
+		return nil, err
+	}
+	carrier, err := shippingCarrier(cfg)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := orderTokenSecret(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo, tm)
+	shippingUC := usecaseshipping.NewUsecase(reposettings.NewRepository(db), regionRepo, carrier)
+	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
+		Orders:   repoorder.NewRepository(db),
+		Payments: repopayment.NewRepository(db),
+		Carts:    cartRepo,
+		Stock:    stockRepo,
+		Accounts: accountUC,
+		Shipping: shippingUC,
+		Gateway:  gateway,
+		TM:       tm,
+	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
 	return &Container{
 		CategoryUsecase: usecasecategory.NewUsecase(categoryRepo, tm),
@@ -57,10 +106,51 @@ func New(cfg *config.Config, db *gorm.DB) *Container {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
-		AccountUsecase: usecaseaccount.NewUsecase(customerRepo, repoaddress.NewRepository(db), regionRepo,
-			sessionRepo, tm),
-		RegionUsecase: usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:   usecasecart.NewUsecase(repocart.NewRepository(db), tm),
-		BannerUsecase: usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		AccountUsecase:  accountUC,
+		RegionUsecase:   usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:     usecasecart.NewUsecase(cartRepo, tm),
+		BannerUsecase:   usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		ShippingUsecase: shippingUC,
+		OrderUsecase:    orderUC,
+		PaymentSandbox:  sandboxGW,
+	}, nil
+}
+
+func paymentGateway(cfg *config.Config) (payment.Gateway, *paymentsandbox.Gateway, error) {
+	switch cfg.Payment.Provider {
+	case "sandbox":
+		if cfg.CookieSecure {
+			return nil, nil, fmt.Errorf("PAYMENT_PROVIDER=sandbox is for development only")
+		}
+		g := paymentsandbox.New(cfg.Payment.SandboxSecret, cfg.PublicURL)
+		return g, g, nil
 	}
+	return nil, nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", cfg.Payment.Provider)
+}
+
+func shippingCarrier(cfg *config.Config) (shipping.Carrier, error) {
+	switch cfg.Shipping.Provider {
+	case "sandbox":
+		if cfg.CookieSecure {
+			return nil, fmt.Errorf("SHIPPING_PROVIDER=sandbox is for development only")
+		}
+		return shippingsandbox.New(), nil
+	}
+	return nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
+}
+
+func orderTokenSecret(cfg *config.Config) ([]byte, error) {
+	if cfg.Order.TokenSecret != "" {
+		if len(cfg.Order.TokenSecret) < 32 {
+			return nil, fmt.Errorf("ORDER_TOKEN_SECRET must be at least 32 characters")
+		}
+		return []byte(cfg.Order.TokenSecret), nil
+	}
+	if cfg.CookieSecure {
+		return nil, fmt.Errorf("ORDER_TOKEN_SECRET is required")
+	}
+	logger.Warn("ORDER_TOKEN_SECRET is empty: guest order links stop working when the server restarts")
+	b := make([]byte, 32)
+	_, err := rand.Read(b)
+	return b, err
 }

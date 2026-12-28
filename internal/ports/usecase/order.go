@@ -1,0 +1,84 @@
+package usecase
+
+import (
+	"context"
+
+	"github.com/shopspring/decimal"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/ports/payment"
+)
+
+// OrderAccess is who asks for an order: the customer who placed it, or
+// anyone holding the order's access token (a guest).
+type OrderAccess struct {
+	CustomerID string
+	Token      string
+}
+
+// Destination is where the shopper wants the order: a saved address
+// (AddressID, signed in only) or an address typed at checkout.
+type Destination struct {
+	AddressID string
+	Address   *entity.Address
+}
+
+type ShippingQuote struct {
+	Subtotal   decimal.Decimal
+	WeightGram int
+	Options    []entity.ShippingRate
+}
+
+type CheckoutInput struct {
+	Owner       CartOwner
+	ContactName string
+	Email       string
+	Phone       string
+	// Destination is ignored for pick-up.
+	Destination Destination
+	CourierCode string
+	ServiceCode string
+	// ExpectedTotal is the total the shopper saw; PRICE_CHANGED when it differs.
+	ExpectedTotal  decimal.Decimal
+	Note           string
+	IdempotencyKey string
+	// Locale picks the language of the page the shopper returns to after paying.
+	Locale string
+}
+
+// PlacedOrder: RedirectURL is empty when the payment provider could not be
+// reached; the shopper can try again from the order page.
+type PlacedOrder struct {
+	Order       *entity.Order
+	AccessToken string
+	RedirectURL string
+}
+
+type OrderUsecase interface {
+	// Quote prices the cart's delivery options to a destination (nil: pick-up only).
+	Quote(ctx context.Context, owner CartOwner, dest *Destination) (*ShippingQuote, error)
+	// Place turns the cart into an order, reserving its stock, and starts a payment.
+	// The same IdempotencyKey returns the same order.
+	Place(ctx context.Context, in CheckoutInput) (*PlacedOrder, error)
+	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+	// AccessToken is the token that opens an order, for links to a guest's order.
+	AccessToken(order *entity.Order) string
+	ListMine(ctx context.Context, customerID string, page, limit int) ([]entity.Order, bool, error)
+	// Cancel releases the stock of an order that is still unpaid.
+	Cancel(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+	// Pay returns a payment attempt to send the shopper to, starting a new one
+	// when the last cannot be used any more.
+	Pay(ctx context.Context, orderNo string, access OrderAccess, locale string) (*entity.Payment, error)
+
+	// PaymentProvider names the configured gateway ("sandbox", "doku", ...).
+	PaymentProvider() string
+	// HandlePaymentNotification verifies and applies a gateway callback; the
+	// same callback may arrive more than once.
+	HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error
+	// FindPayment is for the sandbox payment page.
+	FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error)
+
+	// ExpireDue moves unpaid orders past their deadline to EXPIRED and
+	// releases their stock; it returns how many it expired.
+	ExpireDue(ctx context.Context) (int, error)
+}

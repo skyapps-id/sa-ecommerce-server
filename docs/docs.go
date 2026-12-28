@@ -390,6 +390,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/account/orders": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "My orders",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 50)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/account/password": {
             "put": {
                 "security": [
@@ -1469,6 +1525,100 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/settings/shipping": {
+            "get": {
+                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers the provider can quote.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Shipping settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save shipping settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ShippingSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/uploads/images": {
             "post": {
                 "description": "JPEG, PNG or WebP, at most 5 MB. Put the returned url in a product's images.",
@@ -2231,6 +2381,374 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/checkout/orders": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Re-prices everything on the server, reserves the stock, empties the cart and starts a payment. The same Idempotency-Key returns the same order instead of a second one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Checkout"
+                ],
+                "summary": "Place the order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest cart token",
+                        "name": "X-Cart-Token",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "16 to 100 letters, digits, - or _; one per checkout attempt",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "Language of the page after paying: id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Contact, destination, delivery choice and the total shown",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PlaceOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PlaceOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ADDRESS_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/checkout/quote": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Checkout"
+                ],
+                "summary": "Delivery options for the cart",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest cart token",
+                        "name": "X-Cart-Token",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Saved address id (signed in) or a typed address; empty for pick-up",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CheckoutQuoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CheckoutQuoteResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ADDRESS_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CART_EMPTY or CART_NOT_READY",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Get an order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND, also when the token does not match",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only while waiting for payment; the stock goes back.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Cancel an unpaid order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}/pay": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the payment page: the pending attempt, or a new one when the last failed or expired.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Pay an order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "Language of the page after paying",
+                        "name": "locale",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PayOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION or ORDER_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "PAYMENT_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/products": {
             "get": {
                 "description": "Active products of active categories with at least one active variant.",
@@ -2446,6 +2964,56 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "REGION_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/webhooks/payments/{provider}": {
+            "post": {
+                "description": "One endpoint for every gateway adapter: the adapter named in the path verifies the signature and reads the body. Every callback is stored as received; repeats are harmless.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Payment gateway callback",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Gateway adapter, e.g. sandbox",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "PAYMENT_AMOUNT_MISMATCH or unreadable body",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "PAYMENT_SIGNATURE_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown provider or invoice",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -3003,6 +3571,96 @@ const docTemplate = `{
                 }
             }
         },
+        "CheckoutAddressRequest": {
+            "type": "object",
+            "required": [
+                "address_line",
+                "phone",
+                "recipient_name",
+                "region_code"
+            ],
+            "properties": {
+                "address_line": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "postal_code": {
+                    "type": "string"
+                },
+                "recipient_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "region_code": {
+                    "description": "RegionCode is the village from /v1/regions.",
+                    "type": "string",
+                    "maxLength": 13,
+                    "example": "31.71.01.1001"
+                }
+            }
+        },
+        "CheckoutQuoteRequest": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "$ref": "#/definitions/CheckoutAddressRequest"
+                },
+                "address_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "CheckoutQuoteResponse": {
+            "type": "object",
+            "properties": {
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ShippingOptionResponse"
+                    }
+                },
+                "pickup": {
+                    "description": "Pickup is set when collecting at the store is offered.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PickupResponse"
+                        }
+                    ]
+                },
+                "subtotal": {
+                    "type": "string",
+                    "example": "150000"
+                },
+                "weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "CourierResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "CustomerResponse": {
             "type": "object",
             "properties": {
@@ -3115,6 +3773,308 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "OrderAddressResponse": {
+            "type": "object",
+            "properties": {
+                "address_line": {
+                    "type": "string"
+                },
+                "city": {
+                    "type": "string"
+                },
+                "district": {
+                    "type": "string"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "postal_code": {
+                    "type": "string"
+                },
+                "province": {
+                    "type": "string"
+                },
+                "recipient_name": {
+                    "type": "string"
+                },
+                "village": {
+                    "type": "string"
+                }
+            }
+        },
+        "OrderItemResponse": {
+            "type": "object",
+            "properties": {
+                "image_url": {
+                    "type": "string"
+                },
+                "line_total": {
+                    "type": "string",
+                    "example": "150000"
+                },
+                "price": {
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_slug": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "OrderListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "OrderResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "$ref": "#/definitions/OrderAddressResponse"
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "courier_code": {
+                    "type": "string"
+                },
+                "courier_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "discount": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "is_pickup": {
+                    "description": "IsPickup: the shopper collects the order at the store.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderItemResponse"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string",
+                    "example": "SA-261228-7KQ2M"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payment": {
+                    "description": "Payment is the latest attempt, if any.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PaymentResponse"
+                        }
+                    ]
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "service_code": {
+                    "type": "string"
+                },
+                "service_name": {
+                    "type": "string"
+                },
+                "shipping_cost": {
+                    "type": "string"
+                },
+                "shipping_etd": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING_PAYMENT",
+                        "PAID",
+                        "PROCESSING",
+                        "SHIPPED",
+                        "DELIVERED",
+                        "COMPLETED",
+                        "EXPIRED",
+                        "CANCELLED"
+                    ]
+                },
+                "subtotal": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "total_weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "PayOrderResponse": {
+            "type": "object",
+            "properties": {
+                "redirect_url": {
+                    "type": "string"
+                }
+            }
+        },
+        "PaymentResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "redirect_url": {
+                    "description": "RedirectURL is the payment page, while the attempt is pending.",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "expired"
+                    ]
+                }
+            }
+        },
+        "PickupResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "hours": {
+                    "type": "string"
+                },
+                "instructions": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "PlaceOrderRequest": {
+            "type": "object",
+            "required": [
+                "contact_name",
+                "courier_code",
+                "email",
+                "expected_total",
+                "phone",
+                "service_code"
+            ],
+            "properties": {
+                "address": {
+                    "$ref": "#/definitions/CheckoutAddressRequest"
+                },
+                "address_id": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "courier_code": {
+                    "type": "string",
+                    "maxLength": 50
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "expected_total": {
+                    "description": "ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.",
+                    "type": "string",
+                    "example": "168000"
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "service_code": {
+                    "type": "string",
+                    "maxLength": 50
+                }
+            }
+        },
+        "PlaceOrderResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "description": "AccessToken opens the order without signing in: keep it (X-Order-Token).",
+                    "type": "string"
+                },
+                "order": {
+                    "$ref": "#/definitions/OrderResponse"
+                },
+                "redirect_url": {
+                    "description": "RedirectURL is the payment page; empty when the gateway could not be\nreached (pay later from the order page).",
                     "type": "string"
                 }
             }
@@ -3782,6 +4742,167 @@ const docTemplate = `{
                 }
             }
         },
+        "ShippingOptionResponse": {
+            "type": "object",
+            "properties": {
+                "courier_code": {
+                    "type": "string",
+                    "example": "kilat"
+                },
+                "courier_name": {
+                    "type": "string",
+                    "example": "Kilat Express (sandbox)"
+                },
+                "etd": {
+                    "description": "Etd is in days, e.g. \"2-3\"; free text for the store's own courier.",
+                    "type": "string",
+                    "example": "2-3"
+                },
+                "kind": {
+                    "description": "Kind is provider, store (the store's own courier) or pickup.",
+                    "type": "string",
+                    "enum": [
+                        "provider",
+                        "store",
+                        "pickup"
+                    ]
+                },
+                "price": {
+                    "type": "string",
+                    "example": "18000"
+                },
+                "service_code": {
+                    "type": "string",
+                    "example": "REG"
+                },
+                "service_name": {
+                    "type": "string",
+                    "example": "Reguler"
+                }
+            }
+        },
+        "ShippingOriginRequest": {
+            "type": "object",
+            "properties": {
+                "address_line": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "contact_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "postal_code": {
+                    "type": "string"
+                },
+                "region_code": {
+                    "type": "string",
+                    "maxLength": 13,
+                    "example": "32.73.01.1001"
+                }
+            }
+        },
+        "ShippingOriginResponse": {
+            "type": "object",
+            "properties": {
+                "address_line": {
+                    "type": "string"
+                },
+                "city": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "district": {
+                    "type": "string"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "postal_code": {
+                    "type": "string"
+                },
+                "province": {
+                    "type": "string"
+                },
+                "region_code": {
+                    "type": "string"
+                },
+                "village": {
+                    "type": "string"
+                }
+            }
+        },
+        "ShippingSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "enabled_couriers": {
+                    "description": "EnabledCouriers are provider courier codes to offer; empty offers all.",
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "origin": {
+                    "$ref": "#/definitions/ShippingOriginRequest"
+                },
+                "pickup": {
+                    "$ref": "#/definitions/StorePickupRequest"
+                },
+                "store_courier": {
+                    "$ref": "#/definitions/StoreCourierRequest"
+                }
+            }
+        },
+        "ShippingSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "couriers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CourierResponse"
+                    }
+                },
+                "enabled_couriers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "origin": {
+                    "$ref": "#/definitions/ShippingOriginResponse"
+                },
+                "pickup": {
+                    "$ref": "#/definitions/StorePickupResponse"
+                },
+                "provider": {
+                    "description": "Provider is the courier rate adapter in use; Couriers what it can quote.",
+                    "type": "string",
+                    "example": "sandbox"
+                },
+                "store_courier": {
+                    "$ref": "#/definitions/StoreCourierResponse"
+                }
+            }
+        },
         "StockAdjustmentRequest": {
             "type": "object",
             "required": [
@@ -3795,6 +4916,135 @@ const docTemplate = `{
                 "note": {
                     "type": "string",
                     "maxLength": 200
+                }
+            }
+        },
+        "StoreCourierRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "max_weight_gram": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60
+                },
+                "zones": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/definitions/StoreCourierZoneRequest"
+                    }
+                }
+            }
+        },
+        "StoreCourierResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "max_weight_gram": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "zones": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreCourierZoneResponse"
+                    }
+                }
+            }
+        },
+        "StoreCourierZoneRequest": {
+            "type": "object",
+            "required": [
+                "price",
+                "region_code"
+            ],
+            "properties": {
+                "etd": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "example": "Hari ini"
+                },
+                "price": {
+                    "type": "string",
+                    "example": "10000"
+                },
+                "region_code": {
+                    "description": "RegionCode is a province, city, district or village code.",
+                    "type": "string",
+                    "maxLength": 13,
+                    "example": "32.73"
+                }
+            }
+        },
+        "StoreCourierZoneResponse": {
+            "type": "object",
+            "properties": {
+                "etd": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the area's name, filled by the server.",
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string"
+                },
+                "region_code": {
+                    "type": "string"
+                }
+            }
+        },
+        "StorePickupRequest": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "hours": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "instructions": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60
+                }
+            }
+        },
+        "StorePickupResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "hours": {
+                    "type": "string"
+                },
+                "instructions": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },

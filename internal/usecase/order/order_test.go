@@ -1,0 +1,562 @@
+package order
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/pkg/token"
+	"sa-ecommerce/server/internal/ports/payment"
+	"sa-ecommerce/server/internal/ports/shipping"
+	"sa-ecommerce/server/internal/ports/usecase"
+	"sa-ecommerce/server/internal/utils"
+)
+
+// world is the in-memory database the fakes share.
+type world struct {
+	cart      *entity.Cart
+	items     []entity.CartItem
+	variants  map[string]*entity.ProductVariant
+	products  map[string]entity.Product
+	orders    map[string]*entity.Order
+	payments  map[string]*entity.Payment
+	movements []entity.StockMovement
+	history   []entity.OrderStatusHistory
+	notes     []entity.PaymentNotification
+}
+
+type fakeTM struct{}
+
+func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+// Carts
+
+type fakeCarts struct{ w *world }
+
+func (f fakeCarts) find() (*entity.Cart, error) {
+	if f.w.cart == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return f.w.cart, nil
+}
+func (f fakeCarts) FindGuest(context.Context, *gorm.DB, string, time.Time) (*entity.Cart, error) {
+	return f.find()
+}
+func (f fakeCarts) FindByCustomer(context.Context, *gorm.DB, string) (*entity.Cart, error) {
+	return f.find()
+}
+func (f fakeCarts) CreateGuest(context.Context, *gorm.DB, *entity.Cart) error { return nil }
+func (f fakeCarts) EnsureCustomer(context.Context, *gorm.DB, string) (*entity.Cart, error) {
+	return f.find()
+}
+func (f fakeCarts) Lock(context.Context, *gorm.DB, string) error              { return nil }
+func (f fakeCarts) Touch(context.Context, *gorm.DB, string, *time.Time) error { return nil }
+func (f fakeCarts) Delete(context.Context, *gorm.DB, string) error {
+	f.w.cart, f.w.items = nil, nil
+	return nil
+}
+func (f fakeCarts) SetQuantity(context.Context, *gorm.DB, string, string, int) error { return nil }
+func (f fakeCarts) RemoveItem(context.Context, *gorm.DB, string, string) error       { return nil }
+func (f fakeCarts) CatalogLine(context.Context, *gorm.DB, string) (*entity.CartLine, error) {
+	return nil, gorm.ErrRecordNotFound
+}
+func (f fakeCarts) Lines(context.Context, *gorm.DB, string) ([]entity.CartLine, error) {
+	var out []entity.CartLine
+	for _, it := range f.w.items {
+		v := *f.w.variants[it.VariantID]
+		out = append(out, entity.CartLine{Item: it, Variant: v, Product: f.w.products[v.ProductID], CategoryActive: true})
+	}
+	return out, nil
+}
+
+// Stock
+
+type fakeStock struct{ w *world }
+
+func (f fakeStock) FindVariant(_ context.Context, _ *gorm.DB, id string) (*entity.ProductVariant, error) {
+	return f.w.variants[id], nil
+}
+func (f fakeStock) AdjustOnHand(context.Context, *gorm.DB, string, int) (bool, error) {
+	return true, nil
+}
+func (f fakeStock) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement) error {
+	f.w.movements = append(f.w.movements, *m)
+	return nil
+}
+func (f fakeStock) Reserve(_ context.Context, _ *gorm.DB, id string, qty int) (bool, error) {
+	v := f.w.variants[id]
+	if !v.IsActive || v.Available() < qty {
+		return false, nil
+	}
+	v.StockReserved += qty
+	return true, nil
+}
+func (f fakeStock) Release(_ context.Context, _ *gorm.DB, id string, qty int) error {
+	v := f.w.variants[id]
+	if v.StockReserved < qty {
+		return errors.New("release more than reserved")
+	}
+	v.StockReserved -= qty
+	return nil
+}
+func (f fakeStock) Commit(_ context.Context, _ *gorm.DB, id string, qty int) error {
+	v := f.w.variants[id]
+	if v.StockReserved < qty || v.StockOnHand < qty {
+		return errors.New("commit without reservation")
+	}
+	v.StockReserved -= qty
+	v.StockOnHand -= qty
+	return nil
+}
+
+// Orders
+
+type fakeOrders struct{ w *world }
+
+func (f fakeOrders) withPayment(o *entity.Order) *entity.Order {
+	cp := *o
+	cp.Items = append([]entity.OrderItem{}, o.Items...)
+	var latest *entity.Payment
+	for _, p := range f.w.payments {
+		if p.OrderID == o.ID && (latest == nil || p.InvoiceNo > latest.InvoiceNo) {
+			pc := *p
+			latest = &pc
+		}
+	}
+	cp.Payment = latest
+	return &cp
+}
+func (f fakeOrders) Create(_ context.Context, _ *gorm.DB, o *entity.Order) error {
+	o.ID = utils.NewID()
+	o.CreatedAt = clock.Now()
+	for i := range o.Items {
+		o.Items[i].ID, o.Items[i].OrderID = utils.NewID(), o.ID
+	}
+	cp := *o
+	f.w.orders[o.ID] = &cp
+	return nil
+}
+func (f fakeOrders) FindByNo(_ context.Context, _ *gorm.DB, no string) (*entity.Order, error) {
+	for _, o := range f.w.orders {
+		if o.OrderNo == no {
+			return f.withPayment(o), nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+func (f fakeOrders) FindByIdempotencyKey(_ context.Context, _ *gorm.DB, key string) (*entity.Order, error) {
+	for _, o := range f.w.orders {
+		if o.IdempotencyKey == key {
+			return f.withPayment(o), nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+func (f fakeOrders) Lock(_ context.Context, _ *gorm.DB, id string) (*entity.Order, error) {
+	return f.withPayment(f.w.orders[id]), nil
+}
+func (f fakeOrders) SetStatus(_ context.Context, _ *gorm.DB, id string, from, to entity.OrderStatus, at time.Time) (bool, error) {
+	o := f.w.orders[id]
+	if o.Status != from {
+		return false, nil
+	}
+	o.Status = to
+	if to == entity.OrderPaid {
+		o.PaidAt = &at
+	}
+	return true, nil
+}
+func (f fakeOrders) MarkNeedsRefund(_ context.Context, _ *gorm.DB, id string) error {
+	f.w.orders[id].NeedsRefund = true
+	return nil
+}
+func (f fakeOrders) AddHistory(_ context.Context, _ *gorm.DB, h *entity.OrderStatusHistory) error {
+	f.w.history = append(f.w.history, *h)
+	return nil
+}
+func (f fakeOrders) ListByCustomer(context.Context, string, int, int) ([]entity.Order, bool, error) {
+	return nil, false, nil
+}
+func (f fakeOrders) DueForExpiry(_ context.Context, _ *gorm.DB, now time.Time, _ int) ([]string, error) {
+	var ids []string
+	for id, o := range f.w.orders {
+		if o.Status == entity.OrderPendingPayment && o.ExpiresAt.Before(now) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// Payments
+
+type fakePayments struct{ w *world }
+
+func (f fakePayments) Create(_ context.Context, _ *gorm.DB, p *entity.Payment) error {
+	p.ID = utils.NewID()
+	cp := *p
+	f.w.payments[p.InvoiceNo] = &cp
+	return nil
+}
+func (f fakePayments) FindByInvoice(_ context.Context, _ *gorm.DB, _, invoice string) (*entity.Payment, error) {
+	p, ok := f.w.payments[invoice]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	cp := *p
+	return &cp, nil
+}
+func (f fakePayments) CountForOrder(_ context.Context, _ *gorm.DB, orderID string) (int64, error) {
+	n := int64(0)
+	for _, p := range f.w.payments {
+		if p.OrderID == orderID {
+			n++
+		}
+	}
+	return n, nil
+}
+func (f fakePayments) Update(_ context.Context, _ *gorm.DB, p *entity.Payment) error {
+	cp := *p
+	f.w.payments[p.InvoiceNo] = &cp
+	return nil
+}
+func (f fakePayments) ExpirePending(_ context.Context, _ *gorm.DB, orderID string, _ time.Time) error {
+	for _, p := range f.w.payments {
+		if p.OrderID == orderID && p.Status == entity.PaymentPending {
+			p.Status = entity.PaymentExpired
+		}
+	}
+	return nil
+}
+func (f fakePayments) RecordNotification(_ context.Context, n *entity.PaymentNotification) error {
+	n.ID = utils.NewID()
+	f.w.notes = append(f.w.notes, *n)
+	return nil
+}
+func (f fakePayments) FinishNotification(context.Context, string, time.Time, string) error {
+	return nil
+}
+
+// Accounts and shipping
+
+type fakeAccounts struct{ usecase.AccountUsecase }
+
+func (fakeAccounts) CheckAddress(_ context.Context, a entity.Address) (entity.Address, error) {
+	if a.RegionCode == "" {
+		return a, apperror.New(apperror.ValidationFailed, "invalid region_code")
+	}
+	a.City = "Kota Bandung"
+	return a, nil
+}
+
+func (fakeAccounts) FindAddress(context.Context, string, string) (*entity.Address, error) {
+	return nil, apperror.New(apperror.AddressNotFound, "address not found")
+}
+
+type fakeShipping struct{ usecase.ShippingUsecase }
+
+func (fakeShipping) Options(_ context.Context, dest *shipping.Location, _ int, _ decimal.Decimal) ([]entity.ShippingRate, error) {
+	out := []entity.ShippingRate{}
+	if dest != nil {
+		out = append(out, entity.ShippingRate{CourierCode: "kilat", CourierName: "Kilat", ServiceCode: "REG",
+			ServiceName: "Reguler", Price: rp(18000), Etd: "2-3"})
+	}
+	return append(out, entity.ShippingRate{CourierCode: entity.CourierPickup, CourierName: "Ambil di toko",
+		ServiceCode: "PICKUP", Price: decimal.Zero}), nil
+}
+
+func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
+
+const cartToken = "guest-cart-token"
+
+type fixture struct {
+	t  *testing.T
+	w  *world
+	uc *Usecase
+	gw *paymentsandbox.Gateway
+	v1 string // Rp 50.000, 5 in stock
+	v2 string // Rp 25.000, 1 in stock
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	w := &world{variants: map[string]*entity.ProductVariant{}, products: map[string]entity.Product{},
+		orders: map[string]*entity.Order{}, payments: map[string]*entity.Payment{}}
+	p := entity.Product{ID: utils.NewID(), Name: "Kaos", Slug: "kaos", Status: entity.ProductActive}
+	w.products[p.ID] = p
+	f := &fixture{t: t, w: w, v1: utils.NewID(), v2: utils.NewID()}
+	w.variants[f.v1] = &entity.ProductVariant{ID: f.v1, ProductID: p.ID, SKU: "K-1", Price: rp(50000),
+		WeightGram: 200, StockOnHand: 5, IsActive: true}
+	w.variants[f.v2] = &entity.ProductVariant{ID: f.v2, ProductID: p.ID, SKU: "K-2", Price: rp(25000),
+		WeightGram: 300, StockOnHand: 1, IsActive: true}
+	hash := token.Hash(cartToken)
+	w.cart = &entity.Cart{ID: utils.NewID(), TokenHash: &hash}
+	w.items = []entity.CartItem{{VariantID: f.v1, Quantity: 2}, {VariantID: f.v2, Quantity: 1}}
+
+	f.gw = paymentsandbox.New("test-secret", "http://api.test")
+	f.uc = NewUsecase(Deps{
+		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w},
+		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
+	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
+	return f
+}
+
+// input is a guest checkout of the whole cart by courier: 125.000 + 18.000.
+func (f *fixture) input(key string) usecase.CheckoutInput {
+	return usecase.CheckoutInput{
+		Owner:       usecase.CartOwner{Token: cartToken},
+		ContactName: "Budi", Email: "Budi@Example.com", Phone: "0812-3456-7890",
+		Destination: usecase.Destination{Address: &entity.Address{RecipientName: "Budi", Phone: "081234567890",
+			AddressLine: "Jl. Mawar 1", RegionCode: "32.73.01.1001", PostalCode: "40153"}},
+		CourierCode: "kilat", ServiceCode: "REG", ExpectedTotal: rp(143000),
+		IdempotencyKey: key, Locale: "en",
+	}
+}
+
+func (f *fixture) place(key string) *usecase.PlacedOrder {
+	f.t.Helper()
+	placed, err := f.uc.Place(context.Background(), f.input(key))
+	if err != nil {
+		f.t.Fatalf("place: %v", err)
+	}
+	return placed
+}
+
+func (f *fixture) notify(invoice, status string, amount int64) error {
+	n, err := f.gw.Notify(paymentsandbox.Body{InvoiceNo: invoice, Status: status, Amount: rp(amount).String(), Method: "SANDBOX_QRIS"})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return f.uc.HandlePaymentNotification(context.Background(), "sandbox", n)
+}
+
+func codeOf(err error) string {
+	var e *apperror.AppError
+	if errors.As(err, &e) {
+		return e.BizCode
+	}
+	return ""
+}
+
+func TestPlaceReservesAndStartsPayment(t *testing.T) {
+	f := newFixture(t)
+	placed := f.place("key-0000000000000001")
+	o := placed.Order
+	if o.Status != entity.OrderPendingPayment || !o.Total.Equal(rp(143000)) || o.Email != "budi@example.com" {
+		t.Fatalf("order = %+v", o)
+	}
+	if o.Address == nil || o.Address.City != "Kota Bandung" || o.TotalWeightGram != 700 {
+		t.Fatalf("address or weight wrong: %+v", o)
+	}
+	if f.w.variants[f.v1].StockReserved != 2 || f.w.variants[f.v2].StockReserved != 1 {
+		t.Fatal("stock not reserved")
+	}
+	if f.w.cart != nil {
+		t.Fatal("cart not emptied")
+	}
+	if placed.RedirectURL != "http://api.test/v1/sandbox/payments/"+o.OrderNo+"-P1" {
+		t.Fatalf("redirect = %q", placed.RedirectURL)
+	}
+	if ret, _ := f.gw.ReturnURL(o.OrderNo + "-P1"); ret != "http://shop.test/en/orders/"+o.OrderNo {
+		t.Fatalf("return url = %q", ret)
+	}
+	if len(f.w.movements) != 2 || f.w.movements[0].Reason != entity.StockReasonOrderReserve {
+		t.Fatalf("movements = %+v", f.w.movements)
+	}
+
+	// The access token opens the order; a wrong one does not.
+	if _, err := f.uc.Get(context.Background(), o.OrderNo, usecase.OrderAccess{Token: placed.AccessToken}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.Get(context.Background(), o.OrderNo, usecase.OrderAccess{Token: "nope"}); codeOf(err) != apperror.OrderNotFound {
+		t.Fatalf("wrong token: %v", err)
+	}
+}
+
+func TestPlaceIsIdempotent(t *testing.T) {
+	f := newFixture(t)
+	first := f.place("key-0000000000000002")
+	again := f.place("key-0000000000000002")
+	if again.Order.OrderNo != first.Order.OrderNo || again.AccessToken != first.AccessToken {
+		t.Fatal("same key made another order")
+	}
+	if again.RedirectURL != first.RedirectURL {
+		t.Fatal("replay lost the payment page")
+	}
+	in := f.input("key-0000000000000002")
+	in.Owner = usecase.CartOwner{CustomerID: utils.NewID()}
+	if _, err := f.uc.Place(context.Background(), in); codeOf(err) != apperror.IdempotencyConflict {
+		t.Fatalf("another owner reusing the key: %v", err)
+	}
+}
+
+func TestPlaceRejects(t *testing.T) {
+	cases := map[string]struct {
+		change func(*fixture, *usecase.CheckoutInput)
+		code   string
+	}{
+		"bad key":         {func(_ *fixture, in *usecase.CheckoutInput) { in.IdempotencyKey = "short" }, apperror.ValidationFailed},
+		"bad email":       {func(_ *fixture, in *usecase.CheckoutInput) { in.Email = "budi" }, apperror.ValidationFailed},
+		"total changed":   {func(_ *fixture, in *usecase.CheckoutInput) { in.ExpectedTotal = rp(140000) }, apperror.PriceChanged},
+		"unknown courier": {func(_ *fixture, in *usecase.CheckoutInput) { in.CourierCode = "jne" }, apperror.ShippingUnavailable},
+		"no address": {func(_ *fixture, in *usecase.CheckoutInput) {
+			in.Destination = usecase.Destination{}
+		}, apperror.ValidationFailed},
+		"empty cart":   {func(f *fixture, _ *usecase.CheckoutInput) { f.w.items = nil }, apperror.CartEmpty},
+		"out of stock": {func(f *fixture, _ *usecase.CheckoutInput) { f.w.variants[f.v2].StockReserved = 1 }, apperror.CartNotReady},
+		"inactive": {func(f *fixture, _ *usecase.CheckoutInput) {
+			f.w.variants[f.v1].IsActive = false
+		}, apperror.CartNotReady},
+	}
+	for name, c := range cases {
+		f := newFixture(t)
+		in := f.input("key-reject-000000001")
+		c.change(f, &in)
+		if _, err := f.uc.Place(context.Background(), in); codeOf(err) != c.code {
+			t.Errorf("%s: err = %v, want %s", name, err, c.code)
+		}
+	}
+}
+
+func TestPickupNeedsNoAddress(t *testing.T) {
+	f := newFixture(t)
+	in := f.input("key-pickup-000000001")
+	in.Destination = usecase.Destination{}
+	in.CourierCode, in.ServiceCode, in.ExpectedTotal = entity.CourierPickup, "PICKUP", rp(125000)
+	placed, err := f.uc.Place(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if placed.Order.Address != nil || !placed.Order.ShippingCost.IsZero() {
+		t.Fatalf("pick-up order = %+v", placed.Order)
+	}
+}
+
+func TestPaidNotificationCommitsStockOnce(t *testing.T) {
+	f := newFixture(t)
+	o := f.place("key-0000000000000003").Order
+	inv := o.OrderNo + "-P1"
+	for range 2 { // providers resend; the second must change nothing
+		if err := f.notify(inv, payment.StatusPaid, 143000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := f.w.orders[o.ID]
+	if got.Status != entity.OrderPaid || got.PaidAt == nil || got.NeedsRefund {
+		t.Fatalf("order = %+v", got)
+	}
+	v1 := f.w.variants[f.v1]
+	if v1.StockOnHand != 3 || v1.StockReserved != 0 {
+		t.Fatalf("v1 stock = %d on hand, %d reserved", v1.StockOnHand, v1.StockReserved)
+	}
+	if p := f.w.payments[inv]; p.Status != entity.PaymentPaid || p.Method == nil || *p.Method != "SANDBOX_QRIS" {
+		t.Fatalf("payment = %+v", p)
+	}
+	if len(f.w.notes) != 2 || !f.w.notes[0].SignatureValid {
+		t.Fatalf("notifications not all recorded: %+v", f.w.notes)
+	}
+}
+
+func TestNotificationChecks(t *testing.T) {
+	f := newFixture(t)
+	o := f.place("key-0000000000000004").Order
+	inv := o.OrderNo + "-P1"
+	if err := f.notify(inv, payment.StatusPaid, 1000); codeOf(err) != apperror.PaymentAmountMismatch {
+		t.Fatalf("wrong amount: %v", err)
+	}
+	forged, _ := paymentsandbox.New("other-secret", "").Notify(paymentsandbox.Body{InvoiceNo: inv, Status: "paid", Amount: "143000"})
+	if err := f.uc.HandlePaymentNotification(context.Background(), "sandbox", forged); codeOf(err) != apperror.PaymentSignatureInvalid {
+		t.Fatalf("forged: %v", err)
+	}
+	if err := f.uc.HandlePaymentNotification(context.Background(), "doku", forged); codeOf(err) != apperror.NotFound {
+		t.Fatalf("other provider: %v", err)
+	}
+	if f.w.orders[o.ID].Status != entity.OrderPendingPayment {
+		t.Fatal("a rejected callback changed the order")
+	}
+	if last := f.w.notes[len(f.w.notes)-1]; last.SignatureValid {
+		t.Fatal("forged callback stored as valid")
+	}
+
+	// A failed attempt leaves the order waiting; paying again opens a new attempt.
+	if err := f.notify(inv, payment.StatusFailed, 143000); err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.uc.Pay(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, "id")
+	if err != nil || p.InvoiceNo != o.OrderNo+"-P2" {
+		t.Fatalf("retry = %+v, %v", p, err)
+	}
+}
+
+func TestExpiryReleasesAndLatePayment(t *testing.T) {
+	f := newFixture(t)
+	o := f.place("key-0000000000000005").Order
+	defer clock.Set(nil)
+	clock.Set(func() time.Time { return time.Now().Add(2 * time.Hour) })
+
+	n, err := f.uc.ExpireDue(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("expired %d, %v", n, err)
+	}
+	if f.w.orders[o.ID].Status != entity.OrderExpired || f.w.variants[f.v1].StockReserved != 0 {
+		t.Fatal("expiry did not release the stock")
+	}
+	if f.w.payments[o.OrderNo+"-P1"].Status != entity.PaymentExpired {
+		t.Fatal("pending attempt not expired")
+	}
+
+	// Paid late while stock is still there: the order is filled.
+	if err := f.notify(o.OrderNo+"-P1", payment.StatusPaid, 143000); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.w.orders[o.ID]; got.Status != entity.OrderPaid || got.NeedsRefund {
+		t.Fatalf("late payment = %+v", got)
+	}
+	if v := f.w.variants[f.v2]; v.StockOnHand != 0 || v.StockReserved != 0 {
+		t.Fatalf("v2 = %+v", v)
+	}
+}
+
+func TestLatePaymentWithoutStockNeedsRefund(t *testing.T) {
+	f := newFixture(t)
+	o := f.place("key-0000000000000006").Order
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}); err != nil {
+		t.Fatal(err)
+	}
+	if f.w.variants[f.v2].StockReserved != 0 {
+		t.Fatal("cancel did not release")
+	}
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}); codeOf(err) != apperror.OrderInvalidTransition {
+		t.Fatalf("cancel twice: %v", err)
+	}
+	// The shopper had already paid at the provider: flag it, keep it cancelled.
+	if err := f.notify(o.OrderNo+"-P1", payment.StatusPaid, 143000); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.w.orders[o.ID]; got.Status != entity.OrderCancelled || !got.NeedsRefund {
+		t.Fatalf("paid after cancel = %+v", got)
+	}
+	if f.w.variants[f.v1].StockOnHand != 5 {
+		t.Fatal("stock taken for a cancelled order")
+	}
+}
+
+func TestOrderNo(t *testing.T) {
+	no, err := newOrderNo(time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 20:00 UTC is already the 29th in Jakarta.
+	if len(no) != len("SA-261229-XXXXX") || no[:10] != "SA-261229-" {
+		t.Fatalf("order no = %q", no)
+	}
+}

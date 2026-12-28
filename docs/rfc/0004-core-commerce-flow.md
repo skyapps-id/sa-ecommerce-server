@@ -296,6 +296,22 @@ Penyesuaian saat keranjang (M3 tahap 1) dikerjakan, 2026-12-28:
 - Kode error tambahan: `CART_FULL`. `CART_NOT_FOUND` tidak dipakai, karena keranjang yang tidak ada dianggap kosong.
 - **Belum dikerjakan:** pembersihan keranjang guest yang kedaluwarsa. Barisnya sudah diabaikan saat dibaca; worker penghapusnya menyusul bersama worker kedaluwarsa pesanan (M4).
 
+Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
+
+- **A4 dikonfirmasi:** guest boleh checkout dengan nama, email, dan nomor HP.
+- **A5 diganti: payment gateway tidak terikat merek.** Server hanya mengenal port `payment.Gateway` (`CreateCheckout`, `ParseNotification`). Adapter dipilih dengan `PAYMENT_PROVIDER`. Pilihan pertama untuk produksi adalah **DOKU**, dipasang setelah key sandbox-nya ada. Sampai saat itu dipakai adapter **`sandbox`** bawaan: halaman bayar tiruan di `/v1/sandbox/payments/:invoice` (bayar dengan VA/QRIS/e-wallet/kartu tiruan, gagal, atau kedaluwarsa) yang mengirim callback ber-HMAC lewat jalur webhook yang sama. Adapter sandbox ditolak saat `COOKIE_SECURE=true`.
+- **A6 diganti: courier rate provider tidak terikat merek.** Port `shipping.Carrier` (`Couriers`, `Rates`), dipilih dengan `SHIPPING_PROVIDER`. Biteship menjadi adapter pertama setelah key ada. Sampai saat itu dipakai adapter **`sandbox`**: tiga kurir fiktif dengan tarif per zona (sesama provinsi, sesama pulau, beda pulau) dan per kg.
+- **Pilihan kurir dari toko** (pengaturan admin `store_settings.shipping`, `GET/PUT /v1/admin/settings/shipping`): alamat asal, kurir provider yang ditawarkan (kosong berarti semua), **kurir milik toko** dengan area layanan per provinsi/kota/kecamatan/kelurahan (area paling spesifik menang, ongkir dan estimasi per area, batas berat opsional), dan **ambil di toko** (Rp 0, tanpa alamat; `orders.shipping_address` NULL). Tarif dari ketiganya digabung di `POST /v1/checkout/quote`: kurir toko, lalu provider dari yang termurah, lalu ambil di toko. Provider yang gagal tidak memblokir pilihan lain.
+- **Endpoint final:** `POST /v1/checkout/quote` (ganti `shipping-rates`; tujuan berupa `address_id` atau alamat yang diketik), `POST /v1/checkout/orders` (header `Idempotency-Key`, query `locale`), `GET /v1/orders/:order_no`, `POST /v1/orders/:order_no/cancel`, `POST /v1/orders/:order_no/pay` (ganti `/payment`), `GET /v1/account/orders`, dan webhook generik `POST /v1/webhooks/payments/:provider` (ganti `/payments/midtrans/notifications`).
+- **Akses pesanan guest:** token = HMAC-SHA256(`ORDER_TOKEN_SECRET`, id pesanan), dikirim lewat header `X-Order-Token` dari server front. Tidak disimpan di database (kolom `access_token` dihapus), sehingga retry dengan `Idempotency-Key` yang sama tetap mendapat token yang sama. Token yang salah dijawab `ORDER_NOT_FOUND`, supaya nomor pesanan tidak bisa ditebak-tebak.
+- **Satu pembayaran = satu percobaan** di tabel `payments` (`provider`, `invoice_no` = `<order_no>-P<n>`), karena provider menolak nomor invoice yang dipakai ulang. Kolom `snap_token` diganti `redirect_url` yang berlaku untuk semua provider. `payment_notifications` menyimpan setiap callback mentah, termasuk yang signature-nya salah.
+- **Pembayaran yang terlambat atau dobel:** pesanan EXPIRED yang dibayar dibuat PAID bila stok masih ada (transisi EXPIRED → PAID oleh sistem). Bila stok tidak cukup, atau pesanan sudah CANCELLED atau sudah dibayar percobaan lain, pesanan ditandai `needs_refund` dan dicatat di riwayat.
+- **Total dicek dua kali:** sebelum transaksi (dibandingkan dengan `expected_total` → `PRICE_CHANGED` beserta `details.total`), lalu sekali lagi di bawah lock keranjang. Keranjang yang masih punya baris bermasalah ditolak `CART_NOT_READY`.
+- **Worker kedaluwarsa** berjalan tiap menit di proses API (`FOR UPDATE SKIP LOCKED`, 100 per putaran), melepas reservasi dan menandai percobaan bayar yang tertunda sebagai `expired`.
+- **Nomor pesanan** memakai tanggal WIB, dan alfabetnya tanpa 0/O/1/I/L.
+- Kode error tambahan: `CART_EMPTY`, `CART_NOT_READY`, `ORDER_EXPIRED`, `PAYMENT_UNAVAILABLE`.
+- **Belum dikerjakan:** adapter DOKU dan Biteship (menunggu key), simulasi status pengiriman lewat webhook kurir (M5), email konfirmasi, dan pembersihan keranjang guest.
+
 ## Alternatif yang Dipertimbangkan
 
 - **Stok terpisah di tabel `inventories`** (RFC 0001). Ditunda: single gudang (A1) membuat kolom di varian cukup, dan pemindahan ke tabel per gudang nanti cukup satu migrasi.
@@ -308,7 +324,7 @@ Penyesuaian saat keranjang (M3 tahap 1) dikerjakan, 2026-12-28:
 - **Keamanan:** harga dihitung ulang di server, signature webhook diverifikasi, token keranjang dan akses pesanan acak dan tidak bisa ditebak, idempotency untuk checkout.
 - **Konsistensi:** reservasi stok bersyarat dalam transaksi mencegah overselling, dan ledger stok bisa direkonsiliasi dengan `stock_on_hand`.
 - **Migrasi:** route tulis kategori pindah ke `/v1/admin/categories`, jadi admin UI dan `@sa-ecommerce/api` ikut diubah.
-- **Operasional:** butuh akun Midtrans dan Biteship (sandbox untuk dev), object storage, dan email untuk notifikasi pesanan guest.
+- **Operasional:** butuh akun DOKU dan Biteship untuk produksi (sandbox bawaan untuk dev), object storage, dan email untuk notifikasi pesanan guest. Webhook pembayaran butuh URL publik; di lokal pakai adapter sandbox atau tunnel.
 
 ## Pertanyaan Terbuka
 

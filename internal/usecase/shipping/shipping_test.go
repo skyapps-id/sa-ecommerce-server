@@ -1,0 +1,149 @@
+package shipping
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/shopspring/decimal"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/gateway/shipping/sandbox"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	portshipping "sa-ecommerce/server/internal/ports/shipping"
+)
+
+type memSettings map[string][]byte
+
+func (m memSettings) Get(_ context.Context, key string, dst any) (bool, error) {
+	b, ok := m[key]
+	if !ok {
+		return false, nil
+	}
+	return true, json.Unmarshal(b, dst)
+}
+
+func (m memSettings) Put(_ context.Context, key string, v any) error {
+	b, err := json.Marshal(v)
+	m[key] = b
+	return err
+}
+
+type fakeRegions map[string]entity.Region
+
+func (f fakeRegions) Children(context.Context, string) ([]entity.Region, error) { return nil, nil }
+
+func (f fakeRegions) FindMany(_ context.Context, codes []string) ([]entity.Region, error) {
+	var out []entity.Region
+	for _, c := range codes {
+		if r, ok := f[c]; ok {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+var regions = fakeRegions{
+	"32":            {Code: "32", Level: 1, Name: "Jawa Barat"},
+	"32.73":         {Code: "32.73", Level: 2, Name: "Kota Bandung"},
+	"32.73.01":      {Code: "32.73.01", Level: 3, Name: "Sukasari"},
+	"32.73.01.1001": {Code: "32.73.01.1001", Level: 4, Name: "Gegerkalong", PostalCode: "40153"},
+}
+
+func newUC() *Usecase { return NewUsecase(memSettings{}, regions, sandbox.New()) }
+
+func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
+
+func codeOf(err error) string {
+	var e *apperror.AppError
+	if errors.As(err, &e) {
+		return e.BizCode
+	}
+	return ""
+}
+
+func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
+	uc := newUC()
+	ctx := context.Background()
+	_, err := uc.SaveSettings(ctx, entity.ShippingSettings{
+		Origin:          entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. Contoh 1"},
+		EnabledCouriers: []string{"kilat", "kilat"},
+		StoreCourier: entity.StoreCourier{Enabled: true, MaxWeightGram: 10000, Zones: []entity.StoreCourierZone{
+			{RegionCode: "32.73", Price: rp(10000), Etd: "Hari ini"},
+			{RegionCode: "32.73.01", Price: rp(5000)},
+		}},
+		Pickup: entity.StorePickup{Enabled: true, Address: "Toko, Jl. Contoh 1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := uc.Settings(ctx)
+	if s.Origin.City != "Kota Bandung" || s.Origin.PostalCode != "40153" || len(s.EnabledCouriers) != 1 {
+		t.Fatalf("origin not filled or couriers not deduped: %+v", s)
+	}
+	if s.StoreCourier.Name != defaultCourier || s.StoreCourier.Zones[0].Name != "Kota Bandung" {
+		t.Fatalf("defaults not applied: %+v", s.StoreCourier)
+	}
+
+	dest := &portshipping.Location{RegionCode: "32.73.01.1001", PostalCode: "40153"}
+	opts, err := uc.Options(ctx, dest, 1500, rp(100000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts[0].CourierCode != entity.CourierStore || !opts[0].Price.Equal(rp(5000)) {
+		t.Errorf("most specific store zone first, got %+v", opts[0])
+	}
+	last := opts[len(opts)-1]
+	if last.CourierCode != entity.CourierPickup || !last.Price.IsZero() {
+		t.Errorf("pick-up last, got %+v", last)
+	}
+	for _, o := range opts[1 : len(opts)-1] {
+		if o.CourierCode != "kilat" {
+			t.Errorf("courier %s is not enabled", o.CourierCode)
+		}
+	}
+
+	// Too heavy for the store courier; outside its zones; no address at all.
+	if heavy, _ := uc.Options(ctx, dest, 20000, rp(1)); heavy[0].CourierCode == entity.CourierStore {
+		t.Error("store courier ignored its weight cap")
+	}
+	far, _ := uc.Options(ctx, &portshipping.Location{RegionCode: "31.71.01.1001"}, 1000, rp(1))
+	for _, o := range far {
+		if o.CourierCode == entity.CourierStore {
+			t.Error("store courier outside its zones")
+		}
+	}
+	none, _ := uc.Options(ctx, nil, 1000, rp(1))
+	if len(none) != 1 || none[0].CourierCode != entity.CourierPickup {
+		t.Errorf("without an address only pick-up applies, got %+v", none)
+	}
+}
+
+func TestSaveSettingsRejects(t *testing.T) {
+	uc := newUC()
+	cases := map[string]entity.ShippingSettings{
+		"unknown courier":     {EnabledCouriers: []string{"jne"}},
+		"store without zones": {StoreCourier: entity.StoreCourier{Enabled: true}},
+		"unknown zone":        {StoreCourier: entity.StoreCourier{Zones: []entity.StoreCourierZone{{RegionCode: "99"}}}},
+		"twice": {StoreCourier: entity.StoreCourier{Zones: []entity.StoreCourierZone{
+			{RegionCode: "32"}, {RegionCode: "32"}}}},
+		"fractional fee": {StoreCourier: entity.StoreCourier{Zones: []entity.StoreCourierZone{
+			{RegionCode: "32", Price: decimal.RequireFromString("1000.5")}}}},
+		"pickup without address": {Pickup: entity.StorePickup{Enabled: true}},
+		"origin not a village":   {Origin: entity.ShippingOrigin{RegionCode: "32.73"}},
+	}
+	for name, in := range cases {
+		if _, err := uc.SaveSettings(context.Background(), in); codeOf(err) != apperror.ValidationFailed {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestNoOriginSkipsProvider(t *testing.T) {
+	uc := newUC()
+	opts, err := uc.Options(context.Background(), &portshipping.Location{RegionCode: "32.73.01.1001"}, 1000, rp(1))
+	if err != nil || len(opts) != 0 {
+		t.Fatalf("nothing configured should quote nothing: %+v, %v", opts, err)
+	}
+}

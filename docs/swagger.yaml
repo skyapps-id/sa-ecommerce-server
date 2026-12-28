@@ -397,6 +397,67 @@ definitions:
     required:
     - new_password
     type: object
+  CheckoutAddressRequest:
+    properties:
+      address_line:
+        maxLength: 200
+        type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
+      note:
+        maxLength: 200
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+      postal_code:
+        type: string
+      recipient_name:
+        maxLength: 100
+        type: string
+      region_code:
+        description: RegionCode is the village from /v1/regions.
+        example: 31.71.01.1001
+        maxLength: 13
+        type: string
+    required:
+    - address_line
+    - phone
+    - recipient_name
+    - region_code
+    type: object
+  CheckoutQuoteRequest:
+    properties:
+      address:
+        $ref: '#/definitions/CheckoutAddressRequest'
+      address_id:
+        type: string
+    type: object
+  CheckoutQuoteResponse:
+    properties:
+      options:
+        items:
+          $ref: '#/definitions/ShippingOptionResponse'
+        type: array
+      pickup:
+        allOf:
+        - $ref: '#/definitions/PickupResponse'
+        description: Pickup is set when collecting at the store is offered.
+      subtotal:
+        example: "150000"
+        type: string
+      weight_gram:
+        type: integer
+    type: object
+  CourierResponse:
+    properties:
+      code:
+        type: string
+      name:
+        type: string
+    type: object
   CustomerResponse:
     properties:
       avatar_url:
@@ -473,6 +534,216 @@ definitions:
   MessageData:
     properties:
       message:
+        type: string
+    type: object
+  OrderAddressResponse:
+    properties:
+      address_line:
+        type: string
+      city:
+        type: string
+      district:
+        type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
+      note:
+        type: string
+      phone:
+        type: string
+      postal_code:
+        type: string
+      province:
+        type: string
+      recipient_name:
+        type: string
+      village:
+        type: string
+    type: object
+  OrderItemResponse:
+    properties:
+      image_url:
+        type: string
+      line_total:
+        example: "150000"
+        type: string
+      price:
+        example: "75000"
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      product_slug:
+        type: string
+      quantity:
+        type: integer
+      sku:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
+        type: string
+    type: object
+  OrderListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/OrderResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  OrderResponse:
+    properties:
+      address:
+        $ref: '#/definitions/OrderAddressResponse'
+      cancelled_at:
+        type: string
+      contact_name:
+        type: string
+      courier_code:
+        type: string
+      courier_name:
+        type: string
+      created_at:
+        type: string
+      discount:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      is_pickup:
+        description: 'IsPickup: the shopper collects the order at the store.'
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/OrderItemResponse'
+        type: array
+      note:
+        type: string
+      order_no:
+        example: SA-261228-7KQ2M
+        type: string
+      paid_at:
+        type: string
+      payment:
+        allOf:
+        - $ref: '#/definitions/PaymentResponse'
+        description: Payment is the latest attempt, if any.
+      phone:
+        type: string
+      service_code:
+        type: string
+      service_name:
+        type: string
+      shipping_cost:
+        type: string
+      shipping_etd:
+        type: string
+      status:
+        enum:
+        - PENDING_PAYMENT
+        - PAID
+        - PROCESSING
+        - SHIPPED
+        - DELIVERED
+        - COMPLETED
+        - EXPIRED
+        - CANCELLED
+        type: string
+      subtotal:
+        type: string
+      total:
+        type: string
+      total_weight_gram:
+        type: integer
+    type: object
+  PayOrderResponse:
+    properties:
+      redirect_url:
+        type: string
+    type: object
+  PaymentResponse:
+    properties:
+      expires_at:
+        type: string
+      method:
+        type: string
+      paid_at:
+        type: string
+      redirect_url:
+        description: RedirectURL is the payment page, while the attempt is pending.
+        type: string
+      status:
+        enum:
+        - pending
+        - paid
+        - failed
+        - expired
+        type: string
+    type: object
+  PickupResponse:
+    properties:
+      address:
+        type: string
+      hours:
+        type: string
+      instructions:
+        type: string
+      name:
+        type: string
+    type: object
+  PlaceOrderRequest:
+    properties:
+      address:
+        $ref: '#/definitions/CheckoutAddressRequest'
+      address_id:
+        type: string
+      contact_name:
+        maxLength: 100
+        type: string
+      courier_code:
+        maxLength: 50
+        type: string
+      email:
+        maxLength: 254
+        type: string
+      expected_total:
+        description: ExpectedTotal is the total shown to the shopper; PRICE_CHANGED
+          when it differs.
+        example: "168000"
+        type: string
+      note:
+        maxLength: 300
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+      service_code:
+        maxLength: 50
+        type: string
+    required:
+    - contact_name
+    - courier_code
+    - email
+    - expected_total
+    - phone
+    - service_code
+    type: object
+  PlaceOrderResponse:
+    properties:
+      access_token:
+        description: 'AccessToken opens the order without signing in: keep it (X-Order-Token).'
+        type: string
+      order:
+        $ref: '#/definitions/OrderResponse'
+      redirect_url:
+        description: |-
+          RedirectURL is the payment page; empty when the gateway could not be
+          reached (pay later from the order page).
         type: string
     type: object
   ProductImageRequest:
@@ -942,6 +1213,120 @@ definitions:
     - name
     - password
     type: object
+  ShippingOptionResponse:
+    properties:
+      courier_code:
+        example: kilat
+        type: string
+      courier_name:
+        example: Kilat Express (sandbox)
+        type: string
+      etd:
+        description: Etd is in days, e.g. "2-3"; free text for the store's own courier.
+        example: 2-3
+        type: string
+      kind:
+        description: Kind is provider, store (the store's own courier) or pickup.
+        enum:
+        - provider
+        - store
+        - pickup
+        type: string
+      price:
+        example: "18000"
+        type: string
+      service_code:
+        example: REG
+        type: string
+      service_name:
+        example: Reguler
+        type: string
+    type: object
+  ShippingOriginRequest:
+    properties:
+      address_line:
+        maxLength: 200
+        type: string
+      contact_name:
+        maxLength: 100
+        type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
+      phone:
+        maxLength: 20
+        type: string
+      postal_code:
+        type: string
+      region_code:
+        example: 32.73.01.1001
+        maxLength: 13
+        type: string
+    type: object
+  ShippingOriginResponse:
+    properties:
+      address_line:
+        type: string
+      city:
+        type: string
+      contact_name:
+        type: string
+      district:
+        type: string
+      latitude:
+        type: number
+      longitude:
+        type: number
+      phone:
+        type: string
+      postal_code:
+        type: string
+      province:
+        type: string
+      region_code:
+        type: string
+      village:
+        type: string
+    type: object
+  ShippingSettingsRequest:
+    properties:
+      enabled_couriers:
+        description: EnabledCouriers are provider courier codes to offer; empty offers
+          all.
+        items:
+          type: string
+        maxItems: 50
+        type: array
+      origin:
+        $ref: '#/definitions/ShippingOriginRequest'
+      pickup:
+        $ref: '#/definitions/StorePickupRequest'
+      store_courier:
+        $ref: '#/definitions/StoreCourierRequest'
+    type: object
+  ShippingSettingsResponse:
+    properties:
+      couriers:
+        items:
+          $ref: '#/definitions/CourierResponse'
+        type: array
+      enabled_couriers:
+        items:
+          type: string
+        type: array
+      origin:
+        $ref: '#/definitions/ShippingOriginResponse'
+      pickup:
+        $ref: '#/definitions/StorePickupResponse'
+      provider:
+        description: Provider is the courier rate adapter in use; Couriers what it
+          can quote.
+        example: sandbox
+        type: string
+      store_courier:
+        $ref: '#/definitions/StoreCourierResponse'
+    type: object
   StockAdjustmentRequest:
     properties:
       delta:
@@ -952,6 +1337,95 @@ definitions:
         type: string
     required:
     - delta
+    type: object
+  StoreCourierRequest:
+    properties:
+      enabled:
+        type: boolean
+      max_weight_gram:
+        minimum: 0
+        type: integer
+      name:
+        maxLength: 60
+        type: string
+      zones:
+        items:
+          $ref: '#/definitions/StoreCourierZoneRequest'
+        maxItems: 200
+        type: array
+    type: object
+  StoreCourierResponse:
+    properties:
+      enabled:
+        type: boolean
+      max_weight_gram:
+        type: integer
+      name:
+        type: string
+      zones:
+        items:
+          $ref: '#/definitions/StoreCourierZoneResponse'
+        type: array
+    type: object
+  StoreCourierZoneRequest:
+    properties:
+      etd:
+        example: Hari ini
+        maxLength: 20
+        type: string
+      price:
+        example: "10000"
+        type: string
+      region_code:
+        description: RegionCode is a province, city, district or village code.
+        example: "32.73"
+        maxLength: 13
+        type: string
+    required:
+    - price
+    - region_code
+    type: object
+  StoreCourierZoneResponse:
+    properties:
+      etd:
+        type: string
+      name:
+        description: Name is the area's name, filled by the server.
+        type: string
+      price:
+        type: string
+      region_code:
+        type: string
+    type: object
+  StorePickupRequest:
+    properties:
+      address:
+        maxLength: 300
+        type: string
+      enabled:
+        type: boolean
+      hours:
+        maxLength: 100
+        type: string
+      instructions:
+        maxLength: 300
+        type: string
+      name:
+        maxLength: 60
+        type: string
+    type: object
+  StorePickupResponse:
+    properties:
+      address:
+        type: string
+      enabled:
+        type: boolean
+      hours:
+        type: string
+      instructions:
+        type: string
+      name:
+        type: string
     type: object
   SuccessResponse:
     properties:
@@ -1180,6 +1654,38 @@ paths:
       security:
       - BearerAuth: []
       summary: Update an address
+      tags:
+      - Account
+  /v1/account/orders:
+    get:
+      parameters:
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 50)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderListResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: My orders
       tags:
       - Account
   /v1/account/password:
@@ -1834,6 +2340,63 @@ paths:
       summary: Update product
       tags:
       - Admin Products
+  /v1/admin/settings/shipping:
+    get:
+      description: Origin, provider couriers offered, the store's own courier and
+        pick-up; also the couriers the provider can quote.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ShippingSettingsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Shipping settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ShippingSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ShippingSettingsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save shipping settings
+      tags:
+      - Admin Settings
   /v1/admin/uploads/images:
     post:
       consumes:
@@ -2302,6 +2865,234 @@ paths:
       summary: Get active category by slug
       tags:
       - Categories
+  /v1/checkout/orders:
+    post:
+      consumes:
+      - application/json
+      description: Re-prices everything on the server, reserves the stock, empties
+        the cart and starts a payment. The same Idempotency-Key returns the same order
+        instead of a second one.
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: 16 to 100 letters, digits, - or _; one per checkout attempt
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: 'Language of the page after paying: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Contact, destination, delivery choice and the total shown
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PlaceOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PlaceOrderResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ADDRESS_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total),
+            SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Place the order
+      tags:
+      - Checkout
+  /v1/checkout/quote:
+    post:
+      consumes:
+      - application/json
+      description: 'Prices every way to deliver the cart: provider couriers the store
+        offers, the store''s own courier inside its areas, and pick-up. Without an
+        address only pick-up is quoted.'
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: Saved address id (signed in) or a typed address; empty for pick-up
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CheckoutQuoteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CheckoutQuoteResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ADDRESS_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CART_EMPTY or CART_NOT_READY
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delivery options for the cart
+      tags:
+      - Checkout
+  /v1/orders/{order_no}:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND, also when the token does not match
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an order
+      tags:
+      - Orders
+  /v1/orders/{order_no}/cancel:
+    post:
+      description: Only while waiting for payment; the stock goes back.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel an unpaid order
+      tags:
+      - Orders
+  /v1/orders/{order_no}/pay:
+    post:
+      description: 'Returns the payment page: the pending attempt, or a new one when
+        the last failed or expired.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      - description: Language of the page after paying
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PayOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION or ORDER_EXPIRED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: PAYMENT_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Pay an order
+      tags:
+      - Orders
   /v1/products:
     get:
       description: Active products of active categories with at least one active variant.
@@ -2438,6 +3229,41 @@ paths:
       summary: List the regions under a region
       tags:
       - Regions
+  /v1/webhooks/payments/{provider}:
+    post:
+      consumes:
+      - application/json
+      description: 'One endpoint for every gateway adapter: the adapter named in the
+        path verifies the signature and reads the body. Every callback is stored as
+        received; repeats are harmless.'
+      parameters:
+      - description: Gateway adapter, e.g. sandbox
+        in: path
+        name: provider
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "400":
+          description: PAYMENT_AMOUNT_MISMATCH or unreadable body
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: PAYMENT_SIGNATURE_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: unknown provider or invoice
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Payment gateway callback
+      tags:
+      - Webhooks
 securityDefinitions:
   BearerAuth:
     description: 'Customer session: "Bearer <token>" from /v1/auth/login. Admin endpoints

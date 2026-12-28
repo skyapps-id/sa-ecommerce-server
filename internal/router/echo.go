@@ -14,10 +14,14 @@ import (
 	handlerbanner "sa-ecommerce/server/internal/handler/banner"
 	handlercart "sa-ecommerce/server/internal/handler/cart"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
+	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
+	handlerorder "sa-ecommerce/server/internal/handler/order"
+	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
+	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -39,6 +43,10 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
 	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
+	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
+	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase)
+	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
+	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -93,6 +101,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	account.POST("/addresses", accountH.CreateAddress)
 	account.PUT("/addresses/:id", accountH.UpdateAddress)
 	account.DELETE("/addresses/:id", accountH.DeleteAddress)
+	account.GET("/orders", orderH.ListMine)
 
 	// Cart: guest token (X-Cart-Token) and/or customer bearer token, both
 	// from the front server (RFC 0004 §3)
@@ -101,6 +110,25 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cart.POST("/items", cartH.AddItem)
 	cart.PUT("/items/:variant_id", cartH.SetItem)
 	cart.DELETE("/items/:variant_id", cartH.RemoveItem)
+
+	// Checkout & orders (RFC 0004 §4). A guest opens an order with
+	// X-Order-Token, a customer with the bearer token.
+	checkout := v1.Group("/checkout", middleware.OptionalCustomer(ctn.AuthUsecase))
+	checkout.POST("/quote", checkoutH.Quote)
+	checkout.POST("/orders", checkoutH.Place)
+
+	orders := v1.Group("/orders", middleware.OptionalCustomer(ctn.AuthUsecase))
+	orders.GET("/:order_no", orderH.Get)
+	orders.POST("/:order_no/cancel", orderH.Cancel)
+	orders.POST("/:order_no/pay", orderH.Pay)
+
+	// Payment gateway callbacks: no session, the adapter checks the signature.
+	v1.POST("/webhooks/payments/:provider", paymentH.Webhook)
+	if ctn.PaymentSandbox != nil {
+		// The sandbox gateway's payment page (development only).
+		v1.GET("/sandbox/payments/:invoice", paymentH.SandboxPage)
+		v1.POST("/sandbox/payments/:invoice", paymentH.SandboxAct)
+	}
 
 	// Admin: session cookie, plus an Origin check against CSRF (RFC 0006)
 	admin := v1.Group("/admin", middleware.CheckOrigin(cfg.AdminOrigins))
@@ -131,6 +159,9 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	banners.POST("", bannerH.Create)
 	banners.PUT("/:id", bannerH.Update)
 	banners.DELETE("/:id", bannerH.Delete)
+
+	admin.GET("/settings/shipping", shippingH.Get, signedIn)
+	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
 
 	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)

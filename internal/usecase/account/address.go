@@ -136,6 +136,34 @@ func (u *Usecase) DeleteAddress(ctx context.Context, customerID, id string) erro
 	return wrap(ctx, "failed to delete address", err)
 }
 
+func (u *Usecase) CheckAddress(ctx context.Context, in entity.Address) (entity.Address, error) {
+	if strings.TrimSpace(in.Label) == "" {
+		in.Label = "Checkout"
+	}
+	a, err := u.cleanAddress(ctx, in)
+	a.ID, a.CustomerID, a.IsDefault = "", "", false
+	return a, err
+}
+
+func (u *Usecase) FindAddress(ctx context.Context, customerID, id string) (*entity.Address, error) {
+	if !validID(id) {
+		return nil, errAddressNotFound()
+	}
+	var a *entity.Address
+	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
+		var err error
+		a, err = u.addresses.Find(ctx, tx, customerID, id)
+		return err
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errAddressNotFound()
+	}
+	if err != nil {
+		return nil, internal(ctx, "failed to load address", err)
+	}
+	return a, nil
+}
+
 func (u *Usecase) find(ctx context.Context, customerID, id string) (*entity.Address, error) {
 	var out *entity.Address
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {

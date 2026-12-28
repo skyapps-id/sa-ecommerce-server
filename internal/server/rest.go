@@ -27,8 +27,15 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		defer sqlDB.Close()
 	}
 
-	ctn := container.New(cfg, db)
+	ctn, err := container.New(cfg, db)
+	if err != nil {
+		return err
+	}
 	e := router.NewWithEcho(cfg, ctn)
+
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
+	go runOrderWorker(workerCtx, ctn)
 
 	addr := ":" + cfg.ServerPort
 	logger.Info("server starting", "app", cfg.AppName, "addr", addr)
@@ -47,5 +54,29 @@ func Run(ctx context.Context, cfg *config.Config) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		return e.Shutdown(shutdownCtx)
+	}
+}
+
+// workerInterval is how often unpaid orders are checked for expiry (RFC 0004 §4).
+const workerInterval = time.Minute
+
+// runOrderWorker expires unpaid orders until ctx ends. It runs inside the API
+// process; several instances are safe because rows are taken with SKIP LOCKED.
+func runOrderWorker(ctx context.Context, ctn *container.Container) {
+	t := time.NewTicker(workerInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			for {
+				n, err := ctn.OrderUsecase.ExpireDue(ctx)
+				if err != nil || n == 0 {
+					break
+				}
+				logger.Info("orders expired", "count", n)
+			}
+		}
 	}
 }

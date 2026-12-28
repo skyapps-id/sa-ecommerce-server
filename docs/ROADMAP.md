@@ -14,9 +14,10 @@ Terakhir diperbarui: 2026-12-28
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
-| MP | Promo & flash sale | 0009 | 🟡 promo harga coret selesai, flash sale menunggu keputusan |
-| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 keranjang selesai, tinggal checkout |
-| M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
+| MP | Promo & flash sale | 0009 | 🟡 promo harga coret selesai, flash sale disetujui |
+| MI | Inventori & pembelian (konsep SA-POS) | 0010 | ⚪ draft RFC |
+| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
+| M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
 
@@ -29,9 +30,11 @@ Terakhir diperbarui: 2026-12-28
 - [x] Multi bahasa: id di root, en di `/en`, terjemahan di kolom `translations jsonb` (RFC 0005, diputuskan 2026-12-28)
 - [ ] ❓ Terjemahan nilai opsi varian & alt gambar (RFC 0005)
 - [x] Auth: sesi opaque di DB, cookie `httpOnly` (RFC 0006, diputuskan 2026-12-28)
-- [ ] ❓ Guest checkout (RFC 0004 A4)
-- [ ] ❓ Payment gateway: Midtrans (RFC 0004 A5)
-- [ ] ❓ Ongkir: Biteship (RFC 0004 A6) — tujuan cukup kode pos + titik peta (RFC 0007 W8)
+- [x] Guest checkout boleh (RFC 0004 A4, diputuskan 2026-12-28)
+- [x] Payment gateway tidak terikat merek, adapter per klien; pertama DOKU, sekarang sandbox bawaan (RFC 0004, diputuskan 2026-12-28)
+- [x] Ongkir tidak terikat merek: provider (Biteship nanti, sandbox sekarang) + kurir toko + ambil di toko (RFC 0004, diputuskan 2026-12-28)
+- [ ] ❓ Key sandbox DOKU & Biteship untuk memasang adapter asli
+- [ ] ❓ Inventori & pembelian mengikuti SA-POS: multi gudang, PKP, batch, satuan beli (RFC 0010 pertanyaan terbuka)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
 - [ ] ❓ Layanan email (RFC 0004 no. 3)
@@ -95,11 +98,19 @@ Terakhir diperbarui: 2026-12-28
 
 ## MP — Flash Sale (RFC 0009)
 
-- [ ] ❓ Keputusan: sesi boleh tumpang tindih, wajib login untuk item berbatas, aturan kelebihan kuota, batas waktu bayar (RFC 0009 pertanyaan terbuka)
+- [x] Keputusan RFC 0009 diterima semua (2026-12-28)
 - [ ] Tahap 1: migrasi `flash_sales` & `flash_sale_items`, CRUD admin, harga efektif di katalog & keranjang
 - [ ] Tahap 1: `GET /v1/flash-sales/current`, bagian Flash Sale + hitung mundur di beranda, pita di halaman produk
 - [ ] Tahap 2 (bersama checkout): klaim kuota atomik, batas per pembeli, kuota kembali saat EXPIRED/CANCELLED
 - [ ] Tahap 3: laporan per sesi
+
+## MI — Inventori & Pembelian (RFC 0010, konsep SA-POS)
+
+- [ ] ❓ Jawab pertanyaan terbuka RFC 0010
+- [ ] Tahap 1: gudang, `stock_balances`, mutasi bertipe dengan biaya, HPP rata-rata, dokumen penyesuaian, penomoran dokumen
+- [ ] Tahap 2: supplier, pembelian tunai/kredit, retur pembelian, hutang, akun kas/bank
+- [ ] Tahap 3: stok opname, laporan stok/pembelian/laba kotor
+- [ ] Tahap 4: multi gudang, batch, satuan beli, PPN, kliring payment gateway
 
 ## ML — Multi Bahasa (RFC 0005)
 
@@ -149,28 +160,30 @@ Terakhir diperbarui: 2026-12-28
 
 ### Server
 - [x] Migrasi `carts`, `cart_items`
-- [ ] Migrasi `orders`, `order_items`, `order_status_histories`
+- [x] Migrasi `orders`, `order_items`, `order_status_histories`, `payments`, `payment_notifications`, `store_settings`
 - [x] Keranjang guest (token, hash di DB) + gabung otomatis saat login, cek stok saat menambah, masalah per baris dihitung saat dibaca
 - [x] Test usecase keranjang (stok, batas, kedaluwarsa, penggabungan)
 - [ ] Hapus keranjang guest yang kedaluwarsa (worker, bersama M4)
-- [ ] Integrasi Biteship: tarif ongkir dari kode pos/titik alamat
-- [ ] Pengaturan toko: alamat asal pengiriman
-- [ ] Buat pesanan: hitung ulang harga, reservasi stok, idempotency key
-- [ ] Aturan transisi status sebagai fungsi murni + test
-- [ ] Test konkurensi reservasi stok (tidak oversell)
+- [x] Port `shipping.Carrier` + adapter sandbox (kurir fiktif, tarif per zona & berat)
+- [ ] Adapter Biteship (menunggu key)
+- [x] Pengaturan pengiriman: alamat asal, kurir provider yang ditawarkan, kurir toko per area, ambil di toko
+- [x] `POST /v1/checkout/quote` & `POST /v1/checkout/orders`: hitung ulang harga, reservasi stok, idempotency key, guest token HMAC
+- [x] Aturan transisi status sebagai fungsi murni + test
+- [x] Test konkurensi reservasi stok (4 checkout serentak, 1 berhasil, tidak oversell)
 
 ### UI
 - [x] Front: Masukkan Keranjang & Beli Sekarang (bar bawah di HP), badge jumlah di header, halaman keranjang (stepper, hapus, tanda stok kurang/habis), cookie httpOnly — id & en, diuji di HP 390px & desktop
 - [ ] Front: checkout (kontak, alamat, kurir, review)
-- [ ] Admin: pengaturan alamat asal
+- [ ] Admin: pengaturan pengiriman (alamat asal, kurir, kurir toko, ambil di toko)
 
 ## M4 — Pembayaran
 
-- [ ] Migrasi `payments`, `payment_notifications`
-- [ ] Integrasi Midtrans Snap (sandbox)
-- [ ] Webhook: verifikasi signature, cek status, idempoten
-- [ ] Penanganan bayar terlambat
-- [ ] Worker kedaluwarsa pesanan (24 jam) + lepas reservasi
+- [x] Migrasi `payments`, `payment_notifications`
+- [x] Port `payment.Gateway` + adapter sandbox dengan halaman bayar tiruan
+- [ ] Adapter DOKU (menunggu key sandbox; webhook butuh URL publik)
+- [x] Webhook generik `/v1/webhooks/payments/:provider`: verifikasi signature, catat mentah, idempoten, cek nominal
+- [x] Penanganan bayar terlambat & bayar dobel (`needs_refund`)
+- [x] Worker kedaluwarsa pesanan (24 jam) + lepas reservasi
 - [ ] Front: halaman bayar & halaman status pesanan (guest via token)
 - [ ] Front: bayar ulang dan batalkan pesanan
 

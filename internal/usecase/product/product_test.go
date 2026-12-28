@@ -612,3 +612,9 @@ func TestSlugTakenAcrossLanguages(t *testing.T) {
 		t.Errorf("want PRODUCT_SLUG_TAKEN on slug, got %v", err)
 	}
 }
+
+func (f *fakeStore) Reserve(context.Context, *gorm.DB, string, int) (bool, error) { return true, nil }
+
+func (f *fakeStore) Release(context.Context, *gorm.DB, string, int) error { return nil }
+
+func (f *fakeStore) Commit(context.Context, *gorm.DB, string, int) error { return nil }

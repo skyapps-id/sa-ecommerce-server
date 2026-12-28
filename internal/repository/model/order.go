@@ -1,0 +1,185 @@
+package model
+
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"time"
+
+	"github.com/shopspring/decimal"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+// OrderAddressJSON stores the address snapshot; NULL for pick-up.
+type OrderAddressJSON struct{ *entity.OrderAddress }
+
+func (a OrderAddressJSON) Value() (driver.Value, error) {
+	if a.OrderAddress == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(a.OrderAddress)
+	return string(b), err
+}
+
+func (a *OrderAddressJSON) Scan(src any) error {
+	if src == nil {
+		a.OrderAddress = nil
+		return nil
+	}
+	a.OrderAddress = &entity.OrderAddress{}
+	return scanJSON(src, a.OrderAddress)
+}
+
+type Order struct {
+	ID              string `gorm:"primaryKey"`
+	OrderNo         string
+	CustomerID      *string
+	Status          string
+	ContactName     string
+	Email           string
+	Phone           string
+	ShippingAddress OrderAddressJSON
+	CourierCode     string
+	CourierName     string
+	CourierService  string
+	ServiceName     string
+	ShippingEtd     string
+	Subtotal        decimal.Decimal
+	ShippingCost    decimal.Decimal
+	Discount        decimal.Decimal
+	Total           decimal.Decimal
+	TotalWeightGram int
+	Note            string
+	IdempotencyKey  string
+	NeedsRefund     bool
+	ExpiresAt       time.Time
+	PaidAt          *time.Time
+	CancelledAt     *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+func (Order) TableName() string { return "orders" }
+
+func ToOrderModel(o *entity.Order) *Order {
+	return &Order{
+		ID: o.ID, OrderNo: o.OrderNo, CustomerID: o.CustomerID,
+		Status: string(o.Status), ContactName: o.ContactName, Email: o.Email, Phone: o.Phone,
+		ShippingAddress: OrderAddressJSON{o.Address},
+		CourierCode:     o.CourierCode, CourierName: o.CourierName, CourierService: o.CourierService,
+		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd,
+		Subtotal: o.Subtotal, ShippingCost: o.ShippingCost, Discount: o.Discount, Total: o.Total,
+		TotalWeightGram: o.TotalWeightGram, Note: o.Note, IdempotencyKey: o.IdempotencyKey,
+		NeedsRefund: o.NeedsRefund, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt,
+	}
+}
+
+func (m *Order) ToEntity() *entity.Order {
+	return &entity.Order{
+		ID: m.ID, OrderNo: m.OrderNo, CustomerID: m.CustomerID,
+		Status: entity.OrderStatus(m.Status), ContactName: m.ContactName, Email: m.Email, Phone: m.Phone,
+		Address:     m.ShippingAddress.OrderAddress,
+		CourierCode: m.CourierCode, CourierName: m.CourierName, CourierService: m.CourierService,
+		ServiceName: m.ServiceName, ShippingEtd: m.ShippingEtd,
+		Subtotal: m.Subtotal, ShippingCost: m.ShippingCost, Discount: m.Discount, Total: m.Total,
+		TotalWeightGram: m.TotalWeightGram, Note: m.Note, IdempotencyKey: m.IdempotencyKey,
+		NeedsRefund: m.NeedsRefund, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt, CancelledAt: m.CancelledAt,
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
+	}
+}
+
+type OrderItem struct {
+	ID           string `gorm:"primaryKey"`
+	OrderID      string
+	ProductID    string
+	VariantID    string
+	ProductName  string
+	ProductSlug  string
+	VariantLabel string
+	SKU          string `gorm:"column:sku"`
+	ImageURL     *string
+	Price        decimal.Decimal
+	Quantity     int
+	WeightGram   int
+	LineTotal    decimal.Decimal
+}
+
+func (OrderItem) TableName() string { return "order_items" }
+
+func ToOrderItemModel(i *entity.OrderItem) *OrderItem {
+	return &OrderItem{ID: i.ID, OrderID: i.OrderID, ProductID: i.ProductID, VariantID: i.VariantID,
+		ProductName: i.ProductName, ProductSlug: i.ProductSlug, VariantLabel: i.VariantLabel, SKU: i.SKU,
+		ImageURL: i.ImageURL, Price: i.Price, Quantity: i.Quantity, WeightGram: i.WeightGram, LineTotal: i.LineTotal}
+}
+
+func (m *OrderItem) ToEntity() entity.OrderItem {
+	return entity.OrderItem{ID: m.ID, OrderID: m.OrderID, ProductID: m.ProductID, VariantID: m.VariantID,
+		ProductName: m.ProductName, ProductSlug: m.ProductSlug, VariantLabel: m.VariantLabel, SKU: m.SKU,
+		ImageURL: m.ImageURL, Price: m.Price, Quantity: m.Quantity, WeightGram: m.WeightGram, LineTotal: m.LineTotal}
+}
+
+type OrderStatusHistory struct {
+	ID         string `gorm:"primaryKey"`
+	OrderID    string
+	FromStatus *string
+	ToStatus   string
+	Actor      string
+	ActorID    *string
+	Note       string
+	CreatedAt  time.Time
+}
+
+func (OrderStatusHistory) TableName() string { return "order_status_histories" }
+
+type Payment struct {
+	ID          string `gorm:"primaryKey"`
+	OrderID     string
+	Provider    string
+	InvoiceNo   string
+	ProviderRef *string
+	Method      *string
+	Amount      decimal.Decimal
+	Status      string
+	RedirectURL string
+	ExpiresAt   time.Time
+	PaidAt      *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (Payment) TableName() string { return "payments" }
+
+func ToPaymentModel(p *entity.Payment) *Payment {
+	return &Payment{ID: p.ID, OrderID: p.OrderID, Provider: p.Provider, InvoiceNo: p.InvoiceNo,
+		ProviderRef: p.ProviderRef, Method: p.Method, Amount: p.Amount, Status: p.Status,
+		RedirectURL: p.RedirectURL, ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+}
+
+func (m *Payment) ToEntity() *entity.Payment {
+	return &entity.Payment{ID: m.ID, OrderID: m.OrderID, Provider: m.Provider, InvoiceNo: m.InvoiceNo,
+		ProviderRef: m.ProviderRef, Method: m.Method, Amount: m.Amount, Status: m.Status,
+		RedirectURL: m.RedirectURL, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt,
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+}
+
+type PaymentNotification struct {
+	ID             string `gorm:"primaryKey"`
+	Provider       string
+	InvoiceNo      string
+	Payload        string `gorm:"type:jsonb"`
+	SignatureValid bool
+	ProcessedAt    *time.Time
+	Error          string
+	CreatedAt      time.Time
+}
+
+func (PaymentNotification) TableName() string { return "payment_notifications" }
+
+type StoreSetting struct {
+	Key       string `gorm:"primaryKey"`
+	Value     string `gorm:"type:jsonb"`
+	UpdatedAt time.Time
+}
+
+func (StoreSetting) TableName() string { return "store_settings" }

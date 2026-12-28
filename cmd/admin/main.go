@@ -47,7 +47,10 @@ func main() {
 	if err != nil {
 		fail(fmt.Errorf("connect database: %w", err))
 	}
-	ctn := container.New(cfg, db)
+	ctn, err := container.New(cfg, db)
+	if err != nil {
+		fail(err)
+	}
 
 	a, err := ctn.AuthUsecase.CreateAdmin(context.Background(), *email, *name, pw)
 	if err != nil {

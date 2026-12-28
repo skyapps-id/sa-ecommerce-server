@@ -38,7 +38,10 @@ func main() {
 	if err != nil {
 		fail(fmt.Errorf("connect database: %w", err))
 	}
-	ctn := container.New(cfg, db)
+	ctn, err := container.New(cfg, db)
+	if err != nil {
+		fail(err)
+	}
 	s := seeder{ctx: context.Background(), db: db, ctn: ctn, http: &http.Client{Timeout: 20 * time.Second}}
 
 	catIDs := map[string]string{}
