@@ -101,6 +101,20 @@ func RequireCustomer(uc usecase.AuthUsecase) echo.MiddlewareFunc {
 	}
 }
 
+// OptionalCustomer lets a request through signed out when it has no bearer
+// token, but rejects one whose token is no longer valid, so the front server
+// learns that its session ended.
+func OptionalCustomer(uc usecase.AuthUsecase) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if BearerToken(c) == "" {
+				return next(c)
+			}
+			return RequireCustomer(uc)(next)(c)
+		}
+	}
+}
+
 // AdminFrom is the admin RequireAdmin let through.
 func AdminFrom(c echo.Context) *entity.Authenticated[entity.Admin] {
 	a, _ := c.Get(adminKey).(*entity.Authenticated[entity.Admin])

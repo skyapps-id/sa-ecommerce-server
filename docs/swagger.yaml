@@ -99,6 +99,96 @@ definitions:
       name:
         type: string
     type: object
+  CartAddRequest:
+    properties:
+      quantity:
+        example: 1
+        maximum: 99
+        minimum: 1
+        type: integer
+      variant_id:
+        type: string
+    required:
+    - variant_id
+    type: object
+  CartItemResponse:
+    properties:
+      compare_at_price:
+        example: "99000"
+        type: string
+      image_url:
+        type: string
+      line_total:
+        example: "150000"
+        type: string
+      max_quantity:
+        description: MaxQuantity is the most this line may hold now (stock, at most
+          99); 0 when it cannot be bought.
+        type: integer
+      options:
+        additionalProperties:
+          type: string
+        type: object
+      price:
+        example: "75000"
+        type: string
+      problem:
+        description: Problem is empty when the line can be bought as it stands.
+        enum:
+        - ""
+        - unavailable
+        - out_of_stock
+        - insufficient_stock
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      product_slug:
+        type: string
+      quantity:
+        type: integer
+      sku:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
+        example: M / Merah
+        type: string
+    type: object
+  CartResponse:
+    properties:
+      has_problems:
+        type: boolean
+      item_count:
+        description: ItemCount counts pieces, problem lines included (for the cart
+          badge).
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/CartItemResponse'
+        type: array
+      subtotal:
+        description: Subtotal and WeightGram count only lines without a problem.
+        example: "150000"
+        type: string
+      token:
+        description: |-
+          Token is present only when this call created a guest cart: send it back
+          as X-Cart-Token from now on.
+        type: string
+      weight_gram:
+        type: integer
+    type: object
+  CartSetRequest:
+    properties:
+      quantity:
+        description: Quantity 0 removes the item.
+        example: 2
+        maximum: 99
+        minimum: 0
+        type: integer
+    type: object
   CategoryListResponse:
     properties:
       list:
@@ -1615,6 +1705,190 @@ paths:
       summary: Customer sign up
       tags:
       - Auth
+  /v1/carts/current:
+    get:
+      description: Never creates a cart. Prices and stock are read now; lines that
+        cannot be bought carry a problem. With both a bearer token and X-Cart-Token,
+        the guest cart is merged into the account's.
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CartResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Current cart
+      tags:
+      - Cart
+  /v1/carts/current/items:
+    post:
+      consumes:
+      - application/json
+      description: Adds to what the cart holds of the variant. Without a cart, a guest
+        cart is created and its token returned once.
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Variant and quantity
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CartAddRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CartResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: VARIANT_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'OUT_OF_STOCK (details: available, in_cart) or CART_FULL'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add to cart
+      tags:
+      - Cart
+  /v1/carts/current/items/{variant_id}:
+    delete:
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: Variant ID
+        in: path
+        name: variant_id
+        required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CartResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Remove a cart item
+      tags:
+      - Cart
+    put:
+      consumes:
+      - application/json
+      description: 0 removes the item. Lowering is always allowed; raising is checked
+        against stock.
+      parameters:
+      - description: Guest cart token
+        in: header
+        name: X-Cart-Token
+        type: string
+      - description: Variant ID
+        in: path
+        name: variant_id
+        required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Quantity
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CartSetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CartResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: VARIANT_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: OUT_OF_STOCK or CART_FULL
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a cart item's quantity
+      tags:
+      - Cart
   /v1/categories:
     get:
       parameters:

@@ -8,6 +8,7 @@ import (
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
+	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
@@ -18,6 +19,7 @@ import (
 	"sa-ecommerce/server/internal/usecase"
 	usecaseaccount "sa-ecommerce/server/internal/usecase/account"
 	usecaseauth "sa-ecommerce/server/internal/usecase/auth"
+	usecasecart "sa-ecommerce/server/internal/usecase/cart"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
@@ -32,6 +34,7 @@ type Container struct {
 	AuthUsecase     portsusecase.AuthUsecase
 	AccountUsecase  portsusecase.AccountUsecase
 	RegionUsecase   portsusecase.RegionUsecase
+	CartUsecase     portsusecase.CartUsecase
 }
 
 func New(cfg *config.Config, db *gorm.DB) *Container {
@@ -54,5 +57,6 @@ func New(cfg *config.Config, db *gorm.DB) *Container {
 		AccountUsecase: usecaseaccount.NewUsecase(customerRepo, repoaddress.NewRepository(db), regionRepo,
 			sessionRepo, tm),
 		RegionUsecase: usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:   usecasecart.NewUsecase(repocart.NewRepository(db), tm),
 	}
 }

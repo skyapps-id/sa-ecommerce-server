@@ -37,6 +37,10 @@ const (
 
 	// Regions (RFC 0007)
 	RegionNotFound = "REGION_NOT_FOUND"
+
+	// Cart (RFC 0004 §3)
+	OutOfStock = "OUT_OF_STOCK"
+	CartFull   = "CART_FULL"
 )
 
 var codeMap = map[string]int{
@@ -68,6 +72,9 @@ var codeMap = map[string]int{
 	AddressLimitReached: http.StatusConflict,
 
 	RegionNotFound: http.StatusNotFound,
+
+	OutOfStock: http.StatusConflict,
+	CartFull:   http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

@@ -14,7 +14,7 @@ Terakhir diperbarui: 2026-12-28
 | M1 | Katalog produk | 0004 §1–2 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
-| M3 | Keranjang & checkout | 0004 §3–4 | ⚪ belum mulai |
+| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 keranjang selesai, tinggal checkout |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
@@ -134,8 +134,11 @@ Terakhir diperbarui: 2026-12-28
 ## M3 — Keranjang & Checkout
 
 ### Server
-- [ ] Migrasi `carts`, `cart_items`, `orders`, `order_items`, `order_status_histories`
-- [ ] Keranjang guest (token) + gabung saat login
+- [x] Migrasi `carts`, `cart_items`
+- [ ] Migrasi `orders`, `order_items`, `order_status_histories`
+- [x] Keranjang guest (token, hash di DB) + gabung otomatis saat login, cek stok saat menambah, masalah per baris dihitung saat dibaca
+- [x] Test usecase keranjang (stok, batas, kedaluwarsa, penggabungan)
+- [ ] Hapus keranjang guest yang kedaluwarsa (worker, bersama M4)
 - [ ] Integrasi Biteship: tarif ongkir dari kode pos/titik alamat
 - [ ] Pengaturan toko: alamat asal pengiriman
 - [ ] Buat pesanan: hitung ulang harga, reservasi stok, idempotency key
@@ -143,7 +146,7 @@ Terakhir diperbarui: 2026-12-28
 - [ ] Test konkurensi reservasi stok (tidak oversell)
 
 ### UI
-- [ ] Front: tombol tambah ke keranjang, halaman keranjang (cookie httpOnly)
+- [x] Front: Masukkan Keranjang & Beli Sekarang (bar bawah di HP), badge jumlah di header, halaman keranjang (stepper, hapus, tanda stok kurang/habis), cookie httpOnly — id & en, diuji di HP 390px & desktop
 - [ ] Front: checkout (kontak, alamat, kurir, review)
 - [ ] Admin: pengaturan alamat asal
 

@@ -283,6 +283,19 @@ Penyesuaian saat M1 (katalog) dikerjakan, 2026-12-28:
 - **`GET /v1/categories` publik hanya mengembalikan kategori aktif**; admin memakai `GET /v1/admin/categories`.
 - Kode error tambahan: `PRODUCT_IN_USE`, `VARIANT_IN_USE`, `STOCK_BELOW_RESERVED`, `IMAGE_INVALID`.
 
+Penyesuaian saat keranjang (M3 tahap 1) dikerjakan, 2026-12-28:
+
+- **Tanpa `POST /v1/carts`.** Keranjang guest dibuat otomatis saat barang pertama ditambahkan. Responsnya membawa `token` sekali itu saja, dan front menyimpannya di cookie `sa_cart` (httpOnly, 30 hari). `GET` tidak pernah membuat keranjang.
+- **Endpoint:** `GET /v1/carts/current`, `POST /v1/carts/current/items` (`{variant_id, quantity}`, menambah ke jumlah yang ada), `PUT /v1/carts/current/items/:variant_id` (set jumlah, 0 berarti hapus), `DELETE /v1/carts/current/items/:variant_id`. Semua respons `Cache-Control: private, no-store`.
+- **Token disimpan sebagai hash SHA-256** (`carts.token_hash`), sama seperti sesi. Keranjang milik guest *atau* customer, tidak pernah keduanya (`CHECK`). Satu customer punya paling banyak satu keranjang, dan keranjang customer tidak kedaluwarsa.
+- **Penggabungan otomatis.** Setiap panggilan yang membawa bearer token customer *dan* `X-Cart-Token` menggabungkan keranjang guest ke keranjang akun, lalu menghapus keranjang guest. Front cukup menghapus cookie `sa_cart` setelah login, dan tidak perlu endpoint merge sendiri. Jumlah dijumlahkan, dibatasi 99 per item dan sisa stok.
+- **Batas:** 1–99 per item, 50 baris per keranjang (`CART_FULL`).
+- **Stok dicek saat menambah, tidak direservasi.** Jumlah yang melebihi sisa stok ditolak dengan `OUT_OF_STOCK`, disertai `details.available` dan `details.in_cart`. Menurunkan jumlah selalu boleh, supaya baris yang kelebihan bisa disesuaikan.
+- **Masalah per baris** dihitung saat dibaca: `unavailable` (produk, varian, atau kategori tidak dijual), `out_of_stock`, dan `insufficient_stock`. Baris bermasalah tidak ikut subtotal dan berat. `max_quantity` memberi tahu UI batas stepper.
+- **Badge keranjang di front** dibaca dari cookie `sa_cart_count` yang diperbarui setiap kali keranjang berubah, jadi tidak ada panggilan API per halaman. Halaman yang punya cookie sesi atau keranjang dikirim `private`.
+- Kode error tambahan: `CART_FULL`. `CART_NOT_FOUND` tidak dipakai, karena keranjang yang tidak ada dianggap kosong.
+- **Belum dikerjakan:** pembersihan keranjang guest yang kedaluwarsa. Barisnya sudah diabaikan saat dibaca; worker penghapusnya menyusul bersama worker kedaluwarsa pesanan (M4).
+
 ## Alternatif yang Dipertimbangkan
 
 - **Stok terpisah di tabel `inventories`** (RFC 0001). Ditunda: single gudang (A1) membuat kolom di varian cukup, dan pemindahan ke tabel per gudang nanti cukup satu migrasi.

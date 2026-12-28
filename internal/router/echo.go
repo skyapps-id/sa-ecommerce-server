@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/container"
 	handleraccount "sa-ecommerce/server/internal/handler/account"
 	handlerauth "sa-ecommerce/server/internal/handler/auth"
+	handlercart "sa-ecommerce/server/internal/handler/cart"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
@@ -35,6 +36,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, cfg.CookieSecure)
 	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
 	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
+	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -88,6 +90,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	account.POST("/addresses", accountH.CreateAddress)
 	account.PUT("/addresses/:id", accountH.UpdateAddress)
 	account.DELETE("/addresses/:id", accountH.DeleteAddress)
+
+	// Cart: guest token (X-Cart-Token) and/or customer bearer token, both
+	// from the front server (RFC 0004 §3)
+	cart := v1.Group("/carts/current", middleware.OptionalCustomer(ctn.AuthUsecase))
+	cart.GET("", cartH.Get)
+	cart.POST("/items", cartH.AddItem)
+	cart.PUT("/items/:variant_id", cartH.SetItem)
+	cart.DELETE("/items/:variant_id", cartH.RemoveItem)
 
 	// Admin: session cookie, plus an Origin check against CSRF (RFC 0006)
 	admin := v1.Group("/admin", middleware.CheckOrigin(cfg.AdminOrigins))
