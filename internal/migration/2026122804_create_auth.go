@@ -1,0 +1,99 @@
+package migration
+
+import "database/sql"
+
+func authMigration() Migration {
+	return Migration{
+		Version:     "2026122804",
+		Description: "create admins, customers, addresses and sessions",
+		Up: func(tx *sql.Tx) error {
+			return exec(tx, `
+-- Back-office users (RFC 0006). Created with cmd/admin; email is stored lowercase.
+CREATE TABLE admins (
+    id            uuid        PRIMARY KEY,
+    email         text        NOT NULL,
+    name          text        NOT NULL,
+    password_hash text        NOT NULL,
+    is_active     boolean     NOT NULL DEFAULT true,
+    last_login_at timestamptz,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_admins_email ON admins (email);
+
+-- Shoppers. password_hash is NULL for accounts that only sign in with a
+-- provider such as Google (customer_identities).
+CREATE TABLE customers (
+    id                uuid        PRIMARY KEY,
+    email             text        NOT NULL,
+    name              text        NOT NULL,
+    phone             text,
+    password_hash     text,
+    email_verified_at timestamptz,
+    avatar_url        text,
+    last_login_at     timestamptz,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    updated_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_customers_email ON customers (email);
+
+-- Third-party sign-in (Google), keyed by the provider's stable subject id.
+CREATE TABLE customer_identities (
+    id          uuid        PRIMARY KEY,
+    customer_id uuid        NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+    provider    text        NOT NULL,
+    subject     text        NOT NULL,
+    email       text        NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_customer_identities_provider_subject ON customer_identities (provider, subject);
+CREATE INDEX idx_customer_identities_customer_id ON customer_identities (customer_id);
+
+-- Saved shipping addresses; at most one default per customer.
+CREATE TABLE customer_addresses (
+    id             uuid        PRIMARY KEY,
+    customer_id    uuid        NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+    label          text        NOT NULL,
+    recipient_name text        NOT NULL,
+    phone          text        NOT NULL,
+    address_line   text        NOT NULL,
+    district       text        NOT NULL,
+    city           text        NOT NULL,
+    province       text        NOT NULL,
+    postal_code    text        NOT NULL,
+    area_id        text,
+    note           text        NOT NULL DEFAULT '',
+    is_default     boolean     NOT NULL DEFAULT false,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_customer_addresses_customer_id ON customer_addresses (customer_id);
+CREATE UNIQUE INDEX uq_customer_addresses_default ON customer_addresses (customer_id) WHERE is_default;
+
+-- Opaque sessions for admins and customers; only sha256(token) is stored.
+CREATE TABLE sessions (
+    id           uuid        PRIMARY KEY,
+    token_hash   text        NOT NULL,
+    subject_type text        NOT NULL CHECK (subject_type IN ('admin', 'customer')),
+    subject_id   uuid        NOT NULL,
+    user_agent   text        NOT NULL DEFAULT '',
+    ip           text        NOT NULL DEFAULT '',
+    expires_at   timestamptz NOT NULL,
+    last_used_at timestamptz NOT NULL DEFAULT now(),
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_sessions_token_hash ON sessions (token_hash);
+CREATE INDEX idx_sessions_subject ON sessions (subject_type, subject_id);
+`)
+		},
+		Down: func(tx *sql.Tx) error {
+			return exec(tx, `
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS customer_addresses;
+DROP TABLE IF EXISTS customer_identities;
+DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS admins;
+`)
+		},
+	}
+}

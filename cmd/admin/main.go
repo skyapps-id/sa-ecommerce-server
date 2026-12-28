@@ -1,0 +1,84 @@
+// Command admin manages back-office accounts (RFC 0006 S9).
+//
+//	go run ./cmd/admin create --email owner@toko.id --name "Owner"
+//
+// The password comes from ADMIN_PASSWORD, or is read from stdin.
+package main
+
+import (
+	"bufio"
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"golang.org/x/term"
+
+	"sa-ecommerce/server/internal/config"
+	"sa-ecommerce/server/internal/container"
+	"sa-ecommerce/server/internal/driver"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/logger"
+)
+
+func main() {
+	if len(os.Args) < 2 || os.Args[1] != "create" {
+		fmt.Fprintln(os.Stderr, "usage: admin create --email EMAIL --name NAME")
+		os.Exit(2)
+	}
+	fs := flag.NewFlagSet("create", flag.ExitOnError)
+	email := fs.String("email", "", "admin email")
+	name := fs.String("name", "", "admin name")
+	_ = fs.Parse(os.Args[2:])
+	if *email == "" || *name == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+
+	pw, err := readPassword()
+	if err != nil {
+		fail(err)
+	}
+
+	cfg := config.Load()
+	logger.Init(os.Stderr, cfg.LogLevel)
+	db, err := driver.NewPostgresDB(cfg.DatabaseURL(), cfg.DB.LogLevel)
+	if err != nil {
+		fail(fmt.Errorf("connect database: %w", err))
+	}
+	ctn := container.New(cfg, db)
+
+	a, err := ctn.AuthUsecase.CreateAdmin(context.Background(), *email, *name, pw)
+	if err != nil {
+		fail(err)
+	}
+	fmt.Printf("admin created: %s <%s>\n", a.Name, a.Email)
+}
+
+func readPassword() (string, error) {
+	if pw := os.Getenv("ADMIN_PASSWORD"); pw != "" {
+		return pw, nil
+	}
+	fd := int(os.Stdin.Fd())
+	if term.IsTerminal(fd) {
+		fmt.Fprint(os.Stderr, "Password: ")
+		b, err := term.ReadPassword(fd)
+		fmt.Fprintln(os.Stderr)
+		return string(b), err
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return "", fmt.Errorf("read password: %w", err)
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+func fail(err error) {
+	if appErr, ok := err.(*apperror.AppError); ok {
+		fmt.Fprintf(os.Stderr, "error: %s %v\n", appErr.Message, appErr.Details)
+	} else {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+	os.Exit(1)
+}

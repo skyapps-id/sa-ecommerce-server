@@ -19,6 +19,16 @@ type Config struct {
 	CORSOrigins   []string
 	EnableSwagger bool
 
+	// Auth (RFC 0006)
+	// AdminOrigins may send unsafe requests to /v1/admin (CSRF check).
+	AdminOrigins []string
+	// CookieSecure marks session cookies Secure; true outside local http.
+	CookieSecure bool
+	Session      struct {
+		AdminTTL    time.Duration
+		CustomerTTL time.Duration
+	}
+
 	// Uploads go to local disk until object storage is chosen (RFC 0004).
 	Upload struct {
 		Dir       string
@@ -46,9 +56,14 @@ func Load() *Config {
 		ServerPort:    getEnv("SERVER_PORT", "8080"),
 		LogLevel:      getEnv("LOG_LEVEL", "info"),
 		EnableCORS:    getEnv("ENABLE_CORS", "true") == "true",
-		CORSOrigins:   getEnvSlice("CORS_ALLOW_ORIGINS", []string{"*"}),
+		CORSOrigins:   getEnvSlice("CORS_ALLOW_ORIGINS", []string{"http://localhost:5173", "http://localhost:5174"}),
 		EnableSwagger: getEnv("ENABLE_SWAGGER", "false") == "true",
+		AdminOrigins:  getEnvSlice("ADMIN_ORIGINS", []string{"http://localhost:5174"}),
+		CookieSecure:  getEnv("COOKIE_SECURE", "false") == "true",
 	}
+
+	cfg.Session.AdminTTL = getEnvDuration("SESSION_ADMIN_TTL", 12*time.Hour)
+	cfg.Session.CustomerTTL = getEnvDuration("SESSION_CUSTOMER_TTL", 30*24*time.Hour)
 
 	cfg.Upload.Dir = getEnv("UPLOAD_DIR", "./uploads")
 	cfg.Upload.PublicURL = getEnv("UPLOAD_PUBLIC_URL", "http://localhost:8080/uploads")
@@ -75,6 +90,17 @@ func (c *Config) DatabaseURL() string {
 		RawQuery: url.Values{"sslmode": {c.DB.SSLMode}, "TimeZone": {"UTC"}}.Encode(),
 	}
 	return u.String()
+}
+
+// CORSCredentials reports whether browsers may send cookies cross-origin:
+// never with a wildcard origin, which would let any site read admin data.
+func (c *Config) CORSCredentials() bool {
+	for _, o := range c.CORSOrigins {
+		if o == "*" {
+			return false
+		}
+	}
+	return true
 }
 
 func getEnv(key, fallback string) string {

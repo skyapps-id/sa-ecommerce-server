@@ -21,3 +21,14 @@ func TestDatabaseURLEscapesPassword(t *testing.T) {
 		t.Fatalf("unexpected url %s", u)
 	}
 }
+
+func TestCORSCredentialsNeverWithWildcard(t *testing.T) {
+	cfg := &Config{CORSOrigins: []string{"http://localhost:5174"}}
+	if !cfg.CORSCredentials() {
+		t.Fatal("explicit origins should allow credentials")
+	}
+	cfg.CORSOrigins = append(cfg.CORSOrigins, "*")
+	if cfg.CORSCredentials() {
+		t.Fatal("wildcard origin must not allow credentials")
+	}
+}

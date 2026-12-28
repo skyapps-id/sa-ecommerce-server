@@ -9,6 +9,8 @@ import (
 
 	"sa-ecommerce/server/internal/config"
 	"sa-ecommerce/server/internal/container"
+	handleraccount "sa-ecommerce/server/internal/handler/account"
+	handlerauth "sa-ecommerce/server/internal/handler/auth"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
@@ -20,20 +22,30 @@ import (
 // @version 1.0
 // @description SA E-commerce server API (storefront & admin).
 // @BasePath /
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Customer session: "Bearer <token>" from /v1/auth/login. Admin endpoints use the sa_admin_session cookie instead.
 func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	healthH := handlerhealth.NewHealthHandler()
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
 	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase)
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
+	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, cfg.CookieSecure)
+	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
+	// Trust X-Forwarded-For only from loopback and private networks: a proxy
+	// or the front server relaying the shopper's address (RFC 0006).
+	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 
 	if cfg.EnableCORS {
 		e.Use(echomw.CORSWithConfig(echomw.CORSConfig{
-			AllowOrigins:  cfg.CORSOrigins,
-			ExposeHeaders: []string{middleware.TraceIDHeader},
+			AllowOrigins:     cfg.CORSOrigins,
+			AllowCredentials: cfg.CORSCredentials(),
+			ExposeHeaders:    []string{middleware.TraceIDHeader, "Retry-After"},
 		}))
 	}
 	// Recover sits inside ErrorHandler so a panic still gets a JSON error body.
@@ -58,26 +70,45 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
 
-	// Admin
-	// TODO: protect with admin auth once the auth module lands (ROADMAP M2).
-	admin := v1.Group("/admin")
+	// Customer auth & account (bearer token from the front server)
+	auth := v1.Group("/auth")
+	auth.POST("/register", authH.Register)
+	auth.POST("/login", authH.Login)
+	auth.POST("/logout", authH.Logout)
 
-	categories := admin.Group("/categories")
+	account := v1.Group("/account", middleware.RequireCustomer(ctn.AuthUsecase))
+	account.GET("", accountH.Get)
+	account.PUT("", accountH.Update)
+	account.PUT("/password", accountH.ChangePassword)
+	account.GET("/addresses", accountH.ListAddresses)
+	account.POST("/addresses", accountH.CreateAddress)
+	account.PUT("/addresses/:id", accountH.UpdateAddress)
+	account.DELETE("/addresses/:id", accountH.DeleteAddress)
+
+	// Admin: session cookie, plus an Origin check against CSRF (RFC 0006)
+	admin := v1.Group("/admin", middleware.CheckOrigin(cfg.AdminOrigins))
+	admin.POST("/auth/login", authH.AdminLogin)
+	admin.POST("/auth/logout", authH.AdminLogout)
+
+	signedIn := middleware.RequireAdmin(ctn.AuthUsecase, cfg.CookieSecure)
+	admin.GET("/auth/me", authH.AdminMe, signedIn)
+
+	categories := admin.Group("/categories", signedIn)
 	categories.GET("", categoryH.List)
 	categories.GET("/:id", categoryH.Get)
 	categories.POST("", categoryH.Create)
 	categories.PUT("/:id", categoryH.Update)
 	categories.DELETE("/:id", categoryH.Delete)
 
-	products := admin.Group("/products")
+	products := admin.Group("/products", signedIn)
 	products.GET("", productH.List)
 	products.GET("/:id", productH.Get)
 	products.POST("", productH.Create)
 	products.PUT("/:id", productH.Update)
 	products.DELETE("/:id", productH.Delete)
 
-	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock)
-	admin.POST("/uploads/images", mediaH.UploadImage)
+	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
+	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e
 }

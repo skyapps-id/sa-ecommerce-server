@@ -9,7 +9,7 @@
 
 RFC ini merinci alur bisnis inti toko: produk dan varian, stok, keranjang, checkout, pesanan, pembayaran, dan pengiriman. Isinya mencakup model data, aturan bisnis, transisi status, dan daftar endpoint. Tujuannya agar server dan UI bisa dikerjakan per modul dengan kontrak yang sama.
 
-Auth (login admin dan customer) dibahas di RFC terpisah. RFC ini hanya mengasumsikan ada `customer_id` opsional dan endpoint admin yang dilindungi.
+Auth (login admin dan customer) dibahas di [RFC 0006](0006-auth.md). RFC ini hanya mengasumsikan ada `customer_id` opsional dan endpoint admin yang dilindungi.
 
 ## Asumsi
 

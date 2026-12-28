@@ -1,0 +1,320 @@
+// Package authfake keeps admins, customers, sessions and addresses in memory
+// for usecase tests.
+package authfake
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/utils"
+)
+
+type Store struct {
+	mu        sync.Mutex
+	Admins    map[string]entity.Admin
+	Customers map[string]entity.Customer
+	Sessions  map[string]entity.Session
+	Addresses map[string]entity.Address
+}
+
+func New() *Store {
+	return &Store{Admins: map[string]entity.Admin{}, Customers: map[string]entity.Customer{},
+		Sessions: map[string]entity.Session{}, Addresses: map[string]entity.Address{}}
+}
+
+type TM struct{}
+
+func (TM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+// Admins
+
+type AdminRepo struct{ *Store }
+
+func (r AdminRepo) FindByID(_ context.Context, id string) (*entity.Admin, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.Admins[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &a, nil
+}
+
+func (r AdminRepo) FindByEmail(_ context.Context, email string) (*entity.Admin, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, a := range r.Admins {
+		if a.Email == email {
+			return &a, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (r AdminRepo) Create(_ context.Context, a *entity.Admin) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a.ID = utils.NewID()
+	r.Admins[a.ID] = *a
+	return nil
+}
+
+func (r AdminRepo) TouchLogin(_ context.Context, id string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a := r.Admins[id]
+	a.LastLoginAt = &at
+	r.Admins[id] = a
+	return nil
+}
+
+// Customers
+
+type CustomerRepo struct{ *Store }
+
+func (r CustomerRepo) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entity.Customer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.Customers[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &c, nil
+}
+
+func (r CustomerRepo) FindByEmail(_ context.Context, email string) (*entity.Customer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.Customers {
+		if c.Email == email {
+			return &c, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (r CustomerRepo) LockForUpdate(context.Context, *gorm.DB, string) error { return nil }
+
+func (r CustomerRepo) Create(_ context.Context, _ *gorm.DB, c *entity.Customer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c.ID = utils.NewID()
+	c.CreatedAt = clock.Now()
+	r.Customers[c.ID] = *c
+	return nil
+}
+
+func (r CustomerRepo) UpdateProfile(_ context.Context, c *entity.Customer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.Customers[c.ID]
+	cur.Name, cur.Phone = c.Name, c.Phone
+	r.Customers[c.ID] = cur
+	return nil
+}
+
+func (r CustomerRepo) UpdatePassword(_ context.Context, _ *gorm.DB, id, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur := r.Customers[id]
+	cur.PasswordHash = hash
+	r.Customers[id] = cur
+	return nil
+}
+
+func (r CustomerRepo) TouchLogin(_ context.Context, id string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.Customers[id]
+	c.LastLoginAt = &at
+	r.Customers[id] = c
+	return nil
+}
+
+// Sessions
+
+type SessionRepo struct{ *Store }
+
+func (r SessionRepo) Create(_ context.Context, _ *gorm.DB, s *entity.Session) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s.ID = utils.NewID()
+	r.Sessions[s.ID] = *s
+	return nil
+}
+
+func (r SessionRepo) FindByHash(_ context.Context, hash string) (*entity.Session, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range r.Sessions {
+		if s.TokenHash == hash {
+			return &s, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (r SessionRepo) Extend(_ context.Context, id string, expiresAt, usedAt time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.Sessions[id]
+	s.ExpiresAt, s.LastUsedAt = expiresAt, usedAt
+	r.Sessions[id] = s
+	return nil
+}
+
+func (r SessionRepo) DeleteByHash(_ context.Context, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, s := range r.Sessions {
+		if s.TokenHash == hash {
+			delete(r.Sessions, id)
+		}
+	}
+	return nil
+}
+
+func (r SessionRepo) DeleteBySubject(_ context.Context, _ *gorm.DB, subjectType, subjectID, exceptID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, s := range r.Sessions {
+		if s.SubjectType == subjectType && s.SubjectID == subjectID && id != exceptID {
+			delete(r.Sessions, id)
+		}
+	}
+	return nil
+}
+
+func (r SessionRepo) DeleteExpired(_ context.Context, subjectType, subjectID string, now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, s := range r.Sessions {
+		if s.SubjectType == subjectType && s.SubjectID == subjectID && s.ExpiresAt.Before(now) {
+			delete(r.Sessions, id)
+		}
+	}
+	return nil
+}
+
+// Addresses
+
+type AddressRepo struct{ *Store }
+
+func (r AddressRepo) mine(customerID string) []entity.Address {
+	var out []entity.Address
+	for _, a := range r.Addresses {
+		if a.CustomerID == customerID {
+			out = append(out, a)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].IsDefault != out[j].IsDefault {
+			return out[i].IsDefault
+		}
+		return out[i].ID > out[j].ID // UUIDv7: newer sorts later
+	})
+	return out
+}
+
+func (r AddressRepo) List(_ context.Context, customerID string) ([]entity.Address, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.mine(customerID), nil
+}
+
+func (r AddressRepo) Find(_ context.Context, _ *gorm.DB, customerID, id string) (*entity.Address, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a, ok := r.Addresses[id]
+	if !ok || a.CustomerID != customerID {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &a, nil
+}
+
+func (r AddressRepo) Count(_ context.Context, _ *gorm.DB, customerID string) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return int64(len(r.mine(customerID))), nil
+}
+
+func (r AddressRepo) Newest(_ context.Context, _ *gorm.DB, customerID, exceptID string) (*entity.Address, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var best *entity.Address
+	for _, a := range r.Addresses {
+		if a.CustomerID == customerID && a.ID != exceptID && (best == nil || a.ID > best.ID) {
+			a := a
+			best = &a
+		}
+	}
+	if best == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return best, nil
+}
+
+func (r AddressRepo) Create(_ context.Context, _ *gorm.DB, a *entity.Address) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a.ID = utils.NewID()
+	r.Addresses[a.ID] = *a
+	return nil
+}
+
+func (r AddressRepo) Update(_ context.Context, _ *gorm.DB, a *entity.Address) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Addresses[a.ID] = *a
+	return nil
+}
+
+func (r AddressRepo) Delete(_ context.Context, _ *gorm.DB, customerID, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if a, ok := r.Addresses[id]; ok && a.CustomerID == customerID {
+		delete(r.Addresses, id)
+	}
+	return nil
+}
+
+func (r AddressRepo) ClearDefault(_ context.Context, _ *gorm.DB, customerID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, a := range r.Addresses {
+		if a.CustomerID == customerID && a.IsDefault {
+			a.IsDefault = false
+			r.Addresses[id] = a
+		}
+	}
+	return nil
+}
+
+func (r AddressRepo) SetDefault(_ context.Context, _ *gorm.DB, customerID, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if a, ok := r.Addresses[id]; ok && a.CustomerID == customerID {
+		a.IsDefault = true
+		r.Addresses[id] = a
+	}
+	return nil
+}
+
+// Defaults counts default addresses, which must never exceed one.
+func (s *Store) Defaults(customerID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, a := range s.Addresses {
+		if a.CustomerID == customerID && a.IsDefault {
+			n++
+		}
+	}
+	return n
+}

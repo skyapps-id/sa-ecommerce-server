@@ -27,6 +27,13 @@ const (
 
 	// Media
 	ImageInvalid = "IMAGE_INVALID"
+
+	// Auth & account (RFC 0006)
+	InvalidCredentials  = "INVALID_CREDENTIALS"
+	EmailTaken          = "EMAIL_TAKEN"
+	TooManyAttempts     = "TOO_MANY_ATTEMPTS"
+	AddressNotFound     = "ADDRESS_NOT_FOUND"
+	AddressLimitReached = "ADDRESS_LIMIT_REACHED"
 )
 
 var codeMap = map[string]int{
@@ -50,6 +57,12 @@ var codeMap = map[string]int{
 	StockBelowReserved: http.StatusConflict,
 
 	ImageInvalid: http.StatusBadRequest,
+
+	InvalidCredentials:  http.StatusUnauthorized,
+	EmailTaken:          http.StatusConflict,
+	TooManyAttempts:     http.StatusTooManyRequests,
+	AddressNotFound:     http.StatusNotFound,
+	AddressLimitReached: http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

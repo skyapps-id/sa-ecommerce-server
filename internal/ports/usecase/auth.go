@@ -1,0 +1,36 @@
+package usecase
+
+import (
+	"context"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+// AuthUsecase signs admins and customers in and out (RFC 0006).
+type AuthUsecase interface {
+	AdminLogin(ctx context.Context, email, password string, client entity.Client) (*entity.Admin, *entity.SessionToken, error)
+	// AdminAuthenticate answers UNAUTHORIZED for a missing, expired or
+	// deactivated session.
+	AdminAuthenticate(ctx context.Context, token string) (*entity.Authenticated[entity.Admin], error)
+	CreateAdmin(ctx context.Context, email, name, password string) (*entity.Admin, error)
+
+	CustomerRegister(ctx context.Context, in entity.Customer, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
+	CustomerLogin(ctx context.Context, email, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
+	CustomerAuthenticate(ctx context.Context, token string) (*entity.Authenticated[entity.Customer], error)
+
+	// Logout ends one session of either kind; unknown tokens are not an error.
+	Logout(ctx context.Context, token string) error
+}
+
+// AccountUsecase is the signed-in customer's own data.
+type AccountUsecase interface {
+	Get(ctx context.Context, customerID string) (*entity.Customer, error)
+	UpdateProfile(ctx context.Context, customerID, name string, phone *string) (*entity.Customer, error)
+	// ChangePassword signs out every other session (keepSessionID stays).
+	ChangePassword(ctx context.Context, customerID, keepSessionID, current, next string) error
+
+	ListAddresses(ctx context.Context, customerID string) ([]entity.Address, error)
+	CreateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error)
+	UpdateAddress(ctx context.Context, customerID string, in entity.Address) (*entity.Address, error)
+	DeleteAddress(ctx context.Context, customerID, id string) error
+}

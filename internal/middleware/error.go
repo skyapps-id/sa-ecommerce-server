@@ -28,6 +28,9 @@ func ErrorHandler(next echo.HandlerFunc) echo.HandlerFunc {
 				"code", appErr.BizCode,
 				"message", appErr.Message,
 			)
+			if wait := appErr.Details["retry_after"]; wait != "" {
+				c.Response().Header().Set("Retry-After", wait)
+			}
 			return writeError(c, appErr.HTTPCode, appErr.BizCode, appErr.Message, appErr.Details)
 		}
 

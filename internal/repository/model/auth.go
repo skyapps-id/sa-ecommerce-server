@@ -1,0 +1,123 @@
+package model
+
+import (
+	"time"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+type Admin struct {
+	ID           string `gorm:"primaryKey"`
+	Email        string
+	Name         string
+	PasswordHash string
+	IsActive     bool
+	LastLoginAt  *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (Admin) TableName() string { return "admins" }
+
+func (m *Admin) ToEntity() *entity.Admin {
+	return &entity.Admin{ID: m.ID, Email: m.Email, Name: m.Name, PasswordHash: m.PasswordHash,
+		IsActive: m.IsActive, LastLoginAt: m.LastLoginAt, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+}
+
+func ToAdminModel(a *entity.Admin) *Admin {
+	return &Admin{ID: a.ID, Email: a.Email, Name: a.Name, PasswordHash: a.PasswordHash, IsActive: a.IsActive}
+}
+
+type Customer struct {
+	ID              string `gorm:"primaryKey"`
+	Email           string
+	Name            string
+	Phone           *string
+	PasswordHash    *string
+	EmailVerifiedAt *time.Time
+	AvatarURL       *string
+	LastLoginAt     *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+func (Customer) TableName() string { return "customers" }
+
+func (m *Customer) ToEntity() *entity.Customer {
+	c := &entity.Customer{ID: m.ID, Email: m.Email, Name: m.Name, Phone: m.Phone,
+		EmailVerifiedAt: m.EmailVerifiedAt, AvatarURL: m.AvatarURL, LastLoginAt: m.LastLoginAt,
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+	if m.PasswordHash != nil {
+		c.PasswordHash = *m.PasswordHash
+	}
+	return c
+}
+
+func ToCustomerModel(c *entity.Customer) *Customer {
+	m := &Customer{ID: c.ID, Email: c.Email, Name: c.Name, Phone: c.Phone,
+		EmailVerifiedAt: c.EmailVerifiedAt, AvatarURL: c.AvatarURL}
+	if c.PasswordHash != "" {
+		m.PasswordHash = &c.PasswordHash
+	}
+	return m
+}
+
+type Session struct {
+	ID          string `gorm:"primaryKey"`
+	TokenHash   string
+	SubjectType string
+	SubjectID   string
+	UserAgent   string
+	IP          string
+	ExpiresAt   time.Time
+	LastUsedAt  time.Time
+	CreatedAt   time.Time
+}
+
+func (Session) TableName() string { return "sessions" }
+
+func (m *Session) ToEntity() *entity.Session {
+	return &entity.Session{ID: m.ID, TokenHash: m.TokenHash, SubjectType: m.SubjectType,
+		SubjectID: m.SubjectID, UserAgent: m.UserAgent, IP: m.IP, ExpiresAt: m.ExpiresAt,
+		LastUsedAt: m.LastUsedAt, CreatedAt: m.CreatedAt}
+}
+
+func ToSessionModel(s *entity.Session) *Session {
+	return &Session{ID: s.ID, TokenHash: s.TokenHash, SubjectType: s.SubjectType,
+		SubjectID: s.SubjectID, UserAgent: s.UserAgent, IP: s.IP, ExpiresAt: s.ExpiresAt,
+		LastUsedAt: s.LastUsedAt}
+}
+
+type Address struct {
+	ID            string `gorm:"primaryKey"`
+	CustomerID    string
+	Label         string
+	RecipientName string
+	Phone         string
+	AddressLine   string
+	District      string
+	City          string
+	Province      string
+	PostalCode    string
+	AreaID        *string
+	Note          string
+	IsDefault     bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (Address) TableName() string { return "customer_addresses" }
+
+func (m *Address) ToEntity() *entity.Address {
+	return &entity.Address{ID: m.ID, CustomerID: m.CustomerID, Label: m.Label,
+		RecipientName: m.RecipientName, Phone: m.Phone, AddressLine: m.AddressLine,
+		District: m.District, City: m.City, Province: m.Province, PostalCode: m.PostalCode,
+		AreaID: m.AreaID, Note: m.Note, IsDefault: m.IsDefault, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+}
+
+func ToAddressModel(a *entity.Address) *Address {
+	return &Address{ID: a.ID, CustomerID: a.CustomerID, Label: a.Label,
+		RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
+		District: a.District, City: a.City, Province: a.Province, PostalCode: a.PostalCode,
+		AreaID: a.AreaID, Note: a.Note, IsDefault: a.IsDefault}
+}

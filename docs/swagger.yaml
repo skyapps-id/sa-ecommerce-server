@@ -1,5 +1,93 @@
 basePath: /
 definitions:
+  AddressListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/AddressResponse'
+        type: array
+    type: object
+  AddressRequest:
+    properties:
+      address_line:
+        maxLength: 200
+        type: string
+      city:
+        maxLength: 100
+        type: string
+      district:
+        maxLength: 100
+        type: string
+      is_default:
+        description: |-
+          IsDefault makes this the default address; the default cannot be unset
+          directly, only replaced.
+        type: boolean
+      label:
+        maxLength: 30
+        type: string
+      note:
+        maxLength: 200
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+      postal_code:
+        type: string
+      province:
+        maxLength: 100
+        type: string
+      recipient_name:
+        maxLength: 100
+        type: string
+    required:
+    - address_line
+    - city
+    - district
+    - label
+    - phone
+    - postal_code
+    - province
+    - recipient_name
+    type: object
+  AddressResponse:
+    properties:
+      address_line:
+        type: string
+      city:
+        type: string
+      district:
+        type: string
+      id:
+        type: string
+      is_default:
+        type: boolean
+      label:
+        type: string
+      note:
+        type: string
+      phone:
+        type: string
+      postal_code:
+        type: string
+      province:
+        type: string
+      recipient_name:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  AdminResponse:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+      last_login_at:
+        type: string
+      name:
+        type: string
+    type: object
   CategoryListResponse:
     properties:
       list:
@@ -86,6 +174,50 @@ definitions:
       slug:
         type: string
     type: object
+  ChangePasswordRequest:
+    properties:
+      current_password:
+        description: CurrentPassword is ignored for accounts without a password (Google).
+        maxLength: 200
+        type: string
+      new_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - new_password
+    type: object
+  CustomerResponse:
+    properties:
+      avatar_url:
+        type: string
+      created_at:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      has_password:
+        description: |-
+          HasPassword is false for accounts that only sign in with Google; they
+          set a password without confirming the current one.
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      phone:
+        type: string
+    type: object
+  CustomerSessionResponse:
+    properties:
+      customer:
+        $ref: '#/definitions/CustomerResponse'
+      expires_at:
+        type: string
+      token:
+        type: string
+    type: object
   ErrorBody:
     properties:
       code:
@@ -115,6 +247,18 @@ definitions:
     properties:
       url:
         type: string
+    type: object
+  LoginRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      password:
+        maxLength: 200
+        type: string
+    required:
+    - email
+    - password
     type: object
   MessageData:
     properties:
@@ -377,6 +521,18 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  ProfileRequest:
+    properties:
+      name:
+        maxLength: 100
+        type: string
+      phone:
+        description: Phone is optional; empty removes it.
+        maxLength: 20
+        type: string
+    required:
+    - name
+    type: object
   PublicCategoryListResponse:
     properties:
       list:
@@ -501,6 +657,26 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  RegisterRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+    required:
+    - email
+    - name
+    - password
+    type: object
   StockAdjustmentRequest:
     properties:
       delta:
@@ -540,6 +716,323 @@ paths:
       summary: Liveness probe
       tags:
       - Health
+  /v1/account:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CustomerResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Signed-in customer
+      tags:
+      - Account
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Profile
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CustomerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update profile
+      tags:
+      - Account
+  /v1/account/addresses:
+    get:
+      description: The default address comes first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AddressListResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List saved addresses
+      tags:
+      - Account
+    post:
+      consumes:
+      - application/json
+      description: The first address becomes the default. At most 10 addresses.
+      parameters:
+      - description: Address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddressRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AddressResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ADDRESS_LIMIT_REACHED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add an address
+      tags:
+      - Account
+  /v1/account/addresses/{id}:
+    delete:
+      description: Deleting the default makes the newest remaining address the default.
+      parameters:
+      - description: Address ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ADDRESS_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an address
+      tags:
+      - Account
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Address ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddressRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AddressResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ADDRESS_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update an address
+      tags:
+      - Account
+  /v1/account/password:
+    put:
+      consumes:
+      - application/json
+      description: Signs out every other device of this account.
+      parameters:
+      - description: Passwords
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: VALIDATION_FAILED; details.current_password = incorrect
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change password
+      tags:
+      - Account
+  /v1/admin/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Sets the httpOnly cookie sa_admin_session (path /v1/admin); call
+        admin endpoints with credentials included.
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_CREDENTIALS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS, see Retry-After
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Admin sign in
+      tags:
+      - Admin Auth
+  /v1/admin/auth/logout:
+    post:
+      description: Ends the session in the cookie, if any, and clears the cookie.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+      summary: Admin sign out
+      tags:
+      - Admin Auth
+  /v1/admin/auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Signed-in admin
+      tags:
+      - Admin Auth
   /v1/admin/categories:
     get:
       parameters:
@@ -977,6 +1470,105 @@ paths:
       summary: Adjust variant stock
       tags:
       - Admin Products
+  /v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CustomerSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_CREDENTIALS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS, see Retry-After
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Customer sign in
+      tags:
+      - Auth
+  /v1/auth/logout:
+    post:
+      description: Ends the bearer token's session; an unknown token is not an error.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Customer sign out
+      tags:
+      - Auth
+  /v1/auth/register:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Creates the account and signs it in. The front server keeps the
+        token in its own httpOnly cookie.
+      parameters:
+      - description: Account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CustomerSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EMAIL_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS, see Retry-After
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Customer sign up
+      tags:
+      - Auth
   /v1/categories:
     get:
       parameters:
@@ -1146,4 +1738,11 @@ paths:
       summary: Get product by slug
       tags:
       - Products
+securityDefinitions:
+  BearerAuth:
+    description: 'Customer session: "Bearer <token>" from /v1/auth/login. Admin endpoints
+      use the sa_admin_session cookie instead.'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"
