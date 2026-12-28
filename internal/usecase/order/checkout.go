@@ -142,6 +142,11 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	if err != nil {
 		return nil, wrap(ctx, "failed to read cart", err)
 	}
+	if in.Owner.CustomerID == "" {
+		if err := guestMayBuy(cs.lines); err != nil {
+			return nil, err
+		}
+	}
 
 	pickup := in.CourierCode == entity.CourierPickup
 	var addr *entity.Address
@@ -201,6 +206,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		o.Total = locked.subtotal.Add(rate.Price)
 		o.TotalWeightGram = locked.weight
 		o.Items = itemsFrom(locked.lines)
+		if o.HasFlashItems() {
+			o.ExpiresAt = now.Add(u.cfg.FlashPaymentTTL)
+		}
 		if err := u.Orders.Create(ctx, tx, o); err != nil {
 			return err
 		}
@@ -216,6 +224,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 			if err := u.record(ctx, tx, o, it.VariantID, 0, it.Quantity, entity.StockReasonOrderReserve); err != nil {
 				return err
 			}
+		}
+		if err := u.claimFlash(ctx, tx, o); err != nil {
+			return err
 		}
 		if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
 			return err
@@ -284,6 +295,38 @@ func (u *Usecase) checkContact(in usecase.CheckoutInput) (*entity.Order, error) 
 	return o, nil
 }
 
+// claimFlash takes the quota of the order's flash items. The per-customer
+// limit needs no lock of its own: the cart row lock serialises one
+// customer's checkouts, and the lines were read after it (RFC 0009 §3).
+func (u *Usecase) claimFlash(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
+	for _, it := range sortedItems(o.Items) {
+		if it.FlashSaleItemID == nil {
+			continue
+		}
+		ok, err := u.Flash.Claim(ctx, tx, *it.FlashSaleItemID, it.Quantity)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperror.New(apperror.FlashSaleSoldOut, "the flash sale price ran out; review the cart").
+				WithDetails(map[string]string{"variant_id": it.VariantID})
+		}
+	}
+	return nil
+}
+
+// guestMayBuy refuses a guest a flash price that has a per-customer limit:
+// the limit cannot be kept for guests (RFC 0009 decision 2).
+func guestMayBuy(lines []entity.CartLine) error {
+	for _, l := range lines {
+		if f := l.Flash(); f != nil && f.PerCustomerLimit != nil {
+			return apperror.New(apperror.FlashSaleLoginRequired, "sign in to buy at this flash sale price").
+				WithDetails(map[string]string{"variant_id": l.Variant.ID})
+		}
+	}
+	return nil
+}
+
 // itemsFrom copies the lines as sold, in the store's default language.
 func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
 	out := make([]entity.OrderItem, len(lines))
@@ -296,10 +339,14 @@ func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
 			VariantLabel: l.Variant.Label(l.Product.OptionNames),
 			SKU:          l.Variant.SKU,
 			ImageURL:     l.ImageURL,
-			Price:        l.Variant.Price,
+			Price:        l.UnitPrice(),
 			Quantity:     l.Item.Quantity,
 			WeightGram:   l.Variant.WeightGram,
 			LineTotal:    l.Total(),
+		}
+		if f := l.Flash(); f != nil {
+			id := f.ItemID
+			out[i].FlashSaleItemID = &id
 		}
 	}
 	return out

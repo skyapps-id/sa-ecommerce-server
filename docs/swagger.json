@@ -1239,6 +1239,260 @@
                 }
             }
         },
+        "/v1/admin/flash-sales": {
+            "get": {
+                "description": "Recent sessions, latest start first, with items and status.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "List flash sales (admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/FlashSaleListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Saves the session with its items. Active sessions may not overlap (FLASH_SALE_OVERLAP).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "Create flash sale",
+                "parameters": [
+                    {
+                        "description": "Flash sale",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/FlashSaleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/FlashSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/flash-sales/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "Get flash sale (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Flash sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/FlashSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Once started, the start, item prices and sold items are fixed and quota cannot drop below sold (FLASH_SALE_LOCKED); an ended session cannot change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "Update flash sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Flash sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Flash sale",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/FlashSaleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/FlashSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Only a session without orders (FLASH_SALE_IN_USE); switch it off instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "Delete flash sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Flash sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MessageData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders": {
             "get": {
                 "produces": [
@@ -2200,6 +2454,46 @@
                 }
             }
         },
+        "/v1/admin/variants": {
+            "get": {
+                "description": "Variants of products that are not archived, by product name or SKU, at most 20: for the flash sale form.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Flash Sales"
+                ],
+                "summary": "Search variants (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product name or SKU",
+                        "name": "q",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/FlashVariantListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/variants/{id}/stock-adjustments": {
             "post": {
                 "description": "Adds delta to stock on hand and records it in the stock ledger.",
@@ -3080,6 +3374,50 @@
                         "description": "CART_EMPTY or CART_NOT_READY",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/flash-sales/current": {
+            "get": {
+                "description": "The running session, else the next one starting within 24 hours; flash_sale is null when neither. Sold amounts are percentages only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Flash Sales"
+                ],
+                "summary": "Current flash sale",
+                "parameters": [
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PublicFlashSaleEnvelope"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -4156,6 +4494,14 @@
                     "type": "string",
                     "example": "99000"
                 },
+                "flash_sale": {
+                    "description": "FlashSale is set while the line is priced at a flash price: price is\nthen the flash price, compare_at_price the normal one (RFC 0009 §4).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PublicFlashOfferResponse"
+                        }
+                    ]
+                },
                 "image_url": {
                     "type": "string"
                 },
@@ -4178,13 +4524,14 @@
                     "example": "75000"
                 },
                 "problem": {
-                    "description": "Problem is empty when the line can be bought as it stands.",
+                    "description": "Problem is empty when the line can be bought as it stands. flash_limit:\nmore than the flash sale allows; lower it to max_quantity.",
                     "type": "string",
                     "enum": [
                         "",
                         "unavailable",
                         "out_of_stock",
-                        "insufficient_stock"
+                        "insufficient_stock",
+                        "flash_limit"
                     ]
                 },
                 "product_id": {
@@ -4550,6 +4897,242 @@
             "properties": {
                 "error": {
                     "$ref": "#/definitions/ErrorBody"
+                }
+            }
+        },
+        "FlashSaleItemRequest": {
+            "type": "object",
+            "required": [
+                "flash_price",
+                "variant_id"
+            ],
+            "properties": {
+                "flash_price": {
+                    "description": "FlashPrice in whole rupiah as a decimal string, below the normal price.",
+                    "type": "string",
+                    "example": "49000"
+                },
+                "per_customer_limit": {
+                    "description": "PerCustomerLimit null means no limit; with one, only signed-in shoppers\nget the flash price.",
+                    "type": "integer",
+                    "maximum": 99,
+                    "minimum": 1,
+                    "example": 2
+                },
+                "quota": {
+                    "type": "integer",
+                    "maximum": 100000,
+                    "minimum": 1,
+                    "example": 50
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "FlashSaleItemResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is the variant's stock that is not reserved.",
+                    "type": "integer"
+                },
+                "flash_price": {
+                    "type": "string",
+                    "example": "49000"
+                },
+                "for_sale": {
+                    "description": "ForSale is false when the product, variant or category is off sale.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "price": {
+                    "description": "Price is the variant's normal price now.",
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "quota": {
+                    "type": "integer"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "sold": {
+                    "type": "integer"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "FlashSaleListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/FlashSaleResponse"
+                    }
+                },
+                "server_time": {
+                    "description": "ServerTime lets the admin compare schedules with the server's clock.",
+                    "type": "string"
+                }
+            }
+        },
+        "FlashSaleRequest": {
+            "type": "object",
+            "required": [
+                "ends_at",
+                "items",
+                "starts_at",
+                "title"
+            ],
+            "properties": {
+                "ends_at": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "description": "IsActive defaults to true; false stops a running session at once.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/FlashSaleItemRequest"
+                    }
+                },
+                "starts_at": {
+                    "description": "StartsAt and EndsAt are RFC 3339 times.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is for the admin only, e.g. \"Flash sale 12.12 siang\".",
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
+        "FlashSaleResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "item_count": {
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/FlashSaleItemResponse"
+                    }
+                },
+                "quota": {
+                    "type": "integer"
+                },
+                "sold": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is computed at the server's time.",
+                    "type": "string",
+                    "enum": [
+                        "scheduled",
+                        "live",
+                        "ended",
+                        "inactive"
+                    ]
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "FlashVariantListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/FlashVariantResponse"
+                    }
+                }
+            }
+        },
+        "FlashVariantResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "integer"
+                },
+                "for_sale": {
+                    "description": "ForSale is false when the product, variant or category is off sale.",
+                    "type": "boolean"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_status": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "active",
+                        "archived"
+                    ]
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
                 }
             }
         },
@@ -5413,6 +5996,99 @@
                 }
             }
         },
+        "PublicFlashOfferResponse": {
+            "type": "object",
+            "properties": {
+                "ends_at": {
+                    "type": "string"
+                },
+                "per_customer_limit": {
+                    "description": "PerCustomerLimit null means no limit; with one, the shopper must sign in.",
+                    "type": "integer"
+                },
+                "sold_percent": {
+                    "type": "integer"
+                }
+            }
+        },
+        "PublicFlashSaleEnvelope": {
+            "type": "object",
+            "properties": {
+                "flash_sale": {
+                    "$ref": "#/definitions/PublicFlashSaleResponse"
+                }
+            }
+        },
+        "PublicFlashSaleItemResponse": {
+            "type": "object",
+            "properties": {
+                "flash_price": {
+                    "type": "string",
+                    "example": "49000"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "price": {
+                    "description": "Price is the struck-through price: the normal price, or the compare-at price when higher.",
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_slug": {
+                    "type": "string"
+                },
+                "slugs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "sold_out": {
+                    "description": "SoldOut: the quota is used up, or no stock is left.",
+                    "type": "boolean"
+                },
+                "sold_percent": {
+                    "type": "integer"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "PublicFlashSaleResponse": {
+            "type": "object",
+            "properties": {
+                "ends_at": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PublicFlashSaleItemResponse"
+                    }
+                },
+                "live": {
+                    "description": "Live is false for the next session, shown before it starts.",
+                    "type": "boolean"
+                },
+                "server_time": {
+                    "description": "ServerTime drives the countdown, not the device clock.",
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                }
+            }
+        },
         "PublicProductListResponse": {
             "type": "object",
             "properties": {
@@ -5485,6 +6161,10 @@
                     "type": "string",
                     "example": "99000"
                 },
+                "flash_ends_at": {
+                    "description": "FlashEndsAt is set while a variant sells at a flash price; prices already count it.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -5522,6 +6202,14 @@
                 "compare_at_price": {
                     "type": "string",
                     "example": "99000"
+                },
+                "flash_sale": {
+                    "description": "FlashSale is set while a flash price applies: price is then the flash\nprice, and compare_at_price the normal one (RFC 0009).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PublicFlashOfferResponse"
+                        }
+                    ]
                 },
                 "id": {
                     "type": "string"

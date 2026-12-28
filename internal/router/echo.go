@@ -15,6 +15,7 @@ import (
 	handlercart "sa-ecommerce/server/internal/handler/cart"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
+	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
@@ -43,6 +44,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
 	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
+	flashH := handlerflashsale.NewFlashSaleHandler(ctn.FlashSaleUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -84,6 +86,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
 	v1.GET("/banners", bannerH.PublicList)
+	v1.GET("/flash-sales/current", flashH.Current)
 	v1.GET("/regions", regionH.Provinces)
 	v1.GET("/regions/:code/children", regionH.Children)
 
@@ -160,6 +163,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	banners.POST("", bannerH.Create)
 	banners.PUT("/:id", bannerH.Update)
 	banners.DELETE("/:id", bannerH.Delete)
+
+	flashSales := admin.Group("/flash-sales", signedIn)
+	flashSales.GET("", flashH.List)
+	flashSales.GET("/:id", flashH.Get)
+	flashSales.POST("", flashH.Create)
+	flashSales.PUT("/:id", flashH.Update)
+	flashSales.DELETE("/:id", flashH.Delete)
+	admin.GET("/variants", flashH.SearchVariants, signedIn)
 
 	adminOrderH := handlerorder.NewAdminOrderHandler(orderH)
 	adminOrders := admin.Group("/orders", signedIn)

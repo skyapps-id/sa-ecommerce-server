@@ -42,9 +42,13 @@ type CartItemResponse struct {
 	Quantity       int               `json:"quantity"`
 	// MaxQuantity is the most this line may hold now (stock, at most 99); 0 when it cannot be bought.
 	MaxQuantity int `json:"max_quantity"`
-	// Problem is empty when the line can be bought as it stands.
-	Problem   string `json:"problem" enums:",unavailable,out_of_stock,insufficient_stock"`
+	// Problem is empty when the line can be bought as it stands. flash_limit:
+	// more than the flash sale allows; lower it to max_quantity.
+	Problem   string `json:"problem" enums:",unavailable,out_of_stock,insufficient_stock,flash_limit"`
 	LineTotal string `json:"line_total" example:"150000"`
+	// FlashSale is set while the line is priced at a flash price: price is
+	// then the flash price, compare_at_price the normal one (RFC 0009 §4).
+	FlashSale *PublicFlashOfferResponse `json:"flash_sale"`
 }
 
 // ToCartResponse renders names and option labels in loc (RFC 0005).
@@ -73,12 +77,13 @@ func ToCartResponse(v *entity.CartView, loc string) CartResponse {
 			Options:        options(variant.Options),
 			SKU:            variant.SKU,
 			ImageURL:       l.ImageURL,
-			Price:          money.String(variant.Price),
-			CompareAtPrice: money.StringPtr(variant.CompareAtPrice),
+			Price:          money.String(l.UnitPrice()),
+			CompareAtPrice: money.StringPtr(l.CompareAt()),
 			Quantity:       l.Item.Quantity,
 			MaxQuantity:    l.MaxQuantity(),
 			Problem:        l.Problem(),
 			LineTotal:      money.String(l.Total()),
+			FlashSale:      toPublicFlashOffer(l.Flash()),
 		}
 	}
 	return out

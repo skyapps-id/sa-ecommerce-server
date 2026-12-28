@@ -28,8 +28,9 @@ type CartRepository interface {
 	// Lines loads the items with their catalog data, newest first.
 	Lines(ctx context.Context, tx *gorm.DB, cartID string) ([]entity.CartLine, error)
 	// CatalogLine is the catalog data of one variant, as a line without an
-	// item; ErrRecordNotFound when the variant does not exist.
-	CatalogLine(ctx context.Context, tx *gorm.DB, variantID string) (*entity.CartLine, error)
+	// item; ErrRecordNotFound when the variant does not exist. customerID
+	// (empty for a guest) counts what they bought under a flash offer.
+	CatalogLine(ctx context.Context, tx *gorm.DB, variantID, customerID string) (*entity.CartLine, error)
 	// SetQuantity creates or updates the item (quantity 1..99).
 	SetQuantity(ctx context.Context, tx *gorm.DB, cartID, variantID string, quantity int) error
 	RemoveItem(ctx context.Context, tx *gorm.DB, cartID, variantID string) error

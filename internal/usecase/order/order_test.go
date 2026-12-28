@@ -32,6 +32,8 @@ type world struct {
 	movements []entity.StockMovement
 	history   []entity.OrderStatusHistory
 	notes     []entity.PaymentNotification
+	// flash holds the flash sale items by id; variants carry their live offer.
+	flash map[string]*entity.FlashSaleItem
 }
 
 type fakeTM struct{}
@@ -66,7 +68,7 @@ func (f fakeCarts) Delete(context.Context, *gorm.DB, string) error {
 }
 func (f fakeCarts) SetQuantity(context.Context, *gorm.DB, string, string, int) error { return nil }
 func (f fakeCarts) RemoveItem(context.Context, *gorm.DB, string, string) error       { return nil }
-func (f fakeCarts) CatalogLine(context.Context, *gorm.DB, string) (*entity.CartLine, error) {
+func (f fakeCarts) CatalogLine(context.Context, *gorm.DB, string, string) (*entity.CartLine, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 func (f fakeCarts) Lines(context.Context, *gorm.DB, string) ([]entity.CartLine, error) {
@@ -359,7 +361,7 @@ func newFixture(t *testing.T) *fixture {
 
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
-		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w},
+		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f

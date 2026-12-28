@@ -2,37 +2,55 @@ package product
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/repository/model"
 )
 
-// Prices and availability count active variants only; variant_count counts all.
+// listSelect: prices and availability count active variants only;
+// variant_count counts all. %s is "true" when a live flash price replaces the
+// price (the storefront), "false" for the admin (RFC 0009 §2).
 const listSelect = `
 SELECT p.id, p.name, p.slug, p.translations, p.status, p.created_at, p.updated_at,
        c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
        c.is_active AS category_is_active, c.translations AS category_translations,
        COALESCE(agg.price_min, 0) AS price_min,
        COALESCE(agg.price_max, 0) AS price_max,
-       cheapest.compare_at_price,
+       agg.compare_at_price,
        COALESCE(agg.available, 0) AS available,
        agg.variant_count,
+       agg.flash_ends_at,
        img.url AS image_url
 FROM products p
 JOIN categories c ON c.id = p.category_id
 JOIN LATERAL (
-    SELECT MIN(price) FILTER (WHERE is_active) AS price_min,
-           MAX(price) FILTER (WHERE is_active) AS price_max,
-           SUM(stock_on_hand - stock_reserved) FILTER (WHERE is_active) AS available,
-           COUNT(*) AS variant_count
-    FROM product_variants WHERE product_id = p.id
+    SELECT MIN(e.price) FILTER (WHERE e.is_active) AS price_min,
+           MAX(e.price) FILTER (WHERE e.is_active) AS price_max,
+           SUM(e.stock_on_hand - e.stock_reserved) FILTER (WHERE e.is_active) AS available,
+           COUNT(*) AS variant_count,
+           -- the compare-at price of the cheapest active variant
+           (array_agg(e.compare_at ORDER BY e.price, e.sort_order) FILTER (WHERE e.is_active))[1] AS compare_at_price,
+           MIN(e.flash_ends_at) FILTER (WHERE e.is_active) AS flash_ends_at
+    FROM (
+        SELECT v.is_active, v.sort_order, v.stock_on_hand, v.stock_reserved,
+               COALESCE(fl.flash_price, v.price) AS price,
+               CASE WHEN fl.flash_price IS NULL THEN v.compare_at_price
+                    ELSE GREATEST(v.price, COALESCE(v.compare_at_price, v.price)) END AS compare_at,
+               fl.flash_ends_at
+        FROM product_variants v
+        LEFT JOIN LATERAL (
+            SELECT fi.flash_price, fs.ends_at AS flash_ends_at
+            FROM flash_sale_items fi
+            JOIN flash_sales fs ON fs.id = fi.flash_sale_id
+            WHERE %s AND fi.variant_id = v.id AND fs.is_active
+              AND fs.starts_at <= now() AND now() < fs.ends_at AND fi.sold < fi.quota
+            LIMIT 1
+        ) fl ON true
+        WHERE v.product_id = p.id
+    ) e
 ) agg ON true
-LEFT JOIN LATERAL (
-    SELECT compare_at_price FROM product_variants
-    WHERE product_id = p.id AND is_active
-    ORDER BY price, sort_order LIMIT 1
-) cheapest ON true
 LEFT JOIN LATERAL (
     SELECT url FROM product_images
     WHERE product_id = p.id
@@ -68,10 +86,14 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		args = append(args, f.CategoryID)
 	}
 	if f.OnSale {
-		where = append(where, "cheapest.compare_at_price > agg.price_min")
+		where = append(where, "agg.compare_at_price > agg.price_min")
 	}
 
-	query := listSelect
+	flash := "false"
+	if f.PublicOnly {
+		flash = "true"
+	}
+	query := fmt.Sprintf(listSelect, flash)
 	if len(where) > 0 {
 		query += "\nWHERE " + strings.Join(where, " AND ")
 	}
@@ -82,7 +104,7 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		query += "\nORDER BY price_min DESC, p.id"
 	case entity.SortDiscount:
 		// Same percentage the storefront shows: cheapest variant against its compare-at price.
-		query += "\nORDER BY (cheapest.compare_at_price - agg.price_min) / NULLIF(cheapest.compare_at_price, 0) DESC NULLS LAST, p.created_at DESC, p.id DESC"
+		query += "\nORDER BY (agg.compare_at_price - agg.price_min) / NULLIF(agg.compare_at_price, 0) DESC NULLS LAST, p.created_at DESC, p.id DESC"
 	default:
 		query += "\nORDER BY p.created_at DESC, p.id DESC"
 	}

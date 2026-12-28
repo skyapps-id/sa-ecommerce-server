@@ -38,6 +38,9 @@ type Config struct {
 	// CompleteAfter is how long a delivered order waits for the shopper
 	// before it completes by itself (RFC 0004 §4: 3 days).
 	CompleteAfter time.Duration
+	// FlashPaymentTTL replaces PaymentTTL for an order with a flash sale item,
+	// so unpaid orders do not hold the quota for long (RFC 0009: 30 minutes).
+	FlashPaymentTTL time.Duration
 }
 
 type Deps struct {
@@ -45,6 +48,7 @@ type Deps struct {
 	Payments repository.PaymentRepository
 	Carts    repository.CartRepository
 	Stock    repository.StockRepository
+	Flash    repository.FlashSaleRepository
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
 	Gateway  payment.Gateway
@@ -62,6 +66,9 @@ func NewUsecase(d Deps, cfg Config) *Usecase {
 	}
 	if cfg.CompleteAfter <= 0 {
 		cfg.CompleteAfter = 72 * time.Hour
+	}
+	if cfg.FlashPaymentTTL <= 0 {
+		cfg.FlashPaymentTTL = 30 * time.Minute
 	}
 	return &Usecase{Deps: d, cfg: cfg}
 }
@@ -178,10 +185,22 @@ func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to en
 			}
 		}
 	}
+	if err := u.releaseFlash(ctx, tx, o); err != nil {
+		return err
+	}
 	if err := u.Payments.ExpirePending(ctx, tx, o.ID, now); err != nil {
 		return err
 	}
 	return u.history(ctx, tx, o.ID, o.Status, to, actor, actorID, note)
+}
+
+// releaseFlash gives back the flash sale quota of an order that will not be
+// filled, even after its session ended, so the numbers stay true (RFC 0009 §3).
+func (u *Usecase) releaseFlash(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
+	if !o.HasFlashItems() {
+		return nil
+	}
+	return u.Flash.Release(ctx, tx, o.ID)
 }
 
 func (u *Usecase) record(ctx context.Context, tx *gorm.DB, o *entity.Order, variantID string, onHand, reserved int, reason string) error {

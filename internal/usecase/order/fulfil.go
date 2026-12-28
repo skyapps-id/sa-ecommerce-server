@@ -150,6 +150,9 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 		if err := u.setStatus(ctx, tx, cur, entity.OrderCancelled); err != nil {
 			return err
 		}
+		if err := u.releaseFlash(ctx, tx, cur); err != nil {
+			return err
+		}
 		if in.Restock {
 			for _, it := range sortedItems(cur.Items) {
 				if _, err := u.Stock.AdjustOnHand(ctx, tx, it.VariantID, it.Quantity); err != nil {

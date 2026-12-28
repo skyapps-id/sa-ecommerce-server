@@ -45,6 +45,9 @@ func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Produc
 	for i := range variants {
 		p.Variants[i] = variants[i].ToEntity()
 	}
+	if err := attachFlash(db, p.Variants); err != nil {
+		return nil, err
+	}
 
 	var images []model.ProductImage
 	if err := db.Where("product_id = ?", p.ID).
@@ -57,4 +60,33 @@ func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Produc
 		p.Images[i] = images[i].ToEntity()
 	}
 	return p, nil
+}
+
+// attachFlash sets each variant's live flash offer (RFC 0009 §2).
+func attachFlash(db *gorm.DB, variants []entity.ProductVariant) error {
+	if len(variants) == 0 {
+		return nil
+	}
+	ids := make([]string, len(variants))
+	for i, v := range variants {
+		ids[i] = v.ID
+	}
+	var rows []struct {
+		VariantID string
+		model.FlashOfferRow
+	}
+	q := `SELECT v.id AS variant_id, ` + model.FlashOfferColumns + `
+FROM product_variants v` + model.LiveFlashJoin + `
+WHERE v.id IN ? AND fl.flash_item_id IS NOT NULL`
+	if err := db.Raw(q, ids).Scan(&rows).Error; err != nil {
+		return err
+	}
+	offers := make(map[string]*entity.FlashOffer, len(rows))
+	for _, r := range rows {
+		offers[r.VariantID] = r.FlashOfferRow.ToEntity()
+	}
+	for i := range variants {
+		variants[i].Flash = offers[variants[i].ID]
+	}
+	return nil
 }

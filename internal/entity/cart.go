@@ -40,6 +40,9 @@ const (
 	CartProblemOutOfStock  = "out_of_stock"
 	// CartProblemInsufficientStock: fewer left than the quantity in the cart.
 	CartProblemInsufficientStock = "insufficient_stock"
+	// CartProblemFlashLimit: more than the flash sale allows this shopper (quota
+	// left or per-customer limit); the shopper lowers the quantity (RFC 0009 decision 3).
+	CartProblemFlashLimit = "flash_limit"
 )
 
 // CartLine is a cart item with its catalog data, read fresh every time: the
@@ -66,8 +69,20 @@ func (l CartLine) Problem() string {
 		return CartProblemOutOfStock
 	case l.Item.Quantity > l.Variant.Available():
 		return CartProblemInsufficientStock
+	case l.Flash() != nil && l.Item.Quantity > l.Flash().Allowance():
+		return CartProblemFlashLimit
 	}
 	return CartProblemNone
+}
+
+// Flash is the flash offer this line is priced at, or nil. An offer the
+// shopper has used up (per-customer limit reached) does not apply: the line
+// goes back to the normal price.
+func (l CartLine) Flash() *FlashOffer {
+	if f := l.Variant.Flash; f != nil && f.Allowance() > 0 {
+		return f
+	}
+	return nil
 }
 
 // MaxQuantity is the most this line may hold now: 0 when it cannot be bought.
@@ -75,11 +90,31 @@ func (l CartLine) MaxQuantity() int {
 	if !l.Buyable() {
 		return 0
 	}
-	return max(min(l.Variant.Available(), CartMaxQuantity), 0)
+	n := min(l.Variant.Available(), CartMaxQuantity)
+	if f := l.Flash(); f != nil {
+		n = min(n, f.Allowance())
+	}
+	return max(n, 0)
+}
+
+// UnitPrice is the flash price when the line is priced at one, else the price.
+func (l CartLine) UnitPrice() decimal.Decimal {
+	if f := l.Flash(); f != nil {
+		return f.Price
+	}
+	return l.Variant.Price
+}
+
+// CompareAt is the struck-through price shown beside UnitPrice.
+func (l CartLine) CompareAt() *decimal.Decimal {
+	if l.Flash() == nil {
+		return l.Variant.CompareAtPrice
+	}
+	return ShownCompareAt(l.Variant)
 }
 
 func (l CartLine) Total() decimal.Decimal {
-	return l.Variant.Price.Mul(decimal.NewFromInt(int64(l.Item.Quantity)))
+	return l.UnitPrice().Mul(decimal.NewFromInt(int64(l.Item.Quantity)))
 }
 
 // CartView is what the shopper sees: the lines, newest first.

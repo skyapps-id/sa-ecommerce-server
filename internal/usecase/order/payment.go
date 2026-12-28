@@ -215,6 +215,11 @@ func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) er
 		}
 		return u.paid(ctx, tx, o, "paid: "+p.InvoiceNo)
 	case entity.OrderExpired:
+		// A flash price belonged to its session and the quota went back when
+		// the order expired: the money goes back instead (RFC 0009 §3).
+		if o.HasFlashItems() {
+			return u.refund(ctx, tx, o, "paid after expiry, flash sale price: "+p.InvoiceNo)
+		}
 		// Late payment (RFC 0004 §5): fill it if the stock is still there.
 		ok, err := u.reserveAll(ctx, tx, o)
 		if err != nil {

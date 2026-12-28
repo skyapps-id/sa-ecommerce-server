@@ -96,16 +96,19 @@ SELECT %s
        p.name AS product_name, p.slug AS product_slug, p.status AS product_status,
        p.option_names, p.translations, c.is_active AS category_active,
        (SELECT i.url FROM product_images i WHERE i.product_id = p.id
-        ORDER BY i.sort_order, i.id LIMIT 1) AS image_url
+        ORDER BY i.sort_order, i.id LIMIT 1) AS image_url,
+       ` + model.FlashOfferColumns + `, %s
 FROM %s
 JOIN products p ON p.id = v.product_id
 JOIN categories c ON c.id = p.category_id
+` + model.LiveFlashJoin + `
 `
 
 func (r *Repository) Lines(ctx context.Context, tx *gorm.DB, cartID string) ([]entity.CartLine, error) {
 	var rows []model.CartLine
 	q := fmt.Sprintf(catalog,
 		"ci.id AS item_id, ci.cart_id, ci.quantity, ci.created_at AS item_created_at,",
+		model.FlashBoughtBy("(SELECT customer_id FROM carts WHERE id = ci.cart_id)"),
 		"cart_items ci JOIN product_variants v ON v.id = ci.variant_id") +
 		"WHERE ci.cart_id = ? ORDER BY ci.created_at DESC, ci.id DESC"
 	if err := r.conn(tx).WithContext(ctx).Raw(q, cartID).Scan(&rows).Error; err != nil {
@@ -118,10 +121,10 @@ func (r *Repository) Lines(ctx context.Context, tx *gorm.DB, cartID string) ([]e
 	return out, nil
 }
 
-func (r *Repository) CatalogLine(ctx context.Context, tx *gorm.DB, variantID string) (*entity.CartLine, error) {
+func (r *Repository) CatalogLine(ctx context.Context, tx *gorm.DB, variantID, customerID string) (*entity.CartLine, error) {
 	var rows []model.CartLine
-	q := fmt.Sprintf(catalog, "", "product_variants v") + "WHERE v.id = ?"
-	if err := r.conn(tx).WithContext(ctx).Raw(q, variantID).Scan(&rows).Error; err != nil {
+	q := fmt.Sprintf(catalog, "", model.FlashBoughtBy("NULLIF(?, '')::uuid"), "product_variants v") + "WHERE v.id = ?"
+	if err := r.conn(tx).WithContext(ctx).Raw(q, customerID, variantID).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 {

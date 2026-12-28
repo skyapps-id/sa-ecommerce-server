@@ -60,6 +60,21 @@ const (
 	PaymentUnavailable      = "PAYMENT_UNAVAILABLE"
 	PaymentSignatureInvalid = "PAYMENT_SIGNATURE_INVALID"
 	PaymentAmountMismatch   = "PAYMENT_AMOUNT_MISMATCH"
+
+	// Flash sales (RFC 0009)
+	FlashSaleNotFound = "FLASH_SALE_NOT_FOUND"
+	// FlashSaleOverlap: another active session shares part of the schedule.
+	FlashSaleOverlap = "FLASH_SALE_OVERLAP"
+	// FlashSaleLocked: the change touches what a started session fixes.
+	FlashSaleLocked = "FLASH_SALE_LOCKED"
+	// FlashSaleInUse: the session has orders; switch it off instead.
+	FlashSaleInUse = "FLASH_SALE_IN_USE"
+	// FlashSaleSoldOut: the quota ran out while the order was being placed.
+	FlashSaleSoldOut = "FLASH_SALE_SOLD_OUT"
+	// FlashSaleLimitExceeded: more than the quota left or the per-customer limit.
+	FlashSaleLimitExceeded = "FLASH_SALE_LIMIT_EXCEEDED"
+	// FlashSaleLoginRequired: an item with a per-customer limit needs a signed-in shopper.
+	FlashSaleLoginRequired = "FLASH_SALE_LOGIN_REQUIRED"
 )
 
 var codeMap = map[string]int{
@@ -110,6 +125,14 @@ var codeMap = map[string]int{
 	PaymentUnavailable:      http.StatusServiceUnavailable,
 	PaymentSignatureInvalid: http.StatusUnauthorized,
 	PaymentAmountMismatch:   http.StatusBadRequest,
+
+	FlashSaleNotFound:      http.StatusNotFound,
+	FlashSaleOverlap:       http.StatusConflict,
+	FlashSaleLocked:        http.StatusConflict,
+	FlashSaleInUse:         http.StatusConflict,
+	FlashSaleSoldOut:       http.StatusConflict,
+	FlashSaleLimitExceeded: http.StatusConflict,
+	FlashSaleLoginRequired: http.StatusUnprocessableEntity,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

@@ -155,6 +155,18 @@ Diputuskan 2026-12-28: semua usulan di bawah diterima (satu sesi pada satu waktu
 4. **Batas waktu bayar untuk pesanan berisi item flash:** 30 menit cukup? Pertanyaan ini terkait pilihan metode bayar di Midtrans, karena VA bank biasanya diberi waktu lebih lama.
 5. **Bolehkah flash sale digabung dengan voucher nanti?** Usulan: tidak, item flash dikecualikan dari voucher. Ini dicatat di sini supaya RFC voucher mengikutinya.
 
+## Keputusan dan Penyesuaian saat Implementasi (Tahap 1 & 2, 2026-12-29)
+
+- **Batas per pembeli tanpa advisory lock.** Keranjang customer hanya satu baris, dan checkout mengunci baris itu sebelum membaca isi keranjang. Karena itu dua checkout dari orang yang sama sudah berjalan bergantian, dan jumlah yang sudah dibeli dibaca setelah kunci didapat. `pg_advisory_xact_lock` hanya dipakai untuk menyimpan jadwal sesi, supaya dua admin tidak lolos cek bentrok bersamaan.
+- **Batas yang sudah terpakai mengembalikan harga normal.** Kalau pembeli sudah membeli sebanyak `per_customer_limit`, harga flash tidak berlaku lagi untuknya, dan produk bisa dibeli dengan harga normal. Kalau jumlah di keranjang melebihi sisa jatah, baris keranjang ditandai `flash_limit`. Menambah melebihi jatah ditolak dengan `FLASH_SALE_LIMIT_EXCEEDED` (detail `max`).
+- **Tamu boleh menaruh item flash berbatas di keranjang**, tetapi checkout ditolak dengan `FLASH_SALE_LOGIN_REQUIRED` (422). Keranjang menampilkan ajakan untuk masuk.
+- **Bayar setelah kedaluwarsa** untuk pesanan berisi item flash tidak dipenuhi ulang. Kuota sudah dikembalikan dan sesinya mungkin sudah lewat, jadi pesanan ditandai perlu refund.
+- **Kuota juga kembali** saat admin membatalkan pesanan yang sudah dibayar.
+- **Sesi yang sudah selesai** tidak bisa diubah sama sekali. Sesi yang sedang berjalan boleh: diperpanjang, kuotanya ditambah, ditambah produk baru, dihapus produknya yang belum terjual, atau dinonaktifkan.
+- **Harga katalog.** Daftar produk publik menghitung `price_min`, filter `on_sale`, dan urutan `discount` dengan harga flash. Daftar produk admin tetap memakai harga normal. `flash_ends_at` ditambahkan di ringkasan produk untuk badge "Flash Sale".
+- **Cache.** `GET /v1/flash-sales/current` tidak memasang header cache. Beranda (di-cache 60 detik) mengambil ulang sesi lewat `/api/flash-sale` di front saat halaman dibuka dan saat hitung mundur habis, supaya `server_time` dan persen terjual tidak basi.
+- **Pencarian varian admin:** `GET /v1/admin/variants?q=`, berisi nama produk atau SKU, maksimal 20 hasil.
+
 ## Rencana Implementasi
 
 1. **Tahap 1 (bisa sebelum checkout):** migrasi, CRUD admin, harga efektif di katalog dan keranjang, `GET /v1/flash-sales/current`, bagian beranda, dan pita di halaman produk.

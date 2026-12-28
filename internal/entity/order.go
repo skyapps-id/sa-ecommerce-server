@@ -181,6 +181,18 @@ type OrderItem struct {
 	Quantity     int
 	WeightGram   int
 	LineTotal    decimal.Decimal
+	// FlashSaleItemID is the flash offer the item was sold under (RFC 0009 §3).
+	FlashSaleItemID *string
+}
+
+// HasFlashItems is whether any item was sold at a flash price.
+func (o *Order) HasFlashItems() bool {
+	for _, it := range o.Items {
+		if it.FlashSaleItemID != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Shipment is the courier carrying an order and its tracking number (RFC 0004 §6).

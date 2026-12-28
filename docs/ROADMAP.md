@@ -4,7 +4,7 @@ Ringkasan progres pekerjaan untuk server dan UI. Detail desain ada di RFC masing
 
 **Cara pakai:** centang `[x]` saat item selesai dan sudah diverifikasi (test lulus, dicoba end-to-end). Tambahkan item baru di milestone yang sesuai. Item yang masih menunggu keputusan diberi tanda ❓.
 
-Terakhir diperbarui: 2026-12-28
+Terakhir diperbarui: 2026-12-29
 
 ## Ringkasan
 
@@ -14,7 +14,7 @@ Terakhir diperbarui: 2026-12-28
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
-| MP | Promo & flash sale | 0009 | 🟡 promo harga coret selesai, flash sale disetujui |
+| MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
 | MI | Inventori & pembelian (konsep SA-POS) | 0010 | ⚪ draft RFC |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
@@ -99,9 +99,10 @@ Terakhir diperbarui: 2026-12-28
 ## MP — Flash Sale (RFC 0009)
 
 - [x] Keputusan RFC 0009 diterima semua (2026-12-28)
-- [ ] Tahap 1: migrasi `flash_sales` & `flash_sale_items`, CRUD admin, harga efektif di katalog & keranjang
-- [ ] Tahap 1: `GET /v1/flash-sales/current`, bagian Flash Sale + hitung mundur di beranda, pita di halaman produk
-- [ ] Tahap 2 (bersama checkout): klaim kuota atomik, batas per pembeli, kuota kembali saat EXPIRED/CANCELLED
+- [x] Tahap 1: migrasi `flash_sales` & `flash_sale_items`, CRUD admin, harga efektif di katalog & keranjang
+- [x] Tahap 1: `GET /v1/flash-sales/current`, bagian Flash Sale + hitung mundur di beranda, pita di halaman produk, badge di kartu produk & keranjang
+- [x] Tahap 2 (bersama checkout): klaim kuota atomik, batas per pembeli, kuota kembali saat EXPIRED/CANCELLED, batas bayar 30 menit
+- [x] Admin: menu Flash sale (daftar + status + terjual, form sesi dengan cari varian, kunci saat berjalan)
 - [ ] Tahap 3: laporan per sesi
 
 ## MI — Inventori & Pembelian (RFC 0010, konsep SA-POS)

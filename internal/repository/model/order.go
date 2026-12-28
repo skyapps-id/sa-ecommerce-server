@@ -109,6 +109,8 @@ type OrderItem struct {
 	Quantity     int
 	WeightGram   int
 	LineTotal    decimal.Decimal
+	// FlashSaleItemID: column flash_sale_item_id.
+	FlashSaleItemID *string
 }
 
 func (OrderItem) TableName() string { return "order_items" }
@@ -116,13 +118,15 @@ func (OrderItem) TableName() string { return "order_items" }
 func ToOrderItemModel(i *entity.OrderItem) *OrderItem {
 	return &OrderItem{ID: i.ID, OrderID: i.OrderID, ProductID: i.ProductID, VariantID: i.VariantID,
 		ProductName: i.ProductName, ProductSlug: i.ProductSlug, VariantLabel: i.VariantLabel, SKU: i.SKU,
-		ImageURL: i.ImageURL, Price: i.Price, Quantity: i.Quantity, WeightGram: i.WeightGram, LineTotal: i.LineTotal}
+		ImageURL: i.ImageURL, Price: i.Price, Quantity: i.Quantity, WeightGram: i.WeightGram, LineTotal: i.LineTotal,
+		FlashSaleItemID: i.FlashSaleItemID}
 }
 
 func (m *OrderItem) ToEntity() entity.OrderItem {
 	return entity.OrderItem{ID: m.ID, OrderID: m.OrderID, ProductID: m.ProductID, VariantID: m.VariantID,
 		ProductName: m.ProductName, ProductSlug: m.ProductSlug, VariantLabel: m.VariantLabel, SKU: m.SKU,
-		ImageURL: m.ImageURL, Price: m.Price, Quantity: m.Quantity, WeightGram: m.WeightGram, LineTotal: m.LineTotal}
+		ImageURL: m.ImageURL, Price: m.Price, Quantity: m.Quantity, WeightGram: m.WeightGram, LineTotal: m.LineTotal,
+		FlashSaleItemID: m.FlashSaleItemID}
 }
 
 type OrderStatusHistory struct {

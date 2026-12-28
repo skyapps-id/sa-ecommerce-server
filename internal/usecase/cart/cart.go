@@ -97,7 +97,7 @@ func (u *Usecase) change(ctx context.Context, owner usecase.CartOwner, variantID
 		if qty == 0 {
 			return u.carts.RemoveItem(ctx, tx, cart.ID, variantID)
 		}
-		line, err := u.carts.CatalogLine(ctx, tx, variantID)
+		line, err := u.carts.CatalogLine(ctx, tx, variantID, owner.CustomerID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return apperror.New(apperror.VariantNotFound, "variant not found")
 		}
@@ -138,6 +138,14 @@ func allowed(line *entity.CartLine, current, qty int) error {
 		return apperror.New(apperror.OutOfStock, "not enough stock").WithDetails(map[string]string{
 			"available": strconv.Itoa(available),
 			"in_cart":   strconv.Itoa(current),
+		})
+	}
+	// A flash price holds only up to the shopper's allowance: more is refused,
+	// not sold at a mixed price (RFC 0009 decision 3).
+	if f := line.Flash(); f != nil && qty > f.Allowance() && qty > current {
+		return apperror.New(apperror.FlashSaleLimitExceeded, "more than the flash sale allows").WithDetails(map[string]string{
+			"max":     strconv.Itoa(f.Allowance()),
+			"in_cart": strconv.Itoa(current),
 		})
 	}
 	return nil

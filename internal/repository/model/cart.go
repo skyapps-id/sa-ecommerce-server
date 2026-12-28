@@ -47,6 +47,7 @@ type CartLine struct {
 	Translations   ProductTranslations
 	CategoryActive bool
 	ImageURL       *string
+	FlashOfferRow
 }
 
 func (m *CartLine) ToEntity() entity.CartLine {
@@ -55,6 +56,7 @@ func (m *CartLine) ToEntity() entity.CartLine {
 			ID: m.VariantID, ProductID: m.ProductID, SKU: m.SKU, Options: map[string]string(m.Options),
 			Price: m.Price, CompareAtPrice: m.CompareAtPrice, WeightGram: m.WeightGram,
 			StockOnHand: m.StockOnHand, StockReserved: m.StockReserved, IsActive: m.VariantActive,
+			Flash: m.FlashOfferRow.ToEntity(),
 		},
 		Product: entity.Product{
 			ID: m.ProductID, Name: m.ProductName, Slug: m.ProductSlug,

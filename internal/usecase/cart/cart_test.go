@@ -90,7 +90,7 @@ func (f *fakeRepo) Lines(_ context.Context, _ *gorm.DB, cartID string) ([]entity
 	return out, nil
 }
 
-func (f *fakeRepo) CatalogLine(_ context.Context, _ *gorm.DB, vid string) (*entity.CartLine, error) {
+func (f *fakeRepo) CatalogLine(_ context.Context, _ *gorm.DB, vid, _ string) (*entity.CartLine, error) {
 	l, ok := f.catalog[vid]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
@@ -313,5 +313,28 @@ func TestSignInWithEmptyGuestCreatesNothing(t *testing.T) {
 	}
 	if len(f.carts) != 0 {
 		t.Fatal("cart created for nothing")
+	}
+}
+
+func TestFlashPriceAndAllowance(t *testing.T) {
+	uc, f := setup()
+	kaos := f.variant(10, 75000)
+	limit := 2
+	l := f.catalog[kaos]
+	l.Variant.Flash = &entity.FlashOffer{ItemID: utils.NewID(), Price: decimal.NewFromInt(50000),
+		EndsAt: time.Now().Add(time.Hour), Quota: 10, Sold: 3, PerCustomerLimit: &limit}
+	f.catalog[kaos] = l
+
+	v, err := uc.AddItem(ctx, usecase.CartOwner{}, kaos, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Subtotal().Equal(decimal.NewFromInt(100000)) || v.Lines[0].MaxQuantity() != 2 {
+		t.Fatalf("subtotal %s, max %d", v.Subtotal(), v.Lines[0].MaxQuantity())
+	}
+	// A third piece would pass the limit: refused, not sold at a mixed price.
+	_, err = uc.AddItem(ctx, usecase.CartOwner{Token: v.Token}, kaos, 1)
+	if e := wantCode(t, err, apperror.FlashSaleLimitExceeded); e.Details["max"] != "2" {
+		t.Fatalf("details = %v", e.Details)
 	}
 }

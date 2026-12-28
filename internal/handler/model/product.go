@@ -310,6 +310,9 @@ type PublicProductVariantResponse struct {
 	InStock        bool              `json:"in_stock"`
 	// LowStock means only a few are left ("sisa sedikit").
 	LowStock bool `json:"low_stock"`
+	// FlashSale is set while a flash price applies: price is then the flash
+	// price, and compare_at_price the normal one (RFC 0009).
+	FlashSale *PublicFlashOfferResponse `json:"flash_sale"`
 }
 
 // ToPublicProductResponse renders the product in loc (RFC 0005).
@@ -336,11 +339,12 @@ func ToPublicProductResponse(product *entity.Product, loc string) PublicProductR
 			SKU:            v.SKU,
 			Options:        options(v.Options),
 			Label:          v.Label(p.OptionNames),
-			Price:          money.String(v.Price),
-			CompareAtPrice: money.StringPtr(v.CompareAtPrice),
+			Price:          money.String(v.SellingPrice()),
+			CompareAtPrice: money.StringPtr(entity.ShownCompareAt(v)),
 			WeightGram:     v.WeightGram,
 			InStock:        available > 0,
 			LowStock:       available > 0 && available <= entity.LowStockThreshold,
+			FlashSale:      toPublicFlashOffer(v.Flash),
 		}
 	}
 	return out
@@ -357,6 +361,8 @@ type PublicProductSummaryResponse struct {
 	CompareAtPrice *string             `json:"compare_at_price" example:"99000"`
 	ImageURL       *string             `json:"image_url"`
 	InStock        bool                `json:"in_stock"`
+	// FlashEndsAt is set while a variant sells at a flash price; prices already count it.
+	FlashEndsAt *string `json:"flash_ends_at"`
 }
 
 type PublicProductListResponse struct {
@@ -382,6 +388,7 @@ func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int, l
 			CompareAtPrice: money.StringPtr(s.CompareAtPrice),
 			ImageURL:       s.ImageURL,
 			InStock:        s.Available > 0,
+			FlashEndsAt:    formatTime(s.FlashEndsAt),
 		}
 	}
 	return out

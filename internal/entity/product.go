@@ -66,11 +66,21 @@ type ProductVariant struct {
 	SortOrder      int
 	// InitialStock is input only: the stock a new variant starts with.
 	InitialStock int
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Flash is the live flash sale offer, when the read includes it (RFC 0009).
+	Flash     *FlashOffer
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 func (v ProductVariant) Available() int { return v.StockOnHand - v.StockReserved }
+
+// SellingPrice is the flash price while an offer is live, else the price.
+func (v ProductVariant) SellingPrice() decimal.Decimal {
+	if v.Flash != nil {
+		return v.Flash.Price
+	}
+	return v.Price
+}
 
 // Label joins option values in the product's option order: "M / Merah".
 func (v ProductVariant) Label(optionNames []string) string {
@@ -128,8 +138,11 @@ type ProductSummary struct {
 	Available      int
 	VariantCount   int
 	ImageURL       *string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// FlashEndsAt is set when an active variant has a live flash price; prices
+	// above already count it (RFC 0009 §2).
+	FlashEndsAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type ProductListResult struct {

@@ -20,6 +20,7 @@ import (
 	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
+	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
@@ -34,6 +35,7 @@ import (
 	usecasebanner "sa-ecommerce/server/internal/usecase/banner"
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
+	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
@@ -43,16 +45,17 @@ import (
 
 // Container exposes only usecase interfaces to the router.
 type Container struct {
-	CategoryUsecase portsusecase.CategoryUsecase
-	ProductUsecase  portsusecase.ProductUsecase
-	MediaUsecase    portsusecase.MediaUsecase
-	AuthUsecase     portsusecase.AuthUsecase
-	AccountUsecase  portsusecase.AccountUsecase
-	RegionUsecase   portsusecase.RegionUsecase
-	CartUsecase     portsusecase.CartUsecase
-	BannerUsecase   portsusecase.BannerUsecase
-	ShippingUsecase portsusecase.ShippingUsecase
-	OrderUsecase    portsusecase.OrderUsecase
+	CategoryUsecase  portsusecase.CategoryUsecase
+	ProductUsecase   portsusecase.ProductUsecase
+	MediaUsecase     portsusecase.MediaUsecase
+	AuthUsecase      portsusecase.AuthUsecase
+	AccountUsecase   portsusecase.AccountUsecase
+	RegionUsecase    portsusecase.RegionUsecase
+	CartUsecase      portsusecase.CartUsecase
+	BannerUsecase    portsusecase.BannerUsecase
+	FlashSaleUsecase portsusecase.FlashSaleUsecase
+	ShippingUsecase  portsusecase.ShippingUsecase
+	OrderUsecase     portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
@@ -73,6 +76,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	ttl := usecaseauth.TTL{Admin: cfg.Session.AdminTTL, Customer: cfg.Session.CustomerTTL}
 	addressRepo := repoaddress.NewRepository(db)
 	cartRepo := repocart.NewRepository(db)
+	flashRepo := repoflashsale.NewRepository(db)
 
 	gateway, sandboxGW, err := paymentGateway(cfg)
 	if err != nil {
@@ -94,6 +98,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Payments: repopayment.NewRepository(db),
 		Carts:    cartRepo,
 		Stock:    stockRepo,
+		Flash:    flashRepo,
 		Accounts: accountUC,
 		Shipping: shippingUC,
 		Gateway:  gateway,
@@ -106,13 +111,14 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
-		AccountUsecase:  accountUC,
-		RegionUsecase:   usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:     usecasecart.NewUsecase(cartRepo, tm),
-		BannerUsecase:   usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
-		ShippingUsecase: shippingUC,
-		OrderUsecase:    orderUC,
-		PaymentSandbox:  sandboxGW,
+		AccountUsecase:   accountUC,
+		RegionUsecase:    usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:      usecasecart.NewUsecase(cartRepo, tm),
+		BannerUsecase:    usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		FlashSaleUsecase: usecaseflashsale.NewUsecase(flashRepo, tm),
+		ShippingUsecase:  shippingUC,
+		OrderUsecase:     orderUC,
+		PaymentSandbox:   sandboxGW,
 	}, nil
 }
 
