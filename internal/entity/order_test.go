@@ -35,3 +35,33 @@ func TestCanTransition(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderTabs(t *testing.T) {
+	seen := map[OrderStatus]bool{}
+	for _, tab := range OrderTabs {
+		statuses, ok := tab.Statuses()
+		if !ok || len(statuses) == 0 {
+			t.Fatalf("tab %q has no statuses", tab)
+		}
+		for _, s := range statuses {
+			if seen[s] {
+				t.Fatalf("status %s in two tabs", s)
+			}
+			seen[s] = true
+			if TabOf(s) != tab {
+				t.Fatalf("TabOf(%s) = %q, want %q", s, TabOf(s), tab)
+			}
+		}
+	}
+	for s := range orderTransitions {
+		if !seen[s] {
+			t.Fatalf("status %s is in no tab", s)
+		}
+	}
+	if _, ok := OrderTab("refund").Statuses(); ok {
+		t.Fatal("unknown tab accepted")
+	}
+	if s, ok := TabAll.Statuses(); !ok || s != nil {
+		t.Fatal("all tab must be unfiltered")
+	}
+}

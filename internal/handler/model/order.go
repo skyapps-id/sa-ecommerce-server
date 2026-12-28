@@ -237,11 +237,16 @@ type PayOrderResponse struct {
 type OrderListResponse struct {
 	List       []OrderResponse                `json:"list"`
 	Pagination response.HasMorePaginationMeta `json:"pagination"`
+	// Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever the filter.
+	Counts map[string]int `json:"counts"`
 }
 
-func ToOrderListResponse(orders []entity.Order, page, limit int, hasMore bool) OrderListResponse {
+func ToOrderListResponse(orders []entity.Order, page, limit int, hasMore bool, counts map[entity.OrderTab]int) OrderListResponse {
 	out := OrderListResponse{List: make([]OrderResponse, len(orders)),
-		Pagination: response.NewHasMorePaginationMeta(page, limit, hasMore)}
+		Pagination: response.NewHasMorePaginationMeta(page, limit, hasMore), Counts: map[string]int{}}
+	for t, n := range counts {
+		out.Counts[string(t)] = n
+	}
 	for i := range orders {
 		out.List[i] = ToOrderResponse(&orders[i])
 	}

@@ -23,7 +23,9 @@ type OrderRepository interface {
 	MarkNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error
 	// ListByCustomer is newest first, with items; hasMore tells if a next page exists.
-	ListByCustomer(ctx context.Context, customerID string, page, limit int) (orders []entity.Order, hasMore bool, err error)
+	ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, err error)
+	// CountByTab counts the customer's orders under every tab of entity.OrderTabs.
+	CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error)
 	// DueForExpiry locks up to limit pending orders past their expiry, skipping
 	// rows another worker holds.
 	DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]string, error)

@@ -6,6 +6,7 @@ package order
 import (
 	"github.com/labstack/echo/v4"
 
+	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/middleware"
 	"sa-ecommerce/server/internal/pkg/locale"
@@ -99,7 +100,10 @@ func (h *OrderHandler) Pay(c echo.Context) error {
 // @Security BearerAuth
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 50)"
+// @Param tab query string false "to_pay, to_ship, to_receive, completed or cancelled; all when empty"
+// @Param q query string false "Order number or product name"
 // @Success 200 {object} response.SuccessResponse{data=model.OrderListResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: unknown tab"
 // @Failure 401 {object} response.ErrorResponse
 // @Router /v1/account/orders [get]
 func (h *OrderHandler) ListMine(c echo.Context) error {
@@ -108,9 +112,11 @@ func (h *OrderHandler) ListMine(c echo.Context) error {
 		limit = 50
 	}
 	cu := middleware.CustomerFrom(c)
-	list, more, err := h.uc.ListMine(c.Request().Context(), cu.Subject.ID, page, limit)
+	list, more, counts, err := h.uc.ListMine(c.Request().Context(), entity.CustomerOrderFilter{
+		CustomerID: cu.Subject.ID, Tab: entity.OrderTab(c.QueryParam("tab")), Query: c.QueryParam("q"),
+		Page: page, Limit: limit})
 	if err != nil {
 		return err
 	}
-	return reply(c, model.ToOrderListResponse(list, page, limit, more))
+	return reply(c, model.ToOrderListResponse(list, page, limit, more, counts))
 }

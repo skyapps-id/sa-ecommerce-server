@@ -2,6 +2,7 @@ package order
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -145,17 +146,25 @@ func (r *Repository) AddHistory(ctx context.Context, tx *gorm.DB, h *entity.Orde
 	return nil
 }
 
-func (r *Repository) ListByCustomer(ctx context.Context, customerID string, page, limit int) ([]entity.Order, bool, error) {
+func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) ([]entity.Order, bool, error) {
 	var rows []model.Order
 	db := r.db.WithContext(ctx)
-	if err := db.Where("customer_id = ?", customerID).
-		Order("created_at DESC, id DESC").Limit(limit + 1).Offset((page - 1) * limit).
+	q := db.Where("customer_id = ?", f.CustomerID)
+	if statuses, _ := f.Tab.Statuses(); statuses != nil {
+		q = q.Where("status IN ?", statuses)
+	}
+	if f.Query != "" {
+		like := "%" + escapeLike(f.Query) + "%"
+		q = q.Where(`order_no ILIKE ? OR EXISTS (
+	SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND oi.product_name ILIKE ?)`, like, like)
+	}
+	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
 		Find(&rows).Error; err != nil {
 		return nil, false, err
 	}
-	hasMore := len(rows) > limit
+	hasMore := len(rows) > f.Limit
 	if hasMore {
-		rows = rows[:limit]
+		rows = rows[:f.Limit]
 	}
 	out := make([]entity.Order, len(rows))
 	ptrs := make([]*entity.Order, len(rows))
@@ -164,6 +173,32 @@ func (r *Repository) ListByCustomer(ctx context.Context, customerID string, page
 		ptrs[i] = &out[i]
 	}
 	return out, hasMore, r.loadItems(db, ptrs)
+}
+
+func (r *Repository) CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error) {
+	var rows []struct {
+		Status string
+		N      int
+	}
+	if err := r.db.WithContext(ctx).Model(&model.Order{}).Select("status, count(*) AS n").
+		Where("customer_id = ?", customerID).Group("status").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := map[entity.OrderTab]int{}
+	for _, t := range entity.OrderTabs {
+		out[t] = 0
+	}
+	for _, row := range rows {
+		if t := entity.TabOf(entity.OrderStatus(row.Status)); t != entity.TabAll {
+			out[t] += row.N
+		}
+	}
+	return out, nil
+}
+
+// escapeLike makes % and _ in a search match themselves.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
 }
 
 func (r *Repository) DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]string, error) {

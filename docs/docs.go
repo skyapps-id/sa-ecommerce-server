@@ -416,6 +416,18 @@ const docTemplate = `{
                         "description": "Rows per page (default 20, max 50)",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "to_pay, to_ship, to_receive, completed or cancelled; all when empty",
+                        "name": "tab",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order number or product name",
+                        "name": "q",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -435,6 +447,12 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: unknown tab",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "401": {
@@ -3855,6 +3873,13 @@ const docTemplate = `{
         "OrderListResponse": {
             "type": "object",
             "properties": {
+                "counts": {
+                    "description": "Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever the filter.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "list": {
                     "type": "array",
                     "items": {

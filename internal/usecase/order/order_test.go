@@ -183,8 +183,11 @@ func (f fakeOrders) AddHistory(_ context.Context, _ *gorm.DB, h *entity.OrderSta
 	f.w.history = append(f.w.history, *h)
 	return nil
 }
-func (f fakeOrders) ListByCustomer(context.Context, string, int, int) ([]entity.Order, bool, error) {
+func (f fakeOrders) ListByCustomer(context.Context, entity.CustomerOrderFilter) ([]entity.Order, bool, error) {
 	return nil, false, nil
+}
+func (f fakeOrders) CountByTab(context.Context, string) (map[entity.OrderTab]int, error) {
+	return map[entity.OrderTab]int{}, nil
 }
 func (f fakeOrders) DueForExpiry(_ context.Context, _ *gorm.DB, now time.Time, _ int) ([]string, error) {
 	var ids []string

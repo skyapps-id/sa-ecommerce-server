@@ -63,7 +63,8 @@ type OrderUsecase interface {
 	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
 	// AccessToken is the token that opens an order, for links to a guest's order.
 	AccessToken(order *entity.Order) string
-	ListMine(ctx context.Context, customerID string, page, limit int) ([]entity.Order, bool, error)
+	// ListMine lists a customer's orders under a tab, newest first, with the count of every tab.
+	ListMine(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, counts map[entity.OrderTab]int, err error)
 	// Cancel releases the stock of an order that is still unpaid.
 	Cancel(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
 	// Pay returns a payment attempt to send the shopper to, starting a new one

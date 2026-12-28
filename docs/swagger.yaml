@@ -588,6 +588,12 @@ definitions:
     type: object
   OrderListResponse:
     properties:
+      counts:
+        additionalProperties:
+          type: integer
+        description: Counts has every tab (to_pay, to_ship, to_receive, completed,
+          cancelled), whatever the filter.
+        type: object
       list:
         items:
           $ref: '#/definitions/OrderResponse'
@@ -1667,6 +1673,15 @@ paths:
         in: query
         name: limit
         type: integer
+      - description: to_pay, to_ship, to_receive, completed or cancelled; all when
+          empty
+        in: query
+        name: tab
+        type: string
+      - description: Order number or product name
+        in: query
+        name: q
+        type: string
       produces:
       - application/json
       responses:
@@ -1679,6 +1694,10 @@ paths:
                 data:
                   $ref: '#/definitions/OrderListResponse'
               type: object
+        "400":
+          description: 'VALIDATION_FAILED: unknown tab'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "401":
           description: Unauthorized
           schema:

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
@@ -98,18 +99,30 @@ func (u *Usecase) Get(ctx context.Context, orderNo string, access usecase.OrderA
 	return u.find(ctx, orderNo, access)
 }
 
-func (u *Usecase) ListMine(ctx context.Context, customerID string, page, limit int) ([]entity.Order, bool, error) {
-	if page < 1 {
-		page = 1
+func (u *Usecase) ListMine(ctx context.Context, f entity.CustomerOrderFilter) ([]entity.Order, bool, map[entity.OrderTab]int, error) {
+	if _, ok := f.Tab.Statuses(); !ok {
+		return nil, false, nil, apperror.New(apperror.ValidationFailed, "unknown tab").
+			WithDetails(map[string]string{"tab": "one of to_pay, to_ship, to_receive, completed, cancelled"})
 	}
-	if limit < 1 || limit > 50 {
-		limit = 20
+	if f.Page < 1 {
+		f.Page = 1
 	}
-	out, more, err := u.Orders.ListByCustomer(ctx, customerID, page, limit)
+	if f.Limit < 1 || f.Limit > 50 {
+		f.Limit = 20
+	}
+	f.Query = strings.TrimSpace(f.Query)
+	if utf8.RuneCountInString(f.Query) > 100 {
+		f.Query = string([]rune(f.Query)[:100])
+	}
+	out, more, err := u.Orders.ListByCustomer(ctx, f)
 	if err != nil {
-		return nil, false, internal(ctx, "failed to list orders", err)
+		return nil, false, nil, internal(ctx, "failed to list orders", err)
 	}
-	return out, more, nil
+	counts, err := u.Orders.CountByTab(ctx, f.CustomerID)
+	if err != nil {
+		return nil, false, nil, internal(ctx, "failed to count orders", err)
+	}
+	return out, more, counts, nil
 }
 
 func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess) (*entity.Order, error) {

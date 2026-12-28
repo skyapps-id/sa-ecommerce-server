@@ -206,3 +206,58 @@ const (
 	StockReasonOrderRelease = "order_release"
 	StockRefOrder           = "order"
 )
+
+// OrderTab groups statuses the way a shopper thinks of them: what they must
+// do or wait for (RFC 0004 §5, "My orders").
+type OrderTab string
+
+const (
+	TabAll       OrderTab = ""
+	TabToPay     OrderTab = "to_pay"
+	TabToShip    OrderTab = "to_ship"
+	TabToReceive OrderTab = "to_receive"
+	TabCompleted OrderTab = "completed"
+	TabCancelled OrderTab = "cancelled"
+)
+
+// OrderTabs in the order a shopper sees them, without "all".
+var OrderTabs = []OrderTab{TabToPay, TabToShip, TabToReceive, TabCompleted, TabCancelled}
+
+var tabStatuses = map[OrderTab][]OrderStatus{
+	TabToPay:     {OrderPendingPayment},
+	TabToShip:    {OrderPaid, OrderProcessing},
+	TabToReceive: {OrderShipped, OrderDelivered},
+	TabCompleted: {OrderCompleted},
+	TabCancelled: {OrderCancelled, OrderExpired},
+}
+
+// Statuses of a tab; nil for all. ok is false for an unknown tab.
+func (t OrderTab) Statuses() (statuses []OrderStatus, ok bool) {
+	if t == TabAll {
+		return nil, true
+	}
+	s, ok := tabStatuses[t]
+	return s, ok
+}
+
+// TabOf is the tab an order with status s shows under.
+func TabOf(s OrderStatus) OrderTab {
+	for t, list := range tabStatuses {
+		for _, x := range list {
+			if x == s {
+				return t
+			}
+		}
+	}
+	return TabAll
+}
+
+// CustomerOrderFilter narrows a shopper's own order list.
+type CustomerOrderFilter struct {
+	CustomerID string
+	Tab        OrderTab
+	// Query matches the order number or a product name, case-insensitively.
+	Query string
+	Page  int
+	Limit int
+}
