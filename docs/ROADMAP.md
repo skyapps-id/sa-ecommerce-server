@@ -173,8 +173,8 @@ Terakhir diperbarui: 2026-12-28
 
 ### UI
 - [x] Front: Masukkan Keranjang & Beli Sekarang (bar bawah di HP), badge jumlah di header, halaman keranjang (stepper, hapus, tanda stok kurang/habis), cookie httpOnly — id & en, diuji di HP 390px & desktop
-- [ ] Front: checkout (kontak, alamat, kurir, review)
-- [ ] Admin: pengaturan pengiriman (alamat asal, kurir, kurir toko, ambil di toko)
+- [x] Front: checkout (kontak, alamat, kurir, review)
+- [x] Admin: pengaturan pengiriman (alamat asal, kurir, kurir toko, ambil di toko)
 
 ## M4 — Pembayaran
 
@@ -184,8 +184,8 @@ Terakhir diperbarui: 2026-12-28
 - [x] Webhook generik `/v1/webhooks/payments/:provider`: verifikasi signature, catat mentah, idempoten, cek nominal
 - [x] Penanganan bayar terlambat & bayar dobel (`needs_refund`)
 - [x] Worker kedaluwarsa pesanan (24 jam) + lepas reservasi
-- [ ] Front: halaman bayar & halaman status pesanan (guest via token)
-- [ ] Front: bayar ulang dan batalkan pesanan
+- [x] Front: halaman bayar & halaman status pesanan (guest via token)
+- [x] Front: bayar ulang dan batalkan pesanan
 
 ## M5 — Pengelolaan Pesanan & Pengiriman
 
@@ -194,7 +194,7 @@ Terakhir diperbarui: 2026-12-28
 - [ ] Worker otomatis COMPLETED setelah 3 hari
 - [ ] Admin UI: daftar pesanan, detail, aksi status, daftar "perlu refund"
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
-- [ ] Front: riwayat pesanan customer
+- [x] Front: riwayat pesanan customer
 - [ ] Admin: dashboard angka penjualan (ganti placeholder "-")
 
 ## M6 — Hardening & Deploy
