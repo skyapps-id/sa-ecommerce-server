@@ -14,6 +14,7 @@ Terakhir diperbarui: 2026-12-28
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
+| MP | Promo & flash sale | 0009 | 🟡 promo harga coret selesai, flash sale menunggu keputusan |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 keranjang selesai, tinggal checkout |
 | M4 | Pembayaran | 0004 §5 | ⚪ belum mulai |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
@@ -79,6 +80,7 @@ Terakhir diperbarui: 2026-12-28
 - [x] Test usecase produk, varian, stok
 - [x] Banner beranda (RFC 0008): CRUD admin, urutan, jadwal tayang, terjemahan en, `GET /v1/banners`
 - [ ] Riwayat stok per varian (`GET` stock movements) di admin
+- [x] Publik: filter `on_sale` dan urutan `discount` di `GET /v1/products`
 
 ### UI
 - [x] Admin: daftar produk, form produk + varian + gambar
@@ -89,6 +91,15 @@ Terakhir diperbarui: 2026-12-28
 - [x] Front: sitemap berisi kategori & produk
 - [x] Admin: kelola banner (unggah gambar desktop/HP, jadwal, urutan naik/turun)
 - [x] Front: carousel banner di beranda (swipe, autoplay + jeda, reduced motion), fallback sambutan biasa
+- [x] Front: bagian "Lagi promo" di beranda + halaman `/promo` (urutan diskon terbesar, masuk sitemap)
+
+## MP — Flash Sale (RFC 0009)
+
+- [ ] ❓ Keputusan: sesi boleh tumpang tindih, wajib login untuk item berbatas, aturan kelebihan kuota, batas waktu bayar (RFC 0009 pertanyaan terbuka)
+- [ ] Tahap 1: migrasi `flash_sales` & `flash_sale_items`, CRUD admin, harga efektif di katalog & keranjang
+- [ ] Tahap 1: `GET /v1/flash-sales/current`, bagian Flash Sale + hitung mundur di beranda, pita di halaman produk
+- [ ] Tahap 2 (bersama checkout): klaim kuota atomik, batas per pembeli, kuota kembali saat EXPIRED/CANCELLED
+- [ ] Tahap 3: laporan per sesi
 
 ## ML — Multi Bahasa (RFC 0005)
 

@@ -67,6 +67,9 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		where = append(where, categoryTree)
 		args = append(args, f.CategoryID)
 	}
+	if f.OnSale {
+		where = append(where, "cheapest.compare_at_price > agg.price_min")
+	}
 
 	query := listSelect
 	if len(where) > 0 {
@@ -77,6 +80,9 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		query += "\nORDER BY price_min ASC, p.id"
 	case entity.SortPriceDesc:
 		query += "\nORDER BY price_min DESC, p.id"
+	case entity.SortDiscount:
+		// Same percentage the storefront shows: cheapest variant against its compare-at price.
+		query += "\nORDER BY (cheapest.compare_at_price - agg.price_min) / NULLIF(cheapest.compare_at_price, 0) DESC NULLS LAST, p.created_at DESC, p.id DESC"
 	default:
 		query += "\nORDER BY p.created_at DESC, p.id DESC"
 	}

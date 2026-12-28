@@ -1202,7 +1202,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "newest (default), price_asc or price_desc",
+                        "description": "newest (default), price_asc, price_desc or discount",
                         "name": "sort",
                         "in": "query"
                     },
@@ -2265,8 +2265,14 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only products with a struck-through price",
+                        "name": "on_sale",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
-                        "description": "newest (default), price_asc or price_desc",
+                        "description": "newest (default), price_asc, price_desc or discount",
                         "name": "sort",
                         "in": "query"
                     },

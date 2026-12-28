@@ -19,6 +19,7 @@ type fakeStore struct {
 	variants   map[string]entity.ProductVariant
 	categories map[string]entity.Category
 	movements  []entity.StockMovement
+	lastFilter entity.ProductFilter
 }
 
 func newFakeStore() *fakeStore {
@@ -31,7 +32,8 @@ func newFakeStore() *fakeStore {
 
 // ProductRepository
 
-func (f *fakeStore) FindAll(_ context.Context, _ entity.ProductFilter) (*entity.ProductListResult, error) {
+func (f *fakeStore) FindAll(_ context.Context, filter entity.ProductFilter) (*entity.ProductListResult, error) {
+	f.lastFilter = filter
 	return &entity.ProductListResult{}, nil
 }
 
@@ -463,6 +465,27 @@ func TestPublicListUnknownCategory(t *testing.T) {
 	wantCode(t, err, apperror.CategoryNotFound)
 	if _, err := uc.PublicList(context.Background(), "kaos", entity.ProductFilter{}); err != nil {
 		t.Fatalf("known category: %v", err)
+	}
+}
+
+func TestPublicListSort(t *testing.T) {
+	uc, store, _ := newTestUsecase(t)
+	cases := map[entity.ProductSort]entity.ProductSort{
+		entity.SortDiscount: entity.SortDiscount,
+		entity.SortPriceAsc: entity.SortPriceAsc,
+		"":                  entity.SortNewest,
+		"popular":           entity.SortNewest,
+	}
+	for in, want := range cases {
+		if _, err := uc.PublicList(context.Background(), "", entity.ProductFilter{Sort: in, OnSale: true}); err != nil {
+			t.Fatalf("sort %q: %v", in, err)
+		}
+		if got := store.lastFilter.Sort; got != want {
+			t.Errorf("sort %q = %q, want %q", in, got, want)
+		}
+		if !store.lastFilter.OnSale || !store.lastFilter.PublicOnly {
+			t.Errorf("sort %q: on_sale/public_only dropped: %+v", in, store.lastFilter)
+		}
 	}
 }
 

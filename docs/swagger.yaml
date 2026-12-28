@@ -1666,7 +1666,7 @@ paths:
         in: query
         name: status
         type: string
-      - description: newest (default), price_asc or price_desc
+      - description: newest (default), price_asc, price_desc or discount
         in: query
         name: sort
         type: string
@@ -2321,7 +2321,11 @@ paths:
         in: query
         name: q
         type: string
-      - description: newest (default), price_asc or price_desc
+      - description: Only products with a struck-through price
+        in: query
+        name: on_sale
+        type: boolean
+      - description: newest (default), price_asc, price_desc or discount
         in: query
         name: sort
         type: string

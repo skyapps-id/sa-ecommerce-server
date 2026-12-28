@@ -14,7 +14,7 @@ import (
 // @Param search query string false "Name contains"
 // @Param category_id query string false "Category, including its sub-categories"
 // @Param status query string false "draft, active or archived"
-// @Param sort query string false "newest (default), price_asc or price_desc"
+// @Param sort query string false "newest (default), price_asc, price_desc or discount"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.ProductListResponse}

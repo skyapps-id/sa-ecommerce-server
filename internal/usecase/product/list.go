@@ -45,7 +45,7 @@ func (u *Usecase) list(ctx context.Context, filter entity.ProductFilter) (*entit
 		filter.Search = filter.Search[:100]
 	}
 	switch filter.Sort {
-	case entity.SortNewest, entity.SortPriceAsc, entity.SortPriceDesc:
+	case entity.SortNewest, entity.SortPriceAsc, entity.SortPriceDesc, entity.SortDiscount:
 	default:
 		filter.Sort = entity.SortNewest
 	}

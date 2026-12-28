@@ -95,6 +95,8 @@ const (
 	SortNewest    ProductSort = "newest"
 	SortPriceAsc  ProductSort = "price_asc"
 	SortPriceDesc ProductSort = "price_desc"
+	// SortDiscount puts the biggest percentage off first.
+	SortDiscount ProductSort = "discount"
 )
 
 type ProductFilter struct {
@@ -104,9 +106,11 @@ type ProductFilter struct {
 	Status     *ProductStatus
 	// PublicOnly keeps products the storefront may show.
 	PublicOnly bool
-	Sort       ProductSort
-	Page       int
-	Limit      int
+	// OnSale keeps products whose cheapest active variant has a compare-at price above its price.
+	OnSale bool
+	Sort   ProductSort
+	Page   int
+	Limit  int
 }
 
 // ProductSummary is one row of a product list; prices come from active variants.

@@ -16,7 +16,8 @@ import (
 // @Param category query string false "Category slug in any language, including its sub-categories"
 // @Param locale query string false "id (default) or en" Enums(id, en)
 // @Param q query string false "Name contains, in any language"
-// @Param sort query string false "newest (default), price_asc or price_desc"
+// @Param on_sale query bool false "Only products with a struck-through price"
+// @Param sort query string false "newest (default), price_asc, price_desc or discount"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.PublicProductListResponse}
@@ -26,6 +27,7 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	filter := entity.ProductFilter{
 		Search: c.QueryParam("q"),
+		OnSale: c.QueryParam("on_sale") == "true" || c.QueryParam("on_sale") == "1",
 		Sort:   entity.ProductSort(c.QueryParam("sort")),
 		Page:   page,
 		Limit:  limit,
