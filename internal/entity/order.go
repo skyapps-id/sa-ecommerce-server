@@ -39,10 +39,16 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 		OrderCancelled:  {ActorAdmin},
 	},
 	OrderProcessing: {
-		OrderShipped:   {ActorAdmin},
+		OrderShipped: {ActorAdmin},
+		// Only a pick-up order: the shopper collected it (see CanMove).
+		OrderDelivered: {ActorAdmin},
 		OrderCancelled: {ActorAdmin},
 	},
-	OrderShipped: {OrderDelivered: {ActorAdmin}},
+	OrderShipped: {
+		OrderDelivered: {ActorAdmin},
+		// The shopper confirms receipt, as on marketplaces: delivered and done at once.
+		OrderCompleted: {ActorCustomer},
+	},
 	// A payment that lands after expiry still fills the order if stock allows (RFC 0004 §5).
 	OrderExpired:   {OrderPaid: {ActorSystem}},
 	OrderDelivered: {OrderCompleted: {ActorSystem, ActorCustomer}},
@@ -54,6 +60,34 @@ func CanTransition(from, to OrderStatus, actor string) bool {
 		if a == actor {
 			return true
 		}
+	}
+	return false
+}
+
+// CanMove is CanTransition with the order's own rules: a pick-up order is
+// never shipped, it goes from PROCESSING straight to DELIVERED (collected),
+// and only a pick-up order may skip SHIPPED.
+func (o *Order) CanMove(to OrderStatus, actor string) bool {
+	if !CanTransition(o.Status, to, actor) {
+		return false
+	}
+	switch {
+	case to == OrderShipped:
+		return !o.IsPickup()
+	case o.Status == OrderProcessing && to == OrderDelivered:
+		return o.IsPickup()
+	}
+	return true
+}
+
+// IsPickup: the shopper collects the order at the store.
+func (o *Order) IsPickup() bool { return o.CourierCode == CourierPickup }
+
+// IsPaid: the money for the order has been received.
+func (s OrderStatus) IsPaid() bool {
+	switch s {
+	case OrderPaid, OrderProcessing, OrderShipped, OrderDelivered, OrderCompleted:
+		return true
 	}
 	return false
 }
@@ -110,14 +144,22 @@ type Order struct {
 	Note            string
 	IdempotencyKey  string
 	// NeedsRefund marks a payment that arrived after the order could no longer be filled.
-	NeedsRefund bool
-	ExpiresAt   time.Time
-	PaidAt      *time.Time
-	CancelledAt *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	NeedsRefund  bool
+	ExpiresAt    time.Time
+	PaidAt       *time.Time
+	ProcessingAt *time.Time
+	ShippedAt    *time.Time
+	// DeliveredAt is also when a pick-up order was collected.
+	DeliveredAt  *time.Time
+	CompletedAt  *time.Time
+	CancelledAt  *time.Time
+	CancelReason string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 
 	Items []OrderItem
+	// Shipment is set once the order is handed to the courier.
+	Shipment *Shipment
 	// Payment is the latest payment attempt, when loaded.
 	Payment *Payment
 	// History is every status change, oldest first, when loaded.
@@ -139,6 +181,19 @@ type OrderItem struct {
 	Quantity     int
 	WeightGram   int
 	LineTotal    decimal.Decimal
+}
+
+// Shipment is the courier carrying an order and its tracking number (RFC 0004 §6).
+type Shipment struct {
+	ID          string
+	OrderID     string
+	CourierCode string
+	CourierName string
+	ServiceName string
+	// TrackingNo may be empty for the store's own courier.
+	TrackingNo string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type OrderStatusHistory struct {
@@ -206,6 +261,8 @@ const (
 	StockReasonOrderReserve = "order_reserve"
 	StockReasonOrderCommit  = "order_commit"
 	StockReasonOrderRelease = "order_release"
+	// StockReasonOrderRestock puts sold stock back when a paid order is cancelled.
+	StockReasonOrderRestock = "order_restock"
 	StockRefOrder           = "order"
 )
 
@@ -262,4 +319,34 @@ type CustomerOrderFilter struct {
 	Query string
 	Page  int
 	Limit int
+}
+
+// AdminOrderFilter narrows the admin's order list.
+type AdminOrderFilter struct {
+	// Status is one status; empty for all.
+	Status OrderStatus
+	// NeedsRefund lists only orders flagged for a refund.
+	NeedsRefund bool
+	// Query matches the order number, contact name, email or phone.
+	Query string
+	// From and To bound the creation time (To exclusive); zero for open.
+	From, To time.Time
+	Page     int
+	Limit    int
+}
+
+// AdminOrderStatuses are the statuses the admin filters by, in workflow order.
+var AdminOrderStatuses = []OrderStatus{
+	OrderPendingPayment, OrderPaid, OrderProcessing, OrderShipped, OrderDelivered,
+	OrderCompleted, OrderCancelled, OrderExpired,
+}
+
+// ValidOrderStatus reports whether s is a known status.
+func ValidOrderStatus(s OrderStatus) bool {
+	for _, x := range AdminOrderStatuses {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-12-28
 | MI | Inventori & pembelian (konsep SA-POS) | 0010 | ⚪ draft RFC |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
-| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | ⚪ belum mulai |
+| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
 
 ## Keputusan yang Masih Terbuka
@@ -189,9 +189,10 @@ Terakhir diperbarui: 2026-12-28
 
 ## M5 — Pengelolaan Pesanan & Pengiriman
 
-- [ ] Migrasi `shipments`
-- [ ] Admin API: daftar & detail pesanan, proses, kirim (resi), diterima, batal
-- [ ] Worker otomatis COMPLETED setelah 3 hari
+- [x] Migrasi `shipments` + waktu tiap langkah di `orders`
+- [x] Admin API: daftar & detail pesanan, proses, kirim (resi), koreksi resi, diterima/diambil, batal (alasan, kembalikan stok), refund selesai
+- [x] Worker otomatis COMPLETED setelah 3 hari
+- [x] Pembeli: "Pesanan Diterima" (`POST /v1/orders/:order_no/complete`)
 - [ ] Admin UI: daftar pesanan, detail, aksi status, daftar "perlu refund"
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
 - [x] Front: riwayat pesanan customer

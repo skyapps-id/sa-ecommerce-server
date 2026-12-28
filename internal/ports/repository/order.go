@@ -18,14 +18,25 @@ type OrderRepository interface {
 	// Lock locks the order row until tx ends and loads it with its items.
 	Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error)
 	// SetStatus moves the order only if it is still in from (ok false otherwise),
-	// stamping paid_at or cancelled_at when the new status calls for it.
+	// stamping the time of the new status (paid_at, shipped_at, ...).
 	SetStatus(ctx context.Context, tx *gorm.DB, id string, from, to entity.OrderStatus, at time.Time) (ok bool, err error)
+	SetCancelReason(ctx context.Context, tx *gorm.DB, id, reason string) error
 	MarkNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
+	ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
+	// SaveShipment inserts the order's shipment, or updates it when there is one; assigns s.ID.
+	SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error
 	// ListByCustomer is newest first, with items; hasMore tells if a next page exists.
 	ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, err error)
 	// CountByTab counts the customer's orders under every tab of entity.OrderTabs.
 	CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error)
+	// ListAdmin is newest first, with items; hasMore tells if a next page exists.
+	ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (orders []entity.Order, hasMore bool, err error)
+	// CountByStatus counts every order by status, and those that need a refund.
+	CountByStatus(ctx context.Context) (counts map[entity.OrderStatus]int, needsRefund int, err error)
+	// DueForCompletion locks up to limit orders delivered before the given
+	// time, skipping rows another worker holds.
+	DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, limit int) ([]string, error)
 	// DueForExpiry locks up to limit pending orders past their expiry, skipping
 	// rows another worker holds.
 	DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]string, error)

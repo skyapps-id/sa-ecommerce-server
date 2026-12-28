@@ -86,6 +86,9 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	} else if err != gorm.ErrRecordNotFound {
 		return nil, err
 	}
+	if err := r.loadShipments(db, []*entity.Order{o}); err != nil {
+		return nil, err
+	}
 	if lock {
 		// Locked to change it: the history is not needed.
 		return o, nil
@@ -122,11 +125,62 @@ func (r *Repository) loadItems(db *gorm.DB, orders []*entity.Order) error {
 	return nil
 }
 
+func (r *Repository) loadShipments(db *gorm.DB, orders []*entity.Order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	ids := make([]string, len(orders))
+	byID := make(map[string]*entity.Order, len(orders))
+	for i, o := range orders {
+		ids[i] = o.ID
+		byID[o.ID] = o
+	}
+	var rows []model.Shipment
+	if err := db.Where("order_id IN ?", ids).Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		byID[rows[i].OrderID].Shipment = rows[i].ToEntity()
+	}
+	return nil
+}
+
+func (r *Repository) SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error {
+	now := time.Now().UTC()
+	m := &model.Shipment{ID: utils.NewID(), OrderID: s.OrderID, CourierCode: s.CourierCode,
+		CourierName: s.CourierName, ServiceName: s.ServiceName, TrackingNo: s.TrackingNo,
+		CreatedAt: now, UpdatedAt: now}
+	err := tx.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "order_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"courier_code", "courier_name", "service_name", "tracking_no", "updated_at"}),
+	}).Create(m).Error
+	if err != nil {
+		return err
+	}
+	// On conflict the row keeps its id; read it back.
+	var saved model.Shipment
+	if err := tx.WithContext(ctx).Where("order_id = ?", s.OrderID).Take(&saved).Error; err != nil {
+		return err
+	}
+	*s = *saved.ToEntity()
+	return nil
+}
+
 func (r *Repository) SetStatus(ctx context.Context, tx *gorm.DB, id string, from, to entity.OrderStatus, at time.Time) (bool, error) {
 	updates := map[string]any{"status": string(to), "updated_at": at}
 	switch to {
 	case entity.OrderPaid:
 		updates["paid_at"] = at
+	case entity.OrderProcessing:
+		updates["processing_at"] = at
+	case entity.OrderShipped:
+		updates["shipped_at"] = at
+	case entity.OrderDelivered:
+		updates["delivered_at"] = at
+	case entity.OrderCompleted:
+		updates["completed_at"] = at
+		// Confirmed by the shopper straight from SHIPPED: delivered now too.
+		updates["delivered_at"] = gorm.Expr("COALESCE(delivered_at, ?)", at)
 	case entity.OrderCancelled:
 		updates["cancelled_at"] = at
 	}
@@ -136,6 +190,16 @@ func (r *Repository) SetStatus(ctx context.Context, tx *gorm.DB, id string, from
 		return false, res.Error
 	}
 	return res.RowsAffected == 1, nil
+}
+
+func (r *Repository) SetCancelReason(ctx context.Context, tx *gorm.DB, id, reason string) error {
+	return tx.WithContext(ctx).Model(&model.Order{}).Where("id = ?", id).
+		Update("cancel_reason", reason).Error
+}
+
+func (r *Repository) ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error {
+	return tx.WithContext(ctx).Model(&model.Order{}).Where("id = ?", id).
+		Updates(map[string]any{"needs_refund": false, "updated_at": time.Now().UTC()}).Error
 }
 
 func (r *Repository) MarkNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error {
@@ -207,6 +271,83 @@ func (r *Repository) CountByTab(ctx context.Context, customerID string) (map[ent
 		}
 	}
 	return out, nil
+}
+
+func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) ([]entity.Order, bool, error) {
+	var rows []model.Order
+	db := r.db.WithContext(ctx)
+	q := db.Model(&model.Order{})
+	if f.Status != "" {
+		q = q.Where("status = ?", string(f.Status))
+	}
+	if f.NeedsRefund {
+		q = q.Where("needs_refund")
+	}
+	if !f.From.IsZero() {
+		q = q.Where("created_at >= ?", f.From)
+	}
+	if !f.To.IsZero() {
+		q = q.Where("created_at < ?", f.To)
+	}
+	if f.Query != "" {
+		like := "%" + escapeLike(f.Query) + "%"
+		q = q.Where(`order_no ILIKE ? OR contact_name ILIKE ? OR email ILIKE ? OR phone ILIKE ?
+	OR EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = orders.id AND s.tracking_no ILIKE ?)`,
+			like, like, like, like, like)
+	}
+	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
+		Find(&rows).Error; err != nil {
+		return nil, false, err
+	}
+	hasMore := len(rows) > f.Limit
+	if hasMore {
+		rows = rows[:f.Limit]
+	}
+	out := make([]entity.Order, len(rows))
+	ptrs := make([]*entity.Order, len(rows))
+	for i := range rows {
+		out[i] = *rows[i].ToEntity()
+		ptrs[i] = &out[i]
+	}
+	if err := r.loadItems(db, ptrs); err != nil {
+		return nil, false, err
+	}
+	return out, hasMore, r.loadShipments(db, ptrs)
+}
+
+func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]int, int, error) {
+	var rows []struct {
+		Status string
+		N      int
+		Refund int
+	}
+	if err := r.db.WithContext(ctx).Model(&model.Order{}).
+		Select("status, count(*) AS n, count(*) FILTER (WHERE needs_refund) AS refund").
+		Group("status").Scan(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	out := map[entity.OrderStatus]int{}
+	for _, s := range entity.AdminOrderStatuses {
+		out[s] = 0
+	}
+	refund := 0
+	for _, row := range rows {
+		out[entity.OrderStatus(row.Status)] = row.N
+		refund += row.Refund
+	}
+	return out, refund, nil
+}
+
+func (r *Repository) DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, limit int) ([]string, error) {
+	var ids []string
+	// Orders delivered before the column existed have no delivered_at: their last change stands in.
+	err := tx.WithContext(ctx).Raw(`
+SELECT id FROM orders
+WHERE status = ? AND COALESCE(delivered_at, updated_at) < ?
+ORDER BY COALESCE(delivered_at, updated_at)
+LIMIT ?
+FOR UPDATE SKIP LOCKED`, string(entity.OrderDelivered), deliveredBefore, limit).Scan(&ids).Error
+	return ids, err
 }
 
 // escapeLike makes % and _ in a search match themselves.

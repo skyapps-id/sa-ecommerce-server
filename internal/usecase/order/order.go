@@ -35,6 +35,9 @@ type Config struct {
 	TokenSecret []byte
 	// FrontURL is the store's base URL, for the page after paying.
 	FrontURL string
+	// CompleteAfter is how long a delivered order waits for the shopper
+	// before it completes by itself (RFC 0004 §4: 3 days).
+	CompleteAfter time.Duration
 }
 
 type Deps struct {
@@ -56,6 +59,9 @@ type Usecase struct {
 func NewUsecase(d Deps, cfg Config) *Usecase {
 	if cfg.PaymentTTL <= 0 {
 		cfg.PaymentTTL = 24 * time.Hour
+	}
+	if cfg.CompleteAfter <= 0 {
+		cfg.CompleteAfter = 72 * time.Hour
 	}
 	return &Usecase{Deps: d, cfg: cfg}
 }

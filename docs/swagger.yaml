@@ -88,6 +88,159 @@ definitions:
       village:
         type: string
     type: object
+  AdminCancelOrderRequest:
+    properties:
+      reason:
+        example: Stok rusak
+        maxLength: 300
+        type: string
+      restock:
+        description: Restock puts a paid order's items back on hand.
+        type: boolean
+    required:
+    - reason
+    type: object
+  AdminOrderHistoryResponse:
+    properties:
+      actor:
+        description: Actor is system, customer or admin.
+        enum:
+        - system
+        - customer
+        - admin
+        type: string
+      actor_id:
+        type: string
+      created_at:
+        type: string
+      from_status:
+        type: string
+      note:
+        type: string
+      to_status:
+        type: string
+    type: object
+  AdminOrderListResponse:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        description: Counts has every status, whatever the filter.
+        type: object
+      list:
+        items:
+          $ref: '#/definitions/AdminOrderResponse'
+        type: array
+      needs_refund:
+        description: NeedsRefund counts orders waiting for a refund.
+        type: integer
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  AdminOrderResponse:
+    properties:
+      address:
+        $ref: '#/definitions/OrderAddressResponse'
+      admin_history:
+        items:
+          $ref: '#/definitions/AdminOrderHistoryResponse'
+        type: array
+      cancel_reason:
+        type: string
+      cancelled_at:
+        type: string
+      completed_at:
+        type: string
+      contact_name:
+        type: string
+      courier_code:
+        type: string
+      courier_name:
+        type: string
+      created_at:
+        type: string
+      customer_id:
+        type: string
+      delivered_at:
+        description: DeliveredAt is also when a pick-up order was collected.
+        type: string
+      discount:
+        type: string
+      email:
+        type: string
+      expires_at:
+        type: string
+      history:
+        description: History is every status the order has had, oldest first.
+        items:
+          $ref: '#/definitions/OrderHistoryResponse'
+        type: array
+      is_pickup:
+        description: 'IsPickup: the shopper collects the order at the store.'
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/OrderItemResponse'
+        type: array
+      needs_refund:
+        description: 'NeedsRefund: money was received that must go back.'
+        type: boolean
+      next_actions:
+        description: 'NextActions are what the admin may do now: process, ship, deliver,
+          cancel, refund_done, edit_tracking.'
+        items:
+          type: string
+        type: array
+      note:
+        type: string
+      order_no:
+        example: SA-261228-7KQ2M
+        type: string
+      paid_at:
+        type: string
+      payment:
+        allOf:
+        - $ref: '#/definitions/PaymentResponse'
+        description: Payment is the latest attempt, if any.
+      phone:
+        type: string
+      pickup:
+        allOf:
+        - $ref: '#/definitions/PickupResponse'
+        description: Pickup is where to collect a pick-up order (the store's current
+          details); only on the order page.
+      processing_at:
+        type: string
+      service_code:
+        type: string
+      service_name:
+        type: string
+      shipment:
+        $ref: '#/definitions/ShipmentResponse'
+      shipped_at:
+        type: string
+      shipping_cost:
+        type: string
+      shipping_etd:
+        type: string
+      status:
+        enum:
+        - PENDING_PAYMENT
+        - PAID
+        - PROCESSING
+        - SHIPPED
+        - DELIVERED
+        - COMPLETED
+        - EXPIRED
+        - CANCELLED
+        type: string
+      subtotal:
+        type: string
+      total:
+        type: string
+      total_weight_gram:
+        type: integer
+    type: object
   AdminResponse:
     properties:
       email:
@@ -621,7 +774,11 @@ definitions:
     properties:
       address:
         $ref: '#/definitions/OrderAddressResponse'
+      cancel_reason:
+        type: string
       cancelled_at:
+        type: string
+      completed_at:
         type: string
       contact_name:
         type: string
@@ -630,6 +787,9 @@ definitions:
       courier_name:
         type: string
       created_at:
+        type: string
+      delivered_at:
+        description: DeliveredAt is also when a pick-up order was collected.
         type: string
       discount:
         type: string
@@ -667,9 +827,15 @@ definitions:
         - $ref: '#/definitions/PickupResponse'
         description: Pickup is where to collect a pick-up order (the store's current
           details); only on the order page.
+      processing_at:
+        type: string
       service_code:
         type: string
       service_name:
+        type: string
+      shipment:
+        $ref: '#/definitions/ShipmentResponse'
+      shipped_at:
         type: string
       shipping_cost:
         type: string
@@ -1191,6 +1357,13 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  RefundDoneRequest:
+    properties:
+      note:
+        example: Transfer BCA 28/12
+        maxLength: 300
+        type: string
+    type: object
   RegionListResponse:
     properties:
       list:
@@ -1244,6 +1417,30 @@ definitions:
     - email
     - name
     - password
+    type: object
+  ShipOrderRequest:
+    properties:
+      note:
+        maxLength: 300
+        type: string
+      tracking_no:
+        description: TrackingNo is required unless the store's own courier delivers.
+        example: KLT2612280001
+        maxLength: 60
+        type: string
+    type: object
+  ShipmentResponse:
+    properties:
+      courier_code:
+        type: string
+      courier_name:
+        type: string
+      service_name:
+        type: string
+      tracking_no:
+        description: TrackingNo may be empty for the store's own courier.
+        example: KLT2612280001
+        type: string
     type: object
   ShippingOptionResponse:
     properties:
@@ -1462,6 +1659,12 @@ definitions:
   SuccessResponse:
     properties:
       data: {}
+    type: object
+  UpdateTrackingRequest:
+    properties:
+      tracking_no:
+        maxLength: 60
+        type: string
     type: object
 info:
   contact: {}
@@ -2202,6 +2405,332 @@ paths:
       summary: Update category
       tags:
       - Admin Categories
+  /v1/admin/orders:
+    get:
+      parameters:
+      - description: One status
+        enum:
+        - PENDING_PAYMENT
+        - PAID
+        - PROCESSING
+        - SHIPPED
+        - DELIVERED
+        - COMPLETED
+        - EXPIRED
+        - CANCELLED
+        in: query
+        name: status
+        type: string
+      - description: Only orders waiting for a refund
+        in: query
+        name: needs_refund
+        type: boolean
+      - description: Order number, contact name, email, phone or tracking number
+        in: query
+        name: q
+        type: string
+      - description: Placed on or after this day (YYYY-MM-DD, WIB)
+        in: query
+        name: from
+        type: string
+      - description: Placed on or before this day (YYYY-MM-DD, WIB)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List orders (admin)
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get an order (admin)
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: 'Unpaid: the reservation is released. Paid or processing: the order
+        is flagged for a refund, and the items go back on hand when restock is true.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AdminCancelOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel an order (admin)
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/deliver:
+    post:
+      description: SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING →
+        DELIVERED). It completes by itself after 3 days.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Mark an order delivered
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/process:
+    post:
+      description: 'PAID → PROCESSING: the order is being packed (or prepared for
+        pick-up).'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start processing a paid order
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/refund-done:
+    post:
+      consumes:
+      - application/json
+      description: Clears the "needs refund" flag once the money went back to the
+        shopper.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: How it was refunded
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/RefundDoneRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION: no refund pending'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Mark a refund done
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/ship:
+    post:
+      consumes:
+      - application/json
+      description: PROCESSING → SHIPPED with the courier's tracking number (optional
+        for the store's own courier). Not for pick-up orders.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Tracking number
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ShipOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: tracking_no'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Ship an order
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/shipment:
+    put:
+      consumes:
+      - application/json
+      description: Only while the order is shipped.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Tracking number
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateTrackingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: tracking_no'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Correct the tracking number
+      tags:
+      - Admin Orders
   /v1/admin/products:
     get:
       parameters:
@@ -3091,6 +3620,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Cancel an unpaid order
+      tags:
+      - Orders
+  /v1/orders/{order_no}/complete:
+    post:
+      description: The shopper confirms a shipped or delivered order arrived; it is
+        then completed.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Confirm an order was received
       tags:
       - Orders
   /v1/orders/{order_no}/pay:

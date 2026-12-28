@@ -174,18 +174,25 @@ type OrderResponse struct {
 	ServiceName string                `json:"service_name"`
 	ShippingEtd string                `json:"shipping_etd"`
 	// IsPickup: the shopper collects the order at the store.
-	IsPickup        bool                `json:"is_pickup"`
-	Subtotal        string              `json:"subtotal"`
-	ShippingCost    string              `json:"shipping_cost"`
-	Discount        string              `json:"discount"`
-	Total           string              `json:"total"`
-	TotalWeightGram int                 `json:"total_weight_gram"`
-	Note            string              `json:"note"`
-	ExpiresAt       time.Time           `json:"expires_at"`
-	PaidAt          *time.Time          `json:"paid_at"`
-	CancelledAt     *time.Time          `json:"cancelled_at"`
-	CreatedAt       time.Time           `json:"created_at"`
-	Items           []OrderItemResponse `json:"items"`
+	IsPickup        bool       `json:"is_pickup"`
+	Subtotal        string     `json:"subtotal"`
+	ShippingCost    string     `json:"shipping_cost"`
+	Discount        string     `json:"discount"`
+	Total           string     `json:"total"`
+	TotalWeightGram int        `json:"total_weight_gram"`
+	Note            string     `json:"note"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+	PaidAt          *time.Time `json:"paid_at"`
+	ProcessingAt    *time.Time `json:"processing_at"`
+	ShippedAt       *time.Time `json:"shipped_at"`
+	// DeliveredAt is also when a pick-up order was collected.
+	DeliveredAt  *time.Time          `json:"delivered_at"`
+	CompletedAt  *time.Time          `json:"completed_at"`
+	CancelledAt  *time.Time          `json:"cancelled_at"`
+	CancelReason string              `json:"cancel_reason"`
+	CreatedAt    time.Time           `json:"created_at"`
+	Shipment     *ShipmentResponse   `json:"shipment"`
+	Items        []OrderItemResponse `json:"items"`
 	// Payment is the latest attempt, if any.
 	Payment *PaymentResponse `json:"payment"`
 	// History is every status the order has had, oldest first.
@@ -203,6 +210,15 @@ func (r OrderResponse) WithPickup(s *entity.ShippingSettings) OrderResponse {
 	return r
 }
 
+// ShipmentResponse is the courier carrying the order and its tracking number.
+type ShipmentResponse struct {
+	CourierCode string `json:"courier_code"`
+	CourierName string `json:"courier_name"`
+	ServiceName string `json:"service_name"`
+	// TrackingNo may be empty for the store's own courier.
+	TrackingNo string `json:"tracking_no" example:"KLT2612280001"`
+}
+
 // OrderHistoryResponse is one status change. Who made it and staff notes stay internal.
 type OrderHistoryResponse struct {
 	Status string    `json:"status" enums:"PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
@@ -216,11 +232,21 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd, IsPickup: o.CourierCode == entity.CourierPickup,
 		Subtotal: money.String(o.Subtotal), ShippingCost: money.String(o.ShippingCost),
 		Discount: money.String(o.Discount), Total: money.String(o.Total), TotalWeightGram: o.TotalWeightGram,
-		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt, CreatedAt: o.CreatedAt,
-		Items: make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, len(o.History)),
+		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, ProcessingAt: o.ProcessingAt,
+		ShippedAt: o.ShippedAt, DeliveredAt: o.DeliveredAt, CompletedAt: o.CompletedAt,
+		CancelledAt: o.CancelledAt, CancelReason: o.CancelReason, CreatedAt: o.CreatedAt,
+		Items: make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
 	}
-	for i, h := range o.History {
-		out.History[i] = OrderHistoryResponse{Status: string(h.ToStatus), At: h.CreatedAt}
+	if sh := o.Shipment; sh != nil {
+		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,
+			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo}
+	}
+	for _, h := range o.History {
+		// Notes that do not change the status (refunds, tracking edits) stay internal.
+		if h.FromStatus != nil && *h.FromStatus == h.ToStatus {
+			continue
+		}
+		out.History = append(out.History, OrderHistoryResponse{Status: string(h.ToStatus), At: h.CreatedAt})
 	}
 	if a := o.Address; a != nil {
 		out.Address = &OrderAddressResponse{RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
@@ -273,6 +299,120 @@ func ToOrderListResponse(orders []entity.Order, page, limit int, hasMore bool, c
 		out.List[i] = ToOrderResponse(&orders[i])
 	}
 	return out
+}
+
+// Admin orders
+
+type AdminOrderHistoryResponse struct {
+	FromStatus *string `json:"from_status"`
+	ToStatus   string  `json:"to_status"`
+	// Actor is system, customer or admin.
+	Actor     string    `json:"actor" enums:"system,customer,admin"`
+	ActorID   *string   `json:"actor_id"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AdminOrderResponse is the order with what only staff see.
+type AdminOrderResponse struct {
+	OrderResponse
+	CustomerID *string `json:"customer_id"`
+	// NeedsRefund: money was received that must go back.
+	NeedsRefund  bool                        `json:"needs_refund"`
+	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
+	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking.
+	NextActions []string `json:"next_actions"`
+}
+
+// Admin order actions.
+const (
+	ActionProcess      = "process"
+	ActionShip         = "ship"
+	ActionDeliver      = "deliver"
+	ActionCancel       = "cancel"
+	ActionRefundDone   = "refund_done"
+	ActionEditTracking = "edit_tracking"
+)
+
+func nextActions(o *entity.Order) []string {
+	out := []string{}
+	if o.CanMove(entity.OrderProcessing, entity.ActorAdmin) {
+		out = append(out, ActionProcess)
+	}
+	if o.CanMove(entity.OrderShipped, entity.ActorAdmin) {
+		out = append(out, ActionShip)
+	}
+	if o.CanMove(entity.OrderDelivered, entity.ActorAdmin) {
+		out = append(out, ActionDeliver)
+	}
+	if o.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
+		out = append(out, ActionCancel)
+	}
+	if o.NeedsRefund {
+		out = append(out, ActionRefundDone)
+	}
+	if o.Status == entity.OrderShipped && o.Shipment != nil {
+		out = append(out, ActionEditTracking)
+	}
+	return out
+}
+
+func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
+	out := AdminOrderResponse{OrderResponse: ToOrderResponse(o), CustomerID: o.CustomerID,
+		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
+		NextActions: nextActions(o)}
+	for i, h := range o.History {
+		var from *string
+		if h.FromStatus != nil {
+			f := string(*h.FromStatus)
+			from = &f
+		}
+		out.AdminHistory[i] = AdminOrderHistoryResponse{FromStatus: from, ToStatus: string(h.ToStatus),
+			Actor: h.Actor, ActorID: h.ActorID, Note: h.Note, CreatedAt: h.CreatedAt}
+	}
+	return out
+}
+
+type AdminOrderListResponse struct {
+	List       []AdminOrderResponse           `json:"list"`
+	Pagination response.HasMorePaginationMeta `json:"pagination"`
+	// Counts has every status, whatever the filter.
+	Counts map[string]int `json:"counts"`
+	// NeedsRefund counts orders waiting for a refund.
+	NeedsRefund int `json:"needs_refund"`
+}
+
+func ToAdminOrderListResponse(r *usecase.AdminOrderList, page, limit int) AdminOrderListResponse {
+	out := AdminOrderListResponse{List: make([]AdminOrderResponse, len(r.Orders)),
+		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
+		Counts:     map[string]int{}, NeedsRefund: r.NeedsRefund}
+	for s, n := range r.Counts {
+		out.Counts[string(s)] = n
+	}
+	for i := range r.Orders {
+		out.List[i] = ToAdminOrderResponse(&r.Orders[i])
+	}
+	return out
+}
+
+type ShipOrderRequest struct {
+	// TrackingNo is required unless the store's own courier delivers.
+	TrackingNo string `json:"tracking_no" validate:"max=60" example:"KLT2612280001"`
+	Note       string `json:"note" validate:"max=300"`
+}
+
+type UpdateTrackingRequest struct {
+	TrackingNo string `json:"tracking_no" validate:"max=60"`
+}
+
+type AdminCancelOrderRequest struct {
+	Reason string `json:"reason" validate:"required,max=300" example:"Stok rusak"`
+	// Restock puts a paid order's items back on hand.
+	Restock bool `json:"restock"`
+}
+
+type RefundDoneRequest struct {
+	Note string `json:"note" validate:"max=300" example:"Transfer BCA 28/12"`
 }
 
 // Admin shipping settings

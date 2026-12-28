@@ -121,6 +121,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orders.GET("/:order_no", orderH.Get)
 	orders.POST("/:order_no/cancel", orderH.Cancel)
 	orders.POST("/:order_no/pay", orderH.Pay)
+	orders.POST("/:order_no/complete", orderH.Complete)
 
 	// Payment gateway callbacks: no session, the adapter checks the signature.
 	v1.POST("/webhooks/payments/:provider", paymentH.Webhook)
@@ -159,6 +160,17 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	banners.POST("", bannerH.Create)
 	banners.PUT("/:id", bannerH.Update)
 	banners.DELETE("/:id", bannerH.Delete)
+
+	adminOrderH := handlerorder.NewAdminOrderHandler(orderH)
+	adminOrders := admin.Group("/orders", signedIn)
+	adminOrders.GET("", adminOrderH.List)
+	adminOrders.GET("/:order_no", adminOrderH.Get)
+	adminOrders.POST("/:order_no/process", adminOrderH.Process)
+	adminOrders.POST("/:order_no/ship", adminOrderH.Ship)
+	adminOrders.PUT("/:order_no/shipment", adminOrderH.UpdateTracking)
+	adminOrders.POST("/:order_no/deliver", adminOrderH.Deliver)
+	adminOrders.POST("/:order_no/cancel", adminOrderH.Cancel)
+	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
 
 	admin.GET("/settings/shipping", shippingH.Get, signedIn)
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)

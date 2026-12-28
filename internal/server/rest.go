@@ -57,11 +57,13 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	}
 }
 
-// workerInterval is how often unpaid orders are checked for expiry (RFC 0004 §4).
+// workerInterval is how often unpaid orders are checked for expiry, and
+// delivered ones for completion (RFC 0004 §4).
 const workerInterval = time.Minute
 
-// runOrderWorker expires unpaid orders until ctx ends. It runs inside the API
-// process; several instances are safe because rows are taken with SKIP LOCKED.
+// runOrderWorker expires unpaid orders and completes delivered ones until ctx
+// ends. It runs inside the API process; several instances are safe because
+// rows are taken with SKIP LOCKED.
 func runOrderWorker(ctx context.Context, ctn *container.Container) {
 	t := time.NewTicker(workerInterval)
 	defer t.Stop()
@@ -76,6 +78,13 @@ func runOrderWorker(ctx context.Context, ctn *container.Container) {
 					break
 				}
 				logger.Info("orders expired", "count", n)
+			}
+			for {
+				n, err := ctn.OrderUsecase.CompleteDue(ctx)
+				if err != nil || n == 0 {
+					break
+				}
+				logger.Info("orders completed", "count", n)
 			}
 		}
 	}

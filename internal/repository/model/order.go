@@ -54,7 +54,12 @@ type Order struct {
 	NeedsRefund     bool
 	ExpiresAt       time.Time
 	PaidAt          *time.Time
+	ProcessingAt    *time.Time
+	ShippedAt       *time.Time
+	DeliveredAt     *time.Time
+	CompletedAt     *time.Time
 	CancelledAt     *time.Time
+	CancelReason    string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -83,7 +88,9 @@ func (m *Order) ToEntity() *entity.Order {
 		ServiceName: m.ServiceName, ShippingEtd: m.ShippingEtd,
 		Subtotal: m.Subtotal, ShippingCost: m.ShippingCost, Discount: m.Discount, Total: m.Total,
 		TotalWeightGram: m.TotalWeightGram, Note: m.Note, IdempotencyKey: m.IdempotencyKey,
-		NeedsRefund: m.NeedsRefund, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt, CancelledAt: m.CancelledAt,
+		NeedsRefund: m.NeedsRefund, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt, ProcessingAt: m.ProcessingAt,
+		ShippedAt: m.ShippedAt, DeliveredAt: m.DeliveredAt, CompletedAt: m.CompletedAt,
+		CancelledAt: m.CancelledAt, CancelReason: m.CancelReason,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
 }
@@ -139,6 +146,24 @@ func (m *OrderStatusHistory) ToEntity() entity.OrderStatusHistory {
 		h.FromStatus = &from
 	}
 	return h
+}
+
+type Shipment struct {
+	ID          string `gorm:"primaryKey"`
+	OrderID     string
+	CourierCode string
+	CourierName string
+	ServiceName string
+	TrackingNo  string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (Shipment) TableName() string { return "shipments" }
+
+func (m *Shipment) ToEntity() *entity.Shipment {
+	return &entity.Shipment{ID: m.ID, OrderID: m.OrderID, CourierCode: m.CourierCode, CourierName: m.CourierName,
+		ServiceName: m.ServiceName, TrackingNo: m.TrackingNo, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
 type Payment struct {

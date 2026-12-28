@@ -312,6 +312,18 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
 - Kode error tambahan: `CART_EMPTY`, `CART_NOT_READY`, `ORDER_EXPIRED`, `PAYMENT_UNAVAILABLE`.
 - **Belum dikerjakan:** adapter DOKU dan Biteship (menunggu key), simulasi status pengiriman lewat webhook kurir (M5), email konfirmasi, dan pembersihan keranjang guest.
 
+Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026-12-28:
+
+- **Endpoint admin memakai nomor pesanan**, bukan id: `GET /v1/admin/orders` (filter `status`, `needs_refund`, `q` = nomor/nama/email/HP/resi, `from`/`to` tanggal WIB; respons membawa jumlah per status dan jumlah "perlu refund"), `GET /v1/admin/orders/:order_no`, `POST …/process`, `POST …/ship` (`{tracking_no, note}`), `PUT …/shipment` (koreksi resi selama SHIPPED), `POST …/deliver`, `POST …/cancel` (`{reason, restock}`), `POST …/refund-done` (`{note}`). Respons admin membawa `next_actions` supaya UI tidak menebak aturan transisi.
+- **`shipments` disederhanakan:** satu baris per pesanan (kurir, layanan, `tracking_no`). Waktu tiap langkah disimpan di `orders` (`processing_at`, `shipped_at`, `delivered_at`, `completed_at`) beserta `cancel_reason`, jadi kolom status dan waktu di `shipments` tidak dipakai. Pesanan lama diisi dari riwayat status saat migrasi.
+- **Resi wajib** kecuali dikirim kurir toko. Resi dirapikan (spasi dibuang, huruf besar), hanya huruf, angka, `- / .`, maks. 50.
+- **Ambil di toko tidak pernah SHIPPED:** PROCESSING ("disiapkan") langsung ke DELIVERED ("sudah diambil") oleh admin. Aturan ini ada di `Order.CanMove` dan diuji.
+- **Pembeli bisa menekan "Pesanan Diterima"** saat SHIPPED atau DELIVERED (`POST /v1/orders/:order_no/complete`), langsung COMPLETED seperti di marketplace. Transisi baru SHIPPED → COMPLETED oleh customer.
+- **Batal oleh admin setelah dibayar:** alasan wajib, pesanan ditandai `needs_refund` (uang dikembalikan manual), stok dikembalikan ke `stock_on_hand` hanya bila `restock` dicentang (ledger `order_restock`). Batal sebelum dibayar melepas reservasi seperti biasa.
+- **Worker** yang sama juga menyelesaikan pesanan DELIVERED lebih dari 3 hari (`FOR UPDATE SKIP LOCKED`, 100 per putaran).
+- Riwayat yang tidak mengubah status (refund selesai, koreksi resi) hanya terlihat di admin, tidak di halaman pembeli.
+- **Belum dikerjakan:** pembuatan order kurir & pelacakan otomatis (Biteship), email notifikasi.
+
 ## Alternatif yang Dipertimbangkan
 
 - **Stok terpisah di tabel `inventories`** (RFC 0001). Ditunda: single gudang (A1) membuat kolom di varian cukup, dan pemindahan ke tabel per gudang nanti cukup satu migrasi.

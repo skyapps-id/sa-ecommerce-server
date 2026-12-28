@@ -1,0 +1,239 @@
+package order
+
+import (
+	"time"
+
+	"github.com/labstack/echo/v4"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/middleware"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/request"
+	"sa-ecommerce/server/internal/pkg/response"
+	"sa-ecommerce/server/internal/ports/usecase"
+)
+
+// AdminOrderHandler is the admin's side of orders (RFC 0004 §4, M5).
+type AdminOrderHandler struct {
+	h *OrderHandler
+}
+
+func NewAdminOrderHandler(h *OrderHandler) *AdminOrderHandler { return &AdminOrderHandler{h: h} }
+
+var wib = func() *time.Location {
+	if loc, err := time.LoadLocation("Asia/Jakarta"); err == nil {
+		return loc
+	}
+	return time.FixedZone("WIB", 7*3600)
+}()
+
+// day parses YYYY-MM-DD as the start of that day in WIB.
+func day(field, v string) (time.Time, error) {
+	if v == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.ParseInLocation("2006-01-02", v, wib)
+	if err != nil {
+		return time.Time{}, apperror.New(apperror.ValidationFailed, "invalid "+field).
+			WithDetails(map[string]string{field: "format YYYY-MM-DD"})
+	}
+	return t, nil
+}
+
+func adminID(c echo.Context) string { return middleware.AdminFrom(c).Subject.ID }
+
+// detail answers with the order as the admin sees it, pick-up place included.
+func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
+	out := model.ToAdminOrderResponse(o)
+	if out.IsPickup {
+		s, err := a.h.shipping.Settings(c.Request().Context())
+		if err != nil {
+			return err
+		}
+		out.OrderResponse = out.OrderResponse.WithPickup(s)
+	}
+	return response.OK(c, out)
+}
+
+// @Summary List orders (admin)
+// @Tags Admin Orders
+// @Produce json
+// @Param status query string false "One status" Enums(PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED)
+// @Param needs_refund query bool false "Only orders waiting for a refund"
+// @Param q query string false "Order number, contact name, email, phone or tracking number"
+// @Param from query string false "Placed on or after this day (YYYY-MM-DD, WIB)"
+// @Param to query string false "Placed on or before this day (YYYY-MM-DD, WIB)"
+// @Param page query int false "Page (default 1)"
+// @Param limit query int false "Rows per page (default 20, max 100)"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderListResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Router /v1/admin/orders [get]
+func (a *AdminOrderHandler) List(c echo.Context) error {
+	page, limit := response.ParsePagination(c)
+	from, err := day("from", c.QueryParam("from"))
+	if err != nil {
+		return err
+	}
+	to, err := day("to", c.QueryParam("to"))
+	if err != nil {
+		return err
+	}
+	if !to.IsZero() {
+		to = to.AddDate(0, 0, 1)
+	}
+	out, err := a.h.uc.AdminList(c.Request().Context(), entity.AdminOrderFilter{
+		Status: entity.OrderStatus(c.QueryParam("status")), NeedsRefund: c.QueryParam("needs_refund") == "true",
+		Query: c.QueryParam("q"), From: from, To: to, Page: page, Limit: limit,
+	})
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToAdminOrderListResponse(out, page, limit))
+}
+
+// @Summary Get an order (admin)
+// @Tags Admin Orders
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Router /v1/admin/orders/{order_no} [get]
+func (a *AdminOrderHandler) Get(c echo.Context) error {
+	o, err := a.h.uc.AdminGet(c.Request().Context(), c.Param("order_no"))
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Start processing a paid order
+// @Description PAID → PROCESSING: the order is being packed (or prepared for pick-up).
+// @Tags Admin Orders
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/process [post]
+func (a *AdminOrderHandler) Process(c echo.Context) error {
+	o, err := a.h.uc.Process(c.Request().Context(), c.Param("order_no"), adminID(c))
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Ship an order
+// @Description PROCESSING → SHIPPED with the courier's tracking number (optional for the store's own courier). Not for pick-up orders.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.ShipOrderRequest true "Tracking number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: tracking_no"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/ship [post]
+func (a *AdminOrderHandler) Ship(c echo.Context) error {
+	var req model.ShipOrderRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.Ship(c.Request().Context(), c.Param("order_no"), adminID(c),
+		usecase.ShipInput{TrackingNo: req.TrackingNo, Note: req.Note})
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Correct the tracking number
+// @Description Only while the order is shipped.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.UpdateTrackingRequest true "Tracking number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: tracking_no"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/shipment [put]
+func (a *AdminOrderHandler) UpdateTracking(c echo.Context) error {
+	var req model.UpdateTrackingRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.UpdateTracking(c.Request().Context(), c.Param("order_no"), adminID(c), req.TrackingNo)
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Mark an order delivered
+// @Description SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED). It completes by itself after 3 days.
+// @Tags Admin Orders
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/deliver [post]
+func (a *AdminOrderHandler) Deliver(c echo.Context) error {
+	o, err := a.h.uc.Deliver(c.Request().Context(), c.Param("order_no"), adminID(c))
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Cancel an order (admin)
+// @Description Unpaid: the reservation is released. Paid or processing: the order is flagged for a refund, and the items go back on hand when restock is true.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.AdminCancelOrderRequest true "Reason"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: reason"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/cancel [post]
+func (a *AdminOrderHandler) Cancel(c echo.Context) error {
+	var req model.AdminCancelOrderRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.AdminCancel(c.Request().Context(), c.Param("order_no"), adminID(c),
+		usecase.AdminCancelInput{Reason: req.Reason, Restock: req.Restock})
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Mark a refund done
+// @Description Clears the "needs refund" flag once the money went back to the shopper.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.RefundDoneRequest false "How it was refunded"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no refund pending"
+// @Router /v1/admin/orders/{order_no}/refund-done [post]
+func (a *AdminOrderHandler) RefundDone(c echo.Context) error {
+	var req model.RefundDoneRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.RefundDone(c.Request().Context(), c.Param("order_no"), adminID(c), req.Note)
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}

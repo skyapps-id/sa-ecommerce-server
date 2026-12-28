@@ -1239,6 +1239,526 @@
                 }
             }
         },
+        "/v1/admin/orders": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "List orders (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "PENDING_PAYMENT",
+                            "PAID",
+                            "PROCESSING",
+                            "SHIPPED",
+                            "DELIVERED",
+                            "COMPLETED",
+                            "EXPIRED",
+                            "CANCELLED"
+                        ],
+                        "type": "string",
+                        "description": "One status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only orders waiting for a refund",
+                        "name": "needs_refund",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order number, contact name, email, phone or tracking number",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Placed on or after this day (YYYY-MM-DD, WIB)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Placed on or before this day (YYYY-MM-DD, WIB)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Get an order (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/cancel": {
+            "post": {
+                "description": "Unpaid: the reservation is released. Paid or processing: the order is flagged for a refund, and the items go back on hand when restock is true.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Cancel an order (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AdminCancelOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/deliver": {
+            "post": {
+                "description": "SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED). It completes by itself after 3 days.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Mark an order delivered",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/process": {
+            "post": {
+                "description": "PAID → PROCESSING: the order is being packed (or prepared for pick-up).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Start processing a paid order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/refund-done": {
+            "post": {
+                "description": "Clears the \"needs refund\" flag once the money went back to the shopper.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Mark a refund done",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "How it was refunded",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/RefundDoneRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION: no refund pending",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/ship": {
+            "post": {
+                "description": "PROCESSING → SHIPPED with the courier's tracking number (optional for the store's own courier). Not for pick-up orders.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Ship an order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Tracking number",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ShipOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: tracking_no",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/shipment": {
+            "put": {
+                "description": "Only while the order is shipped.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Correct the tracking number",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Tracking number",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateTrackingRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: tracking_no",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/products": {
             "get": {
                 "produces": [
@@ -2686,6 +3206,70 @@
                 }
             }
         },
+        "/v1/orders/{order_no}/complete": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The shopper confirms a shipped or delivered order arrived; it is then completed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Confirm an order was received",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/orders/{order_no}/pay": {
             "post": {
                 "security": [
@@ -3155,6 +3739,228 @@
                 },
                 "village": {
                     "type": "string"
+                }
+            }
+        },
+        "AdminCancelOrderRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Stok rusak"
+                },
+                "restock": {
+                    "description": "Restock puts a paid order's items back on hand.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "AdminOrderHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "description": "Actor is system, customer or admin.",
+                    "type": "string",
+                    "enum": [
+                        "system",
+                        "customer",
+                        "admin"
+                    ]
+                },
+                "actor_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "from_status": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "to_status": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminOrderListResponse": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "description": "Counts has every status, whatever the filter.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminOrderResponse"
+                    }
+                },
+                "needs_refund": {
+                    "description": "NeedsRefund counts orders waiting for a refund.",
+                    "type": "integer"
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "AdminOrderResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "$ref": "#/definitions/OrderAddressResponse"
+                },
+                "admin_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminOrderHistoryResponse"
+                    }
+                },
+                "cancel_reason": {
+                    "type": "string"
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "courier_code": {
+                    "type": "string"
+                },
+                "courier_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "customer_id": {
+                    "type": "string"
+                },
+                "delivered_at": {
+                    "description": "DeliveredAt is also when a pick-up order was collected.",
+                    "type": "string"
+                },
+                "discount": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "history": {
+                    "description": "History is every status the order has had, oldest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderHistoryResponse"
+                    }
+                },
+                "is_pickup": {
+                    "description": "IsPickup: the shopper collects the order at the store.",
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderItemResponse"
+                    }
+                },
+                "needs_refund": {
+                    "description": "NeedsRefund: money was received that must go back.",
+                    "type": "boolean"
+                },
+                "next_actions": {
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string",
+                    "example": "SA-261228-7KQ2M"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payment": {
+                    "description": "Payment is the latest attempt, if any.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PaymentResponse"
+                        }
+                    ]
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "pickup": {
+                    "description": "Pickup is where to collect a pick-up order (the store's current details); only on the order page.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PickupResponse"
+                        }
+                    ]
+                },
+                "processing_at": {
+                    "type": "string"
+                },
+                "service_code": {
+                    "type": "string"
+                },
+                "service_name": {
+                    "type": "string"
+                },
+                "shipment": {
+                    "$ref": "#/definitions/ShipmentResponse"
+                },
+                "shipped_at": {
+                    "type": "string"
+                },
+                "shipping_cost": {
+                    "type": "string"
+                },
+                "shipping_etd": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING_PAYMENT",
+                        "PAID",
+                        "PROCESSING",
+                        "SHIPPED",
+                        "DELIVERED",
+                        "COMPLETED",
+                        "EXPIRED",
+                        "CANCELLED"
+                    ]
+                },
+                "subtotal": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "total_weight_gram": {
+                    "type": "integer"
                 }
             }
         },
@@ -3917,7 +4723,13 @@
                 "address": {
                     "$ref": "#/definitions/OrderAddressResponse"
                 },
+                "cancel_reason": {
+                    "type": "string"
+                },
                 "cancelled_at": {
+                    "type": "string"
+                },
+                "completed_at": {
                     "type": "string"
                 },
                 "contact_name": {
@@ -3930,6 +4742,10 @@
                     "type": "string"
                 },
                 "created_at": {
+                    "type": "string"
+                },
+                "delivered_at": {
+                    "description": "DeliveredAt is also when a pick-up order was collected.",
                     "type": "string"
                 },
                 "discount": {
@@ -3987,10 +4803,19 @@
                         }
                     ]
                 },
+                "processing_at": {
+                    "type": "string"
+                },
                 "service_code": {
                     "type": "string"
                 },
                 "service_name": {
+                    "type": "string"
+                },
+                "shipment": {
+                    "$ref": "#/definitions/ShipmentResponse"
+                },
+                "shipped_at": {
                     "type": "string"
                 },
                 "shipping_cost": {
@@ -4729,6 +5554,16 @@
                 }
             }
         },
+        "RefundDoneRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Transfer BCA 28/12"
+                }
+            }
+        },
         "RegionListResponse": {
             "type": "object",
             "properties": {
@@ -4799,6 +5634,40 @@
                 "phone": {
                     "type": "string",
                     "maxLength": 20
+                }
+            }
+        },
+        "ShipOrderRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "tracking_no": {
+                    "description": "TrackingNo is required unless the store's own courier delivers.",
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "KLT2612280001"
+                }
+            }
+        },
+        "ShipmentResponse": {
+            "type": "object",
+            "properties": {
+                "courier_code": {
+                    "type": "string"
+                },
+                "courier_name": {
+                    "type": "string"
+                },
+                "service_name": {
+                    "type": "string"
+                },
+                "tracking_no": {
+                    "description": "TrackingNo may be empty for the store's own courier.",
+                    "type": "string",
+                    "example": "KLT2612280001"
                 }
             }
         },
@@ -5112,6 +5981,15 @@
             "type": "object",
             "properties": {
                 "data": {}
+            }
+        },
+        "UpdateTrackingRequest": {
+            "type": "object",
+            "properties": {
+                "tracking_no": {
+                    "type": "string",
+                    "maxLength": 60
+                }
             }
         }
     },

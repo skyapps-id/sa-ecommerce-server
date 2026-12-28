@@ -54,6 +54,27 @@ type PlacedOrder struct {
 	RedirectURL string
 }
 
+// ShipInput is what the admin types when handing an order to the courier.
+type ShipInput struct {
+	// TrackingNo is required unless the store's own courier delivers.
+	TrackingNo string
+	Note       string
+}
+
+type AdminCancelInput struct {
+	Reason string
+	// Restock puts a paid order's items back on hand.
+	Restock bool
+}
+
+type AdminOrderList struct {
+	Orders  []entity.Order
+	HasMore bool
+	// Counts has every status, whatever the filter.
+	Counts      map[entity.OrderStatus]int
+	NeedsRefund int
+}
+
 type OrderUsecase interface {
 	// Quote prices the cart's delivery options to a destination (nil: pick-up only).
 	Quote(ctx context.Context, owner CartOwner, dest *Destination) (*ShippingQuote, error)
@@ -79,6 +100,28 @@ type OrderUsecase interface {
 	// FindPayment is for the sandbox payment page.
 	FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error)
 
+	// Complete is the shopper confirming receipt of a shipped or delivered order.
+	Complete(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+
+	// Admin (RFC 0004 §4, M5)
+	AdminList(ctx context.Context, f entity.AdminOrderFilter) (*AdminOrderList, error)
+	AdminGet(ctx context.Context, orderNo string) (*entity.Order, error)
+	// Process: PAID → PROCESSING (packing).
+	Process(ctx context.Context, orderNo, adminID string) (*entity.Order, error)
+	// Ship: PROCESSING → SHIPPED with the tracking number; not for pick-up.
+	Ship(ctx context.Context, orderNo, adminID string, in ShipInput) (*entity.Order, error)
+	// UpdateTracking corrects the tracking number while the order is shipped.
+	UpdateTracking(ctx context.Context, orderNo, adminID, trackingNo string) (*entity.Order, error)
+	// Deliver: SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED).
+	Deliver(ctx context.Context, orderNo, adminID string) (*entity.Order, error)
+	// AdminCancel cancels an unpaid order (stock released) or a paid one
+	// (flagged for a refund, stock back on hand if asked).
+	AdminCancel(ctx context.Context, orderNo, adminID string, in AdminCancelInput) (*entity.Order, error)
+	// RefundDone clears the refund flag once the money went back.
+	RefundDone(ctx context.Context, orderNo, adminID, note string) (*entity.Order, error)
+
+	// CompleteDue completes orders delivered longer than the waiting period ago.
+	CompleteDue(ctx context.Context) (int, error)
 	// ExpireDue moves unpaid orders past their deadline to EXPIRED and
 	// releases their stock; it returns how many it expired.
 	ExpireDue(ctx context.Context) (int, error)

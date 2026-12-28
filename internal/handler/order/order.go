@@ -130,3 +130,22 @@ func (h *OrderHandler) ListMine(c echo.Context) error {
 	}
 	return reply(c, model.ToOrderListResponse(list, page, limit, more, counts))
 }
+
+// @Summary Confirm an order was received
+// @Description The shopper confirms a shipped or delivered order arrived; it is then completed.
+// @Tags Orders
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/orders/{order_no}/complete [post]
+func (h *OrderHandler) Complete(c echo.Context) error {
+	o, err := h.uc.Complete(c.Request().Context(), c.Param("order_no"), access(c))
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderResponse(o))
+}

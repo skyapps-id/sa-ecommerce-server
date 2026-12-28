@@ -21,6 +21,9 @@ func TestCanTransition(t *testing.T) {
 		{OrderProcessing, OrderShipped, ActorAdmin, true},
 		{OrderShipped, OrderCancelled, ActorAdmin, false},
 		{OrderShipped, OrderDelivered, ActorAdmin, true},
+		{OrderShipped, OrderCompleted, ActorCustomer, true},
+		{OrderShipped, OrderCompleted, ActorSystem, false},
+		{OrderProcessing, OrderDelivered, ActorAdmin, true},
 		{OrderDelivered, OrderCompleted, ActorSystem, true},
 		{OrderDelivered, OrderCompleted, ActorCustomer, true},
 		{OrderExpired, OrderPaid, ActorSystem, true},
@@ -32,6 +35,31 @@ func TestCanTransition(t *testing.T) {
 	for _, c := range cases {
 		if got := CanTransition(c.from, c.to, c.actor); got != c.want {
 			t.Errorf("%s -> %s by %s = %v, want %v", c.from, c.to, c.actor, got, c.want)
+		}
+	}
+}
+
+func TestOrderCanMove(t *testing.T) {
+	ship := &Order{CourierCode: "kilat"}
+	pick := &Order{CourierCode: CourierPickup}
+	cases := []struct {
+		name string
+		o    *Order
+		from OrderStatus
+		to   OrderStatus
+		want bool
+	}{
+		{"courier ships", ship, OrderProcessing, OrderShipped, true},
+		{"courier cannot skip shipping", ship, OrderProcessing, OrderDelivered, false},
+		{"pick-up is never shipped", pick, OrderProcessing, OrderShipped, false},
+		{"pick-up is collected", pick, OrderProcessing, OrderDelivered, true},
+		{"pick-up still needs processing", pick, OrderPaid, OrderDelivered, false},
+		{"cancel while processing", pick, OrderProcessing, OrderCancelled, true},
+	}
+	for _, c := range cases {
+		c.o.Status = c.from
+		if got := c.o.CanMove(c.to, ActorAdmin); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }

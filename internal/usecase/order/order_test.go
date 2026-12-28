@@ -85,7 +85,12 @@ type fakeStock struct{ w *world }
 func (f fakeStock) FindVariant(_ context.Context, _ *gorm.DB, id string) (*entity.ProductVariant, error) {
 	return f.w.variants[id], nil
 }
-func (f fakeStock) AdjustOnHand(context.Context, *gorm.DB, string, int) (bool, error) {
+func (f fakeStock) AdjustOnHand(_ context.Context, _ *gorm.DB, id string, delta int) (bool, error) {
+	v := f.w.variants[id]
+	if v.StockOnHand+delta < v.StockReserved {
+		return false, nil
+	}
+	v.StockOnHand += delta
 	return true, nil
 }
 func (f fakeStock) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement) error {
@@ -170,10 +175,54 @@ func (f fakeOrders) SetStatus(_ context.Context, _ *gorm.DB, id string, from, to
 		return false, nil
 	}
 	o.Status = to
-	if to == entity.OrderPaid {
+	switch to {
+	case entity.OrderPaid:
 		o.PaidAt = &at
+	case entity.OrderShipped:
+		o.ShippedAt = &at
+	case entity.OrderDelivered:
+		o.DeliveredAt = &at
+	case entity.OrderCompleted:
+		o.CompletedAt = &at
+		if o.DeliveredAt == nil {
+			o.DeliveredAt = &at
+		}
+	case entity.OrderCancelled:
+		o.CancelledAt = &at
 	}
 	return true, nil
+}
+func (f fakeOrders) SetCancelReason(_ context.Context, _ *gorm.DB, id, reason string) error {
+	f.w.orders[id].CancelReason = reason
+	return nil
+}
+func (f fakeOrders) ClearNeedsRefund(_ context.Context, _ *gorm.DB, id string) error {
+	f.w.orders[id].NeedsRefund = false
+	return nil
+}
+func (f fakeOrders) SaveShipment(_ context.Context, _ *gorm.DB, s *entity.Shipment) error {
+	if s.ID == "" {
+		s.ID = utils.NewID()
+	}
+	cp := *s
+	f.w.orders[s.OrderID].Shipment = &cp
+	return nil
+}
+func (f fakeOrders) ListAdmin(context.Context, entity.AdminOrderFilter) ([]entity.Order, bool, error) {
+	return nil, false, nil
+}
+func (f fakeOrders) CountByStatus(context.Context) (map[entity.OrderStatus]int, int, error) {
+	return map[entity.OrderStatus]int{}, 0, nil
+}
+func (f fakeOrders) DueForCompletion(_ context.Context, _ *gorm.DB, before time.Time, _ int) ([]string, error) {
+	var ids []string
+	for id, o := range f.w.orders {
+		if o.Status == entity.OrderDelivered && o.DeliveredAt != nil && o.DeliveredAt.Before(before) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
 }
 func (f fakeOrders) MarkNeedsRefund(_ context.Context, _ *gorm.DB, id string) error {
 	f.w.orders[id].NeedsRefund = true
