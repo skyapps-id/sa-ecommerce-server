@@ -44,7 +44,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
 	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
-	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase)
+	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 

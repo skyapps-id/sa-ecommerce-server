@@ -3839,6 +3839,27 @@ const docTemplate = `{
                 }
             }
         },
+        "OrderHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING_PAYMENT",
+                        "PAID",
+                        "PROCESSING",
+                        "SHIPPED",
+                        "DELIVERED",
+                        "COMPLETED",
+                        "EXPIRED",
+                        "CANCELLED"
+                    ]
+                }
+            }
+        },
         "OrderItemResponse": {
             "type": "object",
             "properties": {
@@ -3927,6 +3948,13 @@ const docTemplate = `{
                 "expires_at": {
                     "type": "string"
                 },
+                "history": {
+                    "description": "History is every status the order has had, oldest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderHistoryResponse"
+                    }
+                },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
                     "type": "boolean"
@@ -3957,6 +3985,14 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
+                },
+                "pickup": {
+                    "description": "Pickup is where to collect a pick-up order (the store's current details); only on the order page.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PickupResponse"
+                        }
+                    ]
                 },
                 "service_code": {
                     "type": "string"

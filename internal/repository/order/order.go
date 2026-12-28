@@ -63,7 +63,8 @@ func (r *Repository) Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.
 	return r.find(ctx, tx, true, "id = ?", id)
 }
 
-// find loads one order with its items and latest payment, all on conn.
+// find loads one order with its items, latest payment and, unless locked,
+// its status history, all on conn.
 func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where string, arg any) (*entity.Order, error) {
 	q := conn.WithContext(ctx)
 	if lock {
@@ -84,6 +85,18 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		o.Payment = p.ToEntity()
 	} else if err != gorm.ErrRecordNotFound {
 		return nil, err
+	}
+	if lock {
+		// Locked to change it: the history is not needed.
+		return o, nil
+	}
+	var hs []model.OrderStatusHistory
+	if err := db.Where("order_id = ?", o.ID).Order("created_at, id").Find(&hs).Error; err != nil {
+		return nil, err
+	}
+	o.History = make([]entity.OrderStatusHistory, len(hs))
+	for i := range hs {
+		o.History[i] = hs[i].ToEntity()
 	}
 	return o, nil
 }

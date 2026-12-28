@@ -188,6 +188,25 @@ type OrderResponse struct {
 	Items           []OrderItemResponse `json:"items"`
 	// Payment is the latest attempt, if any.
 	Payment *PaymentResponse `json:"payment"`
+	// History is every status the order has had, oldest first.
+	History []OrderHistoryResponse `json:"history"`
+	// Pickup is where to collect a pick-up order (the store's current details); only on the order page.
+	Pickup *PickupResponse `json:"pickup"`
+}
+
+// WithPickup adds where to collect a pick-up order.
+func (r OrderResponse) WithPickup(s *entity.ShippingSettings) OrderResponse {
+	if r.IsPickup && s != nil {
+		r.Pickup = &PickupResponse{Name: s.Pickup.Name, Address: s.Pickup.Address,
+			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions}
+	}
+	return r
+}
+
+// OrderHistoryResponse is one status change. Who made it and staff notes stay internal.
+type OrderHistoryResponse struct {
+	Status string    `json:"status" enums:"PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
+	At     time.Time `json:"at"`
 }
 
 func ToOrderResponse(o *entity.Order) OrderResponse {
@@ -198,7 +217,10 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		Subtotal: money.String(o.Subtotal), ShippingCost: money.String(o.ShippingCost),
 		Discount: money.String(o.Discount), Total: money.String(o.Total), TotalWeightGram: o.TotalWeightGram,
 		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt, CreatedAt: o.CreatedAt,
-		Items: make([]OrderItemResponse, len(o.Items)),
+		Items: make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, len(o.History)),
+	}
+	for i, h := range o.History {
+		out.History[i] = OrderHistoryResponse{Status: string(h.ToStatus), At: h.CreatedAt}
 	}
 	if a := o.Address; a != nil {
 		out.Address = &OrderAddressResponse{RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,

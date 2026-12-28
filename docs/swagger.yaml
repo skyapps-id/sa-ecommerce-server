@@ -561,6 +561,22 @@ definitions:
       village:
         type: string
     type: object
+  OrderHistoryResponse:
+    properties:
+      at:
+        type: string
+      status:
+        enum:
+        - PENDING_PAYMENT
+        - PAID
+        - PROCESSING
+        - SHIPPED
+        - DELIVERED
+        - COMPLETED
+        - EXPIRED
+        - CANCELLED
+        type: string
+    type: object
   OrderItemResponse:
     properties:
       image_url:
@@ -621,6 +637,11 @@ definitions:
         type: string
       expires_at:
         type: string
+      history:
+        description: History is every status the order has had, oldest first.
+        items:
+          $ref: '#/definitions/OrderHistoryResponse'
+        type: array
       is_pickup:
         description: 'IsPickup: the shopper collects the order at the store.'
         type: boolean
@@ -641,6 +662,11 @@ definitions:
         description: Payment is the latest attempt, if any.
       phone:
         type: string
+      pickup:
+        allOf:
+        - $ref: '#/definitions/PickupResponse'
+        description: Pickup is where to collect a pick-up order (the store's current
+          details); only on the order page.
       service_code:
         type: string
       service_name:

@@ -131,6 +131,16 @@ type OrderStatusHistory struct {
 
 func (OrderStatusHistory) TableName() string { return "order_status_histories" }
 
+func (m *OrderStatusHistory) ToEntity() entity.OrderStatusHistory {
+	h := entity.OrderStatusHistory{ID: m.ID, OrderID: m.OrderID, ToStatus: entity.OrderStatus(m.ToStatus),
+		Actor: m.Actor, ActorID: m.ActorID, Note: m.Note, CreatedAt: m.CreatedAt}
+	if m.FromStatus != nil {
+		from := entity.OrderStatus(*m.FromStatus)
+		h.FromStatus = &from
+	}
+	return h
+}
+
 type Payment struct {
 	ID          string `gorm:"primaryKey"`
 	OrderID     string

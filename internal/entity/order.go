@@ -120,6 +120,8 @@ type Order struct {
 	Items []OrderItem
 	// Payment is the latest payment attempt, when loaded.
 	Payment *Payment
+	// History is every status change, oldest first, when loaded.
+	History []OrderStatusHistory
 }
 
 // OrderItem copies the product as it was sold, so later catalog edits do not change it.

@@ -195,6 +195,8 @@ Terakhir diperbarui: 2026-12-28
 - [ ] Admin UI: daftar pesanan, detail, aksi status, daftar "perlu refund"
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
 - [x] Front: riwayat pesanan customer
+- [x] Front: detail pesanan ala marketplace: progres langkah, riwayat status (`history` di API), lokasi ambil di toko, rincian biaya
+- [ ] Front: no. resi & pelacakan kurir di detail pesanan (setelah `shipments`)
 - [ ] Admin: dashboard angka penjualan (ganti placeholder "-")
 
 ## M6 — Hardening & Deploy

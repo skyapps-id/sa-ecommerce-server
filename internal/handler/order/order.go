@@ -17,11 +17,12 @@ import (
 const tokenHeader = "X-Order-Token"
 
 type OrderHandler struct {
-	uc usecase.OrderUsecase
+	uc       usecase.OrderUsecase
+	shipping usecase.ShippingUsecase
 }
 
-func NewOrderHandler(uc usecase.OrderUsecase) *OrderHandler {
-	return &OrderHandler{uc: uc}
+func NewOrderHandler(uc usecase.OrderUsecase, shipping usecase.ShippingUsecase) *OrderHandler {
+	return &OrderHandler{uc: uc, shipping: shipping}
 }
 
 func access(c echo.Context) usecase.OrderAccess {
@@ -47,11 +48,20 @@ func reply(c echo.Context, v any) error {
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND, also when the token does not match"
 // @Router /v1/orders/{order_no} [get]
 func (h *OrderHandler) Get(c echo.Context) error {
-	o, err := h.uc.Get(c.Request().Context(), c.Param("order_no"), access(c))
+	ctx := c.Request().Context()
+	o, err := h.uc.Get(ctx, c.Param("order_no"), access(c))
 	if err != nil {
 		return err
 	}
-	return reply(c, model.ToOrderResponse(o))
+	out := model.ToOrderResponse(o)
+	if out.IsPickup {
+		s, err := h.shipping.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		out = out.WithPickup(s)
+	}
+	return reply(c, out)
 }
 
 // @Summary Cancel an unpaid order
