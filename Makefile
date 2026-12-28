@@ -3,7 +3,7 @@ BUILD_DIR := bin
 MAIN := ./cmd/rest/
 MIGRATE_MAIN := ./cmd/migrate/
 
-.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create
+.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed
 
 build:
 	go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
@@ -51,3 +51,7 @@ down:
 # First admin: make admin-create EMAIL=owner@toko.id NAME="Owner" (asks the password)
 admin-create:
 	go run ./cmd/admin create --email "$(EMAIL)" --name "$(NAME)"
+
+# Sample catalog for development (safe to run again).
+seed:
+	go run ./cmd/seed

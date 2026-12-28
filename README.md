@@ -22,6 +22,7 @@ make down
 ```bash
 cp .env.example .env    # sesuaikan koneksi DB
 make migrate-up
+make seed               # opsional: katalog contoh (35 produk + foto)
 make dev                # http://localhost:8080
 ```
 
@@ -36,6 +37,7 @@ Swagger UI ada di `http://localhost:8080/swagger/index.html` bila `ENABLE_SWAGGE
 | `make test` | `go test ./...` |
 | `make vet` | `go vet ./...` |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Jalankan, rollback 1 langkah, atau lihat status migrasi |
+| `make seed` | Isi katalog contoh untuk development: 16 kategori, 35 produk dengan varian, stok, dan foto. Aman dijalankan ulang (yang sudah ada dilewati). Foto diunduh dari CDN demo DummyJSON, jadi hanya untuk development. |
 | `make swag` | Generate ulang `docs/docs.go`, `swagger.json`, `swagger.yaml` |
 
 ## Konfigurasi
