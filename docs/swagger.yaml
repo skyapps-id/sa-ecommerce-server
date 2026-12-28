@@ -1,0 +1,287 @@
+basePath: /
+definitions:
+  CategoryListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/CategoryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  CategoryRequest:
+    properties:
+      is_active:
+        description: IsActive defaults to true.
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      parent_id:
+        type: string
+      slug:
+        description: Slug is generated from the name when empty.
+        maxLength: 120
+        type: string
+      sort_order:
+        type: integer
+    required:
+    - name
+    type: object
+  CategoryResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      parent_id:
+        type: string
+      slug:
+        type: string
+      sort_order:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  ErrorBody:
+    properties:
+      code:
+        type: string
+      details:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+    type: object
+  ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/ErrorBody'
+    type: object
+  HasMorePaginationMeta:
+    properties:
+      has_more:
+        type: boolean
+      limit:
+        type: integer
+      page:
+        type: integer
+    type: object
+  MessageData:
+    properties:
+      message:
+        type: string
+    type: object
+  SuccessResponse:
+    properties:
+      data: {}
+    type: object
+info:
+  contact: {}
+  description: SA E-commerce server API (storefront & admin).
+  title: SA E-commerce API
+  version: "1.0"
+paths:
+  /health:
+    get:
+      description: Does not touch the database.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+      summary: Liveness probe
+      tags:
+      - Health
+  /v1/categories:
+    get:
+      parameters:
+      - description: Name contains
+        in: query
+        name: search
+        type: string
+      - description: Children of this category
+        in: query
+        name: parent_id
+        type: string
+      - description: Only categories without a parent
+        in: query
+        name: top_level
+        type: boolean
+      - description: Filter by active flag
+        in: query
+        name: is_active
+        type: boolean
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List categories
+      tags:
+      - Categories
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Category
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create category
+      tags:
+      - Categories
+  /v1/categories/{id}:
+    delete:
+      description: Categories with sub-categories cannot be deleted.
+      parameters:
+      - description: Category ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete category
+      tags:
+      - Categories
+    get:
+      parameters:
+      - description: Category ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get category
+      tags:
+      - Categories
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Category ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Category
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CategoryResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update category
+      tags:
+      - Categories
+swagger: "2.0"

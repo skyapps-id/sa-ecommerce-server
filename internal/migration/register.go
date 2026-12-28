@@ -1,0 +1,6 @@
+package migration
+
+// RegisterAll registers every migration in order; append new ones at the end.
+func RegisterAll(m *Migrator) {
+	m.Register(categoriesMigration())
+}

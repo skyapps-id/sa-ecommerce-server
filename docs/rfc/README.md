@@ -1,0 +1,28 @@
+# RFC — SA E-commerce
+
+Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain sistem e-commerce.
+
+## Proses
+
+1. Salin `0000-template.md` menjadi `NNNN-judul-singkat.md` (nomor urut berikutnya).
+2. Isi dengan status `Draft`, lalu ajukan untuk review.
+3. Setelah disepakati, ubah status menjadi `Accepted`. Jika ditolak/diganti: `Rejected` / `Superseded by NNNN`.
+4. RFC yang sudah `Accepted` tidak diedit isinya secara substansial — buat RFC baru untuk perubahan besar.
+
+## Status
+
+| Status | Arti |
+|---|---|
+| Draft | Masih ditulis / didiskusikan |
+| Accepted | Disetujui, siap atau sedang diimplementasi |
+| Implemented | Sudah berjalan di kode |
+| Rejected | Tidak dilanjutkan |
+| Superseded | Diganti oleh RFC lain |
+
+## Daftar RFC
+
+| No | Judul | Status |
+|---|---|---|
+| [0001](0001-ecommerce-foundation.md) | Fondasi Sistem E-commerce | Draft |
+| [0002](0002-server-code-structure.md) | Struktur Kode & Konvensi Server | Accepted |
+| [0003](0003-ui-stack-structure.md) | Stack & Struktur UI | Accepted |
