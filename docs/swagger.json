@@ -2310,6 +2310,57 @@
                 }
             }
         },
+        "/v1/admin/reports/sales": {
+            "get": {
+                "description": "Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Sales report (admin dashboard)",
+                "parameters": [
+                    {
+                        "enum": [
+                            7,
+                            30,
+                            90
+                        ],
+                        "type": "integer",
+                        "description": "Period in days (default 7)",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/SalesReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: days",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/shipping": {
             "get": {
                 "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers the provider can quote.",
@@ -6325,6 +6376,100 @@
                 }
             }
         },
+        "SalesDayResponse": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "description": "Date is the day in WIB.",
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "orders": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "revenue": {
+                    "type": "string",
+                    "example": "350000"
+                }
+            }
+        },
+        "SalesReportResponse": {
+            "type": "object",
+            "properties": {
+                "daily": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SalesDayResponse"
+                    }
+                },
+                "days": {
+                    "type": "integer",
+                    "enum": [
+                        7,
+                        30,
+                        90
+                    ],
+                    "example": 7
+                },
+                "from": {
+                    "description": "From and To bound the period, [from, to), midnight WIB.",
+                    "type": "string"
+                },
+                "period": {
+                    "$ref": "#/definitions/SalesTotalsResponse"
+                },
+                "previous": {
+                    "description": "Previous is the same number of days just before the period.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SalesTotalsResponse"
+                        }
+                    ]
+                },
+                "to": {
+                    "type": "string"
+                },
+                "today": {
+                    "$ref": "#/definitions/SalesTotalsResponse"
+                },
+                "top_products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TopProductResponse"
+                    }
+                },
+                "yesterday": {
+                    "$ref": "#/definitions/SalesTotalsResponse"
+                }
+            }
+        },
+        "SalesTotalsResponse": {
+            "type": "object",
+            "properties": {
+                "average_order": {
+                    "description": "AverageOrder is revenue per order, whole rupiah.",
+                    "type": "string",
+                    "example": "104167"
+                },
+                "items": {
+                    "type": "integer",
+                    "example": 18
+                },
+                "orders": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "revenue": {
+                    "type": "string",
+                    "example": "1250000"
+                }
+            }
+        },
         "ShipOrderRequest": {
             "type": "object",
             "properties": {
@@ -6669,6 +6814,33 @@
             "type": "object",
             "properties": {
                 "data": {}
+            }
+        },
+        "TopProductResponse": {
+            "type": "object",
+            "properties": {
+                "image_url": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Bola Basket"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer",
+                    "example": 7
+                },
+                "revenue": {
+                    "type": "string",
+                    "example": "903000"
+                },
+                "slug": {
+                    "type": "string",
+                    "example": "bola-basket"
+                }
             }
         },
         "UpdateTrackingRequest": {

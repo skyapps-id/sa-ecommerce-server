@@ -1674,6 +1674,71 @@ definitions:
     - name
     - password
     type: object
+  SalesDayResponse:
+    properties:
+      date:
+        description: Date is the day in WIB.
+        example: "2026-12-29"
+        type: string
+      items:
+        example: 4
+        type: integer
+      orders:
+        example: 3
+        type: integer
+      revenue:
+        example: "350000"
+        type: string
+    type: object
+  SalesReportResponse:
+    properties:
+      daily:
+        items:
+          $ref: '#/definitions/SalesDayResponse'
+        type: array
+      days:
+        enum:
+        - 7
+        - 30
+        - 90
+        example: 7
+        type: integer
+      from:
+        description: From and To bound the period, [from, to), midnight WIB.
+        type: string
+      period:
+        $ref: '#/definitions/SalesTotalsResponse'
+      previous:
+        allOf:
+        - $ref: '#/definitions/SalesTotalsResponse'
+        description: Previous is the same number of days just before the period.
+      to:
+        type: string
+      today:
+        $ref: '#/definitions/SalesTotalsResponse'
+      top_products:
+        items:
+          $ref: '#/definitions/TopProductResponse'
+        type: array
+      yesterday:
+        $ref: '#/definitions/SalesTotalsResponse'
+    type: object
+  SalesTotalsResponse:
+    properties:
+      average_order:
+        description: AverageOrder is revenue per order, whole rupiah.
+        example: "104167"
+        type: string
+      items:
+        example: 18
+        type: integer
+      orders:
+        example: 12
+        type: integer
+      revenue:
+        example: "1250000"
+        type: string
+    type: object
   ShipOrderRequest:
     properties:
       note:
@@ -1915,6 +1980,25 @@ definitions:
   SuccessResponse:
     properties:
       data: {}
+    type: object
+  TopProductResponse:
+    properties:
+      image_url:
+        type: string
+      name:
+        example: Bola Basket
+        type: string
+      product_id:
+        type: string
+      quantity:
+        example: 7
+        type: integer
+      revenue:
+        example: "903000"
+        type: string
+      slug:
+        example: bola-basket
+        type: string
     type: object
   UpdateTrackingRequest:
     properties:
@@ -3327,6 +3411,39 @@ paths:
       summary: Update product
       tags:
       - Admin Products
+  /v1/admin/reports/sales:
+    get:
+      description: Sales over the last days, today included. An order counts on the
+        day it was paid (WIB) while it is paid and not cancelled; revenue is what
+        shoppers paid, shipping included.
+      parameters:
+      - description: Period in days (default 7)
+        enum:
+        - 7
+        - 30
+        - 90
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SalesReportResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: days'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Sales report (admin dashboard)
+      tags:
+      - Admin Reports
   /v1/admin/settings/shipping:
     get:
       description: Origin, provider couriers offered, the store's own courier and

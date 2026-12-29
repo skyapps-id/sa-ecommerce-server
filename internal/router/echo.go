@@ -22,6 +22,7 @@ import (
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
+	handlerreport "sa-ecommerce/server/internal/handler/report"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	"sa-ecommerce/server/internal/middleware"
 )
@@ -45,6 +46,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
 	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
 	flashH := handlerflashsale.NewFlashSaleHandler(ctn.FlashSaleUsecase)
+	reportH := handlerreport.NewReportHandler(ctn.ReportUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -171,6 +173,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	flashSales.PUT("/:id", flashH.Update)
 	flashSales.DELETE("/:id", flashH.Delete)
 	admin.GET("/variants", flashH.SearchVariants, signedIn)
+	admin.GET("/reports/sales", reportH.Sales, signedIn)
 
 	adminOrderH := handlerorder.NewAdminOrderHandler(orderH)
 	adminOrders := admin.Group("/orders", signedIn)

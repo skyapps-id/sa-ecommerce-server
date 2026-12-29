@@ -200,7 +200,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: detail pesanan ala marketplace: progres langkah, riwayat status (`history` di API), lokasi ambil di toko, rincian biaya
 - [x] Front: no. resi di detail pesanan + tombol "Pesanan Diterima"
 - [ ] Pelacakan kurir otomatis (webhook Biteship, menunggu key)
-- [ ] Admin: dashboard angka penjualan (ganti placeholder "-"); "Pesanan baru" sudah dari jumlah PAID
+- [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
 
 ## M6 — Hardening & Deploy
 
