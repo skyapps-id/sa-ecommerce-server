@@ -57,6 +57,7 @@ type Deps struct {
 	Loyalty usecase.OrderLoyalty
 	Numbers usecase.OrderNumbers
 	TM      usecase.TransactionManager
+	Events  usecase.OrderEvents
 }
 
 type Usecase struct {
@@ -144,30 +145,13 @@ func (u *Usecase) ListMine(ctx context.Context, f entity.CustomerOrderFilter) ([
 	return out, more, counts, nil
 }
 
-func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess) (*entity.Order, error) {
+func (u *Usecase) Watch(ctx context.Context, orderNo string, access usecase.OrderAccess) (<-chan struct{}, func(), error) {
 	o, err := u.find(ctx, orderNo, access)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	actor := entity.ActorCustomer
-	var actorID *string
-	if access.CustomerID != "" {
-		actorID = &access.CustomerID
-	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		cur, err := u.Orders.Lock(ctx, tx, o.ID)
-		if err != nil {
-			return err
-		}
-		if !entity.CanTransition(cur.Status, entity.OrderCancelled, actor) {
-			return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
-		}
-		return u.close(ctx, tx, cur, entity.OrderCancelled, actor, actorID, "")
-	})
-	if err != nil {
-		return nil, wrap(ctx, "failed to cancel order", err)
-	}
-	return u.Orders.FindByNo(ctx, nil, o.OrderNo)
+	changes, stop := u.Events.Watch(o.ID)
+	return changes, stop, nil
 }
 
 // close ends an unpaid order (EXPIRED or CANCELLED): the reservation goes

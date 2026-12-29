@@ -145,6 +145,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 
 	orders := v1.Group("/orders", middleware.OptionalCustomer(ctn.AuthUsecase))
 	orders.GET("/:order_no", orderH.Get)
+	orders.GET("/:order_no/events", orderH.Events)
 	orders.POST("/:order_no/cancel", orderH.Cancel)
 	orders.POST("/:order_no/pay", orderH.Pay)
 	orders.POST("/:order_no/complete", orderH.Complete)
@@ -213,6 +214,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.PUT("/:order_no/shipment", adminOrderH.UpdateTracking)
 	adminOrders.POST("/:order_no/deliver", adminOrderH.Deliver)
 	adminOrders.POST("/:order_no/cancel", adminOrderH.Cancel)
+	adminOrders.POST("/:order_no/cancel-request/approve", adminOrderH.ApproveCancel)
+	adminOrders.POST("/:order_no/cancel-request/reject", adminOrderH.RejectCancel)
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
 
 	// Store identity and SEO (RFC 0013).

@@ -1,0 +1,196 @@
+package order
+
+import (
+	"context"
+	"strings"
+	"unicode/utf8"
+
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/ports/usecase"
+)
+
+// maxCancelRequests bounds the admin's count of open cancel requests.
+const maxCancelRequests = 100
+
+// Cancelling (RFC 0004 §4). Until the store starts packing, the shopper
+// cancels by themselves; from then on they ask, and the store answers.
+
+func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess, reason string) (*entity.Order, error) {
+	o, err := u.find(ctx, orderNo, access)
+	if err != nil {
+		return nil, err
+	}
+	var actorID *string
+	if access.CustomerID != "" {
+		actorID = &access.CustomerID
+	}
+	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case cur.Status == entity.OrderPendingPayment:
+			return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorCustomer, actorID, "")
+		case cur.CanMove(entity.OrderCancelled, entity.ActorCustomer):
+			reason, err := cleanReason(reason)
+			if err != nil {
+				return err
+			}
+			// Nothing was packed: the items are still on the shelf.
+			return u.cancelPaid(ctx, tx, cur, entity.ActorCustomer, actorID, reason, true)
+		case cur.Status == entity.OrderProcessing:
+			return u.requestCancel(ctx, tx, cur, actorID, reason)
+		}
+		return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
+	})
+	if err != nil {
+		return nil, wrap(ctx, "failed to cancel order", err)
+	}
+	return u.Orders.FindByNo(ctx, nil, o.OrderNo)
+}
+
+// requestCancel asks the store to cancel an order it is packing. Asking again
+// while it waits changes nothing.
+func (u *Usecase) requestCancel(ctx context.Context, tx *gorm.DB, o *entity.Order, actorID *string, reason string) error {
+	if o.CancelWaiting() {
+		return nil
+	}
+	if o.CancelRequest != nil {
+		return apperror.New(apperror.CancelRequestRejected, "the store already refused to cancel this order")
+	}
+	reason, err := cleanReason(reason)
+	if err != nil {
+		return err
+	}
+	if err := u.Orders.SaveCancelRequest(ctx, tx, &entity.CancelRequest{OrderID: o.ID, Status: entity.CancelPending,
+		Reason: reason, CreatedAt: clock.Now()}); err != nil {
+		return err
+	}
+	return u.history(ctx, tx, o.ID, o.Status, o.Status, entity.ActorCustomer, actorID, "cancel requested: "+reason)
+}
+
+func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in usecase.AdminCancelInput) (*entity.Order, error) {
+	reason, err := cleanReason(in.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return u.adminChange(ctx, orderNo, "failed to cancel order", func(tx *gorm.DB, cur *entity.Order) error {
+		if !cur.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
+			return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
+		}
+		if cur.Status.IsPaid() {
+			// An open request is answered by this too.
+			if err := u.decideCancel(ctx, tx, cur, entity.CancelApproved, adminID, ""); err != nil {
+				return err
+			}
+			return u.cancelPaid(ctx, tx, cur, entity.ActorAdmin, &adminID, reason, in.Restock)
+		}
+		if err := u.Orders.SetCancelReason(ctx, tx, cur.ID, reason); err != nil {
+			return err
+		}
+		// Unpaid: the reservation goes back, as when the shopper cancels.
+		return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorAdmin, &adminID, reason)
+	})
+}
+
+func (u *Usecase) ApproveCancel(ctx context.Context, orderNo, adminID string, restock bool) (*entity.Order, error) {
+	return u.adminChange(ctx, orderNo, "failed to approve cancellation", func(tx *gorm.DB, cur *entity.Order) error {
+		if !cur.CancelWaiting() || !cur.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
+			return errNoCancelRequest()
+		}
+		if err := u.decideCancel(ctx, tx, cur, entity.CancelApproved, adminID, ""); err != nil {
+			return err
+		}
+		return u.cancelPaid(ctx, tx, cur, entity.ActorAdmin, &adminID, cur.CancelRequest.Reason, restock)
+	})
+}
+
+func (u *Usecase) RejectCancel(ctx context.Context, orderNo, adminID, answer string) (*entity.Order, error) {
+	answer, err := cleanReason(answer)
+	if err != nil {
+		return nil, err
+	}
+	return u.adminChange(ctx, orderNo, "failed to reject cancellation", func(tx *gorm.DB, cur *entity.Order) error {
+		if !cur.CancelWaiting() {
+			return errNoCancelRequest()
+		}
+		if err := u.decideCancel(ctx, tx, cur, entity.CancelRejected, adminID, answer); err != nil {
+			return err
+		}
+		return u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, "cancel rejected: "+answer)
+	})
+}
+
+// decideCancel answers the order's open request; without one it does nothing.
+func (u *Usecase) decideCancel(ctx context.Context, tx *gorm.DB, o *entity.Order, status, adminID, answer string) error {
+	if !o.CancelWaiting() {
+		return nil
+	}
+	now := clock.Now()
+	r := *o.CancelRequest
+	r.Status, r.Answer, r.DecidedAt, r.DecidedBy = status, answer, &now, &adminID
+	return u.Orders.SaveCancelRequest(ctx, tx, &r)
+}
+
+// cancelPaid cancels a paid, locked order that has not left the store: the
+// money goes back by hand, and the stock only if asked, since a packed item
+// may no longer be sellable.
+func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, actor string, actorID *string, reason string, restock bool) error {
+	if err := u.Orders.SetCancelReason(ctx, tx, o.ID, reason); err != nil {
+		return err
+	}
+	if err := u.setStatus(ctx, tx, o, entity.OrderCancelled); err != nil {
+		return err
+	}
+	if err := u.releaseFlash(ctx, tx, o); err != nil {
+		return err
+	}
+	if restock {
+		if err := u.Stock.Restock(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	if err := u.Orders.MarkNeedsRefund(ctx, tx, o.ID); err != nil {
+		return err
+	}
+	return u.history(ctx, tx, o.ID, o.Status, entity.OrderCancelled, actor, actorID, reason)
+}
+
+// adminChange runs change on the locked order and returns it as the admin sees it.
+func (u *Usecase) adminChange(ctx context.Context, orderNo, failure string, change func(tx *gorm.DB, cur *entity.Order) error) (*entity.Order, error) {
+	o, err := u.AdminGet(ctx, orderNo)
+	if err != nil {
+		return nil, err
+	}
+	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		if err != nil {
+			return err
+		}
+		return change(tx, cur)
+	})
+	if err != nil {
+		return nil, wrap(ctx, failure, err)
+	}
+	return u.AdminGet(ctx, o.OrderNo)
+}
+
+func errNoCancelRequest() error {
+	return apperror.New(apperror.OrderInvalidTransition, "this order has no cancel request waiting")
+}
+
+func cleanReason(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	switch n := utf8.RuneCountInString(s); {
+	case n == 0:
+		return "", invalid("reason", "required")
+	case n > 300:
+		return "", invalid("reason", "max 300 characters")
+	}
+	return s, nil
+}

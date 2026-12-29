@@ -25,6 +25,10 @@ type OrderRepository interface {
 	ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
 	// SaveShipment inserts the order's shipment, or updates it when there is one; assigns s.ID.
 	SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error
+	// SaveCancelRequest inserts the order's cancel request, or updates its answer.
+	SaveCancelRequest(ctx context.Context, tx *gorm.DB, r *entity.CancelRequest) error
+	// CountCancelRequests counts those waiting for an answer, up to limit.
+	CountCancelRequests(ctx context.Context, limit int) (int, error)
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error
 	// ListByCustomer is newest first, with items; hasMore tells if a next page exists.
 	ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, err error)

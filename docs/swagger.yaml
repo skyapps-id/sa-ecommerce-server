@@ -278,6 +278,9 @@ definitions:
     type: object
   AdminOrderListResponse:
     properties:
+      cancel_requests:
+        description: CancelRequests waiting for an answer; 100 means 100 or more.
+        type: integer
       counts:
         additionalProperties:
           type: integer
@@ -303,6 +306,11 @@ definitions:
         type: array
       cancel_reason:
         type: string
+      cancel_request:
+        allOf:
+        - $ref: '#/definitions/CancelRequestResponse'
+        description: 'CancelRequest: the shopper asked to cancel while the order was
+          being packed.'
       cancelled_at:
         type: string
       completed_at:
@@ -346,8 +354,9 @@ definitions:
         description: 'NeedsRefund: money was received that must go back.'
         type: boolean
       next_actions:
-        description: 'NextActions are what the admin may do now: process, ship, deliver,
-          cancel, refund_done, edit_tracking.'
+        description: |-
+          NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;
+          or approve_cancel and reject_cancel while the shopper waits for an answer.
         items:
           type: string
         type: array
@@ -411,6 +420,12 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  ApproveCancelRequest:
+    properties:
+      restock:
+        description: Restock puts the items back on hand.
+        type: boolean
     type: object
   BankReconciliationListResponse:
     properties:
@@ -609,6 +624,32 @@ definitions:
       warehouse_id:
         type: string
       warehouse_name:
+        type: string
+    type: object
+  CancelOrderRequest:
+    properties:
+      reason:
+        description: Reason is required once the order is paid.
+        example: Ingin mengubah alamat
+        maxLength: 300
+        type: string
+    type: object
+  CancelRequestResponse:
+    properties:
+      answer:
+        description: Answer is why the store refused.
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      reason:
+        type: string
+      status:
+        enum:
+        - pending
+        - approved
+        - rejected
         type: string
     type: object
   CartAddRequest:
@@ -2063,6 +2104,11 @@ definitions:
         $ref: '#/definitions/OrderAddressResponse'
       cancel_reason:
         type: string
+      cancel_request:
+        allOf:
+        - $ref: '#/definitions/CancelRequestResponse'
+        description: 'CancelRequest: the shopper asked to cancel while the order was
+          being packed.'
       cancelled_at:
         type: string
       completed_at:
@@ -3800,6 +3846,15 @@ definitions:
     - email
     - name
     - password
+    type: object
+  RejectCancelRequest:
+    properties:
+      reason:
+        example: Paket sudah diserahkan ke kurir
+        maxLength: 300
+        type: string
+    required:
+    - reason
     type: object
   ReportColumnResponse:
     properties:
@@ -6925,6 +6980,10 @@ paths:
         in: query
         name: needs_refund
         type: boolean
+      - description: Only orders whose shopper asked to cancel and waits for an answer
+        in: query
+        name: cancel_requested
+        type: boolean
       - description: Only this customer's orders
         in: query
         name: customer_id
@@ -7040,6 +7099,92 @@ paths:
       summary: Cancel an order (admin)
       tags:
       - Admin Orders
+  /v1/admin/orders/{order_no}/cancel-request/approve:
+    post:
+      consumes:
+      - application/json
+      description: Cancels the order with the shopper's reason and flags it for a
+        refund; the items go back on hand when restock is true.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: What happens to the stock
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ApproveCancelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION: no request waiting'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Approve a shopper's cancel request
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/cancel-request/reject:
+    post:
+      consumes:
+      - application/json
+      description: The order goes on and the shopper reads the reason. They cannot
+        ask again.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Why, shown to the shopper
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RejectCancelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION: no request waiting'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Refuse a shopper's cancel request
+      tags:
+      - Admin Orders
   /v1/admin/orders/{order_no}/deliver:
     post:
       description: SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING →
@@ -7067,7 +7212,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: ORDER_INVALID_TRANSITION
+          description: ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Mark an order delivered
@@ -7190,7 +7335,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: ORDER_INVALID_TRANSITION
+          description: ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Ship an order
@@ -10875,7 +11020,13 @@ paths:
       - Orders
   /v1/orders/{order_no}/cancel:
     post:
-      description: Only while waiting for payment; the stock goes back.
+      consumes:
+      - application/json
+      description: 'Unpaid: cancelled, the stock goes back. Paid but not processed:
+        cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps
+        its status and gets a pending cancel_request for the store to answer; the
+        store may refuse once, and that is final. Later it can no longer be cancelled.
+        reason is required once the order is paid.'
       parameters:
       - description: Order number
         in: path
@@ -10886,6 +11037,11 @@ paths:
         in: header
         name: X-Order-Token
         type: string
+      - description: Why
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/CancelOrderRequest'
       produces:
       - application/json
       responses:
@@ -10898,17 +11054,21 @@ paths:
                 data:
                   $ref: '#/definitions/OrderResponse'
               type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "404":
           description: ORDER_NOT_FOUND
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: ORDER_INVALID_TRANSITION
+          description: ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Cancel an unpaid order
+      summary: Cancel an order, or ask to
       tags:
       - Orders
   /v1/orders/{order_no}/complete:
@@ -10948,6 +11108,38 @@ paths:
       security:
       - BearerAuth: []
       summary: Confirm an order was received
+      tags:
+      - Orders
+  /v1/orders/{order_no}/events:
+    get:
+      description: 'A server-sent event stream: a "change" event each time the order''s
+        status, payment, shipment or cancel request changes. It carries no data; read
+        the order again. The stream ends by itself after half an hour, and the browser
+        reconnects.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: 'event: change'
+          schema:
+            type: string
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Follow an order's changes
       tags:
       - Orders
   /v1/orders/{order_no}/pay:

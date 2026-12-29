@@ -61,6 +61,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 // @Produce json
 // @Param status query []string false "Any of these statuses, comma separated; empty for all" Enums(PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED) collectionFormat(csv)
 // @Param needs_refund query bool false "Only orders waiting for a refund"
+// @Param cancel_requested query bool false "Only orders whose shopper asked to cancel and waits for an answer"
 // @Param customer_id query string false "Only this customer's orders"
 // @Param q query string false "Order number, contact name, email, phone or tracking number"
 // @Param from query string false "Placed on or after this day (YYYY-MM-DD, WIB)"
@@ -85,8 +86,9 @@ func (a *AdminOrderHandler) List(c echo.Context) error {
 	}
 	out, err := a.h.uc.AdminList(c.Request().Context(), entity.AdminOrderFilter{
 		Statuses: request.CSV[entity.OrderStatus](c, "status"), NeedsRefund: c.QueryParam("needs_refund") == "true",
-		CustomerID: c.QueryParam("customer_id"),
-		Query:      c.QueryParam("q"), From: from, To: to, Page: page, Limit: limit,
+		CancelRequested: c.QueryParam("cancel_requested") == "true",
+		CustomerID:      c.QueryParam("customer_id"),
+		Query:           c.QueryParam("q"), From: from, To: to, Page: page, Limit: limit,
 	})
 	if err != nil {
 		return err
@@ -136,7 +138,7 @@ func (a *AdminOrderHandler) Process(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
 // @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: tracking_no"
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING"
 // @Router /v1/admin/orders/{order_no}/ship [post]
 func (a *AdminOrderHandler) Ship(c echo.Context) error {
 	var req model.ShipOrderRequest
@@ -182,7 +184,7 @@ func (a *AdminOrderHandler) UpdateTracking(c echo.Context) error {
 // @Param order_no path string true "Order number"
 // @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING"
 // @Router /v1/admin/orders/{order_no}/deliver [post]
 func (a *AdminOrderHandler) Deliver(c echo.Context) error {
 	o, err := a.h.uc.Deliver(c.Request().Context(), c.Param("order_no"), adminID(c))
@@ -211,6 +213,53 @@ func (a *AdminOrderHandler) Cancel(c echo.Context) error {
 	}
 	o, err := a.h.uc.AdminCancel(c.Request().Context(), c.Param("order_no"), adminID(c),
 		usecase.AdminCancelInput{Reason: req.Reason, Restock: req.Restock})
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Approve a shopper's cancel request
+// @Description Cancels the order with the shopper's reason and flags it for a refund; the items go back on hand when restock is true.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.ApproveCancelRequest true "What happens to the stock"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no request waiting"
+// @Router /v1/admin/orders/{order_no}/cancel-request/approve [post]
+func (a *AdminOrderHandler) ApproveCancel(c echo.Context) error {
+	var req model.ApproveCancelRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.ApproveCancel(c.Request().Context(), c.Param("order_no"), adminID(c), req.Restock)
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Refuse a shopper's cancel request
+// @Description The order goes on and the shopper reads the reason. They cannot ask again.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.RejectCancelRequest true "Why, shown to the shopper"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: reason"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no request waiting"
+// @Router /v1/admin/orders/{order_no}/cancel-request/reject [post]
+func (a *AdminOrderHandler) RejectCancel(c echo.Context) error {
+	var req model.RejectCancelRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.RejectCancel(c.Request().Context(), c.Param("order_no"), adminID(c), req.Reason)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,9 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	go runOrderWorker(workerCtx, ctn)
+	// Ends with ctx, before Shutdown waits for open requests: that closes the
+	// order pages' event streams.
+	go ctn.OrderEvents.Run(workerCtx)
 
 	addr := ":" + cfg.ServerPort
 	logger.Info("server starting", "app", cfg.AppName, "addr", addr)

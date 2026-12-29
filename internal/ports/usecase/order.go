@@ -76,6 +76,16 @@ type AdminOrderList struct {
 	// Counts has every status, whatever the filter.
 	Counts      map[entity.OrderStatus]int
 	NeedsRefund int
+	// CancelRequests waiting for an answer, at most 100.
+	CancelRequests int
+}
+
+// OrderEvents tells who watches an order that something about it changed.
+type OrderEvents interface {
+	// Watch delivers a signal after every change to the order; changes in quick
+	// succession may share one. The channel closes when the server stops. Call
+	// stop when done.
+	Watch(orderID string) (changes <-chan struct{}, stop func())
 }
 
 type OrderUsecase interface {
@@ -89,8 +99,13 @@ type OrderUsecase interface {
 	AccessToken(order *entity.Order) string
 	// ListMine lists a customer's orders under a tab, newest first, with the count of every tab.
 	ListMine(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, counts map[entity.OrderTab]int, err error)
-	// Cancel releases the stock of an order that is still unpaid.
-	Cancel(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+	// Watch checks access, then follows the order's changes (see OrderEvents).
+	Watch(ctx context.Context, orderNo string, access OrderAccess) (changes <-chan struct{}, stop func(), err error)
+	// Cancel is the shopper's: an unpaid order is cancelled at once, and so is a
+	// paid one the store has not started on (its money must go back). While it
+	// is being packed this only asks: the order gets a pending CancelRequest.
+	// reason is required once the order is paid.
+	Cancel(ctx context.Context, orderNo string, access OrderAccess, reason string) (*entity.Order, error)
 	// Pay returns the open payment attempt, starting a new one when there is
 	// none or the shopper picked another method (empty: keep the current one).
 	Pay(ctx context.Context, orderNo string, access OrderAccess, method, locale string) (*entity.Payment, error)
@@ -125,6 +140,10 @@ type OrderUsecase interface {
 	// AdminCancel cancels an unpaid order (stock released) or a paid one
 	// (flagged for a refund, stock back on hand if asked).
 	AdminCancel(ctx context.Context, orderNo, adminID string, in AdminCancelInput) (*entity.Order, error)
+	// ApproveCancel cancels the order as its shopper asked; restock puts the items back on hand.
+	ApproveCancel(ctx context.Context, orderNo, adminID string, restock bool) (*entity.Order, error)
+	// RejectCancel refuses, telling the shopper why; the order goes on.
+	RejectCancel(ctx context.Context, orderNo, adminID, answer string) (*entity.Order, error)
 	// RefundDone books the money that went back (RFC 0012 §6) and clears the refund flag.
 	RefundDone(ctx context.Context, orderNo, adminID string, in entity.OrderRefundInput) (*entity.Order, error)
 

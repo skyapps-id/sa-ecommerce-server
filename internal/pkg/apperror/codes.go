@@ -56,6 +56,8 @@ const (
 	ShippingUnavailable     = "SHIPPING_UNAVAILABLE"
 	OrderNotFound           = "ORDER_NOT_FOUND"
 	OrderInvalidTransition  = "ORDER_INVALID_TRANSITION"
+	CancelRequestPending    = "CANCEL_REQUEST_PENDING"
+	CancelRequestRejected   = "CANCEL_REQUEST_REJECTED"
 	OrderExpired            = "ORDER_EXPIRED"
 	IdempotencyConflict     = "IDEMPOTENCY_CONFLICT"
 	PaymentUnavailable      = "PAYMENT_UNAVAILABLE"
@@ -183,6 +185,8 @@ var codeMap = map[string]int{
 	ShippingUnavailable:     http.StatusConflict,
 	OrderNotFound:           http.StatusNotFound,
 	OrderInvalidTransition:  http.StatusConflict,
+	CancelRequestPending:    http.StatusConflict,
+	CancelRequestRejected:   http.StatusConflict,
 	OrderExpired:            http.StatusConflict,
 	IdempotencyConflict:     http.StatusConflict,
 	PaymentUnavailable:      http.StatusServiceUnavailable,

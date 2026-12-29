@@ -216,6 +216,8 @@ Terakhir diperbarui: 2026-12-29
 - [x] Migrasi `shipments` + waktu tiap langkah di `orders`
 - [x] Admin API: daftar & detail pesanan, proses, kirim (resi), koreksi resi, diterima/diambil, batal (alasan, kembalikan stok), refund selesai
 - [x] Worker otomatis COMPLETED setelah 3 hari
+- [x] Batal setelah diproses butuh persetujuan penjual (ajukan, setujui, tolak); sebelum diproses pembeli batal sendiri
+- [x] Halaman pesanan berubah langsung lewat SSE (PostgreSQL LISTEN/NOTIFY)
 - [x] Pembeli: "Pesanan Diterima" (`POST /v1/orders/:order_no/complete`)
 - [x] Admin UI: daftar pesanan (filter status + jumlah, cari, tanggal; kartu di HP), detail, aksi status, daftar "perlu refund"
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
@@ -228,7 +230,7 @@ Terakhir diperbarui: 2026-12-29
 ## M6 — Hardening & Deploy
 
 - [ ] CORS dibatasi ke origin admin & front di produksi
-- [ ] Rate limit checkout & webhook
+- [ ] Rate limit checkout & webhook, batas stream SSE per pengunjung
 - [ ] Monitoring & alert (error rate, webhook gagal, worker macet)
 - [ ] Backup database
 - [ ] Deploy server, front, admin

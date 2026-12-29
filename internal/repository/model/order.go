@@ -95,6 +95,28 @@ func (m *Order) ToEntity() *entity.Order {
 	}
 }
 
+type OrderCancelRequest struct {
+	OrderID   string `gorm:"primaryKey"`
+	Status    string
+	Reason    string
+	Answer    string
+	CreatedAt time.Time
+	DecidedAt *time.Time
+	DecidedBy *string
+}
+
+func (OrderCancelRequest) TableName() string { return "order_cancel_requests" }
+
+func ToOrderCancelRequestModel(c *entity.CancelRequest) *OrderCancelRequest {
+	return &OrderCancelRequest{OrderID: c.OrderID, Status: c.Status, Reason: c.Reason, Answer: c.Answer,
+		CreatedAt: c.CreatedAt, DecidedAt: c.DecidedAt, DecidedBy: c.DecidedBy}
+}
+
+func (m *OrderCancelRequest) ToEntity() *entity.CancelRequest {
+	return &entity.CancelRequest{OrderID: m.OrderID, Status: m.Status, Reason: m.Reason, Answer: m.Answer,
+		CreatedAt: m.CreatedAt, DecidedAt: m.DecidedAt, DecidedBy: m.DecidedBy}
+}
+
 type OrderItem struct {
 	ID           string `gorm:"primaryKey"`
 	OrderID      string

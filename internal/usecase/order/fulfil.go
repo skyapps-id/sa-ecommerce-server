@@ -54,7 +54,12 @@ func (u *Usecase) AdminList(ctx context.Context, f entity.AdminOrderFilter) (*us
 	if err != nil {
 		return nil, internal(ctx, "failed to count orders", err)
 	}
-	return &usecase.AdminOrderList{Orders: list, HasMore: more, Counts: counts, NeedsRefund: refund}, nil
+	requests, err := u.Orders.CountCancelRequests(ctx, maxCancelRequests)
+	if err != nil {
+		return nil, internal(ctx, "failed to count cancel requests", err)
+	}
+	return &usecase.AdminOrderList{Orders: list, HasMore: more, Counts: counts, NeedsRefund: refund,
+		CancelRequests: requests}, nil
 }
 
 func (u *Usecase) AdminGet(ctx context.Context, orderNo string) (*entity.Order, error) {
@@ -128,57 +133,6 @@ func (u *Usecase) UpdateTracking(ctx context.Context, orderNo, adminID, tracking
 
 func (u *Usecase) Deliver(ctx context.Context, orderNo, adminID string) (*entity.Order, error) {
 	return u.adminMove(ctx, orderNo, adminID, entity.OrderDelivered, "", nil)
-}
-
-func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in usecase.AdminCancelInput) (*entity.Order, error) {
-	reason := strings.TrimSpace(in.Reason)
-	switch n := utf8.RuneCountInString(reason); {
-	case n == 0:
-		return nil, invalid("reason", "required")
-	case n > 300:
-		return nil, invalid("reason", "max 300 characters")
-	}
-	o, err := u.AdminGet(ctx, orderNo)
-	if err != nil {
-		return nil, err
-	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		cur, err := u.Orders.Lock(ctx, tx, o.ID)
-		if err != nil {
-			return err
-		}
-		if !cur.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
-			return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
-		}
-		if err := u.Orders.SetCancelReason(ctx, tx, cur.ID, reason); err != nil {
-			return err
-		}
-		if !cur.Status.IsPaid() {
-			// Unpaid: the reservation goes back, as when the shopper cancels.
-			return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorAdmin, &adminID, reason)
-		}
-		// Paid: the money goes back by hand (RFC 0004 §4); the stock only if asked,
-		// since a returned item may not be sellable.
-		if err := u.setStatus(ctx, tx, cur, entity.OrderCancelled); err != nil {
-			return err
-		}
-		if err := u.releaseFlash(ctx, tx, cur); err != nil {
-			return err
-		}
-		if in.Restock {
-			if err := u.Stock.Restock(ctx, tx, cur); err != nil {
-				return err
-			}
-		}
-		if err := u.Orders.MarkNeedsRefund(ctx, tx, cur.ID); err != nil {
-			return err
-		}
-		return u.history(ctx, tx, cur.ID, cur.Status, entity.OrderCancelled, entity.ActorAdmin, &adminID, reason)
-	})
-	if err != nil {
-		return nil, wrap(ctx, "failed to cancel order", err)
-	}
-	return u.AdminGet(ctx, o.OrderNo)
 }
 
 // RefundDone books the money that went back and clears the refund flag.
@@ -312,6 +266,9 @@ func (u *Usecase) adminMove(ctx context.Context, orderNo, adminID string, to ent
 		}
 		if !cur.CanMove(to, entity.ActorAdmin) {
 			return apperror.New(apperror.OrderInvalidTransition, "this order cannot go from "+string(cur.Status)+" to "+string(to))
+		}
+		if cur.CancelWaiting() {
+			return apperror.New(apperror.CancelRequestPending, "answer the shopper's cancel request first")
 		}
 		if before != nil {
 			if err := before(tx, cur); err != nil {

@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/config"
+	"sa-ecommerce/server/internal/driver"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
@@ -89,6 +90,8 @@ type Container struct {
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
+	// OrderEvents must be run (Run) for order pages to hear about changes.
+	OrderEvents *driver.OrderEvents
 }
 
 // New wires everything; it fails on an unknown provider name, and outside
@@ -141,6 +144,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
+	events := driver.NewOrderEvents(cfg.DatabaseURL())
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:   repoorder.NewRepository(db),
 		Payments: repopayment.NewRepository(db),
@@ -154,6 +158,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Loyalty:  loyaltyUC,
 		Numbers:  orderNumbers,
 		TM:       tm,
+		Events:   events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
 	return &Container{
@@ -181,6 +186,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),
 		OrderNumberUsecase: orderNumbers,
 		PaymentSandbox:     sandboxGW,
+		OrderEvents:        events,
 	}, nil
 }
 

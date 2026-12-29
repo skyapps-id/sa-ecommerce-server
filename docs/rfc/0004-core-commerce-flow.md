@@ -186,12 +186,36 @@ PENDING_PAYMENT ──► PAID ──► PROCESSING ──► SHIPPED ──► 
 | PENDING_PAYMENT | EXPIRED | sistem (worker/webhook) | Reservasi dilepas |
 | PENDING_PAYMENT | CANCELLED | customer/admin | Reservasi dilepas, transaksi Midtrans dibatalkan |
 | PAID | PROCESSING | admin | — |
+| PAID | CANCELLED | customer | Alasan wajib, `needs_refund`, stok selalu dikembalikan (belum dikemas) |
 | PAID, PROCESSING | CANCELLED | admin | Refund manual, stok dikembalikan opsional |
+| PROCESSING | *(tetap)* | customer | Hanya **mengajukan** batal; penjual menyetujui (→ CANCELLED) atau menolak |
 | PROCESSING | SHIPPED | admin (input resi) | Buat `shipments`, `shipped_at` |
 | SHIPPED | DELIVERED | admin | `delivered_at` |
 | DELIVERED | COMPLETED | sistem (3 hari) / customer | `completed_at`, poin loyalty untuk pelanggan berakun ([RFC 0015](0015-customers-loyalty.md)) |
 
 Transisi di luar tabel ini ditolak dengan `409 ORDER_INVALID_TRANSITION`. Aturan transisi ditulis sebagai fungsi murni di `entity` dan wajib punya unit test. Update status memakai `WHERE status = <status lama>` agar dua proses tidak bisa mengubah pesanan yang sama bersamaan.
+
+### Pembatalan yang butuh persetujuan penjual
+
+Begitu pesanan diproses (PROCESSING, mulai dikemas), pembeli tidak bisa membatalkan sendiri (2026-12-29):
+
+- `POST /v1/orders/:order_no/cancel` (`{reason}`) dipakai untuk semua keadaan. PENDING_PAYMENT dan PAID langsung CANCELLED. PROCESSING membuat baris `pending` di `order_cancel_requests` dan status pesanan tidak berubah. Jadi kalau admin memproses pesanan tepat saat pembeli menekan batal, hasilnya pengajuan, bukan pembatalan.
+- **Satu pengajuan per pesanan** (`order_id` = primary key). Penolakan bersifat final: pengajuan berikutnya dijawab `CANCEL_REQUEST_REJECTED`.
+- Selama pengajuan menunggu, pesanan tidak bisa dikirim atau diserahkan (`CANCEL_REQUEST_PENDING`), dan `next_actions` hanya berisi `approve_cancel` dan `reject_cancel`.
+- Admin: `POST /v1/admin/orders/:order_no/cancel-request/approve` (`{restock}`) membatalkan dengan alasan pembeli dan menandai `needs_refund`; `…/reject` (`{reason}`) melanjutkan pesanan, alasannya dibaca pembeli. Batal biasa oleh admin ikut menutup pengajuan yang terbuka.
+- Daftar pesanan admin punya filter `cancel_requested` dan jumlah `cancel_requests`, dihitung dari partial index `pending` dengan batas 100, bukan dari seluruh tabel.
+- Tidak ada persetujuan otomatis: pengajuan menunggu sampai penjual menjawab.
+
+### Perubahan status langsung (SSE)
+
+Halaman pesanan mendengarkan `GET /v1/orders/:order_no/events` (server-sent events), menggantikan pengecekan tiap 5 detik (2026-12-29):
+
+- **Sumber:** trigger di `orders` (status, `needs_refund`), `payments`, `shipments`, dan `order_cancel_requests` memanggil `pg_notify('order_events', order_id)`. PostgreSQL mengirimnya saat transaksi commit, jadi semua jalur kode tercakup dan perubahan yang di-rollback tidak pernah terkirim.
+- **Server:** satu koneksi `LISTEN` per proses (`driver.OrderEvents`), di luar pool, melayani semua halaman yang terbuka. Aman untuk beberapa instance tanpa Redis. Kalau koneksinya putus, server menyambung lagi dan menyuruh semua halaman membaca ulang.
+- **Isi:** event `change` tanpa data. Halaman membaca ulang pesanan lewat jalur biasa, jadi aturan akses hanya ada di satu tempat. Ada ping tiap 25 detik, dan stream ditutup setelah 30 menit supaya akses diperiksa lagi saat browser menyambung ulang.
+- **Front:** `/api/orders/[no]/events` meneruskan stream, karena hanya server front yang memegang sesi dan token pesanan guest. Halaman membaca ulang setiap kali stream terbuka, untuk perubahan yang terjadi sebelum tersambung.
+- **Tab tersembunyi melepas stream-nya**, karena browser membatasi 6 koneksi per situs di HTTP/1.1. Saat stream mati, halaman memeriksa tiap 30 detik. Pesanan COMPLETED dan CANCELLED tidak membuka stream.
+- **Deploy:** proxy tidak boleh menahan stream (`X-Accel-Buffering: no` sudah dikirim untuk nginx), dan batas waktunya harus di atas 25 detik.
 
 ### Worker
 
@@ -250,7 +274,8 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 | POST | `/v1/checkout/orders` | Buat pesanan, header `Idempotency-Key` |
 | GET | `/v1/orders/:order_no` | Guest: `?token=`, customer: dari sesi |
 | POST | `/v1/orders/:order_no/payment` | Buat ulang transaksi bayar kalau yang lama gagal |
-| POST | `/v1/orders/:order_no/cancel` | Hanya saat PENDING_PAYMENT |
+| POST | `/v1/orders/:order_no/cancel` | `{reason}`; langsung batal sebelum PROCESSING, saat PROCESSING menjadi pengajuan |
+| GET | `/v1/orders/:order_no/events` | Stream perubahan pesanan (SSE) |
 | POST | `/v1/payments/midtrans/notifications` | Webhook, tanpa auth, diverifikasi signature |
 
 ### Admin
@@ -315,7 +340,7 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
   - `POST /v1/checkout/orders` dan `POST /v1/orders/:order_no/pay` menerima `payment_method`. VA dan QRIS menghasilkan kode (nomor VA atau teks QR) yang disimpan di tabel `payment_codes` dan dikirim di `order.payment.code` + `code_kind` selama masih bisa dibayar. E-wallet dan kartu tetap lewat `redirect_url`.
   - Kalau `payment_method` kosong, pesanan tetap dibuat dan halaman pesanan meminta pembeli memilih metode.
   - Ganti metode membuat percobaan baru dan menutup yang lama, jadi hanya satu kode yang berlaku. Uang yang telanjur masuk ke kode lama tetap diterima, atau ditandai `needs_refund`.
-  - Halaman pesanan memeriksa status tiap 5 detik selama tabnya terlihat, dan langsung saat pembeli kembali ke tab itu.
+  - Halaman pesanan berubah sendiri begitu pembayaran masuk (lihat §4, "Perubahan status langsung").
   - Sandbox: `GET /v1/sandbox/payments` adalah simulator tempat kode dimasukkan, lalu dibayar, digagalkan, atau dibuat kedaluwarsa. Nomor VA-nya berawalan `99` dan teks QR-nya bukan QRIS asli, jadi tidak bisa dibayar sungguhan. `/v1/sandbox/payments/:invoice` hanya untuk e-wallet dan kartu.
 - **Belum dikerjakan:** adapter DOKU dan Biteship (menunggu key), simulasi status pengiriman lewat webhook kurir (M5), email konfirmasi, dan pembersihan keranjang guest.
 

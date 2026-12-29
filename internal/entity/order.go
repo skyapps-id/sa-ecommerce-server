@@ -36,12 +36,14 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 	},
 	OrderPaid: {
 		OrderProcessing: {ActorAdmin},
-		OrderCancelled:  {ActorAdmin},
+		// Not being packed yet: the shopper may still cancel by themselves.
+		OrderCancelled: {ActorCustomer, ActorAdmin},
 	},
 	OrderProcessing: {
 		OrderShipped: {ActorAdmin},
 		// Only a pick-up order: the shopper collected it (see CanMove).
 		OrderDelivered: {ActorAdmin},
+		// The shopper can only ask for it (see CancelRequest).
 		OrderCancelled: {ActorAdmin},
 	},
 	OrderShipped: {
@@ -162,10 +164,38 @@ type Order struct {
 	Shipment *Shipment
 	// Payment is the latest payment attempt, when loaded.
 	Payment *Payment
+	// CancelRequest is the shopper's wish to cancel while it was being packed.
+	CancelRequest *CancelRequest
 	// History is every status change, oldest first, when loaded.
 	History []OrderStatusHistory
 	// Money is what it received and gave back; only loaded for the admin.
 	Money *OrderMoney
+}
+
+// Cancel request statuses.
+const (
+	CancelPending  = "pending"
+	CancelApproved = "approved"
+	CancelRejected = "rejected"
+)
+
+// CancelRequest is a shopper asking to cancel an order that is already being
+// packed: the store approves or refuses, once (RFC 0004 §4).
+type CancelRequest struct {
+	OrderID string
+	Status  string
+	Reason  string
+	// Answer is why the store refused.
+	Answer    string
+	CreatedAt time.Time
+	DecidedAt *time.Time
+	DecidedBy *string
+}
+
+// CancelWaiting: the shopper asked to cancel and the store has not answered,
+// so the order must not leave the store yet.
+func (o *Order) CancelWaiting() bool {
+	return o.CancelRequest != nil && o.CancelRequest.Status == CancelPending
 }
 
 // OrderItem copies the product as it was sold, so later catalog edits do not change it.
@@ -338,6 +368,8 @@ type AdminOrderFilter struct {
 	Statuses []OrderStatus
 	// NeedsRefund lists only orders flagged for a refund.
 	NeedsRefund bool
+	// CancelRequested lists only orders whose shopper waits for an answer.
+	CancelRequested bool
 	// CustomerID keeps one account's orders; empty keeps all.
 	CustomerID string
 	// Query matches the order number, contact name, email or phone.

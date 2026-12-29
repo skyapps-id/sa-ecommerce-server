@@ -95,6 +95,9 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if err := r.loadShipments(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
+	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
+		return nil, err
+	}
 	if lock {
 		// Locked to change it: the history is not needed.
 		return o, nil
@@ -149,6 +152,43 @@ func (r *Repository) loadShipments(db *gorm.DB, orders []*entity.Order) error {
 		byID[rows[i].OrderID].Shipment = rows[i].ToEntity()
 	}
 	return nil
+}
+
+func (r *Repository) loadCancelRequests(db *gorm.DB, orders []*entity.Order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	ids := make([]string, len(orders))
+	byID := make(map[string]*entity.Order, len(orders))
+	for i, o := range orders {
+		ids[i] = o.ID
+		byID[o.ID] = o
+	}
+	var rows []model.OrderCancelRequest
+	if err := db.Where("order_id IN ?", ids).Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		byID[rows[i].OrderID].CancelRequest = rows[i].ToEntity()
+	}
+	return nil
+}
+
+func (r *Repository) SaveCancelRequest(ctx context.Context, tx *gorm.DB, c *entity.CancelRequest) error {
+	return tx.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "order_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"status", "answer", "decided_at", "decided_by"}),
+	}).Create(model.ToOrderCancelRequestModel(c)).Error
+}
+
+func (r *Repository) CountCancelRequests(ctx context.Context, limit int) (int, error) {
+	var n int
+	// Bounded, and served by the index of pending requests alone.
+	err := r.db.WithContext(ctx).Raw(`
+SELECT count(*) FROM (
+	SELECT 1 FROM order_cancel_requests WHERE status = 'pending' LIMIT ?
+) x`, limit).Scan(&n).Error
+	return n, err
 }
 
 func (r *Repository) SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error {
@@ -255,7 +295,10 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 		out[i] = *rows[i].ToEntity()
 		ptrs[i] = &out[i]
 	}
-	return out, hasMore, r.loadItems(db, ptrs)
+	if err := r.loadItems(db, ptrs); err != nil {
+		return nil, false, err
+	}
+	return out, hasMore, r.loadCancelRequests(db, ptrs)
 }
 
 func (r *Repository) CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error) {
@@ -289,6 +332,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if f.NeedsRefund {
 		q = q.Where("needs_refund")
 	}
+	if f.CancelRequested {
+		q = q.Where("id IN (SELECT order_id FROM order_cancel_requests WHERE status = 'pending')")
+	}
 	if f.CustomerID != "" {
 		q = q.Where("customer_id = ?", f.CustomerID)
 	}
@@ -319,6 +365,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 		ptrs[i] = &out[i]
 	}
 	if err := r.loadItems(db, ptrs); err != nil {
+		return nil, false, err
+	}
+	if err := r.loadCancelRequests(db, ptrs); err != nil {
 		return nil, false, err
 	}
 	return out, hasMore, r.loadShipments(db, ptrs)

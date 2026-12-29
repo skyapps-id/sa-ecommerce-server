@@ -65,19 +65,46 @@ func (h *OrderHandler) Get(c echo.Context) error {
 	return reply(c, out)
 }
 
-// @Summary Cancel an unpaid order
-// @Description Only while waiting for payment; the stock goes back.
+// @Summary Follow an order's changes
+// @Description A server-sent event stream: a "change" event each time the order's status, payment, shipment or cancel request changes. It carries no data; read the order again. The stream ends by itself after half an hour, and the browser reconnects.
 // @Tags Orders
+// @Produce text/event-stream
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Success 200 {string} string "event: change"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Router /v1/orders/{order_no}/events [get]
+func (h *OrderHandler) Events(c echo.Context) error {
+	ctx := c.Request().Context()
+	changes, stop, err := h.uc.Watch(ctx, c.Param("order_no"), access(c))
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return streamChanges(c, changes)
+}
+
+// @Summary Cancel an order, or ask to
+// @Description Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason is required once the order is paid.
+// @Tags Orders
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param order_no path string true "Order number"
 // @Param X-Order-Token header string false "The order's access token (guest)"
+// @Param body body model.CancelOrderRequest false "Why"
 // @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: reason"
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED"
 // @Router /v1/orders/{order_no}/cancel [post]
 func (h *OrderHandler) Cancel(c echo.Context) error {
-	o, err := h.uc.Cancel(c.Request().Context(), c.Param("order_no"), access(c))
+	var req model.CancelOrderRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := h.uc.Cancel(c.Request().Context(), c.Param("order_no"), access(c), req.Reason)
 	if err != nil {
 		return err
 	}

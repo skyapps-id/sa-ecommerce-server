@@ -240,6 +240,12 @@ func (f fakeOrders) SetCancelReason(_ context.Context, _ *gorm.DB, id, reason st
 	f.w.orders[id].CancelReason = reason
 	return nil
 }
+func (f fakeOrders) SaveCancelRequest(_ context.Context, _ *gorm.DB, r *entity.CancelRequest) error {
+	cp := *r
+	f.w.orders[r.OrderID].CancelRequest = &cp
+	return nil
+}
+func (f fakeOrders) CountCancelRequests(context.Context, int) (int, error) { return 0, nil }
 func (f fakeOrders) ClearNeedsRefund(_ context.Context, _ *gorm.DB, id string) error {
 	f.w.orders[id].NeedsRefund = false
 	return nil
@@ -718,13 +724,13 @@ func TestExpiryReleasesAndLatePayment(t *testing.T) {
 func TestLatePaymentWithoutStockNeedsRefund(t *testing.T) {
 	f := newFixture(t)
 	o := f.place("key-0000000000000006").Order
-	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}); err != nil {
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if f.w.variants[f.v2].StockReserved != 0 {
 		t.Fatal("cancel did not release")
 	}
-	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}); codeOf(err) != apperror.OrderInvalidTransition {
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, ""); codeOf(err) != apperror.OrderInvalidTransition {
 		t.Fatalf("cancel twice: %v", err)
 	}
 	// The shopper had already paid at the provider: flag it, keep it cancelled.

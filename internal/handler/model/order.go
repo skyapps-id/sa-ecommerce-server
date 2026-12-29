@@ -207,6 +207,17 @@ type OrderResponse struct {
 	History []OrderHistoryResponse `json:"history"`
 	// Pickup is where to collect a pick-up order (the store's current details); only on the order page.
 	Pickup *PickupResponse `json:"pickup"`
+	// CancelRequest: the shopper asked to cancel while the order was being packed.
+	CancelRequest *CancelRequestResponse `json:"cancel_request"`
+}
+
+type CancelRequestResponse struct {
+	Status string `json:"status" enums:"pending,approved,rejected"`
+	Reason string `json:"reason"`
+	// Answer is why the store refused.
+	Answer    string     `json:"answer"`
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at"`
 }
 
 // WithPickup adds where to collect a pick-up order.
@@ -249,6 +260,10 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,
 			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo}
 	}
+	if r := o.CancelRequest; r != nil {
+		out.CancelRequest = &CancelRequestResponse{Status: r.Status, Reason: r.Reason, Answer: r.Answer,
+			CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt}
+	}
 	for _, h := range o.History {
 		// Notes that do not change the status (refunds, tracking edits) stay internal.
 		if h.FromStatus != nil && *h.FromStatus == h.ToStatus {
@@ -288,6 +303,11 @@ type PlaceOrderResponse struct {
 	// RedirectURL is the payment page; empty when the order page has the code to
 	// pay with, or still has to ask for a method.
 	RedirectURL string `json:"redirect_url"`
+}
+
+type CancelOrderRequest struct {
+	// Reason is required once the order is paid.
+	Reason string `json:"reason" validate:"max=300" example:"Ingin mengubah alamat"`
 }
 
 type PayOrderRequest struct {
@@ -360,7 +380,8 @@ type AdminOrderResponse struct {
 	// NeedsRefund: money was received that must go back.
 	NeedsRefund  bool                        `json:"needs_refund"`
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
-	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking.
+	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;
+	// or approve_cancel and reject_cancel while the shopper waits for an answer.
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
 	Money *OrderMoneyResponse `json:"money"`
@@ -374,9 +395,15 @@ const (
 	ActionCancel       = "cancel"
 	ActionRefundDone   = "refund_done"
 	ActionEditTracking = "edit_tracking"
+
+	ActionApproveCancel = "approve_cancel"
+	ActionRejectCancel  = "reject_cancel"
 )
 
 func nextActions(o *entity.Order) []string {
+	if o.CancelWaiting() {
+		return []string{ActionApproveCancel, ActionRejectCancel}
+	}
 	out := []string{}
 	if o.CanMove(entity.OrderProcessing, entity.ActorAdmin) {
 		out = append(out, ActionProcess)
@@ -422,12 +449,14 @@ type AdminOrderListResponse struct {
 	Counts map[string]int `json:"counts"`
 	// NeedsRefund counts orders waiting for a refund.
 	NeedsRefund int `json:"needs_refund"`
+	// CancelRequests waiting for an answer; 100 means 100 or more.
+	CancelRequests int `json:"cancel_requests"`
 }
 
 func ToAdminOrderListResponse(r *usecase.AdminOrderList, page, limit int) AdminOrderListResponse {
 	out := AdminOrderListResponse{List: make([]AdminOrderResponse, len(r.Orders)),
 		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
-		Counts:     map[string]int{}, NeedsRefund: r.NeedsRefund}
+		Counts:     map[string]int{}, NeedsRefund: r.NeedsRefund, CancelRequests: r.CancelRequests}
 	for s, n := range r.Counts {
 		out.Counts[string(s)] = n
 	}
@@ -451,6 +480,15 @@ type AdminCancelOrderRequest struct {
 	Reason string `json:"reason" validate:"required,max=300" example:"Stok rusak"`
 	// Restock puts a paid order's items back on hand.
 	Restock bool `json:"restock"`
+}
+
+type ApproveCancelRequest struct {
+	// Restock puts the items back on hand.
+	Restock bool `json:"restock"`
+}
+
+type RejectCancelRequest struct {
+	Reason string `json:"reason" validate:"required,max=300" example:"Paket sudah diserahkan ke kurir"`
 }
 
 type RefundDoneRequest struct {

@@ -3342,6 +3342,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only orders whose shopper asked to cancel and waits for an answer",
+                        "name": "cancel_requested",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Only this customer's orders",
                         "name": "customer_id",
@@ -3523,6 +3529,142 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/orders/{order_no}/cancel-request/approve": {
+            "post": {
+                "description": "Cancels the order with the shopper's reason and flags it for a refund; the items go back on hand when restock is true.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Approve a shopper's cancel request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What happens to the stock",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApproveCancelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION: no request waiting",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/cancel-request/reject": {
+            "post": {
+                "description": "The order goes on and the shopper reads the reason. They cannot ask again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Refuse a shopper's cancel request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why, shown to the shopper",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RejectCancelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION: no request waiting",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders/{order_no}/deliver": {
             "post": {
                 "description": "SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED). It completes by itself after 3 days.",
@@ -3568,7 +3710,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "ORDER_INVALID_TRANSITION",
+                        "description": "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -3763,7 +3905,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "ORDER_INVALID_TRANSITION",
+                        "description": "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_PENDING",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -9744,14 +9886,17 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only while waiting for payment; the stock goes back.",
+                "description": "Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason is required once the order is paid.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Orders"
                 ],
-                "summary": "Cancel an unpaid order",
+                "summary": "Cancel an order, or ask to",
                 "parameters": [
                     {
                         "type": "string",
@@ -9765,6 +9910,14 @@ const docTemplate = `{
                         "description": "The order's access token (guest)",
                         "name": "X-Order-Token",
                         "in": "header"
+                    },
+                    {
+                        "description": "Why",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/CancelOrderRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -9786,6 +9939,12 @@ const docTemplate = `{
                             ]
                         }
                     },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "ORDER_NOT_FOUND",
                         "schema": {
@@ -9793,7 +9952,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "ORDER_INVALID_TRANSITION",
+                        "description": "ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -9858,6 +10017,52 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}/events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A server-sent event stream: a \"change\" event each time the order's status, payment, shipment or cancel request changes. It carries no data; read the order again. The stream ends by itself after half an hour, and the browser reconnects.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Follow an order's changes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "event: change",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -10674,6 +10879,10 @@ const docTemplate = `{
         "AdminOrderListResponse": {
             "type": "object",
             "properties": {
+                "cancel_requests": {
+                    "description": "CancelRequests waiting for an answer; 100 means 100 or more.",
+                    "type": "integer"
+                },
                 "counts": {
                     "description": "Counts has every status, whatever the filter.",
                     "type": "object",
@@ -10710,6 +10919,14 @@ const docTemplate = `{
                 },
                 "cancel_reason": {
                     "type": "string"
+                },
+                "cancel_request": {
+                    "description": "CancelRequest: the shopper asked to cancel while the order was being packed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/CancelRequestResponse"
+                        }
+                    ]
                 },
                 "cancelled_at": {
                     "type": "string"
@@ -10775,7 +10992,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "next_actions": {
-                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking.",
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;\nor approve_cancel and reject_cancel while the shopper waits for an answer.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -10869,6 +11086,15 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "ApproveCancelRequest": {
+            "type": "object",
+            "properties": {
+                "restock": {
+                    "description": "Restock puts the items back on hand.",
+                    "type": "boolean"
                 }
             }
         },
@@ -11153,6 +11379,43 @@ const docTemplate = `{
                 },
                 "warehouse_name": {
                     "type": "string"
+                }
+            }
+        },
+        "CancelOrderRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason is required once the order is paid.",
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Ingin mengubah alamat"
+                }
+            }
+        },
+        "CancelRequestResponse": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "description": "Answer is why the store refused.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "approved",
+                        "rejected"
+                    ]
                 }
             }
         },
@@ -13207,6 +13470,14 @@ const docTemplate = `{
                 },
                 "cancel_reason": {
                     "type": "string"
+                },
+                "cancel_request": {
+                    "description": "CancelRequest: the shopper asked to cancel while the order was being packed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/CancelRequestResponse"
+                        }
+                    ]
                 },
                 "cancelled_at": {
                     "type": "string"
@@ -15627,6 +15898,19 @@ const docTemplate = `{
                 "phone": {
                     "type": "string",
                     "maxLength": 20
+                }
+            }
+        },
+        "RejectCancelRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Paket sudah diserahkan ke kurir"
                 }
             }
         },
