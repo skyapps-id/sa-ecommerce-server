@@ -15,7 +15,7 @@ Terakhir diperbarui: 2026-12-29
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
-| MI | Inventori & pembelian (konsep SA-POS) | 0010 | ⚪ draft RFC |
+| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 RFC selesai, stok tahap 1 dikerjakan |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
@@ -34,7 +34,10 @@ Terakhir diperbarui: 2026-12-29
 - [x] Payment gateway tidak terikat merek, adapter per klien; pertama DOKU, sekarang sandbox bawaan (RFC 0004, diputuskan 2026-12-28)
 - [x] Ongkir tidak terikat merek: provider (Biteship nanti, sandbox sekarang) + kurir toko + ambil di toko (RFC 0004, diputuskan 2026-12-28)
 - [ ] ❓ Key sandbox DOKU & Biteship untuk memasang adapter asli
-- [ ] ❓ Inventori & pembelian mengikuti SA-POS: multi gudang, PKP, batch, satuan beli (RFC 0010 pertanyaan terbuka)
+- [x] Inventori mengikuti SA-POS: multi gudang + transfer, HPP rata-rata/FIFO per produk, batch & kedaluwarsa, satuan beli, toggle PKP (RFC 0010, diputuskan 2026-12-29)
+- [ ] ❓ Pembelian: perlu PO, foto nota, approval void? (RFC 0011)
+- [ ] ❓ Kas & bank: pola pencairan DOKU, impor settlement, peran pemilik (RFC 0012)
+- [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
 - [ ] ❓ Layanan email (RFC 0004 no. 3)
@@ -106,13 +109,16 @@ Terakhir diperbarui: 2026-12-29
 - [x] Admin: menu Flash sale (daftar + status + terjual, form sesi dengan cari varian, kunci saat berjalan)
 - [ ] Tahap 3: laporan per sesi
 
-## MI — Inventori & Pembelian (RFC 0010, konsep SA-POS)
+## MI — Inventori, Pembelian, Kas & Bank (RFC 0010–0012, konsep SA-POS)
 
-- [ ] ❓ Jawab pertanyaan terbuka RFC 0010
-- [ ] Tahap 1: gudang, `stock_balances`, mutasi bertipe dengan biaya, HPP rata-rata, dokumen penyesuaian, penomoran dokumen
-- [ ] Tahap 2: supplier, pembelian tunai/kredit, retur pembelian, hutang, akun kas/bank
-- [ ] Tahap 3: stok opname, laporan stok/pembelian/laba kotor
-- [ ] Tahap 4: multi gudang, batch, satuan beli, PPN, kliring payment gateway
+- [x] RFC 0010 diputuskan; RFC 0011 (Pembelian) dan RFC 0012 (Kas & Bank) ditulis
+- [ ] Tahap 1 server: satuan, gudang, saldo & mutasi berbiaya, mesin posting (rata-rata, FIFO, batch), penomoran
+- [ ] Tahap 1 server: pesanan online lewat mesin posting (reserve, issue + HPP, unreserve, reverse)
+- [ ] Tahap 1 server: dokumen penyesuaian, opname, transfer
+- [ ] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
+- [ ] Tahap 2 (RFC 0011): supplier, pembelian, hutang & pembayaran, retur pembelian
+- [ ] Tahap 3 (RFC 0012): akun kas & bank, transaksi kas & biaya, kanal pembayaran & pencairan, refund, rekonsiliasi
+- [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
 
 ## ML — Multi Bahasa (RFC 0005)
 

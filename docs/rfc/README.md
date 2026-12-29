@@ -32,4 +32,6 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0007](0007-addresses-regions.md) | Alamat & Data Wilayah | Accepted |
 | [0008](0008-home-banners.md) | Banner Beranda | Implemented |
 | [0009](0009-flash-sale.md) | Flash Sale | Accepted |
-| [0010](0010-inventory-purchasing.md) | Inventori & Pembelian (mengikuti SA-POS) | Draft |
+| [0010](0010-inventory.md) | Inventori (mengikuti SA-POS) | Accepted |
+| [0011](0011-purchasing.md) | Pembelian & Supplier (mengikuti SA-POS) | Draft |
+| [0012](0012-cash-bank.md) | Kas, Bank & Kliring Payment Gateway (mengikuti SA-POS) | Draft |
