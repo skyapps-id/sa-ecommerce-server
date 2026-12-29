@@ -218,12 +218,13 @@ Terakhir diperbarui: 2026-12-29
 - [x] Worker otomatis COMPLETED setelah 3 hari
 - [x] Batal setelah diproses butuh persetujuan penjual (ajukan, setujui, tolak); sebelum diproses pembeli batal sendiri
 - [x] Halaman pesanan berubah langsung lewat SSE (PostgreSQL LISTEN/NOTIFY)
-- [x] Pembeli: "Pesanan Diterima" (`POST /v1/orders/:order_no/complete`)
+- [x] Webhook kurir `/v1/webhooks/shipping/:provider` + simulator kurir sandbox (`/v1/sandbox/shipments`)
+- [x] Pembeli: "Sudah saya terima" (`POST /v1/orders/:order_no/complete`)
 - [x] Admin UI: daftar pesanan (filter status + jumlah, cari, tanggal; kartu di HP), detail, aksi status, daftar "perlu refund"
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
 - [x] Front: riwayat pesanan customer
-- [x] Front: detail pesanan ala marketplace: progres langkah, riwayat status (`history` di API), lokasi ambil di toko, rincian biaya
-- [x] Front: no. resi di detail pesanan + tombol "Pesanan Diterima"
+- [x] Front: detail pesanan dengan tampilan sendiri: kartu status, progres berikon, riwayat, ringkasan di kolom samping
+- [x] Front: no. resi di detail pesanan + tombol "Sudah saya terima"
 - [ ] Pelacakan kurir otomatis (webhook Biteship, menunggu key)
 - [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
 

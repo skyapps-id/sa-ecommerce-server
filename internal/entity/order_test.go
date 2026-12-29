@@ -22,6 +22,8 @@ func TestCanTransition(t *testing.T) {
 		{OrderProcessing, OrderShipped, ActorAdmin, true},
 		{OrderShipped, OrderCancelled, ActorAdmin, false},
 		{OrderShipped, OrderDelivered, ActorAdmin, true},
+		{OrderShipped, OrderDelivered, ActorSystem, true},
+		{OrderShipped, OrderDelivered, ActorCustomer, false},
 		{OrderShipped, OrderCompleted, ActorCustomer, true},
 		{OrderShipped, OrderCompleted, ActorSystem, false},
 		{OrderProcessing, OrderDelivered, ActorAdmin, true},

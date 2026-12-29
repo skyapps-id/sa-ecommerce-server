@@ -68,6 +68,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	numberingH := handlernumbering.NewNumberingHandler(ctn.NumberingUsecase, ctn.OrderNumberUsecase)
 	loyaltyH := handlerloyalty.NewLoyaltyHandler(ctn.LoyaltyUsecase)
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
+	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 
 	e := echo.New()
@@ -159,6 +160,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		v1.POST("/sandbox/payments/:invoice", paymentH.SandboxAct)
 	}
 
+	// Courier callbacks, likewise.
+	v1.POST("/webhooks/shipping/:provider", courierH.Webhook)
+	if ctn.ShippingSandbox != nil {
+		// The sandbox courier's simulator (development only).
+		v1.GET("/sandbox/shipments", courierH.Simulator)
+		v1.POST("/sandbox/shipments", courierH.Act)
+	}
+
 	// Admin: session cookie, plus an Origin check against CSRF (RFC 0006)
 	admin := v1.Group("/admin", middleware.CheckOrigin(cfg.AdminOrigins))
 	admin.POST("/auth/login", authH.AdminLogin)
@@ -205,7 +214,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	reports.GET("/gateway-fees", reportH.GatewayFees)
 	reports.GET("/tables/:code", reportH.Table)
 
-	adminOrderH := handlerorder.NewAdminOrderHandler(orderH)
+	adminOrderH := handlerorder.NewAdminOrderHandler(orderH, ctn.ShippingSandbox)
 	adminOrders := admin.Group("/orders", signedIn)
 	adminOrders.GET("", adminOrderH.List)
 	adminOrders.GET("/:order_no", adminOrderH.Get)

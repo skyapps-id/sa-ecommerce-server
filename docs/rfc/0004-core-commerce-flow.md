@@ -190,7 +190,7 @@ PENDING_PAYMENT ──► PAID ──► PROCESSING ──► SHIPPED ──► 
 | PAID, PROCESSING | CANCELLED | admin | Refund manual, stok dikembalikan opsional |
 | PROCESSING | *(tetap)* | customer | Hanya **mengajukan** batal; penjual menyetujui (→ CANCELLED) atau menolak |
 | PROCESSING | SHIPPED | admin (input resi) | Buat `shipments`, `shipped_at` |
-| SHIPPED | DELIVERED | admin | `delivered_at` |
+| SHIPPED | DELIVERED | sistem (webhook kurir) / admin | `delivered_at` |
 | DELIVERED | COMPLETED | sistem (3 hari) / customer | `completed_at`, poin loyalty untuk pelanggan berakun ([RFC 0015](0015-customers-loyalty.md)) |
 
 Transisi di luar tabel ini ditolak dengan `409 ORDER_INVALID_TRANSITION`. Aturan transisi ditulis sebagai fungsi murni di `entity` dan wajib punya unit test. Update status memakai `WHERE status = <status lama>` agar dua proses tidak bisa mengubah pesanan yang sama bersamaan.
@@ -253,7 +253,16 @@ shipments
 ```
 
 - Alamat asal (area Biteship, alamat, kontak) disimpan di pengaturan toko yang bisa diubah admin.
-- MVP: tarif dari Biteship, resi diinput manual oleh admin. Pembuatan order kurir otomatis dan pelacakan lewat webhook Biteship menyusul.
+- MVP: tarif dari Biteship, resi diinput manual oleh admin. Pembuatan order kurir otomatis menyusul bersama adapter Biteship.
+
+### Laporan dari kurir (webhook)
+
+Status sampai datang dari kurir, bukan hanya dari tombol admin (2026-12-29):
+
+- `POST /v1/webhooks/shipping/:provider`: adapter `shipping.Carrier` memverifikasi signature (`ParseNotification`, 401 `SHIPPING_SIGNATURE_INVALID`) dan mengubah callback menjadi `Event` yang sama untuk semua provider.
+- `delivered` memindahkan pesanan SHIPPED ke DELIVERED sebagai `system` dengan catatan `delivered by courier`. Paket dicari dari kode kurir + no. resi. Langkah lain diterima tapi diabaikan. Callback berulang, atau yang datang setelah pembeli/admin lebih dulu, tidak mengubah apa pun.
+- **Kurir toko** tidak lewat provider, jadi admin yang menandai sampai. Untuk kurir provider tombol admin tetap ada sebagai cadangan kalau callback tidak datang.
+- **Sandbox:** `GET /v1/sandbox/shipments` adalah simulator kurir (hanya development): masukkan no. resi, lalu tekan "Paket sampai ke penerima". Callback-nya bertanda tangan (`SHIPPING_SANDBOX_SECRET`) dan lewat jalur yang sama dengan webhook. Detail pesanan admin memberi tautannya (`courier_simulator_url`).
 
 ## 7. Endpoint
 
@@ -350,7 +359,7 @@ Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026
 - **`shipments` disederhanakan:** satu baris per pesanan (kurir, layanan, `tracking_no`). Waktu tiap langkah disimpan di `orders` (`processing_at`, `shipped_at`, `delivered_at`, `completed_at`) beserta `cancel_reason`, jadi kolom status dan waktu di `shipments` tidak dipakai. Pesanan lama diisi dari riwayat status saat migrasi.
 - **Resi wajib** kecuali dikirim kurir toko. Resi dirapikan (spasi dibuang, huruf besar), hanya huruf, angka, `- / .`, maks. 50.
 - **Ambil di toko tidak pernah SHIPPED:** PROCESSING ("disiapkan") langsung ke DELIVERED ("sudah diambil") oleh admin. Aturan ini ada di `Order.CanMove` dan diuji.
-- **Pembeli bisa menekan "Pesanan Diterima"** saat SHIPPED atau DELIVERED (`POST /v1/orders/:order_no/complete`), langsung COMPLETED seperti di marketplace. Transisi baru SHIPPED → COMPLETED oleh customer.
+- **Pembeli bisa menekan "Sudah saya terima"** saat SHIPPED atau DELIVERED (`POST /v1/orders/:order_no/complete`), langsung COMPLETED seperti di marketplace. Transisi baru SHIPPED → COMPLETED oleh customer.
 - **Batal oleh admin setelah dibayar:** alasan wajib, pesanan ditandai `needs_refund` (uang dikembalikan manual), stok dikembalikan ke `stock_on_hand` hanya bila `restock` dicentang (ledger `order_restock`). Batal sebelum dibayar melepas reservasi seperti biasa.
 - **Worker** yang sama juga menyelesaikan pesanan DELIVERED lebih dari 3 hari (`FOR UPDATE SKIP LOCKED`, 100 per putaran).
 - Riwayat yang tidak mengubah status (refund selesai, koreksi resi) hanya terlihat di admin, tidak di halaman pembeli.

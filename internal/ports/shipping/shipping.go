@@ -1,11 +1,13 @@
 // Package shipping is the port for courier rate providers. Each brand
 // (Biteship, RajaOngkir, ...) is one adapter; the built-in sandbox quotes
-// made-up rates for testing. The store's own courier and pick-up do not go
+// made-up rates and has a page that plays the courier, for testing. The store's own courier and pick-up do not go
 // through a provider: they come from the shipping settings.
 package shipping
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
 	"github.com/shopspring/decimal"
 
@@ -29,6 +31,29 @@ type RateRequest struct {
 	Value decimal.Decimal
 }
 
+// ErrInvalidSignature: the callback did not come from the provider.
+var ErrInvalidSignature = errors.New("shipping: invalid notification signature")
+
+// Event statuses, the same for every provider. A provider reports more steps
+// than the store acts on; those are StatusOther.
+const (
+	StatusDelivered = "delivered"
+	StatusOther     = "other"
+)
+
+// Event is a verified courier callback in the shape every adapter shares.
+type Event struct {
+	CourierCode string
+	TrackingNo  string
+	Status      string
+}
+
+// Notification is a callback exactly as it arrived.
+type Notification struct {
+	Header http.Header
+	Body   []byte
+}
+
 type Carrier interface {
 	// Name is the adapter's id, e.g. "sandbox" or "biteship".
 	Name() string
@@ -36,4 +61,7 @@ type Carrier interface {
 	Couriers() []entity.Courier
 	// Rates quotes every courier service that can carry the shipment.
 	Rates(ctx context.Context, req RateRequest) ([]entity.ShippingRate, error)
+	// ParseNotification verifies the callback (ErrInvalidSignature when it is
+	// not authentic) and reads it. It must not trust anything unsigned.
+	ParseNotification(ctx context.Context, n Notification) (*Event, error)
 }

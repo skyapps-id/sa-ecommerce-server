@@ -21,6 +21,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/payment"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/ports/shipping"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
@@ -51,6 +52,8 @@ type Deps struct {
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
 	Gateway  payment.Gateway
+	// Carrier reports what happened to a parcel (RFC 0004 §6).
+	Carrier shipping.Carrier
 	// Money books payments and refunds (RFC 0012 §5–6).
 	Money usecase.OrderMoney
 	// Loyalty gives points for completed orders (RFC 0015).

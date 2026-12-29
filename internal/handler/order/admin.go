@@ -6,6 +6,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"sa-ecommerce/server/internal/entity"
+	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/middleware"
 	"sa-ecommerce/server/internal/pkg/apperror"
@@ -17,9 +18,13 @@ import (
 // AdminOrderHandler is the admin's side of orders (RFC 0004 §4, M5).
 type AdminOrderHandler struct {
 	h *OrderHandler
+	// courier is nil unless the sandbox carrier is in use.
+	courier *shippingsandbox.Carrier
 }
 
-func NewAdminOrderHandler(h *OrderHandler) *AdminOrderHandler { return &AdminOrderHandler{h: h} }
+func NewAdminOrderHandler(h *OrderHandler, courier *shippingsandbox.Carrier) *AdminOrderHandler {
+	return &AdminOrderHandler{h: h, courier: courier}
+}
 
 var wib = func() *time.Location {
 	if loc, err := time.LoadLocation("Asia/Jakarta"); err == nil {
@@ -46,6 +51,10 @@ func adminID(c echo.Context) string { return middleware.AdminFrom(c).Subject.ID 
 // detail answers with the order as the admin sees it, pick-up place included.
 func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 	out := model.ToAdminOrderResponse(o)
+	if s := o.Shipment; a.courier != nil && o.Status == entity.OrderShipped && s != nil &&
+		s.TrackingNo != "" && s.CourierCode != entity.CourierStore {
+		out.CourierSimulatorURL = a.courier.SimulatorURL(s.TrackingNo)
+	}
 	if out.IsPickup {
 		s, err := a.h.shipping.Settings(c.Request().Context())
 		if err != nil {

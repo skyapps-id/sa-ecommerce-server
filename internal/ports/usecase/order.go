@@ -7,6 +7,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/ports/payment"
+	"sa-ecommerce/server/internal/ports/shipping"
 )
 
 // OrderAccess is who asks for an order: the customer who placed it, or
@@ -122,6 +123,12 @@ type OrderUsecase interface {
 	FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error)
 	// FindPaymentByCode is for the sandbox simulator: a virtual account number or QRIS text.
 	FindPaymentByCode(ctx context.Context, code string) (*entity.Order, *entity.Payment, error)
+
+	// HandleShippingNotification verifies and applies a courier callback: a
+	// delivered parcel makes its order DELIVERED. Repeats change nothing.
+	HandleShippingNotification(ctx context.Context, provider string, n shipping.Notification) error
+	// FindByTracking is for the sandbox courier simulator.
+	FindByTracking(ctx context.Context, trackingNo string) (*entity.Order, error)
 
 	// Complete is the shopper confirming receipt of a shipped or delivered order.
 	Complete(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)

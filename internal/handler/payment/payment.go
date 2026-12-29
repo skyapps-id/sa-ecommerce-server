@@ -4,7 +4,6 @@ package payment
 
 import (
 	"errors"
-	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	"sa-ecommerce/server/internal/handler/sandboxpage"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/response"
@@ -90,7 +90,7 @@ func (h *PaymentHandler) SandboxSimulator(c echo.Context) error {
 			return err
 		}
 	}
-	return render(c, v)
+	return sandboxpage.Render(c, sandboxTpl, v)
 }
 
 // SandboxPage is where an e-wallet or card is paid (development only).
@@ -101,7 +101,7 @@ func (h *PaymentHandler) SandboxPage(c echo.Context) error {
 	}
 	var v sandboxView
 	h.fill(&v, o, p)
-	return render(c, v)
+	return sandboxpage.Render(c, sandboxTpl, v)
 }
 
 func (h *PaymentHandler) fill(v *sandboxView, o *entity.Order, p *entity.Payment) {
@@ -123,13 +123,6 @@ func (h *PaymentHandler) fill(v *sandboxView, o *entity.Order, p *entity.Payment
 	default:
 		v.Notice = "Kode ini sudah tidak berlaku. Pakai kode terbaru di halaman pesanan."
 	}
-}
-
-func render(c echo.Context, v sandboxView) error {
-	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
-	c.Response().Header().Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
-	c.Response().WriteHeader(http.StatusOK)
-	return sandboxTpl.Execute(c.Response(), v)
 }
 
 // SandboxAct sends the callback the shopper chose, signed like a real
@@ -191,30 +184,7 @@ func rupiah(whole string) string {
 	return b.String()
 }
 
-var sandboxTpl = template.Must(template.New("sandbox").Parse(`<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Sandbox pembayaran</title>
-<style>
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f4f5;color:#18181b}
-main{max-width:30rem;margin:0 auto;padding:1.5rem 1rem}
-.banner{background:#fef3c7;color:#78350f;border:1px solid #fcd34d;border-radius:.75rem;padding:.75rem 1rem;font-size:.875rem}
-.card{background:#fff;border:1px solid #e4e4e7;border-radius:1rem;padding:1.25rem;margin-top:1rem}
-h1{font-size:1.25rem;margin:0 0 .25rem}.muted{color:#52525b;font-size:.875rem;margin:0}
-.total{font-size:1.75rem;font-weight:700;margin:.75rem 0 0}
-label{display:block;font-weight:600;margin-bottom:.5rem}
-input{width:100%;min-height:2.75rem;padding:.5rem .75rem;border:1px solid #d4d4d8;border-radius:.75rem;font:inherit;font-family:ui-monospace,Menlo,monospace}
-dl{margin:.75rem 0 0}dl div{display:flex;justify-content:space-between;gap:1rem;padding:.375rem 0;font-size:.875rem}
-dt{color:#52525b}dd{margin:0;text-align:right;overflow-wrap:anywhere}
-.note{border-radius:.75rem;padding:.75rem 1rem;margin:1rem 0 0;font-size:.875rem;background:#f4f4f5}
-.ok{background:#dcfce7;color:#14532d}.bad{background:#fee2e2;color:#7f1d1d}
-button{width:100%;min-height:2.75rem;border-radius:.75rem;font:inherit;font-weight:600;cursor:pointer;margin-top:.75rem;border:1px solid #d4d4d8;background:#fff}
-button.primary{background:#4338ca;border-color:#4338ca;color:#fff;margin-top:1.25rem}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #a5b4fc;outline-offset:2px}
-.row{display:flex;gap:.5rem}.row button{flex:1}
-a{color:#4338ca}
-</style></head><body><main>
-<p class="banner"><strong>Mode sandbox.</strong> Halaman ini tiruan untuk pengujian. Tidak ada uang yang berpindah.</p>
+var sandboxTpl = sandboxpage.Parse("Sandbox pembayaran", `<p class="banner"><strong>Mode sandbox.</strong> Halaman ini tiruan untuk pengujian. Tidak ada uang yang berpindah.</p>
 {{if .Simulator}}
 <div class="card">
 <h1>Simulator pembayaran</h1>
@@ -249,5 +219,4 @@ a{color:#4338ca}
 {{end}}
 <p class="muted" style="margin-top:1rem"><a href="{{.Back}}">Kembali ke toko</a></p>
 </div>
-{{end}}
-</main></body></html>`))
+{{end}}`)

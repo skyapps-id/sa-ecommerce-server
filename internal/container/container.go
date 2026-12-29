@@ -90,6 +90,8 @@ type Container struct {
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
+	// ShippingSandbox likewise, for the courier simulator.
+	ShippingSandbox *shippingsandbox.Carrier
 	// OrderEvents must be run (Run) for order pages to hear about changes.
 	OrderEvents *driver.OrderEvents
 }
@@ -131,7 +133,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	if err != nil {
 		return nil, err
 	}
-	carrier, err := shippingCarrier(cfg)
+	carrier, sandboxCarrier, err := shippingCarrier(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +156,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Accounts: accountUC,
 		Shipping: shippingUC,
 		Gateway:  gateway,
+		Carrier:  carrier,
 		Money:    financeUC,
 		Loyalty:  loyaltyUC,
 		Numbers:  orderNumbers,
@@ -186,6 +189,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),
 		OrderNumberUsecase: orderNumbers,
 		PaymentSandbox:     sandboxGW,
+		ShippingSandbox:    sandboxCarrier,
 		OrderEvents:        events,
 	}, nil
 }
@@ -202,15 +206,16 @@ func paymentGateway(cfg *config.Config) (payment.Gateway, *paymentsandbox.Gatewa
 	return nil, nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", cfg.Payment.Provider)
 }
 
-func shippingCarrier(cfg *config.Config) (shipping.Carrier, error) {
+func shippingCarrier(cfg *config.Config) (shipping.Carrier, *shippingsandbox.Carrier, error) {
 	switch cfg.Shipping.Provider {
 	case "sandbox":
 		if cfg.CookieSecure {
-			return nil, fmt.Errorf("SHIPPING_PROVIDER=sandbox is for development only")
+			return nil, nil, fmt.Errorf("SHIPPING_PROVIDER=sandbox is for development only")
 		}
-		return shippingsandbox.New(), nil
+		c := shippingsandbox.New(cfg.Shipping.SandboxSecret, cfg.PublicURL)
+		return c, c, nil
 	}
-	return nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
+	return nil, nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
 }
 
 func orderTokenSecret(cfg *config.Config) ([]byte, error) {

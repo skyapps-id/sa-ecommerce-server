@@ -10482,6 +10482,56 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/v1/webhooks/shipping/{provider}": {
+            "post": {
+                "description": "One endpoint for every carrier adapter: the adapter named in the path verifies the signature and reads the body. A delivered parcel makes its order DELIVERED; other steps are accepted and ignored, and repeats are harmless.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Courier callback",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Carrier adapter, e.g. sandbox",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "unreadable body",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "SHIPPING_SIGNATURE_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown provider or tracking number",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -10941,6 +10991,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "courier_name": {
+                    "type": "string"
+                },
+                "courier_simulator_url": {
+                    "description": "CourierSimulatorURL is where a test parcel on its way is reported\ndelivered; empty in the list and in production.",
                     "type": "string"
                 },
                 "created_at": {

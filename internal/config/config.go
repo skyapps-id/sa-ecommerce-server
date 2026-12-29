@@ -30,7 +30,7 @@ type Config struct {
 	}
 
 	// PublicURL is this API's own base URL, for links it hands out (the
-	// sandbox payment page); FrontURL is the store's.
+	// sandbox simulators); FrontURL is the store's.
 	PublicURL string
 	FrontURL  string
 
@@ -41,7 +41,8 @@ type Config struct {
 		SandboxSecret string
 	}
 	Shipping struct {
-		Provider string
+		Provider      string
+		SandboxSecret string
 	}
 	Order struct {
 		PaymentTTL time.Duration
@@ -90,6 +91,7 @@ func Load() *Config {
 	cfg.Payment.Provider = getEnv("PAYMENT_PROVIDER", "sandbox")
 	cfg.Payment.SandboxSecret = getEnv("PAYMENT_SANDBOX_SECRET", "")
 	cfg.Shipping.Provider = getEnv("SHIPPING_PROVIDER", "sandbox")
+	cfg.Shipping.SandboxSecret = getEnv("SHIPPING_SANDBOX_SECRET", "")
 	cfg.Order.PaymentTTL = getEnvDuration("ORDER_PAYMENT_TTL", 24*time.Hour)
 	cfg.Order.TokenSecret = getEnv("ORDER_TOKEN_SECRET", "")
 

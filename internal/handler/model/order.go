@@ -385,6 +385,9 @@ type AdminOrderResponse struct {
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
 	Money *OrderMoneyResponse `json:"money"`
+	// CourierSimulatorURL is where a test parcel on its way is reported
+	// delivered; empty in the list and in production.
+	CourierSimulatorURL string `json:"courier_simulator_url"`
 }
 
 // Admin order actions.

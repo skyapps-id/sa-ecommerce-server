@@ -60,6 +60,21 @@ func (r *Repository) FindByIdempotencyKey(ctx context.Context, tx *gorm.DB, key 
 	return r.find(ctx, r.conn(tx), false, "idempotency_key = ?", key)
 }
 
+func (r *Repository) NoByTracking(ctx context.Context, courierCode, trackingNo string) (string, error) {
+	var no string
+	err := r.db.WithContext(ctx).Raw(`
+SELECT o.order_no FROM shipments s JOIN orders o ON o.id = s.order_id
+WHERE s.tracking_no = @tracking AND s.tracking_no <> '' AND s.courier_code <> @store
+  AND (@courier = '' OR s.courier_code = @courier)
+ORDER BY (o.status = @shipped) DESC, s.created_at DESC LIMIT 1`,
+		map[string]any{"tracking": trackingNo, "courier": courierCode, "store": entity.CourierStore,
+			"shipped": string(entity.OrderShipped)}).Scan(&no).Error
+	if err == nil && no == "" {
+		err = gorm.ErrRecordNotFound
+	}
+	return no, err
+}
+
 func (r *Repository) Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error) {
 	return r.find(ctx, tx, true, "id = ?", id)
 }

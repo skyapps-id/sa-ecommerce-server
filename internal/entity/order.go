@@ -47,7 +47,8 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 		OrderCancelled: {ActorAdmin},
 	},
 	OrderShipped: {
-		OrderDelivered: {ActorAdmin},
+		// The courier reports it (system); an admin may still do it by hand.
+		OrderDelivered: {ActorSystem, ActorAdmin},
 		// The shopper confirms receipt, as on marketplaces: delivered and done at once.
 		OrderCompleted: {ActorCustomer},
 	},

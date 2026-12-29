@@ -1,9 +1,19 @@
 // Package sandbox is a made-up courier provider for development and tests:
-// fixed couriers, prices by zone and weight, no network.
+// fixed couriers, prices by zone and weight, no network. Its simulator on this
+// server (/v1/sandbox/shipments) plays the courier and answers with a signed
+// callback through the same webhook path as a real provider.
 package sandbox
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -14,9 +24,72 @@ import (
 
 var _ shipping.Carrier = (*Carrier)(nil)
 
-type Carrier struct{}
+// SignatureHeader carries hex(HMAC-SHA256(secret, body)).
+const SignatureHeader = "X-Sandbox-Signature"
 
-func New() *Carrier { return &Carrier{} }
+type Carrier struct {
+	secret  []byte
+	pageURL string
+}
+
+// New signs callbacks with secret; an empty secret gets a random one, which
+// is enough because the simulator and the webhook run in the same process.
+func New(secret, apiBaseURL string) *Carrier {
+	key := []byte(secret)
+	if len(key) == 0 {
+		key = make([]byte, 32)
+		_, _ = rand.Read(key)
+	}
+	return &Carrier{secret: key, pageURL: strings.TrimRight(apiBaseURL, "/") + "/v1/sandbox/shipments"}
+}
+
+// SimulatorURL opens the simulator on one parcel.
+func (c *Carrier) SimulatorURL(trackingNo string) string {
+	return c.pageURL + "?tracking_no=" + url.QueryEscape(trackingNo)
+}
+
+// Body is the sandbox callback payload.
+type Body struct {
+	CourierCode string `json:"courier_code"`
+	TrackingNo  string `json:"tracking_no"`
+	Status      string `json:"status"`
+}
+
+// Notify builds a signed callback, as the simulator sends it.
+func (c *Carrier) Notify(b Body) (shipping.Notification, error) {
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return shipping.Notification{}, err
+	}
+	n := shipping.Notification{Header: http.Header{}, Body: raw}
+	n.Header.Set(SignatureHeader, hex.EncodeToString(c.sign(raw)))
+	return n, nil
+}
+
+func (c *Carrier) ParseNotification(_ context.Context, n shipping.Notification) (*shipping.Event, error) {
+	got, err := hex.DecodeString(n.Header.Get(SignatureHeader))
+	if err != nil || !hmac.Equal(got, c.sign(n.Body)) {
+		return nil, shipping.ErrInvalidSignature
+	}
+	var b Body
+	if err := json.Unmarshal(n.Body, &b); err != nil {
+		return nil, fmt.Errorf("sandbox notification: %w", err)
+	}
+	if b.TrackingNo == "" {
+		return nil, fmt.Errorf("sandbox notification without a tracking number")
+	}
+	status := shipping.StatusOther
+	if b.Status == shipping.StatusDelivered {
+		status = shipping.StatusDelivered
+	}
+	return &shipping.Event{CourierCode: b.CourierCode, TrackingNo: b.TrackingNo, Status: status}, nil
+}
+
+func (c *Carrier) sign(body []byte) []byte {
+	m := hmac.New(sha256.New, c.secret)
+	m.Write(body)
+	return m.Sum(nil)
+}
 
 func (*Carrier) Name() string { return "sandbox" }
 

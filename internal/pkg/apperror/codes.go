@@ -50,19 +50,20 @@ const (
 	BannerLimitReached = "BANNER_LIMIT_REACHED"
 
 	// Checkout & orders (RFC 0004 §4–5)
-	CartEmpty               = "CART_EMPTY"
-	CartNotReady            = "CART_NOT_READY"
-	PriceChanged            = "PRICE_CHANGED"
-	ShippingUnavailable     = "SHIPPING_UNAVAILABLE"
-	OrderNotFound           = "ORDER_NOT_FOUND"
-	OrderInvalidTransition  = "ORDER_INVALID_TRANSITION"
-	CancelRequestPending    = "CANCEL_REQUEST_PENDING"
-	CancelRequestRejected   = "CANCEL_REQUEST_REJECTED"
-	OrderExpired            = "ORDER_EXPIRED"
-	IdempotencyConflict     = "IDEMPOTENCY_CONFLICT"
-	PaymentUnavailable      = "PAYMENT_UNAVAILABLE"
-	PaymentSignatureInvalid = "PAYMENT_SIGNATURE_INVALID"
-	PaymentAmountMismatch   = "PAYMENT_AMOUNT_MISMATCH"
+	CartEmpty                = "CART_EMPTY"
+	CartNotReady             = "CART_NOT_READY"
+	PriceChanged             = "PRICE_CHANGED"
+	ShippingUnavailable      = "SHIPPING_UNAVAILABLE"
+	OrderNotFound            = "ORDER_NOT_FOUND"
+	OrderInvalidTransition   = "ORDER_INVALID_TRANSITION"
+	CancelRequestPending     = "CANCEL_REQUEST_PENDING"
+	CancelRequestRejected    = "CANCEL_REQUEST_REJECTED"
+	OrderExpired             = "ORDER_EXPIRED"
+	IdempotencyConflict      = "IDEMPOTENCY_CONFLICT"
+	PaymentUnavailable       = "PAYMENT_UNAVAILABLE"
+	PaymentSignatureInvalid  = "PAYMENT_SIGNATURE_INVALID"
+	ShippingSignatureInvalid = "SHIPPING_SIGNATURE_INVALID"
+	PaymentAmountMismatch    = "PAYMENT_AMOUNT_MISMATCH"
 
 	// Flash sales (RFC 0009)
 	FlashSaleNotFound = "FLASH_SALE_NOT_FOUND"
@@ -179,19 +180,20 @@ var codeMap = map[string]int{
 	BannerNotFound:     http.StatusNotFound,
 	BannerLimitReached: http.StatusConflict,
 
-	CartEmpty:               http.StatusConflict,
-	CartNotReady:            http.StatusConflict,
-	PriceChanged:            http.StatusConflict,
-	ShippingUnavailable:     http.StatusConflict,
-	OrderNotFound:           http.StatusNotFound,
-	OrderInvalidTransition:  http.StatusConflict,
-	CancelRequestPending:    http.StatusConflict,
-	CancelRequestRejected:   http.StatusConflict,
-	OrderExpired:            http.StatusConflict,
-	IdempotencyConflict:     http.StatusConflict,
-	PaymentUnavailable:      http.StatusServiceUnavailable,
-	PaymentSignatureInvalid: http.StatusUnauthorized,
-	PaymentAmountMismatch:   http.StatusBadRequest,
+	CartEmpty:                http.StatusConflict,
+	CartNotReady:             http.StatusConflict,
+	PriceChanged:             http.StatusConflict,
+	ShippingUnavailable:      http.StatusConflict,
+	OrderNotFound:            http.StatusNotFound,
+	OrderInvalidTransition:   http.StatusConflict,
+	CancelRequestPending:     http.StatusConflict,
+	CancelRequestRejected:    http.StatusConflict,
+	OrderExpired:             http.StatusConflict,
+	IdempotencyConflict:      http.StatusConflict,
+	PaymentUnavailable:       http.StatusServiceUnavailable,
+	PaymentSignatureInvalid:  http.StatusUnauthorized,
+	ShippingSignatureInvalid: http.StatusUnauthorized,
+	PaymentAmountMismatch:    http.StatusBadRequest,
 
 	FlashSaleNotFound:      http.StatusNotFound,
 	CustomerNotFound:       http.StatusNotFound,

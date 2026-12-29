@@ -13,6 +13,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/token"
@@ -250,6 +251,14 @@ func (f fakeOrders) ClearNeedsRefund(_ context.Context, _ *gorm.DB, id string) e
 	f.w.orders[id].NeedsRefund = false
 	return nil
 }
+func (f fakeOrders) NoByTracking(_ context.Context, courier, tracking string) (string, error) {
+	for _, o := range f.w.orders {
+		if s := o.Shipment; s != nil && s.TrackingNo == tracking && (courier == "" || s.CourierCode == courier) {
+			return o.OrderNo, nil
+		}
+	}
+	return "", gorm.ErrRecordNotFound
+}
 func (f fakeOrders) SaveShipment(_ context.Context, _ *gorm.DB, s *entity.Shipment) error {
 	if s.ID == "" {
 		s.ID = utils.NewID()
@@ -392,12 +401,13 @@ func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
 const cartToken = "guest-cart-token"
 
 type fixture struct {
-	t  *testing.T
-	w  *world
-	uc *Usecase
-	gw *paymentsandbox.Gateway
-	v1 string // Rp 50.000, 5 in stock
-	v2 string // Rp 25.000, 1 in stock
+	t       *testing.T
+	w       *world
+	uc      *Usecase
+	gw      *paymentsandbox.Gateway
+	courier *shippingsandbox.Carrier
+	v1      string // Rp 50.000, 5 in stock
+	v2      string // Rp 25.000, 1 in stock
 }
 
 type fakeNumbers struct{}
@@ -422,9 +432,10 @@ func newFixture(t *testing.T) *fixture {
 	w.items = []entity.CartItem{{VariantID: f.v1, Quantity: 2}, {VariantID: f.v2, Quantity: 1}}
 
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
+	f.courier = shippingsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
-		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
+		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
 		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f

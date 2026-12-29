@@ -321,6 +321,11 @@ definitions:
         type: string
       courier_name:
         type: string
+      courier_simulator_url:
+        description: |-
+          CourierSimulatorURL is where a test parcel on its way is reported
+          delivered; empty in the list and in production.
+        type: string
       created_at:
         type: string
       customer_id:
@@ -11400,6 +11405,41 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Payment gateway callback
+      tags:
+      - Webhooks
+  /v1/webhooks/shipping/{provider}:
+    post:
+      consumes:
+      - application/json
+      description: 'One endpoint for every carrier adapter: the adapter named in the
+        path verifies the signature and reads the body. A delivered parcel makes its
+        order DELIVERED; other steps are accepted and ignored, and repeats are harmless.'
+      parameters:
+      - description: Carrier adapter, e.g. sandbox
+        in: path
+        name: provider
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "400":
+          description: unreadable body
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: SHIPPING_SIGNATURE_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: unknown provider or tracking number
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Courier callback
       tags:
       - Webhooks
 securityDefinitions:

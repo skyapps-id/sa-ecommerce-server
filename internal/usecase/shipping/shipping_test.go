@@ -51,7 +51,7 @@ var regions = fakeRegions{
 	"32.73.01.1001": {Code: "32.73.01.1001", Level: 4, Name: "Gegerkalong", PostalCode: "40153"},
 }
 
-func newUC() *Usecase { return NewUsecase(memSettings{}, regions, sandbox.New()) }
+func newUC() *Usecase { return NewUsecase(memSettings{}, regions, sandbox.New("", "http://api.test")) }
 
 func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
 

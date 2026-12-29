@@ -14,6 +14,10 @@ type OrderRepository interface {
 	Create(ctx context.Context, tx *gorm.DB, o *entity.Order) error
 	// FindByNo loads the items and the latest payment; ErrRecordNotFound when missing.
 	FindByNo(ctx context.Context, tx *gorm.DB, orderNo string) (*entity.Order, error)
+	// NoByTracking is the order carried under a tracking number, one on its way
+	// before older ones; an empty courierCode matches any. The store's own
+	// courier is left out. ErrRecordNotFound when missing.
+	NoByTracking(ctx context.Context, courierCode, trackingNo string) (string, error)
 	FindByIdempotencyKey(ctx context.Context, tx *gorm.DB, key string) (*entity.Order, error)
 	// Lock locks the order row until tx ends and loads it with its items.
 	Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error)
