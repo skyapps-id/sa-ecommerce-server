@@ -185,7 +185,14 @@ type PayableAgingReport struct {
 // ChannelFees is what a payment method paid out and cost over a period.
 type ChannelFees struct {
 	ChannelID string
-	Channel   string
+	// Provider is the gateway's code, such as doku.
+	Provider string
+	Channel  string
+	// Received is the payments shoppers made in the period, paid out or not.
+	Received       int
+	ReceivedAmount decimal.Decimal
+	// Waiting is what the gateway still holds now, less refunds.
+	Waiting decimal.Decimal
 	// Payments paid out; refunds taken off lower Gross but are not counted.
 	Payments int
 	Gross    decimal.Decimal
@@ -194,9 +201,11 @@ type ChannelFees struct {
 }
 
 type GatewayFeeReport struct {
-	Period Period
-	Gross  decimal.Decimal
-	Fee    decimal.Decimal
+	Period   Period
+	Received decimal.Decimal
+	Gross    decimal.Decimal
+	Fee      decimal.Decimal
+	Waiting  decimal.Decimal
 	// Channels are the most expensive first; their fees add up to Fee.
 	Channels []ChannelFees
 }

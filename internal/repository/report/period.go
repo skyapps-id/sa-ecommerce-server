@@ -18,6 +18,15 @@ const (
 	dates = `BETWEEN CAST(@from AS date) AND CAST(@to AS date)`
 )
 
+// expenseRows are the period's expenses (id, amount). The gateway keeps its fee
+// before paying out, so that one is not in the cash book.
+const expenseRows = `
+      SELECT expense_category_id AS id, amount FROM cash_transactions
+      WHERE status = 'posted' AND type = 'expense' AND business_date ` + dates + `
+      UNION ALL
+      SELECT (SELECT id FROM expense_categories WHERE system_key = '` + entity.ExpenseGatewayFee + `'), fee_amount
+      FROM clearing_settlements WHERE status = 'posted' AND fee_amount > 0 AND received_date ` + dates + "\n"
+
 func args(p entity.Period) map[string]any {
 	return map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout), "sales": salesStatuses()}
 }
@@ -73,14 +82,9 @@ SELECT (SELECT COALESCE(sum(total_amount - cogs_amount), 0) FROM purchase_return
 	out.ReturnDifference, out.OtherIncome = other.ReturnDifference, other.OtherIncome
 	out.CashDifference, out.StockDifference = other.CashDifference, other.StockDifference
 
-	// The gateway keeps its fee before paying out, so it is not in the cash book.
 	err := db.Raw(`
 SELECT c.id AS category_id, c.name, COALESCE(c.system_key, '') AS system_key, sum(x.amount) AS amount
-FROM (SELECT expense_category_id AS id, amount FROM cash_transactions
-      WHERE status = 'posted' AND type = 'expense' AND business_date `+dates+`
-      UNION ALL
-      SELECT (SELECT id FROM expense_categories WHERE system_key = '`+entity.ExpenseGatewayFee+`'), fee_amount
-      FROM clearing_settlements WHERE status = 'posted' AND received_date `+dates+`) x
+FROM (`+expenseRows+`) x
 JOIN expense_categories c ON c.id = x.id
 GROUP BY c.id
 HAVING sum(x.amount) <> 0
@@ -182,13 +186,24 @@ ORDER BY sum(x.debt) DESC, s.name`, today.Format(dateLayout)).Scan(&rows).Error
 func (r *Repository) GatewayFees(ctx context.Context, p entity.Period) ([]entity.ChannelFees, error) {
 	var rows []entity.ChannelFees
 	err := r.db.WithContext(ctx).Raw(`
-SELECT c.id AS channel_id, c.label AS channel, count(l.payment_id) AS payments, sum(l.amount) AS gross,
-       sum(l.amount * s.fee_amount / s.gross_amount) AS fee
-FROM clearing_settlements s
-JOIN clearing_settlement_lines l ON l.settlement_id = s.id
-JOIN payment_channels c ON c.id = l.channel_id
-WHERE s.status = 'posted' AND s.received_date `+dates+`
-GROUP BY c.id
-ORDER BY fee DESC, gross DESC, c.label`, args(p)).Scan(&rows).Error
+SELECT c.id AS channel_id, c.provider, c.label AS channel, COALESCE(g.received, 0) AS received,
+       COALESCE(g.received_amount, 0) AS received_amount, COALESCE(s.payments, 0) AS payments,
+       COALESCE(s.gross, 0) AS gross, COALESCE(s.fee, 0) AS fee, COALESCE(w.waiting, 0) AS waiting
+FROM payment_channels c
+LEFT JOIN (SELECT channel_id, count(*) AS received, sum(amount) AS received_amount FROM payments
+           WHERE status = 'paid' AND paid_date `+dates+` GROUP BY 1) g ON g.channel_id = c.id
+LEFT JOIN (SELECT l.channel_id, count(l.payment_id) AS payments, sum(l.amount) AS gross,
+                  sum(l.amount * s.fee_amount / s.gross_amount) AS fee
+           FROM clearing_settlements s JOIN clearing_settlement_lines l ON l.settlement_id = s.id
+           WHERE s.status = 'posted' AND s.received_date `+dates+` GROUP BY 1) s ON s.channel_id = c.id
+LEFT JOIN (SELECT channel_id, sum(amount) AS waiting
+           FROM (SELECT channel_id, amount FROM payments
+                 WHERE requires_clearing AND clearing_settlement_id IS NULL AND status = 'paid'
+                 UNION ALL
+                 SELECT channel_id, -amount FROM order_refunds
+                 WHERE via = 'gateway' AND clearing_settlement_id IS NULL) x
+           GROUP BY 1) w ON w.channel_id = c.id
+WHERE g.channel_id IS NOT NULL OR s.channel_id IS NOT NULL OR w.waiting <> 0
+ORDER BY fee DESC, gross DESC, received_amount DESC, c.provider, c.label`, args(p)).Scan(&rows).Error
 	return rows, err
 }

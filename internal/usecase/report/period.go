@@ -36,6 +36,38 @@ func period(from, to *time.Time) (entity.Period, error) {
 	return p, nil
 }
 
+// Table runs the report with this code, one page of it.
+func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, group string, page int) (*entity.TableReport, error) {
+	p, err := period(from, to)
+	if err != nil {
+		return nil, err
+	}
+	if group == "" {
+		group = entity.ReportGroups[0]
+	}
+	if !entity.ValidReportGroup(group) {
+		return nil, apperror.New(apperror.ValidationFailed, "invalid group").
+			WithDetails(map[string]string{"group": "one of day, week, month"})
+	}
+	tax := entity.DefaultTaxSettings()
+	if _, err := u.settings.Get(ctx, entity.SettingTax, &tax); err != nil {
+		return nil, internal(ctx, err)
+	}
+	rate := "0"
+	if tax.TaxEnabled {
+		rate = tax.PurchaseTaxRate.String()
+	}
+	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Page: max(page, 1),
+		Today: clock.Today(), TaxRate: rate})
+	if err != nil {
+		return nil, internal(ctx, err)
+	}
+	if out == nil {
+		return nil, apperror.New(apperror.NotFound, "no such report")
+	}
+	return out, nil
+}
+
 func (u *Usecase) Profit(ctx context.Context, from, to *time.Time) (*entity.ProfitReport, error) {
 	p, err := period(from, to)
 	if err != nil {
@@ -99,6 +131,8 @@ func (u *Usecase) GatewayFees(ctx context.Context, from, to *time.Time) (*entity
 		rows[i].Fee = rows[i].Fee.Round(0)
 		rounded = rounded.Add(rows[i].Fee)
 		out.Gross = out.Gross.Add(rows[i].Gross)
+		out.Received = out.Received.Add(rows[i].ReceivedAmount)
+		out.Waiting = out.Waiting.Add(rows[i].Waiting)
 	}
 	// Payout fees are whole rupiah; the rounding goes to the biggest channel.
 	out.Fee = exact.Round(0)

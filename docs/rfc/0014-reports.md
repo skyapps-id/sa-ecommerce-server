@@ -7,7 +7,7 @@
 
 ## Ringkasan
 
-Lima laporan di menu **Laporan**: Laba Rugi, Umur Hutang, Payment Gateway, Nilai Stok, dan Pembelian. Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
+27 laporan di menu **Laporan**, mengikuti daftar SA-POS yang relevan untuk toko online. Lima punya halaman sendiri (Laba Rugi, Umur Hutang, Payment Gateway, Nilai Stok, Pembelian); 22 lainnya berupa satu tabel (§6). Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
 
 ## Keputusan
 
@@ -50,17 +50,42 @@ Sisa hutang hari ini: belum jatuh tempo, lewat 1–30, 31–60, 61–90, dan > 9
 
 ### 5. Payment Gateway
 
-Potongan dari pencairan terposting menurut tanggal dana masuk, per metode. Satu pencairan bisa berisi beberapa metode, sedangkan potongannya hanya satu angka, jadi dibagi menurut nilai pembayaran.
+Per **sumber** (`payment_channels.provider`) dan metode:
+
+- **Dibayar pembeli:** pembayaran di periode ini, sudah cair atau belum.
+- **Sudah cair & potongan:** dari pencairan terposting menurut tanggal dana masuk. Satu pencairan bisa berisi beberapa metode, sedangkan potongannya hanya satu angka, jadi dibagi menurut nilai pembayaran.
+- **Belum cair:** yang masih ditahan gateway saat ini, dikurangi refund lewat gateway.
+
+Setiap pembayaran, dengan sumber dan nomor pencairannya, ada di laporan `payments`.
+
+### 6. Laporan tabel
+
+Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: definisinya kolom, query, dan urutan di `repository/report/tables.go`. Jawabannya kolom bertipe, baris (teks), dan total. Isi 50 baris per halaman dengan `has_more`; total dihitung dari semua baris di periode itu.
+
+| Kelompok | Kode |
+|---|---|
+| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-cancelled` |
+| Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat` |
+| Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname` |
+| Pembelian | `purchases-by-product` |
+| Pelanggan | `top-customers` |
+
+- Penjualan memakai aturan yang sama dengan Laba Rugi: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
+- Laba kotor per produk, kategori, dan periode belum dikurangi selisih retur ke supplier. Kalau toko PKP, PPN sudah dikeluarkan.
+- `stock-movements`: stok akhir = stok sekarang − mutasi setelah periode, jadi mutasi lama tidak dibaca. Transfer antar gudang tidak dihitung.
+- `stock-low` dan `stock-expiry` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.
+- `tax-vat`: PPN masukan hanya dari pembelian yang diposting saat toko PKP. Retur pembelian belum mengurangi PPN masukan, karena retur tidak menyimpan PPN-nya.
+- `top-customers`: pesanan tamu digabung ke pelanggan dengan email yang sama.
 
 ## API
 
-`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
+`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `page`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
 
-Migrasi `2026122906` menambah indeks tanggal di pesanan, pembelian, dan retur, supaya laporan hanya membaca periodenya.
+Migrasi `2026122906` menambah indeks tanggal di pesanan, pembelian, dan retur, supaya laporan hanya membaca periodenya. Migrasi `2026122907` menambah indeks yang sama untuk pembayaran, refund, buku kas, opname, dan kedaluwarsa batch.
 
 ## Batasan
 
 - Status PKP dan tarif memakai **pengaturan saat ini**, juga untuk periode lama, karena pesanan belum menyimpan status PKP saat dibayar.
 - Potongan gateway masuk biaya pada tanggal dana cair, bukan tanggal penjualan.
 - Kalau uang pesanan batal hanya dikembalikan sebagian, sisanya tidak dihitung sebagai pendapatan.
-- Belum ada: laporan penjualan per produk/kategori, PPN masukan vs keluaran, dan ekspor.
+- Belum ada: ekspor ke Excel/CSV.

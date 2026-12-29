@@ -1,6 +1,7 @@
 package report
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -98,4 +99,27 @@ func (h *ReportHandler) StockValue(c echo.Context) error {
 func (h *ReportHandler) PayableAging(c echo.Context) error {
 	out, err := h.uc.PayableAging(c.Request().Context())
 	return reply(c, out, err, model.ToPayableAgingReportResponse)
+}
+
+// @Summary A report that is one table
+// @Description Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).
+// @Tags Admin Reports
+// @Produce json
+// @Param code path string true "Report code"
+// @Param from query string false "First date, yyyy-mm-dd (default: the 1st of this month)"
+// @Param to query string false "Last date, yyyy-mm-dd (default today); at most 366 days"
+// @Param group query string false "Only for grouped reports" Enums(day,week,month)
+// @Param page query int false "Page, from 1"
+// @Success 200 {object} response.SuccessResponse{data=model.TableReportResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: from, to, group"
+// @Failure 404 {object} response.ErrorResponse "NOT_FOUND"
+// @Router /v1/admin/reports/tables/{code} [get]
+func (h *ReportHandler) Table(c echo.Context) error {
+	from, to, err := period(c)
+	if err != nil {
+		return err
+	}
+	page, _ := strconv.Atoi(c.QueryParam("page"))
+	out, err := h.uc.Table(c.Request().Context(), c.Param("code"), from, to, c.QueryParam("group"), min(page, 1_000_000))
+	return reply(c, out, err, model.ToTableReportResponse)
 }

@@ -5214,6 +5214,88 @@
                 }
             }
         },
+        "/v1/admin/reports/tables/{code}": {
+            "get": {
+                "description": "Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "A report that is one table",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Report code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "First date, yyyy-mm-dd (default: the 1st of this month)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last date, yyyy-mm-dd (default today); at most 366 days",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "day",
+                            "week",
+                            "month"
+                        ],
+                        "type": "string",
+                        "description": "Only for grouped reports",
+                        "name": "group",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page, from 1",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TableReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: from, to, group",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/seo": {
             "get": {
                 "produces": [
@@ -10951,6 +11033,25 @@
                     "description": "Payments paid out in the period.",
                     "type": "integer",
                     "example": 12
+                },
+                "provider": {
+                    "description": "Provider is the gateway the money comes from.",
+                    "type": "string",
+                    "example": "doku"
+                },
+                "received": {
+                    "description": "Received is the payments shoppers made in the period, paid out or not.",
+                    "type": "integer",
+                    "example": 15
+                },
+                "received_amount": {
+                    "type": "string",
+                    "example": "1800000"
+                },
+                "waiting": {
+                    "description": "Waiting is what the gateway still holds now.",
+                    "type": "string",
+                    "example": "300000"
                 }
             }
         },
@@ -11699,6 +11800,16 @@
                 },
                 "period": {
                     "$ref": "#/definitions/PeriodResponse"
+                },
+                "received": {
+                    "description": "Received is what shoppers paid in the period, paid out or not.",
+                    "type": "string",
+                    "example": "1800000"
+                },
+                "waiting": {
+                    "description": "Waiting is what the gateways still hold now.",
+                    "type": "string",
+                    "example": "300000"
                 }
             }
         },
@@ -14580,6 +14691,33 @@
                 }
             }
         },
+        "ReportColumnResponse": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "example": "total"
+                },
+                "type": {
+                    "description": "Type tells how to show the values; they are always sent as text.",
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "date",
+                        "datetime",
+                        "period",
+                        "int",
+                        "qty",
+                        "money",
+                        "order",
+                        "status",
+                        "provider",
+                        "payout",
+                        "cash_kind"
+                    ]
+                }
+            }
+        },
         "SalesDayResponse": {
             "type": "object",
             "properties": {
@@ -15729,6 +15867,59 @@
                 },
                 "tax_id": {
                     "type": "string"
+                }
+            }
+        },
+        "TableReportResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "sales-by-product"
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ReportColumnResponse"
+                    }
+                },
+                "group": {
+                    "type": "string",
+                    "enum": [
+                        "day",
+                        "week",
+                        "month"
+                    ]
+                },
+                "grouped": {
+                    "description": "Grouped: the group parameter applies.",
+                    "type": "boolean"
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "snapshot": {
+                    "description": "Snapshot: as of now, so the period does not matter.",
+                    "type": "boolean"
+                },
+                "totals": {
+                    "description": "Totals are over every page; only for columns that add up.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },

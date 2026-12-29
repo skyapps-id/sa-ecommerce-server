@@ -3,6 +3,7 @@ package model
 import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/money"
+	"sa-ecommerce/server/internal/pkg/response"
 )
 
 // PeriodResponse is a range of business dates, both included.
@@ -188,7 +189,14 @@ func ToPayableAgingReportResponse(r *entity.PayableAgingReport) PayableAgingRepo
 
 type ChannelFeesResponse struct {
 	ChannelID string `json:"channel_id"`
-	Channel   string `json:"channel" example:"QRIS (Doku)"`
+	// Provider is the gateway the money comes from.
+	Provider string `json:"provider" example:"doku"`
+	Channel  string `json:"channel" example:"QRIS (Doku)"`
+	// Received is the payments shoppers made in the period, paid out or not.
+	Received       int    `json:"received" example:"15"`
+	ReceivedAmount string `json:"received_amount" example:"1800000"`
+	// Waiting is what the gateway still holds now.
+	Waiting string `json:"waiting" example:"300000"`
 	// Payments paid out in the period.
 	Payments int    `json:"payments" example:"12"`
 	Gross    string `json:"gross" example:"1500000"`
@@ -198,18 +206,52 @@ type ChannelFeesResponse struct {
 
 type GatewayFeeReportResponse struct {
 	Period PeriodResponse `json:"period"`
-	Gross  string         `json:"gross" example:"1500000"`
-	Fee    string         `json:"fee" example:"10500"`
-	Net    string         `json:"net" example:"1489500"`
+	// Received is what shoppers paid in the period, paid out or not.
+	Received string `json:"received" example:"1800000"`
+	// Waiting is what the gateways still hold now.
+	Waiting string `json:"waiting" example:"300000"`
+	Gross   string `json:"gross" example:"1500000"`
+	Fee     string `json:"fee" example:"10500"`
+	Net     string `json:"net" example:"1489500"`
 	// Channels are the most expensive first.
 	Channels []ChannelFeesResponse `json:"channels"`
 }
 
 func ToGatewayFeeReportResponse(r *entity.GatewayFeeReport) GatewayFeeReportResponse {
 	return GatewayFeeReportResponse{Period: toPeriod(r.Period), Gross: money.String(r.Gross), Fee: money.String(r.Fee),
-		Net: money.String(r.Gross.Sub(r.Fee)),
+		Net: money.String(r.Gross.Sub(r.Fee)), Received: money.String(r.Received), Waiting: money.String(r.Waiting),
 		Channels: Each(r.Channels, func(c *entity.ChannelFees) ChannelFeesResponse {
-			return ChannelFeesResponse{ChannelID: c.ChannelID, Channel: c.Channel, Payments: c.Payments,
+			return ChannelFeesResponse{ChannelID: c.ChannelID, Provider: c.Provider, Channel: c.Channel,
+				Received: c.Received, ReceivedAmount: money.String(c.ReceivedAmount), Waiting: money.String(c.Waiting), Payments: c.Payments,
 				Gross: money.String(c.Gross), Fee: money.String(c.Fee), Net: money.String(c.Gross.Sub(c.Fee))}
 		})}
+}
+
+type ReportColumnResponse struct {
+	Key string `json:"key" example:"total"`
+	// Type tells how to show the values; they are always sent as text.
+	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,order,status,provider,payout,cash_kind"`
+}
+
+type TableReportResponse struct {
+	Code   string         `json:"code" example:"sales-by-product"`
+	Period PeriodResponse `json:"period"`
+	// Snapshot: as of now, so the period does not matter.
+	Snapshot bool `json:"snapshot"`
+	// Grouped: the group parameter applies.
+	Grouped bool                   `json:"grouped"`
+	Group   string                 `json:"group" enums:"day,week,month"`
+	Columns []ReportColumnResponse `json:"columns"`
+	Rows    []map[string]string    `json:"rows"`
+	// Totals are over every page; only for columns that add up.
+	Totals     map[string]string              `json:"totals"`
+	Pagination response.HasMorePaginationMeta `json:"pagination"`
+}
+
+func ToTableReportResponse(r *entity.TableReport) TableReportResponse {
+	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, Grouped: r.Grouped, Group: r.Group,
+		Columns: Each(r.Columns, func(c *entity.ReportColumn) ReportColumnResponse {
+			return ReportColumnResponse{Key: c.Key, Type: string(c.Type)}
+		}), Rows: r.Rows, Totals: r.Totals,
+		Pagination: response.NewHasMorePaginationMeta(r.Page, entity.ReportPageSize, r.HasMore)}
 }

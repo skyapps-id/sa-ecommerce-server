@@ -966,6 +966,22 @@ definitions:
         description: Payments paid out in the period.
         example: 12
         type: integer
+      provider:
+        description: Provider is the gateway the money comes from.
+        example: doku
+        type: string
+      received:
+        description: Received is the payments shoppers made in the period, paid out
+          or not.
+        example: 15
+        type: integer
+      received_amount:
+        example: "1800000"
+        type: string
+      waiting:
+        description: Waiting is what the gateway still holds now.
+        example: "300000"
+        type: string
     type: object
   CheckoutAddressRequest:
     properties:
@@ -1488,6 +1504,14 @@ definitions:
         type: string
       period:
         $ref: '#/definitions/PeriodResponse'
+      received:
+        description: Received is what shoppers paid in the period, paid out or not.
+        example: "1800000"
+        type: string
+      waiting:
+        description: Waiting is what the gateways still hold now.
+        example: "300000"
+        type: string
     type: object
   HasMorePaginationMeta:
     properties:
@@ -3537,6 +3561,28 @@ definitions:
     - name
     - password
     type: object
+  ReportColumnResponse:
+    properties:
+      key:
+        example: total
+        type: string
+      type:
+        description: Type tells how to show the values; they are always sent as text.
+        enum:
+        - text
+        - date
+        - datetime
+        - period
+        - int
+        - qty
+        - money
+        - order
+        - status
+        - provider
+        - payout
+        - cash_kind
+        type: string
+    type: object
   SalesDayResponse:
     properties:
       date:
@@ -4356,6 +4402,43 @@ definitions:
         type: string
       tax_id:
         type: string
+    type: object
+  TableReportResponse:
+    properties:
+      code:
+        example: sales-by-product
+        type: string
+      columns:
+        items:
+          $ref: '#/definitions/ReportColumnResponse'
+        type: array
+      group:
+        enum:
+        - day
+        - week
+        - month
+        type: string
+      grouped:
+        description: 'Grouped: the group parameter applies.'
+        type: boolean
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+      period:
+        $ref: '#/definitions/PeriodResponse'
+      rows:
+        items:
+          additionalProperties:
+            type: string
+          type: object
+        type: array
+      snapshot:
+        description: 'Snapshot: as of now, so the period does not matter.'
+        type: boolean
+      totals:
+        additionalProperties:
+          type: string
+        description: Totals are over every page; only for columns that add up.
+        type: object
     type: object
   TaxSettingsRequest:
     properties:
@@ -7778,6 +7861,62 @@ paths:
                   $ref: '#/definitions/StockValueReportResponse'
               type: object
       summary: Stock value now
+      tags:
+      - Admin Reports
+  /v1/admin/reports/tables/{code}:
+    get:
+      description: 'Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category,
+        sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash,
+        sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses,
+        tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
+        purchases-by-product (RFC 0014 §6).'
+      parameters:
+      - description: Report code
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 'First date, yyyy-mm-dd (default: the 1st of this month)'
+        in: query
+        name: from
+        type: string
+      - description: Last date, yyyy-mm-dd (default today); at most 366 days
+        in: query
+        name: to
+        type: string
+      - description: Only for grouped reports
+        enum:
+        - day
+        - week
+        - month
+        in: query
+        name: group
+        type: string
+      - description: Page, from 1
+        in: query
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TableReportResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: from, to, group'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A report that is one table
       tags:
       - Admin Reports
   /v1/admin/settings/seo:

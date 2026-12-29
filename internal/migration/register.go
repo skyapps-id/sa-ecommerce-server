@@ -19,4 +19,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(variantBarcodeMigration())
 	m.Register(financeMigration())
 	m.Register(reportIndexesMigration())
+	m.Register(reportTableIndexesMigration())
 }

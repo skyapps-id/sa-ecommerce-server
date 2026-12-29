@@ -19,6 +19,8 @@ type ReportRepository interface {
 	// Purchases lists at most limit suppliers.
 	Purchases(ctx context.Context, p entity.Period, limit int) (*entity.PurchaseReport, error)
 	PayableAging(ctx context.Context, today time.Time) ([]entity.SupplierDebt, error)
+	// Table runs a report that is one table; nil when the code is unknown.
+	Table(ctx context.Context, code string, q entity.TableQuery) (*entity.TableReport, error)
 	// GatewayFees shares each payout's fee over its channels, unrounded.
 	GatewayFees(ctx context.Context, p entity.Period) ([]entity.ChannelFees, error)
 }

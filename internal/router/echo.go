@@ -193,6 +193,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	reports.GET("/purchases", reportH.Purchases)
 	reports.GET("/payable-aging", reportH.PayableAging)
 	reports.GET("/gateway-fees", reportH.GatewayFees)
+	reports.GET("/tables/:code", reportH.Table)
 
 	adminOrderH := handlerorder.NewAdminOrderHandler(orderH)
 	adminOrders := admin.Group("/orders", signedIn)

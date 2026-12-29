@@ -1,0 +1,66 @@
+package entity
+
+import (
+	"slices"
+	"time"
+)
+
+// ReportPageSize is how many rows of a table report one page shows.
+const ReportPageSize = 50
+
+// ReportColumnType tells a client how to show a column's values.
+type ReportColumnType string
+
+const (
+	ColText     ReportColumnType = "text"
+	ColDate     ReportColumnType = "date"     // yyyy-mm-dd
+	ColDateTime ReportColumnType = "datetime" // RFC 3339
+	ColPeriod   ReportColumnType = "period"   // first date of a day, week or month
+	ColInt      ReportColumnType = "int"
+	ColQty      ReportColumnType = "qty"
+	ColMoney    ReportColumnType = "money"
+	ColOrder    ReportColumnType = "order"     // an order number
+	ColStatus   ReportColumnType = "status"    // an order status
+	ColProvider ReportColumnType = "provider"  // a payment provider's code
+	ColPayout   ReportColumnType = "payout"    // direct, waiting or paid_out
+	ColCashKind ReportColumnType = "cash_kind" // a cash book entry type
+)
+
+type ReportColumn struct {
+	Key  string
+	Type ReportColumnType
+	// Total: the column adds up over all rows, see TableReport.Totals.
+	Total bool
+}
+
+// ReportGroups are how a report by period can group its rows.
+var ReportGroups = []string{"day", "week", "month"}
+
+func ValidReportGroup(g string) bool { return slices.Contains(ReportGroups, g) }
+
+// TableQuery is what a table report covers.
+type TableQuery struct {
+	Period Period
+	Group  string
+	Page   int
+	Today  time.Time
+	// TaxRate is the VAT inside the prices, in percent; "0" unless the store is PKP.
+	TaxRate string
+}
+
+// TableReport is a report that is one table. Values are text: numbers as
+// decimals, empty when there is none.
+type TableReport struct {
+	Code   string
+	Period Period
+	// Snapshot: as of now, so Period does not matter.
+	Snapshot bool
+	Grouped  bool
+	Group    string
+	Columns  []ReportColumn
+	Rows     []map[string]string
+	// Totals are over every page, for the columns with Total.
+	Totals  map[string]string
+	Page    int
+	HasMore bool
+}

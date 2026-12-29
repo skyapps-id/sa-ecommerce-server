@@ -121,7 +121,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
 - [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
-- [x] Tahap 4 (RFC 0014): menu Laporan: laba rugi, umur hutang, payment gateway, nilai stok, pembelian
+- [x] Tahap 4 (RFC 0014): menu Laporan: 27 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
 
 ## ML — Multi Bahasa (RFC 0005)
 
