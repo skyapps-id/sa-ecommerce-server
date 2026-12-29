@@ -10063,6 +10063,81 @@
                 }
             }
         },
+        "/v1/orders/{order_no}/items/{variant_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The product page as it was when the order was placed, with the price paid, and what the product costs now (live; null when it is no longer sold).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Get an ordered item as it was bought",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Variant of the item",
+                        "name": "variant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderedItemResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND, also when the order has no such item",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/orders/{order_no}/pay": {
             "post": {
                 "security": [
@@ -12988,6 +13063,22 @@
                 }
             }
         },
+        "LiveProductResponse": {
+            "type": "object",
+            "properties": {
+                "in_stock": {
+                    "type": "boolean"
+                },
+                "price": {
+                    "description": "Price of the ordered variant now; null when that variant is no longer sold.",
+                    "type": "string",
+                    "example": "80000"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
         "LoginRequest": {
             "type": "object",
             "required": [
@@ -13672,6 +13763,87 @@
                     "type": "string"
                 },
                 "total_weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "OrderedItemOption": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Ukuran"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "M"
+                }
+            }
+        },
+        "OrderedItemResponse": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "compare_at_price": {
+                    "type": "string",
+                    "example": "99000"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ProductImageResponse"
+                    }
+                },
+                "is_complete": {
+                    "description": "IsComplete is false for orders from before snapshots were kept, whose\nproduct changed since: description, category, options and other images are missing.",
+                    "type": "boolean"
+                },
+                "line_total": {
+                    "type": "string",
+                    "example": "150000"
+                },
+                "live": {
+                    "description": "Live is null when the product is no longer sold.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/LiveProductResponse"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderedItemOption"
+                    }
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "ordered_at": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string",
+                    "example": "75000"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                },
+                "weight_gram": {
                     "type": "integer"
                 }
             }

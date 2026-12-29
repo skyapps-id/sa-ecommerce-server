@@ -339,17 +339,19 @@ func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
 	out := make([]entity.OrderItem, len(lines))
 	for i, l := range lines {
 		out[i] = entity.OrderItem{
-			ProductID:    l.Product.ID,
-			VariantID:    l.Variant.ID,
-			ProductName:  l.Product.Name,
-			ProductSlug:  l.Product.Slug,
-			VariantLabel: l.Variant.Label(l.Product.OptionNames),
-			SKU:          l.Variant.SKU,
-			ImageURL:     l.ImageURL,
-			Price:        l.UnitPrice(),
-			Quantity:     l.Item.Quantity,
-			WeightGram:   l.Variant.WeightGram,
-			LineTotal:    l.Total(),
+			ProductID:      l.Product.ID,
+			VariantID:      l.Variant.ID,
+			ProductName:    l.Product.Name,
+			ProductSlug:    l.Product.Slug,
+			VariantLabel:   l.Variant.Label(l.Product.OptionNames),
+			SKU:            l.Variant.SKU,
+			ImageURL:       l.ImageURL,
+			Price:          l.UnitPrice(),
+			Quantity:       l.Item.Quantity,
+			WeightGram:     l.Variant.WeightGram,
+			LineTotal:      l.Total(),
+			Options:        l.Variant.Options,
+			CompareAtPrice: l.CompareAt(),
 		}
 		if f := l.Flash(); f != nil {
 			id := f.ItemID

@@ -89,6 +89,16 @@ type OrderEvents interface {
 	Watch(orderID string) (changes <-chan struct{}, stop func())
 }
 
+// OrderedItem is one bought item beside what its product is today.
+type OrderedItem struct {
+	Order *entity.Order
+	Item  entity.OrderItem
+	// Snapshot is nil for items ordered before snapshots were kept.
+	Snapshot *entity.ProductSnapshot
+	// Live is the product as the store shows it now; nil when it is no longer sold.
+	Live *entity.Product
+}
+
 type OrderUsecase interface {
 	// Quote prices the cart's delivery options to a destination (nil: pick-up only).
 	Quote(ctx context.Context, owner CartOwner, dest *Destination) (*ShippingQuote, error)
@@ -96,6 +106,8 @@ type OrderUsecase interface {
 	// The same IdempotencyKey returns the same order.
 	Place(ctx context.Context, in CheckoutInput) (*PlacedOrder, error)
 	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+	// OrderedItem is the order's item of a variant, as it was bought.
+	OrderedItem(ctx context.Context, orderNo string, access OrderAccess, variantID string) (*OrderedItem, error)
 	// AccessToken is the token that opens an order, for links to a guest's order.
 	AccessToken(order *entity.Order) string
 	// ListMine lists a customer's orders under a tab, newest first, with the count of every tab.

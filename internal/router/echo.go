@@ -146,6 +146,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 
 	orders := v1.Group("/orders", middleware.OptionalCustomer(ctn.AuthUsecase))
 	orders.GET("/:order_no", orderH.Get)
+	orders.GET("/:order_no/items/:variant_id", orderH.Item)
 	orders.GET("/:order_no/events", orderH.Events)
 	orders.POST("/:order_no/cancel", orderH.Cancel)
 	orders.POST("/:order_no/pay", orderH.Pay)

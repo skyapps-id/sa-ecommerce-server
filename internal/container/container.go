@@ -147,12 +147,14 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
 	events := driver.NewOrderEvents(cfg.DatabaseURL())
+	productUC := usecaseproduct.NewUsecase(productRepo, categoryRepo, stockDocUC, tm)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:    repoorder.NewRepository(db),
 		Payments:  repopayment.NewRepository(db),
 		Carts:     cartRepo,
 		Stock:     usecasestockengine.NewOrders(engine),
 		Flash:     flashRepo,
+		Catalog:   productUC,
 		Accounts:  accountUC,
 		Shipping:  shippingUC,
 		Gateway:   gateway,
@@ -167,7 +169,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 
 	return &Container{
 		CategoryUsecase: usecasecategory.NewUsecase(categoryRepo, tm),
-		ProductUsecase:  usecaseproduct.NewUsecase(productRepo, categoryRepo, stockDocUC, tm),
+		ProductUsecase:  productUC,
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),

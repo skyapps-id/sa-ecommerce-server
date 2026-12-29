@@ -306,6 +306,74 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 	return out
 }
 
+type OrderedItemOption struct {
+	Name  string `json:"name" example:"Ukuran"`
+	Value string `json:"value" example:"M"`
+}
+
+// LiveProductResponse is the ordered product as the store shows it now.
+type LiveProductResponse struct {
+	Slug string `json:"slug"`
+	// Price of the ordered variant now; null when that variant is no longer sold.
+	Price   *string `json:"price" example:"80000"`
+	InStock bool    `json:"in_stock"`
+}
+
+// OrderedItemResponse is the item as it was when the order was placed.
+type OrderedItemResponse struct {
+	OrderNo   string    `json:"order_no"`
+	OrderedAt time.Time `json:"ordered_at"`
+	// IsComplete is false for orders from before snapshots were kept, whose
+	// product changed since: description, category, options and other images are missing.
+	IsComplete     bool                   `json:"is_complete"`
+	Name           string                 `json:"name"`
+	Category       string                 `json:"category"`
+	Description    string                 `json:"description"`
+	Images         []ProductImageResponse `json:"images"`
+	VariantLabel   string                 `json:"variant_label"`
+	Options        []OrderedItemOption    `json:"options"`
+	SKU            string                 `json:"sku"`
+	WeightGram     int                    `json:"weight_gram"`
+	Price          string                 `json:"price" example:"75000"`
+	CompareAtPrice *string                `json:"compare_at_price" example:"99000"`
+	Quantity       int                    `json:"quantity"`
+	LineTotal      string                 `json:"line_total" example:"150000"`
+	// Live is null when the product is no longer sold.
+	Live *LiveProductResponse `json:"live"`
+}
+
+// ToOrderedItemResponse renders the content in loc, as far as it was translated then.
+func ToOrderedItemResponse(in *usecase.OrderedItem, loc string) OrderedItemResponse {
+	it := in.Item
+	out := OrderedItemResponse{OrderNo: in.Order.OrderNo, OrderedAt: in.Order.CreatedAt, Name: it.ProductName,
+		Images: []ProductImageResponse{}, VariantLabel: it.VariantLabel, Options: []OrderedItemOption{}, SKU: it.SKU,
+		WeightGram: it.WeightGram, Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
+	if s := in.Snapshot; s != nil {
+		p := s.Product.Localized(loc)
+		out.IsComplete = true
+		out.Name, out.Description, out.Category = p.Name, p.Description, p.Category.Name
+		out.Images = toImages(p.Images)
+		out.CompareAtPrice = money.StringPtr(s.CompareAtPrice)
+		for _, name := range p.OptionNames {
+			if v := p.Variants[0].Options[name]; v != "" {
+				out.Options = append(out.Options, OrderedItemOption{Name: name, Value: v})
+			}
+		}
+	} else if it.ImageURL != nil {
+		out.Images = append(out.Images, ProductImageResponse{URL: *it.ImageURL})
+	}
+	if in.Live != nil {
+		live := &LiveProductResponse{Slug: in.Live.Localized(loc).Slug}
+		for _, v := range in.Live.Variants {
+			if v.ID == it.VariantID {
+				live.Price, live.InStock = new(money.String(v.SellingPrice())), v.Available() > 0
+			}
+		}
+		out.Live = live
+	}
+	return out
+}
+
 type PlaceOrderResponse struct {
 	Order OrderResponse `json:"order"`
 	// AccessToken opens the order without signing in: keep it (X-Order-Token).

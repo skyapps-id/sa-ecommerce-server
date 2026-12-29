@@ -65,6 +65,26 @@ func (h *OrderHandler) Get(c echo.Context) error {
 	return reply(c, out)
 }
 
+// @Summary Get an ordered item as it was bought
+// @Description The product page as it was when the order was placed, with the price paid, and what the product costs now (live; null when it is no longer sold).
+// @Tags Orders
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param variant_id path string true "Variant of the item"
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderedItemResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND, also when the order has no such item"
+// @Router /v1/orders/{order_no}/items/{variant_id} [get]
+func (h *OrderHandler) Item(c echo.Context) error {
+	out, err := h.uc.OrderedItem(c.Request().Context(), c.Param("order_no"), access(c), c.Param("variant_id"))
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderedItemResponse(out, locale.Parse(c.QueryParam("locale"))))
+}
+
 // @Summary Follow an order's changes
 // @Description A server-sent event stream: a "change" event each time the order's status, payment, shipment or cancel request changes. It carries no data; read the order again. The stream ends by itself after half an hour, and the browser reconnects.
 // @Tags Orders

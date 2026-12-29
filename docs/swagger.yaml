@@ -1735,6 +1735,18 @@ definitions:
       warehouse_name:
         type: string
     type: object
+  LiveProductResponse:
+    properties:
+      in_stock:
+        type: boolean
+      price:
+        description: Price of the ordered variant now; null when that variant is no
+          longer sold.
+        example: "80000"
+        type: string
+      slug:
+        type: string
+    type: object
   LoginRequest:
     properties:
       email:
@@ -2211,6 +2223,62 @@ definitions:
       total:
         type: string
       total_weight_gram:
+        type: integer
+    type: object
+  OrderedItemOption:
+    properties:
+      name:
+        example: Ukuran
+        type: string
+      value:
+        example: M
+        type: string
+    type: object
+  OrderedItemResponse:
+    properties:
+      category:
+        type: string
+      compare_at_price:
+        example: "99000"
+        type: string
+      description:
+        type: string
+      images:
+        items:
+          $ref: '#/definitions/ProductImageResponse'
+        type: array
+      is_complete:
+        description: |-
+          IsComplete is false for orders from before snapshots were kept, whose
+          product changed since: description, category, options and other images are missing.
+        type: boolean
+      line_total:
+        example: "150000"
+        type: string
+      live:
+        allOf:
+        - $ref: '#/definitions/LiveProductResponse'
+        description: Live is null when the product is no longer sold.
+      name:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/OrderedItemOption'
+        type: array
+      order_no:
+        type: string
+      ordered_at:
+        type: string
+      price:
+        example: "75000"
+        type: string
+      quantity:
+        type: integer
+      sku:
+        type: string
+      variant_label:
+        type: string
+      weight_gram:
         type: integer
     type: object
   PayOrderRequest:
@@ -11162,6 +11230,54 @@ paths:
       security:
       - BearerAuth: []
       summary: Follow an order's changes
+      tags:
+      - Orders
+  /v1/orders/{order_no}/items/{variant_id}:
+    get:
+      description: The product page as it was when the order was placed, with the
+        price paid, and what the product costs now (live; null when it is no longer
+        sold).
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Variant of the item
+        in: path
+        name: variant_id
+        required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderedItemResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND, also when the order has no such item
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an ordered item as it was bought
       tags:
       - Orders
   /v1/orders/{order_no}/pay:

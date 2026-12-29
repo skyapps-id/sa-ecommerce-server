@@ -25,4 +25,6 @@ type ProductUsecase interface {
 	PublicList(ctx context.Context, categorySlug string, filter entity.ProductFilter) (*entity.ProductListResult, error)
 	// GetPublicBySlug keeps active variants only; hidden products are not found.
 	GetPublicBySlug(ctx context.Context, slug string) (*entity.Product, error)
+	// GetPublic is GetPublicBySlug by id.
+	GetPublic(ctx context.Context, id string) (*entity.Product, error)
 }

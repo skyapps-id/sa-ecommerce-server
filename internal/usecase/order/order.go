@@ -49,6 +49,8 @@ type Deps struct {
 	Carts    repository.CartRepository
 	Stock    usecase.OrderStock
 	Flash    repository.FlashSaleRepository
+	// Catalog shows what an ordered product is today.
+	Catalog  usecase.ProductUsecase
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
 	Gateway  payment.Gateway

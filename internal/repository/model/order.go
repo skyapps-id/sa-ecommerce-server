@@ -161,6 +161,15 @@ func (m *OrderItem) ToEntity() entity.OrderItem {
 		FlashSaleItemID: m.FlashSaleItemID, CogsAmount: m.CogsAmount}
 }
 
+type OrderItemSnapshot struct {
+	OrderItemID    string `gorm:"primaryKey"`
+	SnapshotID     string
+	Options        JSONStringMap `gorm:"type:jsonb"`
+	CompareAtPrice *decimal.Decimal
+}
+
+func (OrderItemSnapshot) TableName() string { return "order_item_snapshots" }
+
 type OrderStatusHistory struct {
 	ID         string `gorm:"primaryKey"`
 	OrderID    string

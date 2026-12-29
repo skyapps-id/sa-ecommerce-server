@@ -10,7 +10,8 @@ import (
 )
 
 type OrderRepository interface {
-	// Create assigns the order's and its items' IDs and inserts both.
+	// Create assigns the order's and its items' IDs and inserts both, with a
+	// snapshot of each product; give a tx.
 	Create(ctx context.Context, tx *gorm.DB, o *entity.Order) error
 	// FindByNo loads the items and the latest payment; ErrRecordNotFound when missing.
 	FindByNo(ctx context.Context, tx *gorm.DB, orderNo string) (*entity.Order, error)
@@ -18,6 +19,9 @@ type OrderRepository interface {
 	// before older ones; an empty courierCode matches any. The store's own
 	// courier is left out. ErrRecordNotFound when missing.
 	NoByTracking(ctx context.Context, courierCode, trackingNo string) (string, error)
+	// ItemSnapshot is the product as it was when the item was ordered;
+	// ErrRecordNotFound for items ordered before snapshots were kept.
+	ItemSnapshot(ctx context.Context, orderItemID string) (*entity.ProductSnapshot, error)
 	FindByIdempotencyKey(ctx context.Context, tx *gorm.DB, key string) (*entity.Order, error)
 	// Lock locks the order row until tx ends and loads it with its items.
 	Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error)

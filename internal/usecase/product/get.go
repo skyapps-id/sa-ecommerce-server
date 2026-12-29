@@ -25,6 +25,16 @@ func (u *Usecase) Get(ctx context.Context, id string) (*entity.Product, error) {
 
 func (u *Usecase) GetPublicBySlug(ctx context.Context, slug string) (*entity.Product, error) {
 	p, err := u.products.FindBySlug(ctx, slug)
+	return public(ctx, p, err)
+}
+
+func (u *Usecase) GetPublic(ctx context.Context, id string) (*entity.Product, error) {
+	p, err := u.products.FindByID(ctx, id)
+	return public(ctx, p, err)
+}
+
+// public passes on a product the storefront may show, with its active variants.
+func public(ctx context.Context, p *entity.Product, err error) (*entity.Product, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errNotFound()
 	}

@@ -49,7 +49,10 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) e
 	if len(items) == 0 {
 		return nil
 	}
-	return db.Create(items).Error
+	if err := db.Create(items).Error; err != nil {
+		return err
+	}
+	return saveSnapshots(db, o.Items)
 }
 
 func (r *Repository) FindByNo(ctx context.Context, tx *gorm.DB, orderNo string) (*entity.Order, error) {

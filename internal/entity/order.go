@@ -228,6 +228,18 @@ type OrderItem struct {
 	FlashSaleItemID *string
 	// CogsAmount is the cost of goods, set when the order is paid (RFC 0010 §7).
 	CogsAmount *decimal.Decimal
+	// Options and CompareAtPrice are input only: they go to the item's
+	// ProductSnapshot when the order is placed.
+	Options        map[string]string
+	CompareAtPrice *decimal.Decimal
+}
+
+// ProductSnapshot is the product page as it was when an item was ordered.
+type ProductSnapshot struct {
+	// Product carries content only, with one variant holding the bought options.
+	Product Product
+	// CompareAtPrice was struck through beside the item's price.
+	CompareAtPrice *decimal.Decimal
 }
 
 // HasFlashItems is whether any item was sold at a flash price.

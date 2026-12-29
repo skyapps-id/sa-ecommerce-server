@@ -44,6 +44,27 @@ type world struct {
 	awarded []string
 	// flash holds the flash sale items by id; variants carry their live offer.
 	flash map[string]*entity.FlashSaleItem
+	// snapshots by order item id.
+	snapshots map[string]*entity.ProductSnapshot
+}
+
+// fakeCatalog shows active products with their variants; the rest of the usecase is not used.
+type fakeCatalog struct {
+	usecase.ProductUsecase
+	w *world
+}
+
+func (f fakeCatalog) GetPublic(_ context.Context, id string) (*entity.Product, error) {
+	p := f.w.products[id]
+	if p.Status != entity.ProductActive {
+		return nil, apperror.New(apperror.ProductNotFound, "product not found")
+	}
+	for _, v := range f.w.variants {
+		if v.ProductID == id {
+			p.Variants = append(p.Variants, *v)
+		}
+	}
+	return &p, nil
 }
 
 type fakeTM struct{}
@@ -194,9 +215,18 @@ func (f fakeOrders) Create(_ context.Context, _ *gorm.DB, o *entity.Order) error
 	for i := range o.Items {
 		o.Items[i].ID, o.Items[i].OrderID = utils.NewID(), o.ID
 	}
+	for _, it := range o.Items {
+		f.w.snapshots[it.ID] = &entity.ProductSnapshot{Product: f.w.products[it.ProductID], CompareAtPrice: it.CompareAtPrice}
+	}
 	cp := *o
 	f.w.orders[o.ID] = &cp
 	return nil
+}
+func (f fakeOrders) ItemSnapshot(_ context.Context, itemID string) (*entity.ProductSnapshot, error) {
+	if s := f.w.snapshots[itemID]; s != nil {
+		return s, nil
+	}
+	return nil, gorm.ErrRecordNotFound
 }
 func (f fakeOrders) FindByNo(_ context.Context, _ *gorm.DB, no string) (*entity.Order, error) {
 	for _, o := range f.w.orders {
@@ -437,7 +467,8 @@ func (fakeNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	w := &world{variants: map[string]*entity.ProductVariant{}, products: map[string]entity.Product{},
-		orders: map[string]*entity.Order{}, payments: map[string]*entity.Payment{}}
+		orders: map[string]*entity.Order{}, payments: map[string]*entity.Payment{},
+		snapshots: map[string]*entity.ProductSnapshot{}}
 	p := entity.Product{ID: utils.NewID(), Name: "Kaos", Slug: "kaos", Status: entity.ProductActive}
 	w.products[p.ID] = p
 	f := &fixture{t: t, w: w, v1: utils.NewID(), v2: utils.NewID()}
@@ -453,6 +484,7 @@ func newFixture(t *testing.T) *fixture {
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
+		Catalog:  fakeCatalog{w: w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
 		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
@@ -842,3 +874,51 @@ func TestInvoiceIsIssuedOncePaid(t *testing.T) {
 		t.Fatalf("invoice = %+v, %d numbers used", o.Invoice, f.w.lastDoc)
 	}
 }
+
+func TestOrderedItemKeepsWhatWasBought(t *testing.T) {
+	f := newFixture(t)
+	compare := rp(60000)
+	f.w.variants[f.v1].CompareAtPrice = &compare
+	placed := f.place("key-snapshot-000001")
+	access := usecase.OrderAccess{Token: placed.AccessToken}
+	get := func(a usecase.OrderAccess, variant string) (*usecase.OrderedItem, error) {
+		return f.uc.OrderedItem(context.Background(), placed.Order.OrderNo, a, variant)
+	}
+
+	// The store renames the product and raises the price.
+	pid := f.w.variants[f.v1].ProductID
+	p := f.w.products[pid]
+	p.Name = "Kaos Baru"
+	f.w.products[pid] = p
+	f.w.variants[f.v1].Price = rp(70000)
+
+	it, err := get(access, f.v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Snapshot.Product.Name != "Kaos" || !it.Item.Price.Equal(rp(50000)) || !it.Snapshot.CompareAtPrice.Equal(compare) {
+		t.Fatalf("snapshot = %+v at %s", it.Snapshot, it.Item.Price)
+	}
+	if it.Live == nil || it.Live.Name != "Kaos Baru" {
+		t.Fatalf("live = %+v", it.Live)
+	}
+
+	for name, err := range map[string]error{
+		"no token":     second(get(usecase.OrderAccess{}, f.v1)),
+		"another item": second(get(access, utils.NewID())),
+	} {
+		if codeOf(err) != apperror.OrderNotFound {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// No longer sold, and ordered before snapshots: still opens.
+	p.Status = entity.ProductArchived
+	f.w.products[pid] = p
+	clear(f.w.snapshots)
+	if it, err = get(access, f.v1); err != nil || it.Live != nil || it.Snapshot != nil {
+		t.Fatalf("archived: %+v, %v", it, err)
+	}
+}
+
+func second[T any](_ T, err error) error { return err }

@@ -171,6 +171,26 @@ order_status_histories
   id, order_id FK, from_status, to_status, actor text (system|admin|customer), actor_id NULL, note, created_at
 ```
 
+### Snapshot produk
+
+Produk bisa berubah setelah dibeli. Pembeli dan toko tetap perlu tahu apa yang ditawarkan saat itu (2026-12-29).
+
+```
+product_snapshots
+  id, product_id FK, content jsonb, content_hash (dihitung database), created_at
+  UNIQUE (product_id, content_hash)
+
+order_item_snapshots
+  order_item_id PK, snapshot_id FK, options jsonb, compare_at_price
+```
+
+- `content` berisi nama, slug, deskripsi, nama opsi, terjemahan, kategori, dan semua gambar. Harga, label varian, SKU, dan berat tetap di `order_items`.
+- Disimpan di transaksi yang membuat pesanan. Pesanan dari produk yang tidak berubah memakai baris yang sama, jadi deskripsi tidak disalin per pesanan. Baris baru muncul hanya kalau produknya berubah.
+- View `product_contents` menyusun isinya, dipakai saat checkout dan oleh migrasi.
+- Gambar disimpan sebagai URL. File upload tidak pernah dihapus atau ditimpa; kalau nanti ada pembersihan file, URL di snapshot harus dikecualikan.
+- Pesanan lama diberi snapshot hanya kalau produk dan kategorinya belum disimpan ulang sejak dipesan. Sisanya tampil dengan data `order_items` saja (`is_complete: false`).
+- Klik produk di detail pesanan membuka `/orders/[no]/items/[variant]`: isi saat dipesan, harga sekarang, dan tombol ke produk live. Kalau produk sudah tidak dijual, tombolnya tidak ada. Aksesnya sama seperti pesanannya.
+
 ### Status & transisi
 
 ```
@@ -294,6 +314,7 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 | GET | `/v1/orders/:order_no` | Guest: `?token=`, customer: dari sesi |
 | POST | `/v1/orders/:order_no/payment` | Buat ulang transaksi bayar kalau yang lama gagal |
 | POST | `/v1/orders/:order_no/cancel` | `{reason}`; langsung batal sebelum PROCESSING, saat PROCESSING menjadi pengajuan |
+| GET | `/v1/orders/:order_no/items/:variant_id` | Produk seperti saat dipesan + harga sekarang (`live`) |
 | GET | `/v1/orders/:order_no/events` | Stream perubahan pesanan (SSE) |
 | POST | `/v1/payments/midtrans/notifications` | Webhook, tanpa auth, diverifikasi signature |
 

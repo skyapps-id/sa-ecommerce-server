@@ -211,6 +211,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: halaman bayar & halaman status pesanan (guest via token)
 - [x] Front: bayar ulang dan batalkan pesanan
 - [x] Invoice bernomor urut saat pesanan dibayar + halaman cetak / PDF
+- [x] Snapshot produk saat dipesan: halaman dari detail pesanan, harga sekarang, dan tombol ke produk live
 
 ## M5 — Pengelolaan Pesanan & Pengiriman
 
