@@ -512,13 +512,18 @@ type StockRow struct {
 	ProductStatus ProductStatus
 	ImageURL      *string
 	UnitCode      string
-	LotTracked    bool
-	CostMethod    CostMethod
-	MinStock      decimal.Decimal
-	OnHand        decimal.Decimal
-	Reserved      decimal.Decimal
-	Value         decimal.Decimal
-	NearestExpiry *time.Time
+	// OtherUnits are the codes of the variant's other units, smallest first.
+	OtherUnits []string
+	Price      decimal.Decimal
+	// LastPurchaseCost is per base unit before VAT; nil before any purchase.
+	LastPurchaseCost *decimal.Decimal
+	LotTracked       bool
+	CostMethod       CostMethod
+	MinStock         decimal.Decimal
+	OnHand           decimal.Decimal
+	Reserved         decimal.Decimal
+	Value            decimal.Decimal
+	NearestExpiry    *time.Time
 }
 
 func (r StockRow) Available() decimal.Decimal { return r.OnHand.Sub(r.Reserved) }

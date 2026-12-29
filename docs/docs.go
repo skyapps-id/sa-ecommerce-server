@@ -12138,6 +12138,11 @@ const docTemplate = `{
                 "is_active": {
                     "type": "boolean"
                 },
+                "last_purchase_cost": {
+                    "description": "LastPurchaseCost is per base unit before VAT; null before any purchase.",
+                    "type": "string",
+                    "example": "45000"
+                },
                 "lot_tracked": {
                     "type": "boolean"
                 },
@@ -12153,6 +12158,20 @@ const docTemplate = `{
                 "on_hand": {
                     "type": "string",
                     "example": "12"
+                },
+                "other_units": {
+                    "description": "OtherUnits are the variant's other unit codes, smallest first.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "DUS"
+                    ]
+                },
+                "price": {
+                    "type": "string",
+                    "example": "75000"
                 },
                 "product_id": {
                     "type": "string"

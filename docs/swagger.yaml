@@ -3139,6 +3139,11 @@ definitions:
         type: string
       is_active:
         type: boolean
+      last_purchase_cost:
+        description: LastPurchaseCost is per base unit before VAT; null before any
+          purchase.
+        example: "45000"
+        type: string
       lot_tracked:
         type: boolean
       min_stock:
@@ -3150,6 +3155,16 @@ definitions:
         type: string
       on_hand:
         example: "12"
+        type: string
+      other_units:
+        description: OtherUnits are the variant's other unit codes, smallest first.
+        example:
+        - DUS
+        items:
+          type: string
+        type: array
+      price:
+        example: "75000"
         type: string
       product_id:
         type: string

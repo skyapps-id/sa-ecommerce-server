@@ -72,8 +72,13 @@ type StockRowResponse struct {
 	ProductStatus string  `json:"product_status"`
 	ImageURL      *string `json:"image_url"`
 	UnitCode      string  `json:"unit_code" example:"PCS"`
-	LotTracked    bool    `json:"lot_tracked"`
-	CostMethod    string  `json:"cost_method" enums:"average,fifo"`
+	// OtherUnits are the variant's other unit codes, smallest first.
+	OtherUnits []string `json:"other_units" example:"DUS"`
+	Price      string   `json:"price" example:"75000"`
+	// LastPurchaseCost is per base unit before VAT; null before any purchase.
+	LastPurchaseCost *string `json:"last_purchase_cost" example:"45000"`
+	LotTracked       bool    `json:"lot_tracked"`
+	CostMethod       string  `json:"cost_method" enums:"average,fifo"`
 	// MinStock is where the stock counts as low.
 	MinStock  string `json:"min_stock" example:"5"`
 	OnHand    string `json:"on_hand" example:"12"`
@@ -116,6 +121,7 @@ func ToStockListResponse(r *entity.StockList, page, limit int) StockListResponse
 		out.List[i] = StockRowResponse{VariantID: s.VariantID, SKU: s.SKU, Barcode: s.Barcode, VariantLabel: s.VariantLabel,
 			IsActive: s.IsActive, ProductID: s.ProductID, ProductName: s.ProductName,
 			ProductStatus: string(s.ProductStatus), ImageURL: s.ImageURL, UnitCode: s.UnitCode,
+			OtherUnits: s.OtherUnits, Price: money.String(s.Price), LastPurchaseCost: costPtr(s.LastPurchaseCost),
 			LotTracked: s.LotTracked, CostMethod: string(s.CostMethod), MinStock: qty(s.MinStock),
 			OnHand: qty(s.OnHand), Reserved: qty(s.Reserved), Available: qty(s.Available()),
 			AvgCost: cost(s.AvgCost()), Value: money.String(s.Value), NearestExpiry: datePtr(s.NearestExpiry)}

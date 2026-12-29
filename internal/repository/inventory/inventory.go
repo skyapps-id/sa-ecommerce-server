@@ -51,6 +51,14 @@ func matchVariant(term string) (string, []any) {
 	return "(" + cond + " OR v.sku ILIKE ?)", append(args, pattern)
 }
 
+// splitList reads a string_agg column joined with chr(31).
+func splitList(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	return strings.Split(s, "\x1f")
+}
+
 // --- Stock list -------------------------------------------------------------------
 
 // stockWith reads each variant's stock in one scope (a warehouse, or allScope)
@@ -63,7 +71,9 @@ WITH s AS (
            p.id AS product_id, p.name AS product_name, p.status AS product_status,
            p.is_lot_tracked AS lot_tracked, p.cost_method,
            COALESCE(p.min_stock_qty, stock_low_threshold()) AS min_stock,
-           u.code AS unit_code,
+           u.code AS unit_code, v.price, v.last_purchase_cost,
+           COALESCE((SELECT string_agg(o.code, chr(31) ORDER BY vu.factor, o.code) FROM product_variant_units vu
+               JOIN units_of_measure o ON o.id = vu.uom_id WHERE vu.variant_id = v.id), '') AS other_units,
            ` + model.VariantLabelSQL + ` AS variant_label,
            (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order LIMIT 1) AS image_url,
            COALESCE(t.on_hand, 0) AS on_hand, COALESCE(t.reserved, 0) AS reserved,
@@ -93,23 +103,26 @@ SELECT (SELECT COALESCE(sum(variants), 0) FROM stock_level_counts WHERE scope_id
 FROM stock_level_counts WHERE scope_id = ?`
 
 type stockRow struct {
-	VariantID     string
-	SKU           string `gorm:"column:sku"`
-	Barcode       string
-	VariantLabel  string
-	IsActive      bool
-	ProductID     string
-	ProductName   string
-	ProductStatus string
-	ImageURL      *string
-	UnitCode      string
-	LotTracked    bool
-	CostMethod    string
-	MinStock      decimal.Decimal
-	OnHand        decimal.Decimal
-	Reserved      decimal.Decimal
-	Value         decimal.Decimal
-	NearestExpiry *time.Time
+	VariantID        string
+	SKU              string `gorm:"column:sku"`
+	Barcode          string
+	VariantLabel     string
+	IsActive         bool
+	ProductID        string
+	ProductName      string
+	ProductStatus    string
+	ImageURL         *string
+	UnitCode         string
+	OtherUnits       string
+	Price            decimal.Decimal
+	LastPurchaseCost *decimal.Decimal
+	LotTracked       bool
+	CostMethod       string
+	MinStock         decimal.Decimal
+	OnHand           decimal.Decimal
+	Reserved         decimal.Decimal
+	Value            decimal.Decimal
+	NearestExpiry    *time.Time
 }
 
 type countsRow struct {
@@ -211,6 +224,7 @@ FROM s`, args...).Scan(&counts).Error; err != nil {
 		out.Items[i] = entity.StockRow{VariantID: x.VariantID, SKU: x.SKU, Barcode: x.Barcode, VariantLabel: x.VariantLabel,
 			IsActive: x.IsActive, ProductID: x.ProductID, ProductName: x.ProductName,
 			ProductStatus: entity.ProductStatus(x.ProductStatus), ImageURL: x.ImageURL, UnitCode: x.UnitCode,
+			OtherUnits: splitList(x.OtherUnits), Price: x.Price, LastPurchaseCost: x.LastPurchaseCost,
 			LotTracked: x.LotTracked, CostMethod: entity.CostMethod(x.CostMethod), MinStock: x.MinStock,
 			OnHand: x.OnHand, Reserved: x.Reserved, Value: x.Value, NearestExpiry: x.NearestExpiry}
 	}
