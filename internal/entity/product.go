@@ -76,8 +76,10 @@ type ProductVariant struct {
 	// without expired batches (RFC 0010 §8), in whole base units.
 	StockOnHand   int
 	StockReserved int
-	IsActive      bool
-	SortOrder     int
+	// LastPurchaseCost is the last purchase price per base unit before VAT (RFC 0011).
+	LastPurchaseCost *decimal.Decimal
+	IsActive         bool
+	SortOrder        int
 	// InitialStock is input only: the stock a new variant starts with, posted
 	// as an opening adjustment at InitialCost per base unit.
 	InitialStock int

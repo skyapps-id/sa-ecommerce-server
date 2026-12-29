@@ -71,26 +71,29 @@ type ProductVariant struct {
 	UomID          string
 	IsActive       bool
 	SortOrder      int
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// LastPurchaseCost is kept by purchasing (RFC 0011): read only here.
+	LastPurchaseCost *decimal.Decimal `gorm:"->"`
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (ProductVariant) TableName() string { return "product_variants" }
 
 func (m *ProductVariant) ToEntity() entity.ProductVariant {
 	return entity.ProductVariant{
-		ID:             m.ID,
-		ProductID:      m.ProductID,
-		SKU:            m.SKU,
-		Options:        map[string]string(m.Options),
-		Price:          m.Price,
-		CompareAtPrice: m.CompareAtPrice,
-		WeightGram:     m.WeightGram,
-		UnitID:         m.UomID,
-		IsActive:       m.IsActive,
-		SortOrder:      m.SortOrder,
-		CreatedAt:      m.CreatedAt,
-		UpdatedAt:      m.UpdatedAt,
+		ID:               m.ID,
+		ProductID:        m.ProductID,
+		SKU:              m.SKU,
+		Options:          map[string]string(m.Options),
+		Price:            m.Price,
+		CompareAtPrice:   m.CompareAtPrice,
+		WeightGram:       m.WeightGram,
+		UnitID:           m.UomID,
+		LastPurchaseCost: m.LastPurchaseCost,
+		IsActive:         m.IsActive,
+		SortOrder:        m.SortOrder,
+		CreatedAt:        m.CreatedAt,
+		UpdatedAt:        m.UpdatedAt,
 	}
 }
 

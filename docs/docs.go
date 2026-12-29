@@ -10437,6 +10437,10 @@ const docTemplate = `{
                 "label": {
                     "type": "string"
                 },
+                "last_purchase_cost": {
+                    "description": "LastPurchaseCost is the last purchase price per base unit before VAT (RFC 0011); null before any purchase.",
+                    "type": "string"
+                },
                 "options": {
                     "type": "object",
                     "additionalProperties": {

@@ -234,10 +234,12 @@ type ProductVariantResponse struct {
 	UnitCode       string                `json:"unit_code" example:"PCS"`
 	Units          []VariantUnitResponse `json:"units"`
 	// StockOnHand, StockReserved and Available are the online warehouse, in whole base units.
-	StockOnHand   int  `json:"stock_on_hand"`
-	StockReserved int  `json:"stock_reserved"`
-	Available     int  `json:"available"`
-	IsActive      bool `json:"is_active"`
+	StockOnHand   int `json:"stock_on_hand"`
+	StockReserved int `json:"stock_reserved"`
+	Available     int `json:"available"`
+	// LastPurchaseCost is the last purchase price per base unit before VAT (RFC 0011); null before any purchase.
+	LastPurchaseCost *string `json:"last_purchase_cost"`
+	IsActive         bool    `json:"is_active"`
 }
 
 func ToProductResponse(p *entity.Product) ProductResponse {
@@ -281,20 +283,21 @@ func ToProductVariantResponse(v *entity.ProductVariant, names []string) ProductV
 			AllowDecimal: u.AllowDecimal, Factor: u.Factor.String()}
 	}
 	return ProductVariantResponse{
-		UnitID:         v.UnitID,
-		UnitCode:       v.UnitCode,
-		Units:          units,
-		ID:             v.ID,
-		SKU:            v.SKU,
-		Options:        options(v.Options),
-		Label:          v.Label(names),
-		Price:          money.String(v.Price),
-		CompareAtPrice: money.StringPtr(v.CompareAtPrice),
-		WeightGram:     v.WeightGram,
-		StockOnHand:    v.StockOnHand,
-		StockReserved:  v.StockReserved,
-		Available:      v.Available(),
-		IsActive:       v.IsActive,
+		UnitID:           v.UnitID,
+		UnitCode:         v.UnitCode,
+		Units:            units,
+		ID:               v.ID,
+		SKU:              v.SKU,
+		Options:          options(v.Options),
+		Label:            v.Label(names),
+		Price:            money.String(v.Price),
+		CompareAtPrice:   money.StringPtr(v.CompareAtPrice),
+		WeightGram:       v.WeightGram,
+		StockOnHand:      v.StockOnHand,
+		StockReserved:    v.StockReserved,
+		Available:        v.Available(),
+		LastPurchaseCost: costPtr(v.LastPurchaseCost),
+		IsActive:         v.IsActive,
 	}
 }
 
