@@ -5613,6 +5613,112 @@
                 }
             }
         },
+        "/v1/admin/settings/numbering": {
+            "get": {
+                "description": "Every document type with its format and the number the next document would get today.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Document number formats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/NumberConfigResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/numbering/{doc_type}": {
+            "put": {
+                "description": "Documents keep the number they have and the counter carries on. A change that would give out a used number is refused with START_NUMBER_USED; details.last_used is the number to start above.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Change a document number format",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Document type, e.g. PURCHASE",
+                        "name": "doc_type",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Format",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NumberConfigRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/NumberConfigResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "START_NUMBER_USED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/seo": {
             "get": {
                 "produces": [
@@ -12505,6 +12611,79 @@
             "properties": {
                 "message": {
                     "type": "string"
+                }
+            }
+        },
+        "NumberConfigRequest": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "description": "Format takes {PREFIX}, {YYYY}, {YY}, {MM}, {DD} and {SEQ} (exactly once).",
+                    "type": "string"
+                },
+                "increment_by": {
+                    "type": "integer"
+                },
+                "padding": {
+                    "type": "integer"
+                },
+                "prefix": {
+                    "type": "string"
+                },
+                "reset_period": {
+                    "type": "string",
+                    "enum": [
+                        "daily",
+                        "monthly",
+                        "yearly",
+                        "never"
+                    ]
+                },
+                "start_number": {
+                    "type": "integer"
+                }
+            }
+        },
+        "NumberConfigResponse": {
+            "type": "object",
+            "properties": {
+                "doc_type": {
+                    "type": "string"
+                },
+                "format": {
+                    "type": "string"
+                },
+                "increment_by": {
+                    "type": "integer"
+                },
+                "last_number": {
+                    "description": "LastNumber is null while the current period has no number yet.",
+                    "type": "integer"
+                },
+                "next_number": {
+                    "type": "integer"
+                },
+                "next_preview": {
+                    "description": "NextPreview is the number the next document would get today.",
+                    "type": "string"
+                },
+                "padding": {
+                    "type": "integer"
+                },
+                "prefix": {
+                    "type": "string"
+                },
+                "reset_period": {
+                    "type": "string",
+                    "enum": [
+                        "daily",
+                        "monthly",
+                        "yearly",
+                        "never"
+                    ]
+                },
+                "start_number": {
+                    "type": "integer"
                 }
             }
         },

@@ -70,7 +70,20 @@ type StockRepository interface {
 
 // NumberingRepository issues document numbers (SA-POS RFC-003 Bagian 3).
 type NumberingRepository interface {
+	// Config reads one config and holds it until commit, so the format cannot
+	// change while a number is being issued.
 	Config(ctx context.Context, tx *gorm.DB, docType entity.DocType) (*entity.NumberConfig, error)
 	// Next takes the next number of a counter: INSERT … ON CONFLICT DO UPDATE.
 	Next(ctx context.Context, tx *gorm.DB, docType entity.DocType, periodKey string, start, increment int) (int, error)
+
+	Configs(ctx context.Context, tx *gorm.DB) (map[entity.DocType]entity.NumberConfig, error)
+	// LockConfig waits for every document being numbered and keeps new ones waiting.
+	LockConfig(ctx context.Context, tx *gorm.DB, docType entity.DocType) (*entity.NumberConfig, error)
+	SaveConfig(ctx context.Context, tx *gorm.DB, c *entity.NumberConfig) error
+	// Last is the last number of a counter; nil when the period has none.
+	Last(ctx context.Context, tx *gorm.DB, docType entity.DocType, periodKey string) (*int, error)
+	SetLast(ctx context.Context, tx *gorm.DB, docType entity.DocType, periodKey string, last int) error
+	// HighestUsed is the highest sequence on documents already numbered in this
+	// format on day, 0 when there is none.
+	HighestUsed(ctx context.Context, tx *gorm.DB, c *entity.NumberConfig, day time.Time) (int, error)
 }

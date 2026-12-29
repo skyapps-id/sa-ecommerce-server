@@ -29,3 +29,36 @@ func TestFormatNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate(t *testing.T) {
+	ok := entity.NumberConfig{Prefix: "PB", Format: "{PREFIX}/{YY}{MM}/{SEQ}", Padding: 4, StartNumber: 1, IncrementBy: 1, ResetPeriod: "monthly"}
+	cases := []struct {
+		name          string
+		edit          func(*entity.NumberConfig)
+		field, reason string
+	}{
+		{"valid", func(*entity.NumberConfig) {}, "", ""},
+		{"no prefix", func(c *entity.NumberConfig) { c.Prefix, c.Format = "", "{YYYY}{MM}{SEQ}" }, "", ""},
+		{"long prefix", func(c *entity.NumberConfig) { c.Prefix = "ABCDEFGHIJKLMNOP" }, "prefix", "too_long"},
+		{"token in prefix", func(c *entity.NumberConfig) { c.Prefix = "{SEQ}" }, "prefix", "characters"},
+		{"lowercase token", func(c *entity.NumberConfig) { c.Format += "{seq}" }, "format", "unknown_token"},
+		{"open brace", func(c *entity.NumberConfig) { c.Format += "{" }, "format", "characters"},
+		{"no sequence", func(c *entity.NumberConfig) { c.Format = "{YY}{MM}" }, "format", "seq_once"},
+		{"two sequences", func(c *entity.NumberConfig) { c.Format += "{SEQ}" }, "format", "seq_once"},
+		{"daily without day", func(c *entity.NumberConfig) { c.ResetPeriod = "daily" }, "format", "needs_day"},
+		{"monthly without year", func(c *entity.NumberConfig) { c.Format = "{MM}-{SEQ}" }, "format", "needs_month"},
+		{"yearly without year", func(c *entity.NumberConfig) { c.Format, c.ResetPeriod = "{SEQ}", "yearly" }, "format", "needs_year"},
+		{"never without date", func(c *entity.NumberConfig) { c.Format, c.ResetPeriod = "{SEQ}", "never" }, "", ""},
+		{"unknown reset", func(c *entity.NumberConfig) { c.ResetPeriod = "weekly" }, "reset_period", "range"},
+		{"zero start", func(c *entity.NumberConfig) { c.StartNumber = 0 }, "start_number", "range"},
+		{"zero step", func(c *entity.NumberConfig) { c.IncrementBy = 0 }, "increment_by", "range"},
+		{"padding", func(c *entity.NumberConfig) { c.Padding = 10 }, "padding", "range"},
+	}
+	for _, tc := range cases {
+		c := ok
+		tc.edit(&c)
+		if f, r := c.Validate(); f != tc.field || r != tc.reason {
+			t.Errorf("%s: got %q %q, want %q %q", tc.name, f, r, tc.field, tc.reason)
+		}
+	}
+}

@@ -1740,6 +1740,58 @@ definitions:
       message:
         type: string
     type: object
+  NumberConfigRequest:
+    properties:
+      format:
+        description: Format takes {PREFIX}, {YYYY}, {YY}, {MM}, {DD} and {SEQ} (exactly
+          once).
+        type: string
+      increment_by:
+        type: integer
+      padding:
+        type: integer
+      prefix:
+        type: string
+      reset_period:
+        enum:
+        - daily
+        - monthly
+        - yearly
+        - never
+        type: string
+      start_number:
+        type: integer
+    type: object
+  NumberConfigResponse:
+    properties:
+      doc_type:
+        type: string
+      format:
+        type: string
+      increment_by:
+        type: integer
+      last_number:
+        description: LastNumber is null while the current period has no number yet.
+        type: integer
+      next_number:
+        type: integer
+      next_preview:
+        description: NextPreview is the number the next document would get today.
+        type: string
+      padding:
+        type: integer
+      prefix:
+        type: string
+      reset_period:
+        enum:
+        - daily
+        - monthly
+        - yearly
+        - never
+        type: string
+      start_number:
+        type: integer
+    type: object
   OpnameCountRequest:
     properties:
       lines:
@@ -8213,6 +8265,73 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Save loyalty settings
+      tags:
+      - Admin Settings
+  /v1/admin/settings/numbering:
+    get:
+      description: Every document type with its format and the number the next document
+        would get today.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/NumberConfigResponse'
+                  type: array
+              type: object
+      summary: Document number formats
+      tags:
+      - Admin Settings
+  /v1/admin/settings/numbering/{doc_type}:
+    put:
+      consumes:
+      - application/json
+      description: Documents keep the number they have and the counter carries on.
+        A change that would give out a used number is refused with START_NUMBER_USED;
+        details.last_used is the number to start above.
+      parameters:
+      - description: Document type, e.g. PURCHASE
+        in: path
+        name: doc_type
+        required: true
+        type: string
+      - description: Format
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NumberConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/NumberConfigResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: START_NUMBER_USED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a document number format
       tags:
       - Admin Settings
   /v1/admin/settings/seo:

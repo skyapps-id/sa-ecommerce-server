@@ -1,8 +1,6 @@
 package entity
 
 import (
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -407,53 +405,6 @@ type StockDocSummary struct {
 type StockDocList struct {
 	Items   []StockDocSummary
 	HasMore bool
-}
-
-// --- Numbering (SA-POS RFC-003 Bagian 3) ---------------------------------------
-
-type DocType string
-
-const (
-	DocStockAdjustment DocType = "STOCK_ADJUSTMENT"
-	DocStockOpname     DocType = "STOCK_OPNAME"
-	DocStockTransfer   DocType = "STOCK_TRANSFER"
-)
-
-type NumberConfig struct {
-	DocType     DocType
-	Prefix      string
-	Format      string
-	Padding     int
-	StartNumber int
-	IncrementBy int
-	ResetPeriod string
-}
-
-// PeriodKey is the counter a number is taken from: a new period restarts it.
-func (c *NumberConfig) PeriodKey(day time.Time) string {
-	switch c.ResetPeriod {
-	case "daily":
-		return day.Format("2006-01-02")
-	case "monthly":
-		return day.Format("2006-01")
-	case "never":
-		return "ALL"
-	default:
-		return day.Format("2006")
-	}
-}
-
-// FormatNumber renders seq on day: "ADJ-2026-00001".
-func (c *NumberConfig) FormatNumber(seq int, day time.Time) string {
-	r := strings.NewReplacer(
-		"{PREFIX}", c.Prefix,
-		"{YYYY}", day.Format("2006"),
-		"{YY}", day.Format("06"),
-		"{MM}", day.Format("01"),
-		"{DD}", day.Format("02"),
-		"{SEQ}", fmt.Sprintf("%0*d", c.Padding, seq),
-	)
-	return r.Replace(c.Format)
 }
 
 // --- Stock list & ledger ------------------------------------------------------

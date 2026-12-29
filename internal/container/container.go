@@ -84,6 +84,7 @@ type Container struct {
 	OrderUsecase      portsusecase.OrderUsecase
 	CustomerUsecase   portsusecase.CustomerUsecase
 	LoyaltyUsecase    portsusecase.LoyaltyUsecase
+	NumberingUsecase  portsusecase.NumberingUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
@@ -107,7 +108,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	flashRepo := repoflashsale.NewRepository(db)
 	inventoryRepo := repoinventory.NewRepository(db)
 	engine := usecasestockengine.New(stockRepo)
-	numbers := usecasenumbering.New(repostock.NewNumbering())
+	numberingRepo := repostock.NewNumbering()
+	numbers := usecasenumbering.New(numberingRepo)
 	stockDocUC := usecasestockdoc.NewUsecase(repostockdoc.NewRepository(db), stockRepo, inventoryRepo, engine,
 		numbers, tm)
 	cashRepo := repocash.NewRepository(db)
@@ -173,6 +175,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		OrderUsecase:      orderUC,
 		CustomerUsecase:   usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:    loyaltyUC,
+		NumberingUsecase:  usecasenumbering.NewSettings(numberingRepo, tm),
 		PaymentSandbox:    sandboxGW,
 	}, nil
 }

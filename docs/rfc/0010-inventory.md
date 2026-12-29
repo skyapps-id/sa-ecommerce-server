@@ -216,7 +216,15 @@ Dua tabel: `document_number_configs` (format per jenis dokumen) dan `document_se
 | `PURCHASE`, `PURCHASE_RETURN`, `SUPPLIER_PAYMENT` | RFC 0011 | `PB-…`, `RB-…`, `BH-…` |
 | `CASH_TX`, `CLEARING_SETTLEMENT`, `BANK_RECONCILIATION` | RFC 0012 | `KB-…`, `PC-…`, `REK-…` |
 
-Nomor pesanan online tetap acak (RFC 0004), karena nomor itu dilihat pembeli dan tidak boleh mudah ditebak. Halaman **Pengaturan → Penomoran** menyusul bersama RFC 0011.
+Nomor pesanan online tetap acak (RFC 0004), karena nomor itu dilihat pembeli dan tidak boleh mudah ditebak.
+
+**Pengaturan → Penomoran** (`/settings/numbering`, ditambahkan 2026-12-29) mengubah format tiap jenis dokumen: awalan, format, jumlah digit, nomor awal, kenaikan, dan kapan nomor mulai ulang. Kode supplier otomatis (`SUPPLIER`) ikut diatur di sini.
+
+- Dokumen lama tetap memakai nomornya. Format baru berlaku untuk dokumen berikutnya, dan hitungan diteruskan.
+- Format wajib berisi `{SEQ}` tepat satu kali dan memuat periode reset-nya: tahunan butuh tahun, bulanan butuh tahun + `{MM}`, harian butuh tahun + `{MM}` + `{DD}`. Tanpa itu, nomor dari dua periode bisa sama.
+- Nomor awal yang diubah memindahkan hitungan periode berjalan, dan dipakai lagi tiap periode baru. Hitungan hanya bisa maju.
+- Perubahan yang akan mengulang nomor terpakai ditolak dengan `409 START_NUMBER_USED`; `details.last_used` berisi nomor tertinggi yang sudah dipakai. Berbeda dari SA-POS yang hanya memeriksa nomor berikutnya, di sini diperiksa nomor tertinggi, supaya posting tidak gagal belakangan.
+- Dokumen yang sedang diposting mengunci formatnya (`FOR SHARE`), dan penyimpanan format menunggunya (`FOR UPDATE`), jadi keduanya aman bersamaan.
 
 ### 11. Migrasi data
 
@@ -236,6 +244,7 @@ Pemindahan ini sudah dijalankan (2026-12-29). File migrasi sekarang hanya berisi
 | `GET/POST /v1/admin/units` · `PUT /{id}` | §1 |
 | `GET /v1/admin/stock` | Daftar stok per varian. Filter: gudang (satu, beberapa, atau semua), kategori, `level` (`in`, `low`, `out`; boleh beberapa), hampir kedaluwarsa. Beberapa nilai dipisah koma. Berisi HPP & nilai persediaan. |
 | `GET /v1/admin/stock/batches?variant_id=` | Batch per varian, dengan stok & status kedaluwarsa |
+| `GET /v1/admin/settings/numbering` · `PUT /{doc_type}` | Format nomor dokumen (§10) |
 | `GET /v1/admin/stock-movements` | Kartu stok & semua mutasi. Filter: varian, gudang, jenis, tanggal, cari. |
 | `GET/POST /v1/admin/stock-adjustments` · `GET/PUT/DELETE /{id}` · `POST /{id}/post` · `/cancel` | §9 |
 | `GET/POST /v1/admin/stock-opnames` · `GET/PUT/DELETE /{id}` · `PUT /{id}/counts` · `POST /{id}/post` · `/cancel` | §9 |

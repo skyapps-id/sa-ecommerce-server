@@ -23,6 +23,7 @@ import (
 	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
 	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
+	handlernumbering "sa-ecommerce/server/internal/handler/numbering"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
@@ -64,6 +65,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
 	customerH := handlercustomer.NewCustomerHandler(ctn.CustomerUsecase)
+	numberingH := handlernumbering.NewNumberingHandler(ctn.NumberingUsecase)
 	loyaltyH := handlerloyalty.NewLoyaltyHandler(ctn.LoyaltyUsecase)
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
@@ -216,6 +218,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.GET("/customers/:id", customerH.Get, signedIn)
 	admin.GET("/settings/loyalty", loyaltyH.GetSettings, signedIn)
 	admin.PUT("/settings/loyalty", loyaltyH.PutSettings, signedIn)
+	admin.GET("/settings/numbering", numberingH.List, signedIn)
+	admin.PUT("/settings/numbering/:doc_type", numberingH.Update, signedIn)
 	admin.GET("/settings/store", storeH.GetProfile, signedIn)
 	admin.PUT("/settings/store", storeH.PutProfile, signedIn)
 	admin.GET("/settings/seo", storeH.GetSEO, signedIn)

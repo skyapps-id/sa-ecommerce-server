@@ -135,6 +135,8 @@ const (
 	ReconciliationNotLatest   = "RECONCILIATION_NOT_LATEST"
 	// EntryReconciled: the document's money is ticked in a bank reconciliation.
 	EntryReconciled = "ENTRY_RECONCILED"
+	// StartNumberUsed: a number format would give out a used number.
+	StartNumberUsed = "START_NUMBER_USED"
 )
 
 var codeMap = map[string]int{
@@ -238,6 +240,7 @@ var codeMap = map[string]int{
 	ReconciliationUnbalanced:  http.StatusConflict,
 	ReconciliationNotLatest:   http.StatusConflict,
 	EntryReconciled:           http.StatusConflict,
+	StartNumberUsed:           http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

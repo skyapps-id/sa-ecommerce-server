@@ -295,28 +295,3 @@ func (r *Repository) DeleteAllocations(ctx context.Context, tx *gorm.DB, orderID
 func (r *Repository) SetItemCogs(ctx context.Context, tx *gorm.DB, itemID string, cogs decimal.Decimal) error {
 	return tx.WithContext(ctx).Table("order_items").Where("id = ?", itemID).Update("cogs_amount", cogs).Error
 }
-
-// Numbering issues document numbers (SA-POS RFC-003 Bagian 3).
-type Numbering struct{}
-
-var _ repository.NumberingRepository = (*Numbering)(nil)
-
-func NewNumbering() *Numbering { return &Numbering{} }
-
-func (n *Numbering) Config(ctx context.Context, tx *gorm.DB, docType entity.DocType) (*entity.NumberConfig, error) {
-	var m model.NumberConfig
-	if err := tx.WithContext(ctx).Where("doc_type = ?", string(docType)).Take(&m).Error; err != nil {
-		return nil, err
-	}
-	return m.ToEntity(), nil
-}
-
-func (n *Numbering) Next(ctx context.Context, tx *gorm.DB, docType entity.DocType, periodKey string, start, increment int) (int, error) {
-	var last int
-	err := tx.WithContext(ctx).Raw(`
-INSERT INTO document_sequences (doc_type, period_key, last_number) VALUES (?, ?, ?)
-ON CONFLICT (doc_type, period_key)
-DO UPDATE SET last_number = document_sequences.last_number + ?, updated_at = now()
-RETURNING last_number`, string(docType), periodKey, start, increment).Scan(&last).Error
-	return last, err
-}
