@@ -249,6 +249,7 @@ Kode error baru:
 
 Menu **Inventori**:
 - **Stok**: daftar per gudang (atau semua gudang) dengan kolom Di gudang (`on_hand`), Dipesan (`reserved`, pesanan belum dibayar), Tersedia (`on_hand − reserved`), HPP, dan Nilai, plus kartu stok dan batch. Filter level: Ada stok (`on_hand > 0`), Menipis (tersedia di bawah stok minimum), dan Habis (tersedia ≤ 0). Barang yang seluruhnya sedang dipesan masuk Ada stok sekaligus Habis;
+- **Mutasi Stok** (Inggris: Stock Movements, `/stock-movements`): semua barang masuk dan keluar dari semua varian, menu sendiri sejak 2026-12-29. Kartu stok satu varian tetap dibuka dari daftar Stok;
 - **Penyesuaian**, **Stok Opname**, **Transfer**.
 
 Menu **Master Data** (ditambahkan 2026-12-29, menggantikan Katalog): Kategori, Produk, **Gudang**, dan **Satuan (UoM)**.
