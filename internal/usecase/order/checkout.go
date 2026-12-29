@@ -212,18 +212,13 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		if err := u.Orders.Create(ctx, tx, o); err != nil {
 			return err
 		}
-		for _, it := range sortedItems(o.Items) {
-			ok, err := u.Stock.Reserve(ctx, tx, it.VariantID, it.Quantity)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return apperror.New(apperror.OutOfStock, "not enough stock").
-					WithDetails(map[string]string{"variant_id": it.VariantID})
-			}
-			if err := u.record(ctx, tx, o, it.VariantID, 0, it.Quantity, entity.StockReasonOrderReserve); err != nil {
-				return err
-			}
+		short, err := u.Stock.Reserve(ctx, tx, o)
+		if err != nil {
+			return err
+		}
+		if short != "" {
+			return apperror.New(apperror.OutOfStock, "not enough stock").
+				WithDetails(map[string]string{"variant_id": short})
 		}
 		if err := u.claimFlash(ctx, tx, o); err != nil {
 			return err

@@ -10,15 +10,15 @@ var _ usecase.ProductUsecase = (*Usecase)(nil)
 type Usecase struct {
 	products   repository.ProductRepository
 	categories repository.CategoryRepository
-	stock      repository.StockRepository
+	opening    OpeningStock
 	tm         usecase.TransactionManager
 }
 
 func NewUsecase(
 	products repository.ProductRepository,
 	categories repository.CategoryRepository,
-	stock repository.StockRepository,
+	opening OpeningStock,
 	tm usecase.TransactionManager,
 ) *Usecase {
-	return &Usecase{products: products, categories: categories, stock: stock, tm: tm}
+	return &Usecase{products: products, categories: categories, opening: opening, tm: tm}
 }

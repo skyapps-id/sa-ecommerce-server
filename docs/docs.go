@@ -2464,7 +2464,7 @@ const docTemplate = `{
         },
         "/v1/admin/stock": {
             "get": {
-                "description": "Every variant with its stock. counts are per level for the same search, whatever level is chosen.",
+                "description": "Every variant with its stock summed over all warehouses, or one. counts and total_value cover the whole search, whatever level is chosen.",
                 "produces": [
                     "application/json"
                 ],
@@ -2481,13 +2481,31 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "low (1 up to low_at available) or out (none available)",
-                        "name": "level",
+                        "description": "One warehouse; empty sums all",
+                        "name": "warehouse_id",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "name (default) or available (least first)",
+                        "description": "Category",
+                        "name": "category_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "low (above 0 up to the product's minimum) or out (none available)",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only items with a batch expiring within expiry_warning_days (or expired)",
+                        "name": "expiring",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "name (default), available (least first) or value (most first)",
                         "name": "sort",
                         "in": "query"
                     },
@@ -2532,27 +2550,32 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/stock-movements": {
+        "/v1/admin/stock-adjustments": {
             "get": {
-                "description": "Every stock change of every variant, newest first, each with its variant's stock right after it.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Inventory"
+                    "Admin Stock Documents"
                 ],
-                "summary": "Stock ledger",
+                "summary": "Stock adjustments",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Product name, SKU, order number or note",
-                        "name": "search",
+                        "description": "draft, posted or cancelled",
+                        "name": "status",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "initial, adjustment, order_reserve, order_commit, order_release or order_restock",
-                        "name": "reason",
+                        "description": "Warehouse",
+                        "name": "warehouse_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number or notes",
+                        "name": "search",
                         "in": "query"
                     },
                     {
@@ -2580,7 +2603,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/StockLedgerResponse"
+                                            "$ref": "#/definitions/StockDocListResponse"
                                         }
                                     }
                                 }
@@ -2589,6 +2612,1376 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Every line names a reason; opening and found add stock (unit_cost per line unit, required while the item has no cost), the others remove it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Create a draft adjustment",
+                "parameters": [
+                    {
+                        "description": "Adjustment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AdjustmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-adjustments/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Stock adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Adjustment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Replace a draft adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Adjustment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Adjustment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AdjustmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Delete a draft adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Adjustment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-adjustments/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Cancel a draft adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Adjustment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-adjustments/{id}/post": {
+            "post": {
+                "description": "Numbers it (ADJ-YYYY-NNNNN) and moves the stock; stock never goes below zero.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Post an adjustment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Adjustment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-movements": {
+            "get": {
+                "description": "Stock movements, newest first, each with the cell's stock right after it and its cost.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Stock card",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "One variant",
+                        "name": "variant_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One warehouse",
+                        "name": "warehouse_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "receipt, issue, adjustment, return_in, return_out, transfer_in, transfer_out or reversal",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product name, SKU, document number or notes",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Business date from (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Business date to (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Stock counts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "draft, posted or cancelled",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Warehouse",
+                        "name": "warehouse_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number or notes",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockDocListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Start a stock count",
+                "parameters": [
+                    {
+                        "description": "Stock count",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/OpnameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OpnameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Stock count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OpnameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Delete a draft stock count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Cancel a stock count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OpnameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames/{id}/counts": {
+            "post": {
+                "description": "The system quantity is taken when each item is counted; counting a cell again replaces it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Record counted quantities",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Counts",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/OpnameCountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OpnameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames/{id}/items": {
+            "get": {
+                "description": "Active variants in the count's scope with their stock in its warehouse (at most 200).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Items to count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product name or SKU",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only items not counted yet",
+                        "name": "uncounted",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/OpnameItemResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-opnames/{id}/post": {
+            "post": {
+                "description": "Adjusts every counted line by its difference (OPN-YYYY-NNNNN); uncounted items stay as they are.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Post a stock count",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stock count ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OpnameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-transfers": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Stock transfers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "draft, posted or cancelled",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Source or destination warehouse",
+                        "name": "warehouse_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number or notes",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockDocListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Create a draft transfer",
+                "parameters": [
+                    {
+                        "description": "Transfer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TransferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-transfers/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Stock transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transfer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Replace a draft transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transfer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Transfer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TransferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Delete a draft transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transfer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-transfers/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Cancel a draft transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transfer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-transfers/{id}/post": {
+            "post": {
+                "description": "Moves the stock with its batch and cost (TRF-YYYY-NNNNN).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Post a transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transfer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/units": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Units of measure",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/UnitResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Create unit",
+                "parameters": [
+                    {
+                        "description": "Unit",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UnitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/UnitResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/units/{id}": {
+            "put": {
+                "description": "A unit in use keeps allowing decimals and stays on; a built-in unit keeps its code.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Update unit",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Unit ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Unit",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UnitRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/UnitResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -2686,19 +4079,16 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/variants/{id}/stock-adjustments": {
-            "post": {
-                "description": "Adds delta to stock on hand and records it in the stock ledger.",
-                "consumes": [
-                    "application/json"
-                ],
+        "/v1/admin/variants/{id}/batches": {
+            "get": {
+                "description": "Batches still holding stock, earliest expiry first, per warehouse.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Products"
+                    "Admin Inventory"
                 ],
-                "summary": "Adjust variant stock",
+                "summary": "Batches of a variant",
                 "parameters": [
                     {
                         "type": "string",
@@ -2706,15 +4096,6 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "description": "Adjustment",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/StockAdjustmentRequest"
-                        }
                     }
                 ],
                 "responses": {
@@ -2729,7 +4110,69 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/ProductVariantResponse"
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/BatchRowResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/variants/{id}/stock-adjustments": {
+            "post": {
+                "description": "The product page's \"Atur stok\": makes and posts a one-line adjustment.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Stock Documents"
+                ],
+                "summary": "Adjust a variant's stock now",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Variant ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Adjustment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/QuickAdjustRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdjustmentResponse"
                                         }
                                     }
                                 }
@@ -2757,35 +4200,124 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/variants/{id}/stock-movements": {
+        "/v1/admin/warehouses": {
             "get": {
-                "description": "The variant's stock ledger, newest first. Each row carries the stock right after it.",
+                "description": "Every warehouse, the online one first.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Products"
+                    "Admin Inventory"
                 ],
-                "summary": "List variant stock movements",
+                "summary": "Warehouses",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/WarehouseResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Create warehouse",
+                "parameters": [
+                    {
+                        "description": "Warehouse",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/WarehouseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/WarehouseResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/warehouses/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Update warehouse",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Variant ID",
+                        "description": "Warehouse ID",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "type": "integer",
-                        "description": "Page (default 1)",
-                        "name": "page",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Rows per page (default 20, max 100)",
-                        "name": "limit",
-                        "in": "query"
+                        "description": "Warehouse",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/WarehouseRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -2800,7 +4332,78 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/StockMovementListResponse"
+                                            "$ref": "#/definitions/WarehouseResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/warehouses/{id}/active": {
+            "put": {
+                "description": "Off only when it holds no stock and online orders do not ship from it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Switch a warehouse on or off",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Warehouse ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "State",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ActiveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/WarehouseResponse"
                                         }
                                     }
                                 }
@@ -2809,6 +4412,65 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/warehouses/{id}/online": {
+            "post": {
+                "description": "Refused while unpaid orders still hold stock in the current online warehouse.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Ship online orders from a warehouse",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Warehouse ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/WarehouseResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -4213,6 +5875,14 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "ActiveRequest": {
+            "type": "object",
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                }
+            }
+        },
         "AddressListResponse": {
             "type": "object",
             "properties": {
@@ -4327,6 +5997,124 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "village": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdjustmentLineResponse": {
+            "type": "object",
+            "properties": {
+                "batch_id": {
+                    "type": "string"
+                },
+                "factor": {
+                    "type": "string",
+                    "example": "12"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item": {
+                    "$ref": "#/definitions/DocItemResponse"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "qty": {
+                    "description": "Qty is signed, in the line's unit.",
+                    "type": "string",
+                    "example": "-2"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "unit_cost": {
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdjustmentRequest": {
+            "type": "object",
+            "required": [
+                "lines",
+                "warehouse_id"
+            ],
+            "properties": {
+                "business_date": {
+                    "description": "BusinessDate defaults to today (yyyy-mm-dd); not in the future.",
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "lines": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/StockLineRequest"
+                    }
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdjustmentResponse": {
+            "type": "object",
+            "properties": {
+                "business_date": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdjustmentLineResponse"
+                    }
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "ADJ-2026-00002"
+                },
+                "posted_at": {
+                    "type": "string"
+                },
+                "posted_name": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status: draft can change; posted moved the stock; cancelled never will.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled"
+                    ]
+                },
+                "warehouse": {
+                    "type": "string"
+                },
+                "warehouse_id": {
                     "type": "string"
                 }
             }
@@ -4717,6 +6505,39 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "BatchRowResponse": {
+            "type": "object",
+            "properties": {
+                "batch_code": {
+                    "type": "string"
+                },
+                "expired": {
+                    "type": "boolean"
+                },
+                "expiry_date": {
+                    "type": "string",
+                    "example": "2027-06-30"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "on_hand": {
+                    "type": "string"
+                },
+                "received_date": {
+                    "type": "string"
+                },
+                "reserved": {
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                },
+                "warehouse_name": {
                     "type": "string"
                 }
             }
@@ -5126,6 +6947,35 @@ const docTemplate = `{
                 }
             }
         },
+        "DocItemResponse": {
+            "type": "object",
+            "properties": {
+                "batch_code": {
+                    "type": "string"
+                },
+                "expiry_date": {
+                    "type": "string"
+                },
+                "lot_tracked": {
+                    "type": "boolean"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "unit_code": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
         "ErrorBody": {
             "type": "object",
             "properties": {
@@ -5409,6 +7259,119 @@ const docTemplate = `{
                 }
             }
         },
+        "LedgerResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LedgerRowResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "LedgerRowResponse": {
+            "type": "object",
+            "properties": {
+                "balance_after": {
+                    "description": "BalanceAfter is the stock of the cell (variant × warehouse × batch) after the movement.",
+                    "type": "string",
+                    "example": "36"
+                },
+                "batch_code": {
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "movement_type": {
+                    "type": "string",
+                    "enum": [
+                        "receipt",
+                        "issue",
+                        "adjustment",
+                        "return_in",
+                        "return_out",
+                        "transfer_in",
+                        "transfer_out",
+                        "reversal"
+                    ]
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "qty": {
+                    "description": "Qty is signed, in UnitCode; QtyBase is signed, in the base unit.",
+                    "type": "string",
+                    "example": "-2"
+                },
+                "qty_base": {
+                    "type": "string",
+                    "example": "-24"
+                },
+                "reference_id": {
+                    "type": "string"
+                },
+                "reference_number": {
+                    "type": "string",
+                    "example": "ADJ-2026-00002"
+                },
+                "reference_type": {
+                    "description": "ReferenceType is order, stock_adjustment, stock_opname or stock_transfer.",
+                    "type": "string"
+                },
+                "reversal_of_id": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "total_cost": {
+                    "description": "TotalCost is signed like the quantity.",
+                    "type": "string",
+                    "example": "-108000"
+                },
+                "unit_code": {
+                    "type": "string",
+                    "example": "DUS"
+                },
+                "unit_cost": {
+                    "type": "string",
+                    "example": "4500"
+                },
+                "user_name": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                },
+                "warehouse_name": {
+                    "type": "string"
+                }
+            }
+        },
         "LoginRequest": {
             "type": "object",
             "required": [
@@ -5430,6 +7393,196 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "OpnameCountRequest": {
+            "type": "object",
+            "properties": {
+                "lines": {
+                    "description": "Lines are counted quantities; counting a cell again replaces it.",
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                        "$ref": "#/definitions/StockLineRequest"
+                    }
+                },
+                "remove": {
+                    "description": "Remove lists line ids to drop.",
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "OpnameItemResponse": {
+            "type": "object",
+            "properties": {
+                "counted": {
+                    "type": "boolean"
+                },
+                "lot_tracked": {
+                    "type": "boolean"
+                },
+                "on_hand": {
+                    "description": "OnHand is the stock in the opname's warehouse now, in the base unit.",
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "unit_code": {
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "OpnameLineResponse": {
+            "type": "object",
+            "properties": {
+                "batch_id": {
+                    "type": "string"
+                },
+                "counted_at": {
+                    "type": "string"
+                },
+                "counted_qty": {
+                    "type": "string"
+                },
+                "diff": {
+                    "type": "string"
+                },
+                "factor": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item": {
+                    "$ref": "#/definitions/DocItemResponse"
+                },
+                "system_qty": {
+                    "description": "SystemQty, CountedQty and Diff are in the base unit; SystemQty is the stock when counted.",
+                    "type": "string"
+                },
+                "unit_cost": {
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "OpnameRequest": {
+            "type": "object",
+            "required": [
+                "scope",
+                "warehouse_id"
+            ],
+            "properties": {
+                "business_date": {
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "scope": {
+                    "description": "Scope: all items, one category (category_id), or items picked while counting.",
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "category",
+                        "items"
+                    ]
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "OpnameResponse": {
+            "type": "object",
+            "properties": {
+                "business_date": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "category_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OpnameLineResponse"
+                    }
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "ADJ-2026-00002"
+                },
+                "posted_at": {
+                    "type": "string"
+                },
+                "posted_name": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "category",
+                        "items"
+                    ]
+                },
+                "status": {
+                    "description": "Status: draft can change; posted moved the stock; cancelled never will.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled"
+                    ]
+                },
+                "warehouse": {
+                    "type": "string"
+                },
+                "warehouse_id": {
                     "type": "string"
                 }
             }
@@ -5850,6 +8003,14 @@ const docTemplate = `{
                 "category_id": {
                     "type": "string"
                 },
+                "cost_method": {
+                    "description": "CostMethod defaults to average; it and IsLotTracked lock once stock has moved.",
+                    "type": "string",
+                    "enum": [
+                        "average",
+                        "fifo"
+                    ]
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 5000
@@ -5860,6 +8021,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/ProductImageRequest"
                     }
+                },
+                "is_lot_tracked": {
+                    "type": "boolean"
+                },
+                "min_stock_qty": {
+                    "description": "MinStockQty is where the stock counts as low; null uses 5.",
+                    "type": "string",
+                    "example": "10"
                 },
                 "name": {
                     "type": "string",
@@ -5913,11 +8082,22 @@ const docTemplate = `{
                 "category_id": {
                     "type": "string"
                 },
+                "cost_method": {
+                    "type": "string",
+                    "enum": [
+                        "average",
+                        "fifo"
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
                 "description": {
                     "type": "string"
+                },
+                "has_movements": {
+                    "description": "HasMovements: stock has moved, so cost_method, is_lot_tracked and unit_id are locked.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
@@ -5927,6 +8107,12 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/ProductImageResponse"
                     }
+                },
+                "is_lot_tracked": {
+                    "type": "boolean"
+                },
+                "min_stock_qty": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -6081,8 +8267,13 @@ const docTemplate = `{
                     "description": "ID of an existing variant to update; empty creates a variant.",
                     "type": "string"
                 },
+                "initial_cost": {
+                    "description": "InitialCost per base unit for InitialStock; empty means 0.",
+                    "type": "string",
+                    "example": "45000"
+                },
                 "initial_stock": {
-                    "description": "InitialStock applies to new variants only; use stock adjustments later.",
+                    "description": "InitialStock applies to new variants only, posted as an opening\nadjustment in the online warehouse; use stock adjustments later.",
                     "type": "integer",
                     "minimum": 0
                 },
@@ -6105,6 +8296,18 @@ const docTemplate = `{
                 "sku": {
                     "type": "string",
                     "maxLength": 64
+                },
+                "unit_id": {
+                    "description": "UnitID is the base unit stock is counted in; empty keeps it (PCS for a new variant).",
+                    "type": "string"
+                },
+                "units": {
+                    "description": "Units are other units for stock documents and purchases, e.g. DUS = 12.",
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                        "$ref": "#/definitions/VariantUnitRequest"
+                    }
                 },
                 "weight_gram": {
                     "type": "integer",
@@ -6145,10 +8348,24 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "stock_on_hand": {
+                    "description": "StockOnHand, StockReserved and Available are the online warehouse, in whole base units.",
                     "type": "integer"
                 },
                 "stock_reserved": {
                     "type": "integer"
+                },
+                "unit_code": {
+                    "type": "string",
+                    "example": "PCS"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "units": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/VariantUnitResponse"
+                    }
                 },
                 "weight_gram": {
                     "type": "integer"
@@ -6490,6 +8707,57 @@ const docTemplate = `{
                 },
                 "weight_gram": {
                     "type": "integer"
+                }
+            }
+        },
+        "QuickAdjustRequest": {
+            "type": "object",
+            "required": [
+                "qty",
+                "reason"
+            ],
+            "properties": {
+                "batch_code": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "batch_id": {
+                    "type": "string"
+                },
+                "expiry_date": {
+                    "type": "string",
+                    "example": "2027-06-30"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "qty": {
+                    "type": "string",
+                    "example": "5"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "opening",
+                        "found",
+                        "loss",
+                        "damage",
+                        "scrap",
+                        "expiry"
+                    ]
+                },
+                "unit_cost": {
+                    "description": "UnitCost per unit for stock coming in; required while the item has no cost yet.",
+                    "type": "string",
+                    "example": "54000"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "description": "WarehouseID defaults to the online warehouse.",
+                    "type": "string"
                 }
             }
         },
@@ -6865,22 +9133,6 @@ const docTemplate = `{
                 }
             }
         },
-        "StockAdjustmentRequest": {
-            "type": "object",
-            "required": [
-                "delta"
-            ],
-            "properties": {
-                "delta": {
-                    "description": "Delta is added to stock on hand; negative reduces it.",
-                    "type": "integer"
-                },
-                "note": {
-                    "type": "string",
-                    "maxLength": 200
-                }
-            }
-        },
         "StockCountsResponse": {
             "type": "object",
             "properties": {
@@ -6895,52 +9147,13 @@ const docTemplate = `{
                 }
             }
         },
-        "StockItemResponse": {
-            "type": "object",
-            "properties": {
-                "available": {
-                    "type": "integer"
-                },
-                "image_url": {
-                    "type": "string"
-                },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "product_id": {
-                    "type": "string"
-                },
-                "product_name": {
-                    "type": "string"
-                },
-                "product_status": {
-                    "type": "string"
-                },
-                "sku": {
-                    "type": "string"
-                },
-                "stock_on_hand": {
-                    "type": "integer"
-                },
-                "stock_reserved": {
-                    "type": "integer"
-                },
-                "variant_id": {
-                    "type": "string"
-                },
-                "variant_label": {
-                    "description": "VariantLabel joins option values in the product's option order, e.g. \"M / Merah\"; empty for a single variant.",
-                    "type": "string"
-                }
-            }
-        },
-        "StockLedgerResponse": {
+        "StockDocListResponse": {
             "type": "object",
             "properties": {
                 "list": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/StockLedgerRowResponse"
+                        "$ref": "#/definitions/StockDocSummaryResponse"
                     }
                 },
                 "pagination": {
@@ -6948,55 +9161,100 @@ const docTemplate = `{
                 }
             }
         },
-        "StockLedgerRowResponse": {
+        "StockDocSummaryResponse": {
             "type": "object",
             "properties": {
+                "business_date": {
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
                 },
-                "delta_on_hand": {
-                    "type": "integer"
+                "created_name": {
+                    "type": "string"
                 },
-                "delta_reserved": {
-                    "type": "integer"
+                "dest": {
+                    "type": "string"
                 },
                 "id": {
                     "type": "string"
                 },
-                "note": {
-                    "description": "Note is the admin's note, or the order number.",
-                    "type": "string"
-                },
-                "on_hand_after": {
+                "lines": {
                     "type": "integer"
                 },
-                "product_id": {
+                "notes": {
                     "type": "string"
                 },
-                "product_name": {
+                "number": {
                     "type": "string"
+                },
+                "posted_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled"
+                    ]
+                },
+                "warehouse": {
+                    "description": "Warehouse is the source of a transfer; Dest its destination (\"\" otherwise).",
+                    "type": "string"
+                }
+            }
+        },
+        "StockLineRequest": {
+            "type": "object",
+            "required": [
+                "qty",
+                "variant_id"
+            ],
+            "properties": {
+                "batch_code": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "batch_id": {
+                    "description": "Lot-tracked products: an existing batch_id, or batch_code (+ expiry_date for a new batch).",
+                    "type": "string"
+                },
+                "expiry_date": {
+                    "type": "string",
+                    "example": "2027-06-30"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "qty": {
+                    "description": "Qty in the line's unit, a decimal string above 0 (0 allowed in a stock count).",
+                    "type": "string",
+                    "example": "2"
                 },
                 "reason": {
-                    "description": "Reason is adjustment, initial, order_reserve, order_commit, order_release or order_restock.",
-                    "type": "string"
+                    "description": "Reason (adjustments only): opening and found add stock; loss, damage, scrap and expiry remove it.",
+                    "type": "string",
+                    "enum": [
+                        "opening",
+                        "found",
+                        "loss",
+                        "damage",
+                        "scrap",
+                        "expiry"
+                    ]
                 },
-                "ref_id": {
-                    "type": "string"
+                "unit_cost": {
+                    "description": "UnitCost per line unit for stock coming in; empty uses the average cost.",
+                    "type": "string",
+                    "example": "54000"
                 },
-                "ref_type": {
-                    "description": "RefType is \"order\" when the movement came from one; RefID is its id.",
-                    "type": "string"
-                },
-                "reserved_after": {
-                    "type": "integer"
-                },
-                "sku": {
+                "unit_id": {
+                    "description": "UnitID defaults to the variant's base unit.",
                     "type": "string"
                 },
                 "variant_id": {
-                    "type": "string"
-                },
-                "variant_label": {
                     "type": "string"
                 }
             }
@@ -7007,90 +9265,97 @@ const docTemplate = `{
                 "counts": {
                     "$ref": "#/definitions/StockCountsResponse"
                 },
-                "list": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/StockItemResponse"
-                    }
-                },
-                "low_at": {
-                    "description": "LowAt is the most available stock that still counts as low.",
+                "expiry_warning_days": {
+                    "description": "ExpiryWarningDays is how far ahead the expiring filter looks.",
                     "type": "integer"
                 },
-                "pagination": {
-                    "$ref": "#/definitions/HasMorePaginationMeta"
-                }
-            }
-        },
-        "StockMovementListResponse": {
-            "type": "object",
-            "properties": {
                 "list": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/StockMovementResponse"
+                        "$ref": "#/definitions/StockRowResponse"
                     }
                 },
                 "pagination": {
                     "$ref": "#/definitions/HasMorePaginationMeta"
                 },
-                "variant": {
-                    "$ref": "#/definitions/StockMovementVariantResponse"
+                "total_value": {
+                    "description": "TotalValue is the value of every row matching the search, all pages.",
+                    "type": "string",
+                    "example": "12500000"
                 }
             }
         },
-        "StockMovementResponse": {
+        "StockRowResponse": {
             "type": "object",
             "properties": {
-                "created_at": {
+                "available": {
+                    "type": "string",
+                    "example": "10"
+                },
+                "avg_cost": {
+                    "description": "AvgCost is the value per base unit on hand; Value is on hand × cost.",
+                    "type": "string",
+                    "example": "45000"
+                },
+                "cost_method": {
+                    "type": "string",
+                    "enum": [
+                        "average",
+                        "fifo"
+                    ]
+                },
+                "image_url": {
                     "type": "string"
                 },
-                "delta_on_hand": {
-                    "type": "integer"
+                "is_active": {
+                    "type": "boolean"
                 },
-                "delta_reserved": {
-                    "type": "integer"
+                "lot_tracked": {
+                    "type": "boolean"
                 },
-                "id": {
+                "min_stock": {
+                    "description": "MinStock is where the stock counts as low.",
+                    "type": "string",
+                    "example": "5"
+                },
+                "nearest_expiry": {
+                    "description": "NearestExpiry is the earliest expiry of a batch with stock (yyyy-mm-dd).",
                     "type": "string"
                 },
-                "note": {
-                    "description": "Note is the admin's note, or the order number.",
+                "on_hand": {
+                    "type": "string",
+                    "example": "12"
+                },
+                "product_id": {
                     "type": "string"
                 },
-                "on_hand_after": {
-                    "type": "integer"
-                },
-                "reason": {
-                    "description": "Reason is adjustment, initial, order_reserve, order_commit, order_release or order_restock.",
+                "product_name": {
                     "type": "string"
                 },
-                "ref_id": {
+                "product_status": {
                     "type": "string"
                 },
-                "ref_type": {
-                    "description": "RefType is \"order\" when the movement came from one; RefID is its id.",
-                    "type": "string"
-                },
-                "reserved_after": {
-                    "type": "integer"
-                }
-            }
-        },
-        "StockMovementVariantResponse": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
+                "reserved": {
+                    "type": "string",
+                    "example": "2"
                 },
                 "sku": {
                     "type": "string"
                 },
-                "stock_on_hand": {
-                    "type": "integer"
+                "unit_code": {
+                    "type": "string",
+                    "example": "PCS"
                 },
-                "stock_reserved": {
-                    "type": "integer"
+                "value": {
+                    "type": "string",
+                    "example": "540000"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "description": "VariantLabel joins option values, e.g. \"M / Merah\"; empty for a single variant.",
+                    "type": "string"
                 }
             }
         },
@@ -7256,12 +9521,281 @@ const docTemplate = `{
                 }
             }
         },
+        "TransferLineResponse": {
+            "type": "object",
+            "properties": {
+                "batch_id": {
+                    "type": "string"
+                },
+                "factor": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item": {
+                    "$ref": "#/definitions/DocItemResponse"
+                },
+                "qty": {
+                    "type": "string"
+                },
+                "unit_cost": {
+                    "description": "UnitCost per base unit, set when posted.",
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "TransferRequest": {
+            "type": "object",
+            "required": [
+                "dest_warehouse_id",
+                "lines",
+                "source_warehouse_id"
+            ],
+            "properties": {
+                "business_date": {
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "dest_warehouse_id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/StockLineRequest"
+                    }
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "source_warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "TransferResponse": {
+            "type": "object",
+            "properties": {
+                "business_date": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "dest_warehouse": {
+                    "type": "string"
+                },
+                "dest_warehouse_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TransferLineResponse"
+                    }
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "ADJ-2026-00002"
+                },
+                "posted_at": {
+                    "type": "string"
+                },
+                "posted_name": {
+                    "type": "string"
+                },
+                "source_warehouse": {
+                    "type": "string"
+                },
+                "source_warehouse_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status: draft can change; posted moved the stock; cancelled never will.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled"
+                    ]
+                }
+            }
+        },
+        "UnitRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "name"
+            ],
+            "properties": {
+                "allow_decimal": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string",
+                    "maxLength": 16,
+                    "example": "DUS"
+                },
+                "is_active": {
+                    "description": "IsActive defaults to true.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "example": "Dus"
+                }
+            }
+        },
+        "UnitResponse": {
+            "type": "object",
+            "properties": {
+                "allow_decimal": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "in_use": {
+                    "description": "InUse: a variant counts in it, so it cannot be switched off.",
+                    "type": "boolean"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_system": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "UpdateTrackingRequest": {
             "type": "object",
             "properties": {
                 "tracking_no": {
                     "type": "string",
                     "maxLength": 60
+                }
+            }
+        },
+        "VariantUnitRequest": {
+            "type": "object",
+            "required": [
+                "factor",
+                "unit_id"
+            ],
+            "properties": {
+                "factor": {
+                    "description": "Factor is how many base units one holds, a decimal string above 1.",
+                    "type": "string",
+                    "example": "12"
+                },
+                "unit_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "VariantUnitResponse": {
+            "type": "object",
+            "properties": {
+                "allow_decimal": {
+                    "type": "boolean"
+                },
+                "factor": {
+                    "type": "string",
+                    "example": "12"
+                },
+                "unit_code": {
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "unit_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "WarehouseRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "name"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "code": {
+                    "type": "string",
+                    "maxLength": 16,
+                    "example": "TOKO1"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
+        "WarehouseResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "has_movement": {
+                    "type": "boolean"
+                },
+                "has_stock": {
+                    "description": "HasStock: it still holds or reserves stock, so it cannot be switched off.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_online": {
+                    "description": "IsOnline: online orders reserve and ship from this warehouse.",
+                    "type": "boolean"
+                },
+                "is_system": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         }

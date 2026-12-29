@@ -111,6 +111,8 @@ type OrderItem struct {
 	LineTotal    decimal.Decimal
 	// FlashSaleItemID: column flash_sale_item_id.
 	FlashSaleItemID *string
+	// CogsAmount is set when the order is paid (RFC 0010 §7).
+	CogsAmount *decimal.Decimal
 }
 
 func (OrderItem) TableName() string { return "order_items" }
@@ -119,14 +121,14 @@ func ToOrderItemModel(i *entity.OrderItem) *OrderItem {
 	return &OrderItem{ID: i.ID, OrderID: i.OrderID, ProductID: i.ProductID, VariantID: i.VariantID,
 		ProductName: i.ProductName, ProductSlug: i.ProductSlug, VariantLabel: i.VariantLabel, SKU: i.SKU,
 		ImageURL: i.ImageURL, Price: i.Price, Quantity: i.Quantity, WeightGram: i.WeightGram, LineTotal: i.LineTotal,
-		FlashSaleItemID: i.FlashSaleItemID}
+		FlashSaleItemID: i.FlashSaleItemID, CogsAmount: i.CogsAmount}
 }
 
 func (m *OrderItem) ToEntity() entity.OrderItem {
 	return entity.OrderItem{ID: m.ID, OrderID: m.OrderID, ProductID: m.ProductID, VariantID: m.VariantID,
 		ProductName: m.ProductName, ProductSlug: m.ProductSlug, VariantLabel: m.VariantLabel, SKU: m.SKU,
 		ImageURL: m.ImageURL, Price: m.Price, Quantity: m.Quantity, WeightGram: m.WeightGram, LineTotal: m.LineTotal,
-		FlashSaleItemID: m.FlashSaleItemID}
+		FlashSaleItemID: m.FlashSaleItemID, CogsAmount: m.CogsAmount}
 }
 
 type OrderStatusHistory struct {

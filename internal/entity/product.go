@@ -38,6 +38,13 @@ type Product struct {
 	Images      []ProductImage
 	// Translations by language other than the default (RFC 0005).
 	Translations map[string]ProductTranslation
+	// Stock settings (RFC 0010): cost method and lot tracking lock once the
+	// product has stock movements; MinStockQty overrides LowStockThreshold.
+	CostMethod   CostMethod
+	IsLotTracked bool
+	MinStockQty  *decimal.Decimal
+	// HasMovements is read only: whether the locked settings may still change.
+	HasMovements bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -60,12 +67,21 @@ type ProductVariant struct {
 	Price          decimal.Decimal
 	CompareAtPrice *decimal.Decimal
 	WeightGram     int
-	StockOnHand    int
-	StockReserved  int
-	IsActive       bool
-	SortOrder      int
-	// InitialStock is input only: the stock a new variant starts with.
+	// UnitID is the base unit stock is counted in (PCS unless set).
+	UnitID   string
+	UnitCode string
+	// Units are other units with their factor, for stock documents and purchases.
+	Units []VariantUnit
+	// StockOnHand and StockReserved are read only: the online warehouse,
+	// without expired batches (RFC 0010 §8), in whole base units.
+	StockOnHand   int
+	StockReserved int
+	IsActive      bool
+	SortOrder     int
+	// InitialStock is input only: the stock a new variant starts with, posted
+	// as an opening adjustment at InitialCost per base unit.
 	InitialStock int
+	InitialCost  *decimal.Decimal
 	// Flash is the live flash sale offer, when the read includes it (RFC 0009).
 	Flash     *FlashOffer
 	CreatedAt time.Time
@@ -147,34 +163,5 @@ type ProductSummary struct {
 
 type ProductListResult struct {
 	Items   []ProductSummary
-	HasMore bool
-}
-
-// StockMovement reasons (RFC 0004 §2).
-const (
-	StockReasonAdjustment = "adjustment"
-	StockReasonInitial    = "initial"
-)
-
-type StockMovement struct {
-	ID            string
-	VariantID     string
-	DeltaOnHand   int
-	DeltaReserved int
-	Reason        string
-	RefType       *string
-	RefID         *string
-	Note          string
-	CreatedAt     time.Time
-
-	// Read only: the variant's stock right after this movement.
-	OnHandAfter   int
-	ReservedAfter int
-}
-
-// StockMovementList is one page of a variant's ledger, newest first.
-type StockMovementList struct {
-	Variant ProductVariant
-	Items   []StockMovement
 	HasMore bool
 }

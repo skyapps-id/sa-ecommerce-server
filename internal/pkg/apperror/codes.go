@@ -75,6 +75,28 @@ const (
 	FlashSaleLimitExceeded = "FLASH_SALE_LIMIT_EXCEEDED"
 	// FlashSaleLoginRequired: an item with a per-customer limit needs a signed-in shopper.
 	FlashSaleLoginRequired = "FLASH_SALE_LOGIN_REQUIRED"
+
+	// Inventory (RFC 0010)
+	// InsufficientStock: details.lines lists each short variant with what was asked and what is there.
+	InsufficientStock   = "INSUFFICIENT_STOCK"
+	BatchRequired       = "BATCH_REQUIRED"
+	BatchExpired        = "BATCH_EXPIRED"
+	BatchExpiryMismatch = "BATCH_EXPIRY_MISMATCH"
+	// CostRequired: incoming stock with no cost into a cell that never had one.
+	CostRequired       = "COST_REQUIRED"
+	CostMethodLocked   = "COST_METHOD_LOCKED"
+	DocumentNotFound   = "DOCUMENT_NOT_FOUND"
+	DocumentNotDraft   = "DOCUMENT_NOT_DRAFT"
+	WarehouseNotFound  = "WAREHOUSE_NOT_FOUND"
+	WarehouseCodeTaken = "WAREHOUSE_CODE_TAKEN"
+	WarehouseInactive  = "WAREHOUSE_INACTIVE"
+	// WarehouseNotEmpty: a warehouse with stock cannot be switched off.
+	WarehouseNotEmpty = "WAREHOUSE_NOT_EMPTY"
+	// WarehouseHasReservations: unpaid orders still hold stock in the online warehouse.
+	WarehouseHasReservations = "WAREHOUSE_HAS_RESERVATIONS"
+	UnitNotFound             = "UNIT_NOT_FOUND"
+	UnitCodeTaken            = "UNIT_CODE_TAKEN"
+	UnitInUse                = "UNIT_IN_USE"
 )
 
 var codeMap = map[string]int{
@@ -133,6 +155,23 @@ var codeMap = map[string]int{
 	FlashSaleSoldOut:       http.StatusConflict,
 	FlashSaleLimitExceeded: http.StatusConflict,
 	FlashSaleLoginRequired: http.StatusUnprocessableEntity,
+
+	InsufficientStock:        http.StatusConflict,
+	BatchRequired:            http.StatusBadRequest,
+	BatchExpired:             http.StatusConflict,
+	BatchExpiryMismatch:      http.StatusConflict,
+	CostRequired:             http.StatusBadRequest,
+	CostMethodLocked:         http.StatusConflict,
+	DocumentNotFound:         http.StatusNotFound,
+	DocumentNotDraft:         http.StatusConflict,
+	WarehouseNotFound:        http.StatusNotFound,
+	WarehouseCodeTaken:       http.StatusConflict,
+	WarehouseInactive:        http.StatusConflict,
+	WarehouseNotEmpty:        http.StatusConflict,
+	WarehouseHasReservations: http.StatusConflict,
+	UnitNotFound:             http.StatusNotFound,
+	UnitCodeTaken:            http.StatusConflict,
+	UnitInUse:                http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

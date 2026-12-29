@@ -1,11 +1,15 @@
-// Package inventory reads stock per variant and the stock ledger.
+// Package inventory reads stock for the admin (RFC 0010 §12) and keeps
+// warehouses and units of measure.
 package inventory
 
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/ports/repository"
@@ -22,41 +26,16 @@ func NewRepository(db *gorm.DB) *Repository {
 	return &Repository{db: db}
 }
 
-// variantLabel joins option values in the product's option order: "M / Merah".
-const variantLabel = `COALESCE((
-    SELECT string_agg(v.options->>o.name, ' / ' ORDER BY o.ord)
-    FROM jsonb_array_elements_text(p.option_names) WITH ORDINALITY AS o(name, ord)
-), '')`
-
-const stockSelect = `
-WITH s AS (
-    SELECT v.id AS variant_id, v.sku, v.is_active, v.sort_order,
-           v.stock_on_hand, v.stock_reserved, v.stock_on_hand - v.stock_reserved AS available,
-           p.id AS product_id, p.name AS product_name, p.status AS product_status,
-           ` + variantLabel + ` AS variant_label,
-           (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order LIMIT 1) AS image_url
-    FROM product_variants v
-    JOIN products p ON p.id = v.product_id
-    %WHERE%
-)`
-
-type stockRow struct {
-	VariantID     string
-	SKU           string `gorm:"column:sku"`
-	VariantLabel  string
-	IsActive      bool
-	StockOnHand   int
-	StockReserved int
-	ProductID     string
-	ProductName   string
-	ProductStatus string
-	ImageURL      *string
+func (r *Repository) conn(ctx context.Context, tx *gorm.DB) *gorm.DB {
+	if tx != nil {
+		return tx.WithContext(ctx)
+	}
+	return r.db.WithContext(ctx)
 }
 
-type countsRow struct {
-	All int
-	Low int
-	Out int
+// escapeLike makes % and _ in a search term match literally.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 // matchVariant matches a product name (any language) or a SKU.
@@ -66,12 +45,85 @@ func matchVariant(term string) (string, []any) {
 	return "(" + cond + " OR v.sku ILIKE ?)", append(args, pattern)
 }
 
-func (r *Repository) Stock(ctx context.Context, f entity.StockFilter, lowAt int) (*entity.StockList, error) {
-	with, args := stockSelect, []any{}
+// --- Stock list -------------------------------------------------------------------
+
+// stockWith sums the cells of each variant (one warehouse, or all) once the
+// variant filters are applied; %CELLS% limits the cells, %WHERE% the variants.
+const stockWith = `
+WITH s AS (
+    SELECT v.id AS variant_id, v.sku, v.is_active, v.sort_order,
+           p.id AS product_id, p.name AS product_name, p.status AS product_status,
+           p.is_lot_tracked AS lot_tracked, p.cost_method,
+           COALESCE(p.min_stock_qty, ` + lowDefault + `) AS min_stock,
+           u.code AS unit_code,
+           ` + model.VariantLabelSQL + ` AS variant_label,
+           (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order LIMIT 1) AS image_url,
+           COALESCE(c.on_hand, 0) AS on_hand, COALESCE(c.reserved, 0) AS reserved,
+           COALESCE(c.on_hand, 0) - COALESCE(c.reserved, 0) AS available,
+           COALESCE(c.value, 0) AS value, c.nearest_expiry
+    FROM product_variants v
+    JOIN products p ON p.id = v.product_id
+    JOIN units_of_measure u ON u.id = v.uom_id
+    LEFT JOIN LATERAL (
+        SELECT sum(b.qty_on_hand) AS on_hand, sum(b.qty_reserved) AS reserved,
+               round(sum(b.qty_on_hand * b.avg_cost), 2) AS value,
+               min(sb.expiry_date) FILTER (WHERE b.qty_on_hand > 0) AS nearest_expiry
+        FROM stock_balances b
+        LEFT JOIN stock_batches sb ON sb.id = b.batch_id
+        WHERE b.variant_id = v.id %CELLS%
+    ) c ON true
+    %WHERE%
+)`
+
+// lowDefault is the minimum stock of products that set none.
+const lowDefault = "5"
+
+type stockRow struct {
+	VariantID     string
+	SKU           string `gorm:"column:sku"`
+	VariantLabel  string
+	IsActive      bool
+	ProductID     string
+	ProductName   string
+	ProductStatus string
+	ImageURL      *string
+	UnitCode      string
+	LotTracked    bool
+	CostMethod    string
+	MinStock      decimal.Decimal
+	OnHand        decimal.Decimal
+	Reserved      decimal.Decimal
+	Value         decimal.Decimal
+	NearestExpiry *time.Time
+}
+
+type countsRow struct {
+	All   int
+	Low   int
+	Out   int
+	Value decimal.Decimal
+}
+
+func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
+	with, args := stockWith, []any{}
+	if f.WarehouseID != "" {
+		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id = ?", 1)
+		args = append(args, f.WarehouseID)
+	} else {
+		with = strings.Replace(with, "%CELLS%", "", 1)
+	}
+	var where []string
 	if f.Search != "" {
 		cond, a := matchVariant(f.Search)
-		with = strings.Replace(with, "%WHERE%", "WHERE "+cond, 1)
+		where = append(where, cond)
 		args = append(args, a...)
+	}
+	if f.CategoryID != "" {
+		where = append(where, "p.category_id = ?")
+		args = append(args, f.CategoryID)
+	}
+	if len(where) > 0 {
+		with = strings.Replace(with, "%WHERE%", "WHERE "+strings.Join(where, " AND "), 1)
 	} else {
 		with = strings.Replace(with, "%WHERE%", "", 1)
 	}
@@ -79,24 +131,39 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter, lowAt int)
 	var counts countsRow
 	if err := r.db.WithContext(ctx).Raw(with+`
 SELECT COUNT(*) AS all,
-       COUNT(*) FILTER (WHERE available BETWEEN 1 AND ?) AS low,
-       COUNT(*) FILTER (WHERE available <= 0) AS out
-FROM s`, append(append([]any{}, args...), lowAt)...).Scan(&counts).Error; err != nil {
+       COUNT(*) FILTER (WHERE available > 0 AND available <= min_stock) AS low,
+       COUNT(*) FILTER (WHERE available <= 0) AS out,
+       COALESCE(sum(value), 0) AS value
+FROM s`, args...).Scan(&counts).Error; err != nil {
 		return nil, err
 	}
 
 	query, qargs := with+"\nSELECT * FROM s", append([]any{}, args...)
+	var cond []string
 	switch f.Level {
 	case entity.StockLevelLow:
-		query += "\nWHERE available BETWEEN 1 AND ?"
-		qargs = append(qargs, lowAt)
+		cond = append(cond, "available > 0 AND available <= min_stock")
 	case entity.StockLevelOut:
-		query += "\nWHERE available <= 0"
+		cond = append(cond, "available <= 0")
 	}
-	if f.Sort == entity.StockSortAvailable {
+	if f.Expiring {
+		cond = append(cond, "nearest_expiry IS NOT NULL AND nearest_expiry <= (now() AT TIME ZONE 'Asia/Jakarta')::date + ?::int")
+		qargs = append(qargs, entity.ExpiryWarningDays)
+	}
+	if len(cond) > 0 {
+		query += "\nWHERE " + strings.Join(cond, " AND ")
+	}
+	switch f.Sort {
+	case entity.StockSortAvailable:
 		query += "\nORDER BY available, lower(product_name), product_id, sort_order, variant_id"
-	} else {
-		query += "\nORDER BY lower(product_name), product_id, sort_order, variant_id"
+	case entity.StockSortValue:
+		query += "\nORDER BY value DESC, lower(product_name), product_id, sort_order, variant_id"
+	default:
+		if f.Expiring {
+			query += "\nORDER BY nearest_expiry, lower(product_name), product_id, sort_order, variant_id"
+		} else {
+			query += "\nORDER BY lower(product_name), product_id, sort_order, variant_id"
+		}
 	}
 	query += "\nLIMIT ? OFFSET ?"
 	qargs = append(qargs, f.Limit+1, (f.Page-1)*f.Limit)
@@ -105,88 +172,244 @@ FROM s`, append(append([]any{}, args...), lowAt)...).Scan(&counts).Error; err !=
 	if err := r.db.WithContext(ctx).Raw(query, qargs...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &entity.StockList{Counts: entity.StockCounts(counts), HasMore: len(rows) > f.Limit}
+	out := &entity.StockList{Counts: entity.StockCounts{All: counts.All, Low: counts.Low, Out: counts.Out},
+		TotalValue: counts.Value, HasMore: len(rows) > f.Limit}
 	if out.HasMore {
 		rows = rows[:f.Limit]
 	}
-	out.Items = make([]entity.StockItem, len(rows))
-	for i, row := range rows {
-		out.Items[i] = entity.StockItem{
-			VariantID: row.VariantID, SKU: row.SKU, VariantLabel: row.VariantLabel, IsActive: row.IsActive,
-			StockOnHand: row.StockOnHand, StockReserved: row.StockReserved,
-			ProductID: row.ProductID, ProductName: row.ProductName,
-			ProductStatus: entity.ProductStatus(row.ProductStatus), ImageURL: row.ImageURL,
-		}
+	out.Items = make([]entity.StockRow, len(rows))
+	for i, x := range rows {
+		out.Items[i] = entity.StockRow{VariantID: x.VariantID, SKU: x.SKU, VariantLabel: x.VariantLabel,
+			IsActive: x.IsActive, ProductID: x.ProductID, ProductName: x.ProductName,
+			ProductStatus: entity.ProductStatus(x.ProductStatus), ImageURL: x.ImageURL, UnitCode: x.UnitCode,
+			LotTracked: x.LotTracked, CostMethod: entity.CostMethod(x.CostMethod), MinStock: x.MinStock,
+			OnHand: x.OnHand, Reserved: x.Reserved, Value: x.Value, NearestExpiry: x.NearestExpiry}
 	}
 	return out, nil
 }
 
-type ledgerRow struct {
-	model.StockMovement
-	OnHandAfter   int
-	ReservedAfter int
-	SKU           string `gorm:"column:sku"`
-	VariantLabel  string
-	ProductID     string
-	ProductName   string
-}
+// --- Ledger -------------------------------------------------------------------------
 
-func (r *Repository) Movements(ctx context.Context, f entity.StockMovementFilter) (*entity.StockLedger, error) {
-	// The window runs over each variant's whole ledger, so the filters sit
-	// outside it: filtering first would leave rows out of the running stock.
-	query := `
-WITH m AS (
-    SELECT sm.*, v.sku, p.id AS product_id, p.name AS product_name,
-           p.name, p.translations, -- for model.AnyName
-           ` + variantLabel + ` AS variant_label,
-           v.stock_on_hand  - COALESCE(SUM(sm.delta_on_hand)  OVER newer, 0) AS on_hand_after,
-           v.stock_reserved - COALESCE(SUM(sm.delta_reserved) OVER newer, 0) AS reserved_after
-    FROM stock_movements sm
-    JOIN product_variants v ON v.id = sm.variant_id
-    JOIN products p ON p.id = v.product_id
-    WINDOW newer AS (PARTITION BY sm.variant_id ORDER BY sm.created_at DESC, sm.id DESC
-                     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
-)
-SELECT * FROM m`
-	var where []string
-	var args []any
-	if f.Reason != "" {
-		where = append(where, "reason = ?")
-		args = append(args, f.Reason)
+func (r *Repository) Ledger(ctx context.Context, f entity.LedgerFilter) (*entity.Ledger, error) {
+	q := r.db.WithContext(ctx).Table("stock_movements m").
+		Select(`m.*, w.name AS warehouse_name, COALESCE(sb.batch_code, '') AS batch_code, u.code AS unit_code,
+			COALESCE(a.name, '') AS user_name, v.sku, ` + model.VariantLabelSQL + ` AS variant_label,
+			p.id AS product_id, p.name AS product_name`).
+		Joins("JOIN product_variants v ON v.id = m.variant_id").
+		Joins("JOIN products p ON p.id = v.product_id").
+		Joins("JOIN warehouses w ON w.id = m.warehouse_id").
+		Joins("JOIN units_of_measure u ON u.id = m.uom_id").
+		Joins("LEFT JOIN stock_batches sb ON sb.id = m.batch_id").
+		Joins("LEFT JOIN admins a ON a.id = m.user_id")
+	if f.VariantID != "" {
+		q = q.Where("m.variant_id = ?", f.VariantID)
+	}
+	if f.WarehouseID != "" {
+		q = q.Where("m.warehouse_id = ?", f.WarehouseID)
+	}
+	if f.Type != "" {
+		q = q.Where("m.movement_type = ?", f.Type)
+	}
+	if f.From != nil {
+		q = q.Where("m.business_date >= ?", *f.From)
+	}
+	if f.To != nil {
+		q = q.Where("m.business_date <= ?", *f.To)
 	}
 	if f.Search != "" {
+		cond, args := matchVariant(f.Search)
 		pattern := "%" + escapeLike(f.Search) + "%"
-		cond, a := model.AnyName("m.", pattern)
-		where = append(where, "("+cond+" OR sku ILIKE ? OR note ILIKE ?)")
-		args = append(append(args, a...), pattern, pattern)
+		args = append(args, pattern, pattern)
+		q = q.Where("("+cond+" OR m.reference_number ILIKE ? OR m.notes ILIKE ?)", args...)
 	}
-	if len(where) > 0 {
-		query += "\nWHERE " + strings.Join(where, " AND ")
-	}
-	query += "\nORDER BY created_at DESC, id DESC\nLIMIT ? OFFSET ?"
-	args = append(args, f.Limit+1, (f.Page-1)*f.Limit)
-
-	var rows []ledgerRow
-	if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
+	var rows []model.LedgerRow
+	if err := q.Order("m.occurred_at DESC, m.id DESC").Offset((f.Page - 1) * f.Limit).Limit(f.Limit + 1).
+		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &entity.StockLedger{HasMore: len(rows) > f.Limit}
+	out := &entity.Ledger{HasMore: len(rows) > f.Limit}
 	if out.HasMore {
 		rows = rows[:f.Limit]
 	}
-	out.Items = make([]entity.StockLedgerRow, len(rows))
-	for i, row := range rows {
-		mv := row.ToEntity()
-		mv.OnHandAfter, mv.ReservedAfter = row.OnHandAfter, row.ReservedAfter
-		out.Items[i] = entity.StockLedgerRow{
-			StockMovement: mv, SKU: row.SKU, VariantLabel: row.VariantLabel,
-			ProductID: row.ProductID, ProductName: row.ProductName,
-		}
+	out.Items = make([]entity.LedgerRow, len(rows))
+	for i := range rows {
+		out.Items[i] = rows[i].ToEntity()
 	}
 	return out, nil
 }
 
-// escapeLike makes % and _ in a search term match literally.
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+type batchRow struct {
+	model.StockBatch
+	WarehouseID   string
+	WarehouseName string
+	OnHand        decimal.Decimal
+	Reserved      decimal.Decimal
+}
+
+// Batches lists the batches of a variant that still hold stock, earliest expiry first.
+func (r *Repository) Batches(ctx context.Context, variantID string) ([]entity.BatchRow, error) {
+	var rows []batchRow
+	if err := r.db.WithContext(ctx).Table("stock_balances b").
+		Select(`sb.*, b.warehouse_id, w.name AS warehouse_name, b.qty_on_hand AS on_hand, b.qty_reserved AS reserved`).
+		Joins("JOIN stock_batches sb ON sb.id = b.batch_id").
+		Joins("JOIN warehouses w ON w.id = b.warehouse_id").
+		Where("b.variant_id = ? AND b.qty_on_hand > 0", variantID).
+		Order("sb.expiry_date, sb.batch_code, w.name").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]entity.BatchRow, len(rows))
+	for i, x := range rows {
+		out[i] = entity.BatchRow{Batch: *x.StockBatch.ToEntity(), WarehouseID: x.WarehouseID,
+			WarehouseName: x.WarehouseName, OnHand: x.OnHand, Reserved: x.Reserved}
+	}
+	return out, nil
+}
+
+// --- Warehouses ---------------------------------------------------------------------
+
+const warehouseSelect = `w.*,
+	EXISTS (SELECT 1 FROM stock_balances b WHERE b.warehouse_id = w.id AND (b.qty_on_hand > 0 OR b.qty_reserved > 0)) AS has_stock,
+	EXISTS (SELECT 1 FROM stock_movements m WHERE m.warehouse_id = w.id) AS has_movement`
+
+func (r *Repository) Warehouses(ctx context.Context) ([]entity.Warehouse, error) {
+	var rows []model.Warehouse
+	if err := r.db.WithContext(ctx).Table("warehouses w").Select(warehouseSelect).
+		Order("w.is_online DESC, w.is_active DESC, lower(w.name)").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]entity.Warehouse, len(rows))
+	for i := range rows {
+		out[i] = rows[i].ToEntity()
+	}
+	return out, nil
+}
+
+func (r *Repository) Warehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error) {
+	db := r.conn(ctx, tx)
+	if tx != nil {
+		// Lock the row first; the read below adds the derived flags.
+		var locked model.Warehouse
+		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).Take(&locked).Error; err != nil {
+			return nil, err
+		}
+	}
+	var m model.Warehouse
+	res := db.Table("warehouses w").Select(warehouseSelect).Where("w.id = ?", id).Limit(1).Scan(&m)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	w := m.ToEntity()
+	return &w, nil
+}
+
+func (r *Repository) WarehouseCodeTaken(ctx context.Context, tx *gorm.DB, code, exceptID string) (bool, error) {
+	q := r.conn(ctx, tx).Model(&model.Warehouse{}).Where("upper(code) = upper(?)", code)
+	if exceptID != "" {
+		q = q.Where("id <> ?", exceptID)
+	}
+	var n int64
+	err := q.Count(&n).Error
+	return n > 0, err
+}
+
+func (r *Repository) CreateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
+	now := time.Now()
+	return r.conn(ctx, tx).Create(&model.Warehouse{ID: w.ID, Code: w.Code, Name: w.Name, Address: w.Address,
+		IsActive: w.IsActive, CreatedAt: now, UpdatedAt: now}).Error
+}
+
+func (r *Repository) UpdateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
+	return r.conn(ctx, tx).Model(&model.Warehouse{}).Where("id = ?", w.ID).Updates(map[string]any{
+		"code": w.Code, "name": w.Name, "address": w.Address, "updated_at": time.Now(),
+	}).Error
+}
+
+func (r *Repository) SetWarehouseActive(ctx context.Context, tx *gorm.DB, id string, active bool) error {
+	return r.conn(ctx, tx).Model(&model.Warehouse{}).Where("id = ?", id).
+		Updates(map[string]any{"is_active": active, "updated_at": time.Now()}).Error
+}
+
+func (r *Repository) SetOnlineWarehouse(ctx context.Context, tx *gorm.DB, id string) error {
+	db := r.conn(ctx, tx)
+	// Clear first: the partial unique index allows only one online warehouse.
+	if err := db.Model(&model.Warehouse{}).Where("is_online AND id <> ?", id).
+		Updates(map[string]any{"is_online": false, "updated_at": time.Now()}).Error; err != nil {
+		return err
+	}
+	return db.Model(&model.Warehouse{}).Where("id = ?", id).
+		Updates(map[string]any{"is_online": true, "updated_at": time.Now()}).Error
+}
+
+func (r *Repository) WarehouseReserved(ctx context.Context, tx *gorm.DB, id string) (bool, error) {
+	var n int64
+	err := r.conn(ctx, tx).Model(&model.StockBalance{}).Where("warehouse_id = ? AND qty_reserved > 0", id).
+		Count(&n).Error
+	return n > 0, err
+}
+
+// --- Units ----------------------------------------------------------------------------
+
+const unitSelect = `u.*,
+	(EXISTS (SELECT 1 FROM product_variants v WHERE v.uom_id = u.id)
+	 OR EXISTS (SELECT 1 FROM product_variant_units vu WHERE vu.uom_id = u.id)) AS in_use`
+
+func (r *Repository) Units(ctx context.Context) ([]entity.Unit, error) {
+	var rows []model.Unit
+	if err := r.db.WithContext(ctx).Table("units_of_measure u").Select(unitSelect).
+		Order("u.is_active DESC, u.code").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]entity.Unit, len(rows))
+	for i := range rows {
+		out[i] = rows[i].ToEntity()
+	}
+	return out, nil
+}
+
+func (r *Repository) unit(ctx context.Context, tx *gorm.DB, where string, arg any) (*entity.Unit, error) {
+	var m model.Unit
+	res := r.conn(ctx, tx).Table("units_of_measure u").Select(unitSelect).Where(where, arg).Limit(1).Scan(&m)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	u := m.ToEntity()
+	return &u, nil
+}
+
+func (r *Repository) Unit(ctx context.Context, tx *gorm.DB, id string) (*entity.Unit, error) {
+	return r.unit(ctx, tx, "u.id = ?", id)
+}
+
+func (r *Repository) UnitByCode(ctx context.Context, tx *gorm.DB, code string) (*entity.Unit, error) {
+	return r.unit(ctx, tx, "upper(u.code) = upper(?)", code)
+}
+
+func (r *Repository) UnitCodeTaken(ctx context.Context, tx *gorm.DB, code, exceptID string) (bool, error) {
+	q := r.conn(ctx, tx).Model(&model.Unit{}).Where("upper(code) = upper(?)", code)
+	if exceptID != "" {
+		q = q.Where("id <> ?", exceptID)
+	}
+	var n int64
+	err := q.Count(&n).Error
+	return n > 0, err
+}
+
+func (r *Repository) CreateUnit(ctx context.Context, tx *gorm.DB, u *entity.Unit) error {
+	now := time.Now()
+	return r.conn(ctx, tx).Create(&model.Unit{ID: u.ID, Code: u.Code, Name: u.Name, AllowDecimal: u.AllowDecimal,
+		IsActive: u.IsActive, CreatedAt: now, UpdatedAt: now}).Error
+}
+
+func (r *Repository) UpdateUnit(ctx context.Context, tx *gorm.DB, u *entity.Unit) error {
+	return r.conn(ctx, tx).Model(&model.Unit{}).Where("id = ?", u.ID).Updates(map[string]any{
+		"code": u.Code, "name": u.Name, "allow_decimal": u.AllowDecimal, "is_active": u.IsActive,
+		"updated_at": time.Now(),
+	}).Error
 }

@@ -30,6 +30,7 @@ import (
 	reposession "sa-ecommerce/server/internal/repository/session"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
+	repostockdoc "sa-ecommerce/server/internal/repository/stockdoc"
 	"sa-ecommerce/server/internal/storage/local"
 	"sa-ecommerce/server/internal/usecase"
 	usecaseaccount "sa-ecommerce/server/internal/usecase/account"
@@ -40,11 +41,14 @@ import (
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
+	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
 	usecaseregion "sa-ecommerce/server/internal/usecase/region"
 	usecasereport "sa-ecommerce/server/internal/usecase/report"
 	usecaseshipping "sa-ecommerce/server/internal/usecase/shipping"
+	usecasestockdoc "sa-ecommerce/server/internal/usecase/stockdoc"
+	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
 )
 
 // Container exposes only usecase interfaces to the router.
@@ -60,6 +64,7 @@ type Container struct {
 	FlashSaleUsecase portsusecase.FlashSaleUsecase
 	ReportUsecase    portsusecase.ReportUsecase
 	InventoryUsecase portsusecase.InventoryUsecase
+	StockDocUsecase  portsusecase.StockDocUsecase
 	ShippingUsecase  portsusecase.ShippingUsecase
 	OrderUsecase     portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
@@ -83,6 +88,10 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	addressRepo := repoaddress.NewRepository(db)
 	cartRepo := repocart.NewRepository(db)
 	flashRepo := repoflashsale.NewRepository(db)
+	inventoryRepo := repoinventory.NewRepository(db)
+	engine := usecasestockengine.New(stockRepo)
+	stockDocUC := usecasestockdoc.NewUsecase(repostockdoc.NewRepository(db), stockRepo, inventoryRepo, engine,
+		usecasenumbering.New(repostock.NewNumbering()), tm)
 
 	gateway, sandboxGW, err := paymentGateway(cfg)
 	if err != nil {
@@ -103,7 +112,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Orders:   repoorder.NewRepository(db),
 		Payments: repopayment.NewRepository(db),
 		Carts:    cartRepo,
-		Stock:    stockRepo,
+		Stock:    usecasestockengine.NewOrders(engine),
 		Flash:    flashRepo,
 		Accounts: accountUC,
 		Shipping: shippingUC,
@@ -113,7 +122,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 
 	return &Container{
 		CategoryUsecase: usecasecategory.NewUsecase(categoryRepo, tm),
-		ProductUsecase:  usecaseproduct.NewUsecase(productRepo, categoryRepo, stockRepo, tm),
+		ProductUsecase:  usecaseproduct.NewUsecase(productRepo, categoryRepo, stockDocUC, tm),
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
@@ -123,7 +132,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		BannerUsecase:    usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
 		FlashSaleUsecase: usecaseflashsale.NewUsecase(flashRepo, tm),
 		ReportUsecase:    usecasereport.NewUsecase(reporeport.NewRepository(db)),
-		InventoryUsecase: usecaseinventory.NewUsecase(repoinventory.NewRepository(db)),
+		InventoryUsecase: usecaseinventory.NewUsecase(inventoryRepo, tm),
+		StockDocUsecase:  stockDocUC,
 		ShippingUsecase:  shippingUC,
 		OrderUsecase:     orderUC,
 		PaymentSandbox:   sandboxGW,

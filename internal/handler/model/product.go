@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/response"
@@ -26,6 +28,11 @@ type ProductRequest struct {
 	// Translations by language other than id, e.g. {"en": {...}}; an empty
 	// translation is dropped.
 	Translations map[string]ProductTranslationRequest `json:"translations"`
+	// CostMethod defaults to average; it and IsLotTracked lock once stock has moved.
+	CostMethod   string `json:"cost_method" validate:"omitempty,oneof=average fifo" enums:"average,fifo"`
+	IsLotTracked bool   `json:"is_lot_tracked"`
+	// MinStockQty is where the stock counts as low; null uses 5.
+	MinStockQty *string `json:"min_stock_qty" example:"10"`
 }
 
 type ProductTranslationRequest struct {
@@ -67,8 +74,29 @@ type ProductVariantRequest struct {
 	WeightGram     int     `json:"weight_gram" validate:"required,min=1"`
 	// IsActive defaults to true.
 	IsActive *bool `json:"is_active"`
-	// InitialStock applies to new variants only; use stock adjustments later.
+	// InitialStock applies to new variants only, posted as an opening
+	// adjustment in the online warehouse; use stock adjustments later.
 	InitialStock int `json:"initial_stock" validate:"min=0"`
+	// InitialCost per base unit for InitialStock; empty means 0.
+	InitialCost *string `json:"initial_cost" example:"45000"`
+	// UnitID is the base unit stock is counted in; empty keeps it (PCS for a new variant).
+	UnitID string `json:"unit_id" validate:"omitempty,uuid"`
+	// Units are other units for stock documents and purchases, e.g. DUS = 12.
+	Units []VariantUnitRequest `json:"units" validate:"max=5,dive"`
+}
+
+type VariantUnitRequest struct {
+	UnitID string `json:"unit_id" validate:"required,uuid"`
+	// Factor is how many base units one holds, a decimal string above 1.
+	Factor string `json:"factor" validate:"required" example:"12"`
+}
+
+type VariantUnitResponse struct {
+	UnitID       string `json:"unit_id"`
+	UnitCode     string `json:"unit_code"`
+	UnitName     string `json:"unit_name"`
+	AllowDecimal bool   `json:"allow_decimal"`
+	Factor       string `json:"factor" example:"12"`
 }
 
 type ProductImageRequest struct {
@@ -76,26 +104,23 @@ type ProductImageRequest struct {
 	Alt string `json:"alt" validate:"max=150"`
 }
 
-type StockAdjustmentRequest struct {
-	// Delta is added to stock on hand; negative reduces it.
-	Delta int    `json:"delta" validate:"required"`
-	Note  string `json:"note" validate:"max=200"`
-}
-
 // ToEntity parses decimal strings; a bad one fails with VALIDATION_FAILED
 // keyed like variants[0].price.
 func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 	var dec DecimalFields
 	p := entity.Product{
-		ID:          id,
-		CategoryID:  r.CategoryID,
-		Name:        r.Name,
-		Slug:        r.Slug,
-		Description: r.Description,
-		Status:      entity.ProductStatus(r.Status),
-		OptionNames: r.OptionNames,
-		Variants:    make([]entity.ProductVariant, len(r.Variants)),
-		Images:      make([]entity.ProductImage, len(r.Images)),
+		ID:           id,
+		CategoryID:   r.CategoryID,
+		Name:         r.Name,
+		Slug:         r.Slug,
+		Description:  r.Description,
+		Status:       entity.ProductStatus(r.Status),
+		OptionNames:  r.OptionNames,
+		CostMethod:   entity.CostMethod(r.CostMethod),
+		IsLotTracked: r.IsLotTracked,
+		MinStockQty:  dec.Optional("min_stock_qty", r.MinStockQty),
+		Variants:     make([]entity.ProductVariant, len(r.Variants)),
+		Images:       make([]entity.ProductImage, len(r.Images)),
 	}
 	if len(r.Translations) > 0 {
 		p.Translations = make(map[string]entity.ProductTranslation, len(r.Translations))
@@ -116,6 +141,13 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 			Price:          dec.Parse(field+"price", v.Price),
 			CompareAtPrice: dec.Optional(field+"compare_at_price", v.CompareAtPrice),
 			WeightGram:     v.WeightGram, IsActive: active, InitialStock: v.InitialStock,
+			InitialCost: dec.Optional(field+"initial_cost", v.InitialCost),
+			UnitID:      v.UnitID,
+			Units:       make([]entity.VariantUnit, len(v.Units)),
+		}
+		for j, u := range v.Units {
+			p.Variants[i].Units[j] = entity.VariantUnit{UnitID: u.UnitID,
+				Factor: dec.Parse(fmt.Sprintf("%sunits[%d].factor", field, j), u.Factor)}
 		}
 	}
 	for i, img := range r.Images {
@@ -181,22 +213,31 @@ type ProductResponse struct {
 	Images      []ProductImageResponse   `json:"images"`
 	// Translations always has an object; missing languages fall back to id.
 	Translations map[string]ProductTranslationResponse `json:"translations"`
-	CreatedAt    string                                `json:"created_at"`
-	UpdatedAt    string                                `json:"updated_at"`
+	CostMethod   string                                `json:"cost_method" enums:"average,fifo"`
+	IsLotTracked bool                                  `json:"is_lot_tracked"`
+	MinStockQty  *string                               `json:"min_stock_qty"`
+	// HasMovements: stock has moved, so cost_method, is_lot_tracked and unit_id are locked.
+	HasMovements bool   `json:"has_movements"`
+	CreatedAt    string `json:"created_at"`
+	UpdatedAt    string `json:"updated_at"`
 }
 
 type ProductVariantResponse struct {
-	ID             string            `json:"id"`
-	SKU            string            `json:"sku"`
-	Options        map[string]string `json:"options"`
-	Label          string            `json:"label"`
-	Price          string            `json:"price" example:"75000"`
-	CompareAtPrice *string           `json:"compare_at_price" example:"99000"`
-	WeightGram     int               `json:"weight_gram"`
-	StockOnHand    int               `json:"stock_on_hand"`
-	StockReserved  int               `json:"stock_reserved"`
-	Available      int               `json:"available"`
-	IsActive       bool              `json:"is_active"`
+	ID             string                `json:"id"`
+	SKU            string                `json:"sku"`
+	Options        map[string]string     `json:"options"`
+	Label          string                `json:"label"`
+	Price          string                `json:"price" example:"75000"`
+	CompareAtPrice *string               `json:"compare_at_price" example:"99000"`
+	WeightGram     int                   `json:"weight_gram"`
+	UnitID         string                `json:"unit_id"`
+	UnitCode       string                `json:"unit_code" example:"PCS"`
+	Units          []VariantUnitResponse `json:"units"`
+	// StockOnHand, StockReserved and Available are the online warehouse, in whole base units.
+	StockOnHand   int  `json:"stock_on_hand"`
+	StockReserved int  `json:"stock_reserved"`
+	Available     int  `json:"available"`
+	IsActive      bool `json:"is_active"`
 }
 
 func ToProductResponse(p *entity.Product) ProductResponse {
@@ -212,6 +253,10 @@ func ToProductResponse(p *entity.Product) ProductResponse {
 		Variants:     make([]ProductVariantResponse, len(p.Variants)),
 		Images:       toImages(p.Images),
 		Translations: productTranslations(p.Translations),
+		CostMethod:   string(p.CostMethod),
+		IsLotTracked: p.IsLotTracked,
+		MinStockQty:  qtyPtr(p.MinStockQty),
+		HasMovements: p.HasMovements,
 		CreatedAt:    p.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:    p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -221,8 +266,24 @@ func ToProductResponse(p *entity.Product) ProductResponse {
 	return out
 }
 
+func qtyPtr(d *decimal.Decimal) *string {
+	if d == nil {
+		return nil
+	}
+	s := qty(*d)
+	return &s
+}
+
 func ToProductVariantResponse(v *entity.ProductVariant, names []string) ProductVariantResponse {
+	units := make([]VariantUnitResponse, len(v.Units))
+	for i, u := range v.Units {
+		units[i] = VariantUnitResponse{UnitID: u.UnitID, UnitCode: u.UnitCode, UnitName: u.UnitName,
+			AllowDecimal: u.AllowDecimal, Factor: u.Factor.String()}
+	}
 	return ProductVariantResponse{
+		UnitID:         v.UnitID,
+		UnitCode:       v.UnitCode,
+		Units:          units,
 		ID:             v.ID,
 		SKU:            v.SKU,
 		Options:        options(v.Options),

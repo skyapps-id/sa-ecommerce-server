@@ -70,6 +70,9 @@ func normalize(p *entity.Product) error {
 	if err := normalizeVariants(p); err != nil {
 		return err
 	}
+	if err := normalizeStock(p); err != nil {
+		return err
+	}
 	return normalizeImages(p)
 }
 

@@ -34,7 +34,7 @@ Sebelum RFC ini, stok hanya dua kolom di varian (`stock_on_hand`, `stock_reserve
 
 | No | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Multi gudang? | **Ya**, dengan dokumen transfer antar gudang. Pesanan online mengambil stok dari **satu gudang pengirim** (`store_settings.online_warehouse_id`). |
+| 1 | Multi gudang? | **Ya**, dengan dokumen transfer antar gudang. Pesanan online mengambil stok dari **satu gudang pengirim** (`warehouses.is_online`, dijamin tepat satu oleh indeks unik parsial). |
 | 2 | PKP? | **Toggle PKP** di pengaturan toko, seperti SA-POS. Rinciannya di RFC 0011 §4. |
 | 3 | Batch & kedaluwarsa? | **Ya**, per produk (`is_lot_tracked`). Pesanan online memakai FEFO. |
 | 4 | Satuan beli berbeda? | **Ya**, satuan tambahan per varian dengan faktor isi, seperti SA-POS. Pesanan online selalu dalam satuan dasar. |
@@ -79,7 +79,7 @@ product_variant_units  id, variant_id, uom_id, factor numeric(18,6) > 0, UNIQUE 
 
 ```
 warehouses      id, code UNIQUE, name, address, is_active, is_system, created_at, updated_at
-store_settings  + online_warehouse_id   -- gudang pengirim pesanan online
+warehouses      + is_online             -- gudang pengirim pesanan online (tepat satu)
 ```
 
 - Migrasi membuat gudang bawaan `UTAMA` "Gudang Utama" (`is_system`) dan menjadikannya gudang online.
@@ -148,7 +148,7 @@ Penguncian:
 - Untuk produk `is_lot_tracked`, barang masuk wajib membawa kode batch + tanggal kedaluwarsa. Kode batch unik per varian, dan tanggal kedaluwarsanya harus sama (`BATCH_EXPIRY_MISMATCH`).
 - **Pesanan online memakai FEFO:** reservasi mengambil batch dengan kedaluwarsa terdekat yang belum lewat. Batch yang dipakai dicatat per baris pesanan.
 - Batch kedaluwarsa tidak dihitung sebagai stok tersedia di toko online. Batch itu dikeluarkan lewat penyesuaian `expiry`.
-- `store_settings.expiry_warning_days` (bawaan 90) menandai batch yang hampir kedaluwarsa di admin.
+- Batch yang kedaluwarsa dalam 90 hari (`entity.ExpiryWarningDays`, konstanta; bisa jadi pengaturan nanti) ditandai di admin.
 
 ### 7. Stok & pesanan online (mengganti RFC 0004 §2)
 

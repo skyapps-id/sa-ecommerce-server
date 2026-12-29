@@ -147,6 +147,9 @@ func (s *seeder) product(n int, p product, categoryID string) (bool, error) {
 			IsActive:     true,
 			InitialStock: p.stock[i%len(p.stock)],
 		}
+		// Seeded goods cost 60% of the price, so margins and stock value look real.
+		cost := v.Price.Mul(decimal.NewFromFloat(0.6)).Round(0)
+		v.InitialCost = &cost
 		if p.compare > 0 {
 			c := v.Price.Add(decimal.NewFromInt(p.compare))
 			v.CompareAtPrice = &c
@@ -162,7 +165,7 @@ func (s *seeder) product(n int, p product, categoryID string) (bool, error) {
 		in.Images = append(in.Images, entity.ProductImage{URL: url, Alt: p.name})
 	}
 
-	_, err := s.ctn.ProductUsecase.Create(s.ctx, in)
+	_, err := s.ctn.ProductUsecase.Create(s.ctx, "", in)
 	return err == nil, err
 }
 

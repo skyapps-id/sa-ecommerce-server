@@ -47,7 +47,7 @@ type Deps struct {
 	Orders   repository.OrderRepository
 	Payments repository.PaymentRepository
 	Carts    repository.CartRepository
-	Stock    repository.StockRepository
+	Stock    usecase.OrderStock
 	Flash    repository.FlashSaleRepository
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
@@ -176,13 +176,8 @@ func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to en
 		return apperror.New(apperror.OrderInvalidTransition, "order changed meanwhile")
 	}
 	if o.Status.HoldsReservation() {
-		for _, it := range sortedItems(o.Items) {
-			if err := u.Stock.Release(ctx, tx, it.VariantID, it.Quantity); err != nil {
-				return err
-			}
-			if err := u.record(ctx, tx, o, it.VariantID, 0, -it.Quantity, entity.StockReasonOrderRelease); err != nil {
-				return err
-			}
+		if err := u.Stock.Release(ctx, tx, o); err != nil {
+			return err
 		}
 	}
 	if err := u.releaseFlash(ctx, tx, o); err != nil {
@@ -201,14 +196,6 @@ func (u *Usecase) releaseFlash(ctx context.Context, tx *gorm.DB, o *entity.Order
 		return nil
 	}
 	return u.Flash.Release(ctx, tx, o.ID)
-}
-
-func (u *Usecase) record(ctx context.Context, tx *gorm.DB, o *entity.Order, variantID string, onHand, reserved int, reason string) error {
-	ref := entity.StockRefOrder
-	return u.Stock.Record(ctx, tx, &entity.StockMovement{
-		VariantID: variantID, DeltaOnHand: onHand, DeltaReserved: reserved, Reason: reason,
-		RefType: &ref, RefID: &o.ID, Note: o.OrderNo,
-	})
 }
 
 func (u *Usecase) history(ctx context.Context, tx *gorm.DB, orderID string, from, to entity.OrderStatus, actor string, actorID *string, note string) error {

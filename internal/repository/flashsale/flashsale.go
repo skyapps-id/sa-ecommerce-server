@@ -78,7 +78,8 @@ const itemSelect = `
 SELECT fi.id, fi.flash_sale_id, fi.variant_id, fi.flash_price, fi.quota, fi.sold,
        fi.per_customer_limit, fi.sort_order,
        v.product_id, v.sku, v.options, v.price, v.compare_at_price,
-       v.stock_on_hand, v.stock_reserved, v.is_active AS variant_active,
+       COALESCE((SELECT floor(os.on_hand)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_on_hand,
+       COALESCE((SELECT ceil(os.reserved)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_reserved, v.is_active AS variant_active,
        p.name AS product_name, p.slug AS product_slug, p.status AS product_status,
        p.option_names, p.translations, c.is_active AS category_active,
        (SELECT i.url FROM product_images i WHERE i.product_id = p.id
@@ -215,7 +216,8 @@ SELECT EXISTS (
 // variantSelect reads variants with their product, like the cart does.
 const variantSelect = `
 SELECT v.id AS variant_id, v.product_id, v.sku, v.options, v.price, v.compare_at_price,
-       v.weight_gram, v.stock_on_hand, v.stock_reserved, v.is_active AS variant_active,
+       v.weight_gram, COALESCE((SELECT floor(os.on_hand)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_on_hand,
+       COALESCE((SELECT ceil(os.reserved)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_reserved, v.is_active AS variant_active,
        p.name AS product_name, p.slug AS product_slug, p.status AS product_status,
        p.option_names, p.translations, c.is_active AS category_active,
        (SELECT i.url FROM product_images i WHERE i.product_id = p.id

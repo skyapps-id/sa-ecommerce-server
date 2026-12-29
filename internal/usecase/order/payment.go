@@ -205,13 +205,8 @@ func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) er
 	}
 	switch o.Status {
 	case entity.OrderPendingPayment:
-		for _, it := range sortedItems(o.Items) {
-			if err := u.Stock.Commit(ctx, tx, it.VariantID, it.Quantity); err != nil {
-				return err
-			}
-			if err := u.record(ctx, tx, o, it.VariantID, -it.Quantity, -it.Quantity, entity.StockReasonOrderCommit); err != nil {
-				return err
-			}
+		if err := u.Stock.Issue(ctx, tx, o); err != nil {
+			return err
 		}
 		return u.paid(ctx, tx, o, "paid: "+p.InvoiceNo)
 	case entity.OrderExpired:
@@ -221,20 +216,16 @@ func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) er
 			return u.refund(ctx, tx, o, "paid after expiry, flash sale price: "+p.InvoiceNo)
 		}
 		// Late payment (RFC 0004 §5): fill it if the stock is still there.
-		ok, err := u.reserveAll(ctx, tx, o)
+		// Reserve holds every item or nothing.
+		short, err := u.Stock.Reserve(ctx, tx, o)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if short != "" {
 			return u.refund(ctx, tx, o, "paid after expiry, out of stock: "+p.InvoiceNo)
 		}
-		for _, it := range sortedItems(o.Items) {
-			if err := u.Stock.Commit(ctx, tx, it.VariantID, it.Quantity); err != nil {
-				return err
-			}
-			if err := u.record(ctx, tx, o, it.VariantID, -it.Quantity, 0, entity.StockReasonOrderCommit); err != nil {
-				return err
-			}
+		if err := u.Stock.Issue(ctx, tx, o); err != nil {
+			return err
 		}
 		return u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo)
 	default:
@@ -261,27 +252,6 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 		return err
 	}
 	return u.history(ctx, tx, o.ID, o.Status, o.Status, entity.ActorSystem, nil, "needs refund: "+note)
-}
-
-// reserveAll holds every item again, or nothing: a partial hold is given back.
-func (u *Usecase) reserveAll(ctx context.Context, tx *gorm.DB, o *entity.Order) (bool, error) {
-	var held []entity.OrderItem
-	for _, it := range sortedItems(o.Items) {
-		ok, err := u.Stock.Reserve(ctx, tx, it.VariantID, it.Quantity)
-		if err != nil {
-			return false, err
-		}
-		if !ok {
-			for _, h := range held {
-				if err := u.Stock.Release(ctx, tx, h.VariantID, h.Quantity); err != nil {
-					return false, err
-				}
-			}
-			return false, nil
-		}
-		held = append(held, it)
-	}
-	return true, nil
 }
 
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {

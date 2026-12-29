@@ -17,6 +17,9 @@ type Product struct {
 	Status       string
 	OptionNames  JSONStrings         `gorm:"type:jsonb"`
 	Translations ProductTranslations `gorm:"type:jsonb"`
+	CostMethod   string
+	IsLotTracked bool
+	MinStockQty  *decimal.Decimal
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -33,6 +36,9 @@ func (m *Product) ToEntity() *entity.Product {
 		Status:       entity.ProductStatus(m.Status),
 		OptionNames:  append([]string{}, m.OptionNames...),
 		Translations: map[string]entity.ProductTranslation(m.Translations),
+		CostMethod:   entity.CostMethod(m.CostMethod),
+		IsLotTracked: m.IsLotTracked,
+		MinStockQty:  m.MinStockQty,
 		CreatedAt:    m.CreatedAt,
 		UpdatedAt:    m.UpdatedAt,
 	}
@@ -48,6 +54,9 @@ func ToProductModel(p *entity.Product) *Product {
 		Status:       string(p.Status),
 		OptionNames:  JSONStrings(p.OptionNames),
 		Translations: ProductTranslations(p.Translations),
+		CostMethod:   string(p.CostMethod),
+		IsLotTracked: p.IsLotTracked,
+		MinStockQty:  p.MinStockQty,
 	}
 }
 
@@ -59,8 +68,7 @@ type ProductVariant struct {
 	Price          decimal.Decimal
 	CompareAtPrice *decimal.Decimal
 	WeightGram     int
-	StockOnHand    int
-	StockReserved  int
+	UomID          string
 	IsActive       bool
 	SortOrder      int
 	CreatedAt      time.Time
@@ -78,8 +86,7 @@ func (m *ProductVariant) ToEntity() entity.ProductVariant {
 		Price:          m.Price,
 		CompareAtPrice: m.CompareAtPrice,
 		WeightGram:     m.WeightGram,
-		StockOnHand:    m.StockOnHand,
-		StockReserved:  m.StockReserved,
+		UnitID:         m.UomID,
 		IsActive:       m.IsActive,
 		SortOrder:      m.SortOrder,
 		CreatedAt:      m.CreatedAt,
@@ -96,8 +103,7 @@ func ToProductVariantModel(v *entity.ProductVariant) *ProductVariant {
 		Price:          v.Price,
 		CompareAtPrice: v.CompareAtPrice,
 		WeightGram:     v.WeightGram,
-		StockOnHand:    v.StockOnHand,
-		StockReserved:  v.StockReserved,
+		UomID:          v.UnitID,
 		IsActive:       v.IsActive,
 		SortOrder:      v.SortOrder,
 	}
@@ -116,47 +122,6 @@ func (ProductImage) TableName() string { return "product_images" }
 
 func (m *ProductImage) ToEntity() entity.ProductImage {
 	return entity.ProductImage{ID: m.ID, ProductID: m.ProductID, URL: m.URL, Alt: m.Alt, SortOrder: m.SortOrder}
-}
-
-type StockMovement struct {
-	ID            string `gorm:"primaryKey"`
-	VariantID     string
-	DeltaOnHand   int
-	DeltaReserved int
-	Reason        string
-	RefType       *string
-	RefID         *string
-	Note          string
-	CreatedAt     time.Time
-}
-
-func (StockMovement) TableName() string { return "stock_movements" }
-
-func (m *StockMovement) ToEntity() entity.StockMovement {
-	return entity.StockMovement{
-		ID:            m.ID,
-		VariantID:     m.VariantID,
-		DeltaOnHand:   m.DeltaOnHand,
-		DeltaReserved: m.DeltaReserved,
-		Reason:        m.Reason,
-		RefType:       m.RefType,
-		RefID:         m.RefID,
-		Note:          m.Note,
-		CreatedAt:     m.CreatedAt,
-	}
-}
-
-func ToStockMovementModel(s *entity.StockMovement) *StockMovement {
-	return &StockMovement{
-		ID:            s.ID,
-		VariantID:     s.VariantID,
-		DeltaOnHand:   s.DeltaOnHand,
-		DeltaReserved: s.DeltaReserved,
-		Reason:        s.Reason,
-		RefType:       s.RefType,
-		RefID:         s.RefID,
-		Note:          s.Note,
-	}
 }
 
 // ProductSummaryRow is scanned from the list query, not a table.

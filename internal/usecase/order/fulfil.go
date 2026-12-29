@@ -154,13 +154,8 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 			return err
 		}
 		if in.Restock {
-			for _, it := range sortedItems(cur.Items) {
-				if _, err := u.Stock.AdjustOnHand(ctx, tx, it.VariantID, it.Quantity); err != nil {
-					return err
-				}
-				if err := u.record(ctx, tx, cur, it.VariantID, it.Quantity, 0, entity.StockReasonOrderRestock); err != nil {
-					return err
-				}
+			if err := u.Stock.Restock(ctx, tx, cur); err != nil {
+				return err
 			}
 		}
 		if err := u.Orders.MarkNeedsRefund(ctx, tx, cur.ID); err != nil {

@@ -183,6 +183,8 @@ type OrderItem struct {
 	LineTotal    decimal.Decimal
 	// FlashSaleItemID is the flash offer the item was sold under (RFC 0009 §3).
 	FlashSaleItemID *string
+	// CogsAmount is the cost of goods, set when the order is paid (RFC 0010 §7).
+	CogsAmount *decimal.Decimal
 }
 
 // HasFlashItems is whether any item was sold at a flash price.
@@ -267,16 +269,6 @@ type ShippingRate struct {
 	// Etd is the delivery estimate as the courier gives it, e.g. "2-3" (days).
 	Etd string
 }
-
-// Order stock movement reasons (RFC 0004 §2).
-const (
-	StockReasonOrderReserve = "order_reserve"
-	StockReasonOrderCommit  = "order_commit"
-	StockReasonOrderRelease = "order_release"
-	// StockReasonOrderRestock puts sold stock back when a paid order is cancelled.
-	StockReasonOrderRestock = "order_restock"
-	StockRefOrder           = "order"
-)
 
 // OrderTab groups statuses the way a shopper thinks of them: what they must
 // do or wait for (RFC 0004 §5, "My orders").

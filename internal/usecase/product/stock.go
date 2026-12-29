@@ -2,99 +2,93 @@ package product
 
 import (
 	"context"
-	"errors"
-	"strings"
-	"unicode/utf8"
+	"fmt"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 )
 
-const maxNoteLen = 200
-
-// AdjustStock adds delta (negative to reduce) to a variant's stock on hand and
-// records it in the ledger. Stock never drops below what orders reserved.
-func (u *Usecase) AdjustStock(ctx context.Context, variantID string, delta int, note string) (*entity.ProductVariant, error) {
-	if !validID(variantID) {
-		return nil, errVariantNotFound()
-	}
-	if delta == 0 || delta > maxStock || delta < -maxStock {
-		return nil, invalid("delta", "must be non-zero, between -1000000 and 1000000")
-	}
-	note = strings.TrimSpace(note)
-	if utf8.RuneCountInString(note) > maxNoteLen {
-		return nil, invalid("note", "at most 200 characters")
-	}
-
-	var out *entity.ProductVariant
-	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if _, err := u.stock.FindVariant(ctx, tx, variantID); errors.Is(err, gorm.ErrRecordNotFound) {
-			return errVariantNotFound()
-		} else if err != nil {
-			return internal(ctx, "failed to read variant", err)
-		}
-		ok, err := u.stock.AdjustOnHand(ctx, tx, variantID, delta)
-		if err != nil {
-			return internal(ctx, "failed to adjust stock", err)
-		}
-		if !ok {
-			return apperror.New(apperror.StockBelowReserved, "stock cannot go below reserved stock").
-				WithDetails(map[string]string{"delta": "too low"})
-		}
-		if err := u.stock.Record(ctx, tx, &entity.StockMovement{
-			VariantID:   variantID,
-			DeltaOnHand: delta,
-			Reason:      entity.StockReasonAdjustment,
-			Note:        note,
-		}); err != nil {
-			return internal(ctx, "failed to record stock", err)
-		}
-		out, err = u.stock.FindVariant(ctx, tx, variantID)
-		if err != nil {
-			return internal(ctx, "failed to read variant", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+// OpeningStock posts the starting stock of new variants (RFC 0010 §11),
+// inside the product save.
+type OpeningStock interface {
+	PostOpening(ctx context.Context, tx *gorm.DB, actor string, lines []entity.StockLineInput) error
 }
 
-const maxMovementsLimit = 100
+const maxUnits = 5
 
-// StockMovements pages a variant's stock ledger, newest first, each row with
-// the stock right after it.
-func (u *Usecase) StockMovements(ctx context.Context, variantID string, page, limit int) (*entity.StockMovementList, error) {
-	if !validID(variantID) {
-		return nil, errVariantNotFound()
+var (
+	maxMinStock = decimal.NewFromInt(maxStock)
+	maxFactor   = decimal.NewFromInt(100_000)
+	maxCost     = decimal.NewFromInt(1_000_000_000)
+)
+
+// normalizeStock checks the stock settings (RFC 0010 §1, §5, §6).
+func normalizeStock(p *entity.Product) error {
+	if p.CostMethod == "" {
+		p.CostMethod = entity.CostAverage
 	}
-	if page < 1 {
-		page = 1
+	if !p.CostMethod.Valid() {
+		return invalid("cost_method", "average or fifo")
 	}
-	if limit < 1 || limit > maxMovementsLimit {
-		limit = 20
+	if m := p.MinStockQty; m != nil && (m.IsNegative() || m.GreaterThan(maxMinStock) || !m.Equal(m.Truncate(3))) {
+		return invalid("min_stock_qty", "between 0 and 1000000")
 	}
-	out := &entity.StockMovementList{}
-	// One transaction, so the rows count back from the stock read with them.
-	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		v, err := u.stock.FindVariant(ctx, tx, variantID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errVariantNotFound()
-		} else if err != nil {
-			return internal(ctx, "failed to read variant", err)
+	for i := range p.Variants {
+		v := &p.Variants[i]
+		field := func(name string) string { return fmt.Sprintf("variants[%d].%s", i, name) }
+		if v.UnitID != "" && !validID(v.UnitID) {
+			return invalid(field("unit_id"), "unknown unit")
 		}
-		out.Variant = *v
-		out.Items, out.HasMore, err = u.stock.Movements(ctx, tx, variantID, page, limit)
-		if err != nil {
-			return internal(ctx, "failed to list stock movements", err)
+		if len(v.Units) > maxUnits {
+			return invalid(field("units"), fmt.Sprintf("at most %d units", maxUnits))
 		}
+		seen := map[string]bool{}
+		for j, x := range v.Units {
+			uf := fmt.Sprintf("variants[%d].units[%d]", i, j)
+			if !validID(x.UnitID) || seen[x.UnitID] || x.UnitID == v.UnitID {
+				return invalid(uf+".unit_id", "a unit other than the base unit, once")
+			}
+			seen[x.UnitID] = true
+			if !x.Factor.GreaterThan(decimal.NewFromInt(1)) || x.Factor.GreaterThan(maxFactor) || !x.Factor.Equal(x.Factor.Truncate(6)) {
+				return invalid(uf+".factor", "more than 1 base unit, at most 100000")
+			}
+		}
+		if v.InitialStock > 0 && p.IsLotTracked {
+			return invalid(field("initial_stock"), "a lot-tracked product starts its stock with a batch in Penyesuaian")
+		}
+		if c := v.InitialCost; c != nil && (c.IsNegative() || c.GreaterThan(maxCost)) {
+			return invalid(field("initial_cost"), "between 0 and 1000000000")
+		}
+	}
+	return nil
+}
+
+func errLocked(field string) error {
+	return apperror.New(apperror.CostMethodLocked, "the product already has stock movements").
+		WithDetails(map[string]string{field: "locked"})
+}
+
+// checkLocked refuses changes that would rewrite past stock: the cost method,
+// lot tracking and a variant's base unit lock once stock has moved.
+func checkLocked(in, cur *entity.Product) error {
+	if !cur.HasMovements {
 		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
-	return out, nil
+	if in.CostMethod != cur.CostMethod {
+		return errLocked("cost_method")
+	}
+	if in.IsLotTracked != cur.IsLotTracked {
+		return errLocked("is_lot_tracked")
+	}
+	for i, v := range in.Variants {
+		for _, e := range cur.Variants {
+			if e.ID == v.ID && v.UnitID != e.UnitID {
+				return errLocked(fmt.Sprintf("variants[%d].unit_id", i))
+			}
+		}
+	}
+	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/middleware"
 	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
 )
@@ -27,7 +28,7 @@ func (h *ProductHandler) Create(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.uc.Create(c.Request().Context(), p)
+	out, err := h.uc.Create(c.Request().Context(), middleware.AdminFrom(c).Subject.ID, p)
 	if err != nil {
 		return err
 	}

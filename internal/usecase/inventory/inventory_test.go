@@ -3,44 +3,143 @@ package inventory
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/ports/repository"
+)
+
+type fakeTM struct{}
+
+func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+const (
+	online = "0194f000-0000-7000-8000-000000000001"
+	other  = "0194f000-0000-7000-8000-000000000002"
 )
 
 type fakeRepo struct {
-	stock     entity.StockFilter
-	lowAt     int
-	movements entity.StockMovementFilter
-	err       error
+	repository.InventoryRepository
+	stock      entity.StockFilter
+	ledger     entity.LedgerFilter
+	warehouses map[string]*entity.Warehouse
+	reserved   map[string]bool
+	codes      map[string]string // code → id
+	units      map[string]*entity.Unit
 }
 
-func (f *fakeRepo) Stock(_ context.Context, sf entity.StockFilter, lowAt int) (*entity.StockList, error) {
-	f.stock, f.lowAt = sf, lowAt
-	return &entity.StockList{}, f.err
+func newRepo() *fakeRepo {
+	return &fakeRepo{
+		warehouses: map[string]*entity.Warehouse{
+			online: {ID: online, Code: "UTAMA", Name: "Gudang Utama", IsActive: true, IsOnline: true, IsSystem: true},
+			other:  {ID: other, Code: "B", Name: "Gudang B", IsActive: true},
+		},
+		reserved: map[string]bool{},
+		codes:    map[string]string{"UTAMA": online, "B": other},
+		units:    map[string]*entity.Unit{},
+	}
 }
 
-func (f *fakeRepo) Movements(_ context.Context, mf entity.StockMovementFilter) (*entity.StockLedger, error) {
-	f.movements = mf
-	return &entity.StockLedger{}, f.err
+func (f *fakeRepo) Stock(_ context.Context, sf entity.StockFilter) (*entity.StockList, error) {
+	f.stock = sf
+	return &entity.StockList{}, nil
 }
 
-func wantField(t *testing.T, err error, field string) {
+func (f *fakeRepo) Ledger(_ context.Context, lf entity.LedgerFilter) (*entity.Ledger, error) {
+	f.ledger = lf
+	return &entity.Ledger{}, nil
+}
+
+func (f *fakeRepo) Warehouses(context.Context) ([]entity.Warehouse, error) {
+	var out []entity.Warehouse
+	for _, w := range f.warehouses {
+		out = append(out, *w)
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) Warehouse(_ context.Context, _ *gorm.DB, id string) (*entity.Warehouse, error) {
+	w, ok := f.warehouses[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	c := *w
+	return &c, nil
+}
+
+func (f *fakeRepo) WarehouseCodeTaken(_ context.Context, _ *gorm.DB, code, except string) (bool, error) {
+	id, ok := f.codes[code]
+	return ok && id != except, nil
+}
+
+func (f *fakeRepo) CreateWarehouse(_ context.Context, _ *gorm.DB, w *entity.Warehouse) error {
+	c := *w
+	f.warehouses[w.ID], f.codes[w.Code] = &c, w.ID
+	return nil
+}
+
+func (f *fakeRepo) SetWarehouseActive(_ context.Context, _ *gorm.DB, id string, active bool) error {
+	f.warehouses[id].IsActive = active
+	return nil
+}
+
+func (f *fakeRepo) SetOnlineWarehouse(_ context.Context, _ *gorm.DB, id string) error {
+	for _, w := range f.warehouses {
+		w.IsOnline = w.ID == id
+	}
+	return nil
+}
+
+func (f *fakeRepo) WarehouseReserved(_ context.Context, _ *gorm.DB, id string) (bool, error) {
+	return f.reserved[id], nil
+}
+
+func (f *fakeRepo) Unit(_ context.Context, _ *gorm.DB, id string) (*entity.Unit, error) {
+	u, ok := f.units[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	c := *u
+	return &c, nil
+}
+
+func (f *fakeRepo) UnitCodeTaken(_ context.Context, _ *gorm.DB, code, except string) (bool, error) {
+	for _, u := range f.units {
+		if u.Code == code && u.ID != except {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeRepo) CreateUnit(_ context.Context, _ *gorm.DB, u *entity.Unit) error {
+	c := *u
+	f.units[u.ID] = &c
+	return nil
+}
+
+func (f *fakeRepo) UpdateUnit(_ context.Context, _ *gorm.DB, u *entity.Unit) error {
+	c := *u
+	c.InUse = f.units[u.ID].InUse
+	f.units[u.ID] = &c
+	return nil
+}
+
+func wantCode(t *testing.T, err error, code string) *apperror.AppError {
 	t.Helper()
 	var appErr *apperror.AppError
-	if !errors.As(err, &appErr) || appErr.BizCode != apperror.ValidationFailed {
-		t.Fatalf("error = %v, want VALIDATION_FAILED", err)
+	if !errors.As(err, &appErr) || appErr.BizCode != code {
+		t.Fatalf("error = %v, want %s", err, code)
 	}
-	if _, ok := appErr.Details[field]; !ok {
-		t.Fatalf("details = %v, want %s", appErr.Details, field)
-	}
+	return appErr
 }
 
 func TestStockDefaults(t *testing.T) {
-	repo := &fakeRepo{}
-	uc := NewUsecase(repo)
+	repo := newRepo()
+	uc := NewUsecase(repo, fakeTM{})
 	if _, err := uc.Stock(context.Background(), entity.StockFilter{Search: "  kaos  ", Limit: 500}); err != nil {
 		t.Fatal(err)
 	}
@@ -48,41 +147,88 @@ func TestStockDefaults(t *testing.T) {
 	if got.Search != "kaos" || got.Sort != entity.StockSortName || got.Page != 1 || got.Limit != 20 {
 		t.Errorf("filter = %+v", got)
 	}
-	if repo.lowAt != entity.LowStockThreshold {
-		t.Errorf("lowAt = %d", repo.lowAt)
-	}
+}
 
-	long := strings.Repeat("é", 150)
-	_, _ = uc.Stock(context.Background(), entity.StockFilter{Search: long, Level: entity.StockLevelOut, Sort: entity.StockSortAvailable, Page: 3, Limit: 50})
-	if n := len([]rune(repo.stock.Search)); n != 100 || repo.stock.Page != 3 || repo.stock.Limit != 50 {
-		t.Errorf("search runes = %d, filter = %+v", n, repo.stock)
+func TestStockRejectsBadFilters(t *testing.T) {
+	uc := NewUsecase(newRepo(), fakeTM{})
+	ctx := context.Background()
+	for name, f := range map[string]entity.StockFilter{
+		"level":     {Level: "some"},
+		"sort":      {Sort: "price"},
+		"warehouse": {WarehouseID: "nope"},
+	} {
+		if _, err := uc.Stock(ctx, f); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+	if _, err := uc.Ledger(ctx, entity.LedgerFilter{Type: "gift"}); err == nil {
+		t.Error("ledger type: want an error")
 	}
 }
 
-func TestStockRejects(t *testing.T) {
-	uc := NewUsecase(&fakeRepo{})
-	_, err := uc.Stock(context.Background(), entity.StockFilter{Level: "empty"})
-	wantField(t, err, "level")
-	_, err = uc.Stock(context.Background(), entity.StockFilter{Sort: "price"})
-	wantField(t, err, "sort")
-}
-
-func TestMovements(t *testing.T) {
-	repo := &fakeRepo{}
-	uc := NewUsecase(repo)
-	if _, err := uc.Movements(context.Background(), entity.StockMovementFilter{Reason: entity.StockReasonOrderCommit}); err != nil {
+func TestSaveWarehouseCode(t *testing.T) {
+	repo := newRepo()
+	uc := NewUsecase(repo, fakeTM{})
+	ctx := context.Background()
+	w, err := uc.SaveWarehouse(ctx, "", entity.Warehouse{Code: " tk-1 ", Name: " Toko 1 "})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if repo.movements.Reason != entity.StockReasonOrderCommit || repo.movements.Limit != 20 {
-		t.Errorf("filter = %+v", repo.movements)
+	if w.Code != "TK-1" || w.Name != "Toko 1" || !w.IsActive {
+		t.Errorf("warehouse = %+v", w)
 	}
-	_, err := uc.Movements(context.Background(), entity.StockMovementFilter{Reason: "theft"})
-	wantField(t, err, "reason")
+	_, err = uc.SaveWarehouse(ctx, "", entity.Warehouse{Code: "utama", Name: "X"})
+	wantCode(t, err, apperror.WarehouseCodeTaken)
+	_, err = uc.SaveWarehouse(ctx, "", entity.Warehouse{Code: "a b", Name: "X"})
+	wantCode(t, err, apperror.ValidationFailed)
+}
 
-	repo.err = errors.New("db down")
-	_, err = uc.Movements(context.Background(), entity.StockMovementFilter{})
-	var appErr *apperror.AppError
-	if !errors.As(err, &appErr) || appErr.BizCode != apperror.InternalError {
-		t.Errorf("error = %v", err)
+func TestDeactivateWarehouse(t *testing.T) {
+	repo := newRepo()
+	uc := NewUsecase(repo, fakeTM{})
+	ctx := context.Background()
+	_, err := uc.SetWarehouseActive(ctx, online, false)
+	wantCode(t, err, apperror.WarehouseNotEmpty)
+
+	repo.warehouses[other].HasStock = true
+	_, err = uc.SetWarehouseActive(ctx, other, false)
+	wantCode(t, err, apperror.WarehouseNotEmpty)
+
+	repo.warehouses[other].HasStock = false
+	w, err := uc.SetWarehouseActive(ctx, other, false)
+	if err != nil || w.IsActive {
+		t.Fatalf("warehouse = %+v, err = %v", w, err)
 	}
+}
+
+func TestSetOnlineWarehouse(t *testing.T) {
+	repo := newRepo()
+	uc := NewUsecase(repo, fakeTM{})
+	ctx := context.Background()
+
+	repo.reserved[online] = true
+	_, err := uc.SetOnlineWarehouse(ctx, other)
+	wantCode(t, err, apperror.WarehouseHasReservations)
+
+	repo.reserved[online] = false
+	w, err := uc.SetOnlineWarehouse(ctx, other)
+	if err != nil || !w.IsOnline || repo.warehouses[online].IsOnline {
+		t.Fatalf("warehouse = %+v, err = %v", w, err)
+	}
+}
+
+func TestSaveUnit(t *testing.T) {
+	repo := newRepo()
+	uc := NewUsecase(repo, fakeTM{})
+	ctx := context.Background()
+	u, err := uc.SaveUnit(ctx, "", entity.Unit{Code: "dus", Name: "Dus"})
+	if err != nil || u.Code != "DUS" {
+		t.Fatalf("unit = %+v, err = %v", u, err)
+	}
+	_, err = uc.SaveUnit(ctx, "", entity.Unit{Code: "DUS", Name: "Dus lagi"})
+	wantCode(t, err, apperror.UnitCodeTaken)
+
+	repo.units[u.ID].InUse, repo.units[u.ID].AllowDecimal = true, true
+	_, err = uc.SaveUnit(ctx, u.ID, entity.Unit{Code: "DUS", Name: "Dus", IsActive: true})
+	wantCode(t, err, apperror.UnitInUse)
 }

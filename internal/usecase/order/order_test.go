@@ -29,7 +29,8 @@ type world struct {
 	products  map[string]entity.Product
 	orders    map[string]*entity.Order
 	payments  map[string]*entity.Payment
-	movements []entity.StockMovement
+	// movements logs what the order did to stock: reserve, issue, release, restock.
+	movements []string
 	history   []entity.OrderStatusHistory
 	notes     []entity.PaymentNotification
 	// flash holds the flash sale items by id; variants carry their live offer.
@@ -80,51 +81,56 @@ func (f fakeCarts) Lines(context.Context, *gorm.DB, string) ([]entity.CartLine, 
 	return out, nil
 }
 
-// Stock
+// Stock: the engine's order adapter, whole orders at a time.
 
 type fakeStock struct{ w *world }
 
-func (f fakeStock) FindVariant(_ context.Context, _ *gorm.DB, id string) (*entity.ProductVariant, error) {
-	return f.w.variants[id], nil
-}
-func (f fakeStock) AdjustOnHand(_ context.Context, _ *gorm.DB, id string, delta int) (bool, error) {
-	v := f.w.variants[id]
-	if v.StockOnHand+delta < v.StockReserved {
-		return false, nil
+var _ usecase.OrderStock = fakeStock{}
+
+func (f fakeStock) Reserve(_ context.Context, _ *gorm.DB, o *entity.Order) (string, error) {
+	need := map[string]int{}
+	for _, it := range o.Items {
+		need[it.VariantID] += it.Quantity
 	}
-	v.StockOnHand += delta
-	return true, nil
+	for id, q := range need {
+		if v := f.w.variants[id]; !v.IsActive || v.Available() < q {
+			return id, nil
+		}
+	}
+	for id, q := range need {
+		f.w.variants[id].StockReserved += q
+	}
+	f.w.movements = append(f.w.movements, "reserve")
+	return "", nil
 }
-func (f fakeStock) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement) error {
-	f.w.movements = append(f.w.movements, *m)
+func (f fakeStock) Release(_ context.Context, _ *gorm.DB, o *entity.Order) error {
+	for _, it := range o.Items {
+		v := f.w.variants[it.VariantID]
+		if v.StockReserved < it.Quantity {
+			return errors.New("release more than reserved")
+		}
+		v.StockReserved -= it.Quantity
+	}
+	f.w.movements = append(f.w.movements, "release")
 	return nil
 }
-func (f fakeStock) Movements(context.Context, *gorm.DB, string, int, int) ([]entity.StockMovement, bool, error) {
-	return nil, false, nil
-}
-func (f fakeStock) Reserve(_ context.Context, _ *gorm.DB, id string, qty int) (bool, error) {
-	v := f.w.variants[id]
-	if !v.IsActive || v.Available() < qty {
-		return false, nil
+func (f fakeStock) Issue(_ context.Context, _ *gorm.DB, o *entity.Order) error {
+	for _, it := range o.Items {
+		v := f.w.variants[it.VariantID]
+		if v.StockReserved < it.Quantity || v.StockOnHand < it.Quantity {
+			return errors.New("issue without reservation")
+		}
+		v.StockReserved -= it.Quantity
+		v.StockOnHand -= it.Quantity
 	}
-	v.StockReserved += qty
-	return true, nil
-}
-func (f fakeStock) Release(_ context.Context, _ *gorm.DB, id string, qty int) error {
-	v := f.w.variants[id]
-	if v.StockReserved < qty {
-		return errors.New("release more than reserved")
-	}
-	v.StockReserved -= qty
+	f.w.movements = append(f.w.movements, "issue")
 	return nil
 }
-func (f fakeStock) Commit(_ context.Context, _ *gorm.DB, id string, qty int) error {
-	v := f.w.variants[id]
-	if v.StockReserved < qty || v.StockOnHand < qty {
-		return errors.New("commit without reservation")
+func (f fakeStock) Restock(_ context.Context, _ *gorm.DB, o *entity.Order) error {
+	for _, it := range o.Items {
+		f.w.variants[it.VariantID].StockOnHand += it.Quantity
 	}
-	v.StockReserved -= qty
-	v.StockOnHand -= qty
+	f.w.movements = append(f.w.movements, "restock")
 	return nil
 }
 
@@ -430,7 +436,7 @@ func TestPlaceReservesAndStartsPayment(t *testing.T) {
 	if ret, _ := f.gw.ReturnURL(o.OrderNo + "-P1"); ret != "http://shop.test/en/orders/"+o.OrderNo {
 		t.Fatalf("return url = %q", ret)
 	}
-	if len(f.w.movements) != 2 || f.w.movements[0].Reason != entity.StockReasonOrderReserve {
+	if len(f.w.movements) != 1 || f.w.movements[0] != "reserve" {
 		t.Fatalf("movements = %+v", f.w.movements)
 	}
 

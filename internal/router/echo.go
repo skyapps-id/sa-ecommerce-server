@@ -25,6 +25,7 @@ import (
 	handlerregion "sa-ecommerce/server/internal/handler/region"
 	handlerreport "sa-ecommerce/server/internal/handler/report"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
+	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -49,6 +50,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	flashH := handlerflashsale.NewFlashSaleHandler(ctn.FlashSaleUsecase)
 	reportH := handlerreport.NewReportHandler(ctn.ReportUsecase)
 	inventoryH := handlerinventory.NewInventoryHandler(ctn.InventoryUsecase)
+	stockDocH := handlerstockdoc.NewStockDocHandler(ctn.StockDocUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -191,10 +193,47 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.GET("/settings/shipping", shippingH.Get, signedIn)
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
 
-	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
-	admin.GET("/variants/:id/stock-movements", productH.StockMovements, signedIn)
+	// Stock (RFC 0010 §12).
 	admin.GET("/stock", inventoryH.Stock, signedIn)
-	admin.GET("/stock-movements", inventoryH.Movements, signedIn)
+	admin.GET("/stock-movements", inventoryH.Ledger, signedIn)
+	admin.GET("/variants/:id/batches", inventoryH.Batches, signedIn)
+	admin.POST("/variants/:id/stock-adjustments", stockDocH.QuickAdjust, signedIn)
+	admin.GET("/warehouses", inventoryH.Warehouses, signedIn)
+	admin.POST("/warehouses", inventoryH.CreateWarehouse, signedIn)
+	admin.PUT("/warehouses/:id", inventoryH.UpdateWarehouse, signedIn)
+	admin.PUT("/warehouses/:id/active", inventoryH.SetWarehouseActive, signedIn)
+	admin.POST("/warehouses/:id/online", inventoryH.SetOnlineWarehouse, signedIn)
+	admin.GET("/units", inventoryH.Units, signedIn)
+	admin.POST("/units", inventoryH.CreateUnit, signedIn)
+	admin.PUT("/units/:id", inventoryH.UpdateUnit, signedIn)
+
+	adj := admin.Group("/stock-adjustments", signedIn)
+	adj.GET("", stockDocH.ListAdjustments)
+	adj.POST("", stockDocH.CreateAdjustment)
+	adj.GET("/:id", stockDocH.GetAdjustment)
+	adj.PUT("/:id", stockDocH.UpdateAdjustment)
+	adj.DELETE("/:id", stockDocH.DeleteAdjustment)
+	adj.POST("/:id/post", stockDocH.PostAdjustment)
+	adj.POST("/:id/cancel", stockDocH.CancelAdjustment)
+
+	opn := admin.Group("/stock-opnames", signedIn)
+	opn.GET("", stockDocH.ListOpnames)
+	opn.POST("", stockDocH.CreateOpname)
+	opn.GET("/:id", stockDocH.GetOpname)
+	opn.DELETE("/:id", stockDocH.DeleteOpname)
+	opn.GET("/:id/items", stockDocH.OpnameItems)
+	opn.POST("/:id/counts", stockDocH.CountOpname)
+	opn.POST("/:id/post", stockDocH.PostOpname)
+	opn.POST("/:id/cancel", stockDocH.CancelOpname)
+
+	trf := admin.Group("/stock-transfers", signedIn)
+	trf.GET("", stockDocH.ListTransfers)
+	trf.POST("", stockDocH.CreateTransfer)
+	trf.GET("/:id", stockDocH.GetTransfer)
+	trf.PUT("/:id", stockDocH.UpdateTransfer)
+	trf.DELETE("/:id", stockDocH.DeleteTransfer)
+	trf.POST("/:id/post", stockDocH.PostTransfer)
+	trf.POST("/:id/cancel", stockDocH.CancelTransfer)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

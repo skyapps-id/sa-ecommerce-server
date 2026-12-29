@@ -137,7 +137,7 @@ func TestAdminCancelPaidFlagsRefund(t *testing.T) {
 		t.Fatalf("restock: on hand %d, want %d", got, onHand+2)
 	}
 	last := f.w.movements[len(f.w.movements)-1]
-	if last.Reason != entity.StockReasonOrderRestock || last.DeltaReserved != 0 {
+	if last != "restock" {
 		t.Fatalf("movement = %+v", last)
 	}
 

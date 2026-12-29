@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -12,22 +13,22 @@ import (
 	"sa-ecommerce/server/internal/pkg/locale"
 )
 
-func (u *Usecase) Create(ctx context.Context, in entity.Product) (*entity.Product, error) {
+func (u *Usecase) Create(ctx context.Context, actor string, in entity.Product) (*entity.Product, error) {
 	in.ID = ""
 	for i := range in.Variants {
 		in.Variants[i].ID = ""
 	}
-	return u.save(ctx, &in, true)
+	return u.save(ctx, actor, &in, true)
 }
 
-func (u *Usecase) Update(ctx context.Context, in entity.Product) (*entity.Product, error) {
+func (u *Usecase) Update(ctx context.Context, actor string, in entity.Product) (*entity.Product, error) {
 	if !validID(in.ID) {
 		return nil, errNotFound()
 	}
-	return u.save(ctx, &in, false)
+	return u.save(ctx, actor, &in, false)
 }
 
-func (u *Usecase) save(ctx context.Context, in *entity.Product, create bool) (*entity.Product, error) {
+func (u *Usecase) save(ctx context.Context, actor string, in *entity.Product, create bool) (*entity.Product, error) {
 	if err := normalize(in); err != nil {
 		return nil, err
 	}
@@ -43,6 +44,10 @@ func (u *Usecase) save(ctx context.Context, in *entity.Product, create bool) (*e
 				return internal(ctx, "failed to read product", err)
 			}
 			existing = current.Variants
+			keepUnits(in, existing)
+			if err := checkLocked(in, current); err != nil {
+				return err
+			}
 		}
 
 		if _, err := u.categories.FindByID(ctx, in.CategoryID, tx); errors.Is(err, gorm.ErrRecordNotFound) {
@@ -64,7 +69,11 @@ func (u *Usecase) save(ctx context.Context, in *entity.Product, create bool) (*e
 		} else if err := u.products.Update(ctx, tx, in); err != nil {
 			return saveError(ctx, "failed to save product", err)
 		}
-		if err := u.saveVariants(ctx, tx, in, existing); err != nil {
+		opening, err := u.saveVariants(ctx, tx, in, existing)
+		if err != nil {
+			return err
+		}
+		if err := u.opening.PostOpening(ctx, tx, actor, opening); err != nil {
 			return err
 		}
 		if err := u.products.ReplaceImages(ctx, tx, in.ID, in.Images); err != nil {
@@ -108,7 +117,7 @@ func (u *Usecase) checkSKUs(ctx context.Context, tx *gorm.DB, in *entity.Product
 
 // saveVariants deletes variants left out of the request first, so a new
 // variant may reuse the SKU or options of a deleted one.
-func (u *Usecase) saveVariants(ctx context.Context, tx *gorm.DB, in *entity.Product, existing []entity.ProductVariant) error {
+func (u *Usecase) saveVariants(ctx context.Context, tx *gorm.DB, in *entity.Product, existing []entity.ProductVariant) ([]entity.StockLineInput, error) {
 	keep := map[string]bool{}
 	for i, v := range in.Variants {
 		if v.ID == "" {
@@ -122,7 +131,7 @@ func (u *Usecase) saveVariants(ctx context.Context, tx *gorm.DB, in *entity.Prod
 			}
 		}
 		if !found {
-			return invalid(fmt.Sprintf("variants[%d].id", i), "not a variant of this product")
+			return nil, invalid(fmt.Sprintf("variants[%d].id", i), "not a variant of this product")
 		}
 		keep[v.ID] = true
 	}
@@ -135,35 +144,57 @@ func (u *Usecase) saveVariants(ctx context.Context, tx *gorm.DB, in *entity.Prod
 	}
 	if err := u.products.DeleteVariants(ctx, tx, removed); err != nil {
 		if isForeignKeyViolation(err) {
-			return apperror.New(apperror.VariantInUse, "variant is in use; deactivate it instead")
+			return nil, apperror.New(apperror.VariantInUse, "variant is in use; deactivate it instead")
 		}
-		return internal(ctx, "failed to delete variants", err)
+		return nil, internal(ctx, "failed to delete variants", err)
 	}
+
+	var opening []entity.StockLineInput
 
 	for i := range in.Variants {
 		v := &in.Variants[i]
 		v.ProductID = in.ID
 		if v.ID != "" {
 			if err := u.products.UpdateVariant(ctx, tx, v); err != nil {
-				return saveError(ctx, "failed to save variant", err)
+				return nil, variantError(ctx, i, err)
 			}
+		} else {
+			if err := u.products.CreateVariant(ctx, tx, v); err != nil {
+				return nil, variantError(ctx, i, err)
+			}
+			if v.InitialStock > 0 {
+				opening = append(opening, entity.StockLineInput{VariantID: v.ID,
+					Qty: decimal.NewFromInt(int64(v.InitialStock)), UnitCost: v.InitialCost})
+			}
+		}
+		if err := u.products.ReplaceVariantUnits(ctx, tx, v.ID, v.Units); err != nil {
+			return nil, variantError(ctx, i, err)
+		}
+	}
+	return opening, nil
+}
+
+// variantError reports a unit that does not exist on the variant's field.
+func variantError(ctx context.Context, i int, err error) error {
+	if isForeignKeyViolation(err) {
+		return invalid(fmt.Sprintf("variants[%d].unit_id", i), "unknown unit")
+	}
+	return saveError(ctx, "failed to save variant", err)
+}
+
+// keepUnits leaves a variant's base unit as it is when the request names none.
+func keepUnits(in *entity.Product, existing []entity.ProductVariant) {
+	for i := range in.Variants {
+		v := &in.Variants[i]
+		if v.UnitID != "" {
 			continue
 		}
-		v.StockOnHand = v.InitialStock
-		if err := u.products.CreateVariant(ctx, tx, v); err != nil {
-			return saveError(ctx, "failed to save variant", err)
-		}
-		if v.InitialStock > 0 {
-			if err := u.stock.Record(ctx, tx, &entity.StockMovement{
-				VariantID:   v.ID,
-				DeltaOnHand: v.InitialStock,
-				Reason:      entity.StockReasonInitial,
-			}); err != nil {
-				return internal(ctx, "failed to record stock", err)
+		for _, e := range existing {
+			if e.ID == v.ID {
+				v.UnitID = e.UnitID
 			}
 		}
 	}
-	return nil
 }
 
 // checkSlugs refuses a slug, in any language, that another product uses in

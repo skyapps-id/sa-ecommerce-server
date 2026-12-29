@@ -13,12 +13,15 @@ import (
 	"sa-ecommerce/server/internal/utils"
 )
 
-// fakeStore keeps products, variants, categories and stock movements in memory.
+// fakeStore keeps products, variants, categories and posted opening stock in memory.
 type fakeStore struct {
 	products   map[string]entity.Product
 	variants   map[string]entity.ProductVariant
 	categories map[string]entity.Category
-	movements  []entity.StockMovement
+	// opening collects what PostOpening received; moved marks products with stock movements.
+	opening []entity.StockLineInput
+	moved   map[string]bool
+	units   map[string][]entity.VariantUnit
 	lastFilter entity.ProductFilter
 	lastLimit  int
 }
@@ -28,6 +31,8 @@ func newFakeStore() *fakeStore {
 		products:   map[string]entity.Product{},
 		variants:   map[string]entity.ProductVariant{},
 		categories: map[string]entity.Category{},
+		moved:      map[string]bool{},
+		units:      map[string][]entity.VariantUnit{},
 	}
 }
 
@@ -45,6 +50,7 @@ func (f *fakeStore) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*enti
 	}
 	c := f.categories[p.CategoryID]
 	p.Category = &entity.CategoryRef{ID: c.ID, Name: c.Name, Slug: c.Slug, IsActive: c.IsActive}
+	p.HasMovements = f.moved[id]
 	p.Variants = nil
 	for _, v := range f.variants {
 		if v.ProductID == id {
@@ -139,50 +145,20 @@ func (f *fakeStore) ReplaceImages(_ context.Context, _ *gorm.DB, _ string, _ []e
 	return nil
 }
 
-// StockRepository
-
-func (f *fakeStore) FindVariant(_ context.Context, _ *gorm.DB, id string) (*entity.ProductVariant, error) {
-	v, ok := f.variants[id]
-	if !ok {
-		return nil, gorm.ErrRecordNotFound
-	}
-	return &v, nil
-}
-
-func (f *fakeStore) AdjustOnHand(_ context.Context, _ *gorm.DB, id string, delta int) (bool, error) {
-	v := f.variants[id]
-	if v.StockOnHand+delta < v.StockReserved {
-		return false, nil
-	}
-	v.StockOnHand += delta
-	f.variants[id] = v
-	return true, nil
-}
-
-func (f *fakeStore) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement) error {
-	m.ID = utils.NewID()
-	f.movements = append(f.movements, *m)
+func (f *fakeStore) ReplaceVariantUnits(_ context.Context, _ *gorm.DB, id string, units []entity.VariantUnit) error {
+	f.units[id] = units
 	return nil
 }
 
-// Movements pages newest first and counts the stock back like the SQL does.
-func (f *fakeStore) Movements(_ context.Context, _ *gorm.DB, id string, page, limit int) ([]entity.StockMovement, bool, error) {
-	v := f.variants[id]
-	onHand, reserved := v.StockOnHand, v.StockReserved
-	var all []entity.StockMovement
-	for i := len(f.movements) - 1; i >= 0; i-- {
-		m := f.movements[i]
-		if m.VariantID != id {
-			continue
-		}
-		m.OnHandAfter, m.ReservedAfter = onHand, reserved
-		onHand, reserved = onHand-m.DeltaOnHand, reserved-m.DeltaReserved
-		all = append(all, m)
+// PostOpening stands in for the stock documents: it adds the stock.
+func (f *fakeStore) PostOpening(_ context.Context, _ *gorm.DB, _ string, lines []entity.StockLineInput) error {
+	for _, l := range lines {
+		v := f.variants[l.VariantID]
+		v.StockOnHand += int(l.Qty.IntPart())
+		f.variants[l.VariantID] = v
+		f.opening = append(f.opening, l)
 	}
-	f.lastLimit = limit
-	from := min((page-1)*limit, len(all))
-	to := min(from+limit, len(all))
-	return all[from:to], to < len(all), nil
+	return nil
 }
 
 // fakeCategories adapts the store to CategoryRepository.
@@ -328,42 +304,41 @@ func TestNormalizeRejects(t *testing.T) {
 
 func TestCreateRecordsInitialStock(t *testing.T) {
 	uc, store, catID := newTestUsecase(t)
-	out, err := uc.Create(context.Background(), shirt(catID))
+	out, err := uc.Create(context.Background(), "", shirt(catID))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if len(out.Variants) != 2 {
 		t.Fatalf("variants = %d", len(out.Variants))
 	}
-	if len(store.movements) != 1 || store.movements[0].DeltaOnHand != 10 ||
-		store.movements[0].Reason != entity.StockReasonInitial {
-		t.Fatalf("movements = %+v", store.movements)
+	if len(store.opening) != 1 || !store.opening[0].Qty.Equal(decimal.NewFromInt(10)) {
+		t.Fatalf("opening = %+v", store.opening)
 	}
 }
 
 func TestCreateConflicts(t *testing.T) {
 	uc, _, catID := newTestUsecase(t)
-	if _, err := uc.Create(context.Background(), shirt(catID)); err != nil {
+	if _, err := uc.Create(context.Background(), "", shirt(catID)); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	_, err := uc.Create(context.Background(), shirt(catID))
+	_, err := uc.Create(context.Background(), "", shirt(catID))
 	wantCode(t, err, apperror.ProductSlugTaken)
 
 	other := shirt(catID)
 	other.Name = "Kaos Lain"
-	_, err = uc.Create(context.Background(), other)
+	_, err = uc.Create(context.Background(), "", other)
 	wantCode(t, err, apperror.VariantSKUTaken)
 
 	missing := shirt(utils.NewID())
 	missing.Name = "Tanpa Kategori"
-	_, err = uc.Create(context.Background(), missing)
+	_, err = uc.Create(context.Background(), "", missing)
 	wantField(t, err, "category_id")
 }
 
 func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
 	uc, store, catID := newTestUsecase(t)
-	created, err := uc.Create(context.Background(), shirt(catID))
+	created, err := uc.Create(context.Background(), "", shirt(catID))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -383,7 +358,7 @@ func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
 		{ID: small.ID, SKU: "KP-S", Options: map[string]string{"Ukuran": "S"}, Price: rp(70000), WeightGram: 200, IsActive: true, InitialStock: 999},
 		{SKU: "KP-L", Options: map[string]string{"Ukuran": "L"}, Price: rp(85000), WeightGram: 240, IsActive: true, InitialStock: 3},
 	}
-	out, err := uc.Update(context.Background(), in)
+	out, err := uc.Update(context.Background(), "", in)
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -396,20 +371,20 @@ func TestUpdateDiffsVariantsAndKeepsStock(t *testing.T) {
 	if got := store.variants[small.ID]; !got.Price.Equal(rp(70000)) || got.StockOnHand != 10 {
 		t.Errorf("variant S = price %s stock %d, want 70000 and 10", got.Price, got.StockOnHand)
 	}
-	if len(store.movements) != 2 {
-		t.Errorf("movements = %d, want initial S and initial L", len(store.movements))
+	if len(store.opening) != 2 {
+		t.Errorf("opening lines = %d, want initial S and initial L", len(store.opening))
 	}
 }
 
 func TestUpdateRejectsForeignVariant(t *testing.T) {
 	uc, _, catID := newTestUsecase(t)
-	a, _ := uc.Create(context.Background(), shirt(catID))
+	a, _ := uc.Create(context.Background(), "", shirt(catID))
 	bIn := shirt(catID)
 	bIn.Name = "Kaos B"
 	for i := range bIn.Variants {
 		bIn.Variants[i].SKU += "-B"
 	}
-	b, err := uc.Create(context.Background(), bIn)
+	b, err := uc.Create(context.Background(), "", bIn)
 	if err != nil {
 		t.Fatalf("create b: %v", err)
 	}
@@ -420,45 +395,15 @@ func TestUpdateRejectsForeignVariant(t *testing.T) {
 	in.Variants = in.Variants[:1]
 	in.Variants[0].ID = a.Variants[0].ID
 	in.Variants[0].SKU = "KP-S-B"
-	_, err = uc.Update(context.Background(), in)
+	_, err = uc.Update(context.Background(), "", in)
 	wantField(t, err, "variants[0].id")
-}
-
-func TestAdjustStock(t *testing.T) {
-	uc, store, catID := newTestUsecase(t)
-	created, _ := uc.Create(context.Background(), shirt(catID))
-	id := created.Variants[0].ID
-	if created.Variants[0].SKU != "KP-S" {
-		id = created.Variants[1].ID
-	}
-
-	v, err := uc.AdjustStock(context.Background(), id, -4, " rusak ")
-	if err != nil || v.StockOnHand != 6 {
-		t.Fatalf("adjust: %+v %v", v, err)
-	}
-	last := store.movements[len(store.movements)-1]
-	if last.DeltaOnHand != -4 || last.Note != "rusak" || last.Reason != entity.StockReasonAdjustment {
-		t.Errorf("movement = %+v", last)
-	}
-
-	// Reserved stock cannot be adjusted away.
-	reserved := store.variants[id]
-	reserved.StockReserved = 5
-	store.variants[id] = reserved
-	_, err = uc.AdjustStock(context.Background(), id, -2, "")
-	wantCode(t, err, apperror.StockBelowReserved)
-
-	_, err = uc.AdjustStock(context.Background(), id, 0, "")
-	wantField(t, err, "delta")
-	_, err = uc.AdjustStock(context.Background(), utils.NewID(), 1, "")
-	wantCode(t, err, apperror.VariantNotFound)
 }
 
 func TestGetPublicBySlugHidesInactive(t *testing.T) {
 	uc, store, catID := newTestUsecase(t)
 	in := shirt(catID)
 	in.Variants[1].IsActive = false
-	created, _ := uc.Create(context.Background(), in)
+	created, _ := uc.Create(context.Background(), "", in)
 
 	p, err := uc.GetPublicBySlug(context.Background(), "kaos-polos")
 	if err != nil || len(p.Variants) != 1 {
@@ -618,7 +563,7 @@ func TestSlugTakenAcrossLanguages(t *testing.T) {
 	uc, _, cat := newTestUsecase(t)
 	first := shirt(cat)
 	first.Translations = map[string]entity.ProductTranslation{"en": {Name: "Plain Tee"}}
-	if _, err := uc.Create(context.Background(), first); err != nil {
+	if _, err := uc.Create(context.Background(), "", first); err != nil {
 		t.Fatal(err)
 	}
 
@@ -627,55 +572,53 @@ func TestSlugTakenAcrossLanguages(t *testing.T) {
 	for i := range other.Variants {
 		other.Variants[i].SKU += "-2"
 	}
-	_, err := uc.Create(context.Background(), other)
+	_, err := uc.Create(context.Background(), "", other)
 	var ae *apperror.AppError
 	if !errors.As(err, &ae) || ae.BizCode != apperror.ProductSlugTaken || ae.Details["slug"] != "taken" {
 		t.Errorf("want PRODUCT_SLUG_TAKEN on slug, got %v", err)
 	}
 }
 
-func (f *fakeStore) Reserve(context.Context, *gorm.DB, string, int) (bool, error) { return true, nil }
-
-func (f *fakeStore) Release(context.Context, *gorm.DB, string, int) error { return nil }
-
-func (f *fakeStore) Commit(context.Context, *gorm.DB, string, int) error { return nil }
-
-func TestStockMovements(t *testing.T) {
+func TestStockSettingsLockOnceStockMoved(t *testing.T) {
 	uc, store, catID := newTestUsecase(t)
-	created, _ := uc.Create(context.Background(), shirt(catID))
-	id := created.Variants[0].ID
-	if created.Variants[0].SKU != "KP-S" {
-		id = created.Variants[1].ID
-	}
-	// Initial 10, then +5 and -3: 12 on hand.
-	if _, err := uc.AdjustStock(context.Background(), id, 5, "restock"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := uc.AdjustStock(context.Background(), id, -3, "rusak"); err != nil {
-		t.Fatal(err)
-	}
-
-	out, err := uc.StockMovements(context.Background(), id, 1, 2)
+	created, err := uc.Create(context.Background(), "", shirt(catID))
 	if err != nil {
-		t.Fatalf("movements: %v", err)
+		t.Fatal(err)
 	}
-	if out.Variant.StockOnHand != 12 || !out.HasMore || len(out.Items) != 2 {
-		t.Fatalf("page 1 = %+v", out)
+	if created.CostMethod != entity.CostAverage {
+		t.Errorf("cost method = %q, want average", created.CostMethod)
 	}
-	if out.Items[0].Note != "rusak" || out.Items[0].OnHandAfter != 12 || out.Items[1].OnHandAfter != 15 {
-		t.Errorf("page 1 items = %+v", out.Items)
+	in := shirt(catID)
+	in.ID = created.ID
+	in.Variants = nil
+	for _, v := range created.Variants {
+		v.InitialStock = 0
+		in.Variants = append(in.Variants, v)
 	}
-	out, _ = uc.StockMovements(context.Background(), id, 2, 2)
-	if out.HasMore || len(out.Items) != 1 || out.Items[0].Reason != entity.StockReasonInitial || out.Items[0].OnHandAfter != 10 {
-		t.Errorf("page 2 = %+v", out)
+	in.CostMethod = entity.CostFIFO
+	if _, err := uc.Update(context.Background(), "", in); err != nil {
+		t.Fatalf("change before movements: %v", err)
 	}
+	store.moved[created.ID] = true
+	in.CostMethod = entity.CostAverage
+	_, err = uc.Update(context.Background(), "", in)
+	wantCode(t, err, apperror.CostMethodLocked)
+}
 
-	// A bad limit falls back to 20; an unknown or malformed id is not found.
-	if _, err := uc.StockMovements(context.Background(), id, 0, 500); err != nil || store.lastLimit != 20 {
-		t.Errorf("limit = %d, err = %v", store.lastLimit, err)
-	}
-	_, err = uc.StockMovements(context.Background(), utils.NewID(), 1, 20)
-	wantCode(t, err, apperror.VariantNotFound)
-	_, err = uc.StockMovements(context.Background(), "nope", 1, 20)
-	wantCode(t, err, apperror.VariantNotFound)
+func TestStockSettingsValidation(t *testing.T) {
+	uc, _, catID := newTestUsecase(t)
+	lot := shirt(catID)
+	lot.IsLotTracked = true
+	_, err := uc.Create(context.Background(), "", lot)
+	wantField(t, err, "variants[0].initial_stock")
+
+	bad := shirt(catID)
+	bad.CostMethod = "lifo"
+	_, err = uc.Create(context.Background(), "", bad)
+	wantField(t, err, "cost_method")
+
+	units := shirt(catID)
+	units.Variants[0].Units = []entity.VariantUnit{{UnitID: utils.NewID(), Factor: decimal.NewFromInt(1)}}
+	_, err = uc.Create(context.Background(), "", units)
+	wantField(t, err, "variants[0].units[0].factor")
 }

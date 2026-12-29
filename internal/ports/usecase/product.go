@@ -12,13 +12,12 @@ type ProductUsecase interface {
 	Get(ctx context.Context, id string) (*entity.Product, error)
 	// Create and Update save the product with its variants and images. On
 	// update, variants with an ID are changed, new ones created and missing
-	// ones deleted; stock only changes through AdjustStock.
-	Create(ctx context.Context, in entity.Product) (*entity.Product, error)
-	Update(ctx context.Context, in entity.Product) (*entity.Product, error)
+	// ones deleted. A new variant's InitialStock is posted as an opening
+	// adjustment by actor; afterwards stock only changes through stock
+	// documents (RFC 0010).
+	Create(ctx context.Context, actor string, in entity.Product) (*entity.Product, error)
+	Update(ctx context.Context, actor string, in entity.Product) (*entity.Product, error)
 	Delete(ctx context.Context, id string) error
-	AdjustStock(ctx context.Context, variantID string, delta int, note string) (*entity.ProductVariant, error)
-	// StockMovements pages a variant's stock ledger, newest first.
-	StockMovements(ctx context.Context, variantID string, page, limit int) (*entity.StockMovementList, error)
 
 	// Storefront
 	// PublicList resolves categorySlug (active categories only) and lists

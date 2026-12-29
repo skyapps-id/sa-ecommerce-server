@@ -21,30 +21,11 @@ type ProductRepository interface {
 
 	// SKUsTaken returns which of skus belong to a variant outside exceptIDs.
 	SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, exceptIDs []string) ([]string, error)
-	// CreateVariant assigns v.ID and stores v.StockOnHand as given.
+	// CreateVariant assigns v.ID; stock is posted separately (RFC 0010).
 	CreateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error
-	// UpdateVariant never touches stock columns.
 	UpdateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error
+	// ReplaceVariantUnits sets a variant's extra units.
+	ReplaceVariantUnits(ctx context.Context, tx *gorm.DB, variantID string, units []entity.VariantUnit) error
 	DeleteVariants(ctx context.Context, tx *gorm.DB, ids []string) error
 	ReplaceImages(ctx context.Context, tx *gorm.DB, productID string, images []entity.ProductImage) error
-}
-
-type StockRepository interface {
-	FindVariant(ctx context.Context, tx *gorm.DB, id string) (*entity.ProductVariant, error)
-	// AdjustOnHand adds delta to stock_on_hand unless it would fall below
-	// stock_reserved; ok is false when refused.
-	AdjustOnHand(ctx context.Context, tx *gorm.DB, variantID string, delta int) (ok bool, err error)
-	// Record assigns m.ID.
-	Record(ctx context.Context, tx *gorm.DB, m *entity.StockMovement) error
-	// Movements pages a variant's ledger newest first, each with the stock
-	// right after it (counted back from the variant's current stock).
-	Movements(ctx context.Context, tx *gorm.DB, variantID string, page, limit int) (items []entity.StockMovement, hasMore bool, err error)
-
-	// Reserve holds qty for an order if that much is available and the variant
-	// is active; ok is false when refused (RFC 0004 §2).
-	Reserve(ctx context.Context, tx *gorm.DB, variantID string, qty int) (ok bool, err error)
-	// Release gives a reservation back.
-	Release(ctx context.Context, tx *gorm.DB, variantID string, qty int) error
-	// Commit turns a reservation into a sale: on hand and reserved both drop by qty.
-	Commit(ctx context.Context, tx *gorm.DB, variantID string, qty int) error
 }

@@ -48,6 +48,14 @@ func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Produc
 	if err := attachFlash(db, p.Variants); err != nil {
 		return nil, err
 	}
+	if err := attachStock(db, p.Variants); err != nil {
+		return nil, err
+	}
+	moved, err := hasMovements(db, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	p.HasMovements = moved
 
 	var images []model.ProductImage
 	if err := db.Where("product_id = ?", p.ID).

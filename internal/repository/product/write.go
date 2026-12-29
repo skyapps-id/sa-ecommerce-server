@@ -35,14 +35,17 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 		Model(&model.Product{}).
 		Where("id = ?", p.ID).
 		Updates(map[string]any{
-			"category_id":  p.CategoryID,
-			"name":         p.Name,
-			"slug":         p.Slug,
-			"description":  p.Description,
-			"status":       string(p.Status),
-			"option_names": model.JSONStrings(p.OptionNames),
-			"translations": model.ProductTranslations(p.Translations),
-			"updated_at":   clock.Now(),
+			"category_id":    p.CategoryID,
+			"name":           p.Name,
+			"slug":           p.Slug,
+			"description":    p.Description,
+			"status":         string(p.Status),
+			"option_names":   model.JSONStrings(p.OptionNames),
+			"translations":   model.ProductTranslations(p.Translations),
+			"cost_method":    string(p.CostMethod),
+			"is_lot_tracked": p.IsLotTracked,
+			"min_stock_qty":  p.MinStockQty,
+			"updated_at":     clock.Now(),
 		}).Error
 }
 
@@ -67,6 +70,13 @@ func (r *Repository) SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, 
 
 func (r *Repository) CreateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error {
 	v.ID = utils.NewID()
+	if v.UnitID == "" {
+		id, err := baseUnit(tx.WithContext(ctx))
+		if err != nil {
+			return err
+		}
+		v.UnitID = id
+	}
 	return tx.WithContext(ctx).Create(model.ToProductVariantModel(v)).Error
 }
 
@@ -82,6 +92,7 @@ func (r *Repository) UpdateVariant(ctx context.Context, tx *gorm.DB, v *entity.P
 			"weight_gram":      v.WeightGram,
 			"is_active":        v.IsActive,
 			"sort_order":       v.SortOrder,
+			"uom_id":           v.UnitID,
 			"updated_at":       clock.Now(),
 		}).Error
 }

@@ -1,5 +1,10 @@
 basePath: /
 definitions:
+  ActiveRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
   AddressListResponse:
     properties:
       list:
@@ -86,6 +91,89 @@ definitions:
       updated_at:
         type: string
       village:
+        type: string
+    type: object
+  AdjustmentLineResponse:
+    properties:
+      batch_id:
+        type: string
+      factor:
+        example: "12"
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      notes:
+        type: string
+      qty:
+        description: Qty is signed, in the line's unit.
+        example: "-2"
+        type: string
+      reason:
+        type: string
+      unit_cost:
+        type: string
+      unit_id:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  AdjustmentRequest:
+    properties:
+      business_date:
+        description: BusinessDate defaults to today (yyyy-mm-dd); not in the future.
+        example: "2026-12-29"
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StockLineRequest'
+        maxItems: 500
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - lines
+    - warehouse_id
+    type: object
+  AdjustmentResponse:
+    properties:
+      business_date:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/AdjustmentLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: ADJ-2026-00002
+        type: string
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      status:
+        description: 'Status: draft can change; posted moved the stock; cancelled
+          never will.'
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
         type: string
     type: object
   AdminCancelOrderRequest:
@@ -359,6 +447,28 @@ definitions:
       mobile_image_url:
         type: string
       title:
+        type: string
+    type: object
+  BatchRowResponse:
+    properties:
+      batch_code:
+        type: string
+      expired:
+        type: boolean
+      expiry_date:
+        example: "2027-06-30"
+        type: string
+      id:
+        type: string
+      on_hand:
+        type: string
+      received_date:
+        type: string
+      reserved:
+        type: string
+      warehouse_id:
+        type: string
+      warehouse_name:
         type: string
     type: object
   CartAddRequest:
@@ -651,6 +761,25 @@ definitions:
       token:
         type: string
     type: object
+  DocItemResponse:
+    properties:
+      batch_code:
+        type: string
+      expiry_date:
+        type: string
+      lot_tracked:
+        type: boolean
+      product_id:
+        type: string
+      product_name:
+        type: string
+      sku:
+        type: string
+      unit_code:
+        type: string
+      variant_label:
+        type: string
+    type: object
   ErrorBody:
     properties:
       code:
@@ -853,6 +982,88 @@ definitions:
       url:
         type: string
     type: object
+  LedgerResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/LedgerRowResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  LedgerRowResponse:
+    properties:
+      balance_after:
+        description: BalanceAfter is the stock of the cell (variant × warehouse ×
+          batch) after the movement.
+        example: "36"
+        type: string
+      batch_code:
+        type: string
+      business_date:
+        example: "2026-12-29"
+        type: string
+      id:
+        type: string
+      movement_type:
+        enum:
+        - receipt
+        - issue
+        - adjustment
+        - return_in
+        - return_out
+        - transfer_in
+        - transfer_out
+        - reversal
+        type: string
+      notes:
+        type: string
+      occurred_at:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      qty:
+        description: Qty is signed, in UnitCode; QtyBase is signed, in the base unit.
+        example: "-2"
+        type: string
+      qty_base:
+        example: "-24"
+        type: string
+      reference_id:
+        type: string
+      reference_number:
+        example: ADJ-2026-00002
+        type: string
+      reference_type:
+        description: ReferenceType is order, stock_adjustment, stock_opname or stock_transfer.
+        type: string
+      reversal_of_id:
+        type: string
+      sku:
+        type: string
+      total_cost:
+        description: TotalCost is signed like the quantity.
+        example: "-108000"
+        type: string
+      unit_code:
+        example: DUS
+        type: string
+      unit_cost:
+        example: "4500"
+        type: string
+      user_name:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
+        type: string
+      warehouse_id:
+        type: string
+      warehouse_name:
+        type: string
+    type: object
   LoginRequest:
     properties:
       email:
@@ -868,6 +1079,142 @@ definitions:
   MessageData:
     properties:
       message:
+        type: string
+    type: object
+  OpnameCountRequest:
+    properties:
+      lines:
+        description: Lines are counted quantities; counting a cell again replaces
+          it.
+        items:
+          $ref: '#/definitions/StockLineRequest'
+        maxItems: 500
+        type: array
+      remove:
+        description: Remove lists line ids to drop.
+        items:
+          type: string
+        maxItems: 500
+        type: array
+    type: object
+  OpnameItemResponse:
+    properties:
+      counted:
+        type: boolean
+      lot_tracked:
+        type: boolean
+      on_hand:
+        description: OnHand is the stock in the opname's warehouse now, in the base
+          unit.
+        type: string
+      product_name:
+        type: string
+      sku:
+        type: string
+      unit_code:
+        type: string
+      unit_id:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
+        type: string
+    type: object
+  OpnameLineResponse:
+    properties:
+      batch_id:
+        type: string
+      counted_at:
+        type: string
+      counted_qty:
+        type: string
+      diff:
+        type: string
+      factor:
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      system_qty:
+        description: SystemQty, CountedQty and Diff are in the base unit; SystemQty
+          is the stock when counted.
+        type: string
+      unit_cost:
+        type: string
+      unit_id:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  OpnameRequest:
+    properties:
+      business_date:
+        example: "2026-12-29"
+        type: string
+      category_id:
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      scope:
+        description: 'Scope: all items, one category (category_id), or items picked
+          while counting.'
+        enum:
+        - all
+        - category
+        - items
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - scope
+    - warehouse_id
+    type: object
+  OpnameResponse:
+    properties:
+      business_date:
+        type: string
+      category_id:
+        type: string
+      category_name:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/OpnameLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: ADJ-2026-00002
+        type: string
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      scope:
+        enum:
+        - all
+        - category
+        - items
+        type: string
+      status:
+        description: 'Status: draft can change; posted moved the stock; cancelled
+          never will.'
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
         type: string
     type: object
   OrderAddressResponse:
@@ -1156,6 +1503,13 @@ definitions:
     properties:
       category_id:
         type: string
+      cost_method:
+        description: CostMethod defaults to average; it and IsLotTracked lock once
+          stock has moved.
+        enum:
+        - average
+        - fifo
+        type: string
       description:
         maxLength: 5000
         type: string
@@ -1164,6 +1518,12 @@ definitions:
           $ref: '#/definitions/ProductImageRequest'
         maxItems: 10
         type: array
+      is_lot_tracked:
+        type: boolean
+      min_stock_qty:
+        description: MinStockQty is where the stock counts as low; null uses 5.
+        example: "10"
+        type: string
       name:
         maxLength: 150
         type: string
@@ -1209,16 +1569,29 @@ definitions:
         $ref: '#/definitions/CategoryRefResponse'
       category_id:
         type: string
+      cost_method:
+        enum:
+        - average
+        - fifo
+        type: string
       created_at:
         type: string
       description:
         type: string
+      has_movements:
+        description: 'HasMovements: stock has moved, so cost_method, is_lot_tracked
+          and unit_id are locked.'
+        type: boolean
       id:
         type: string
       images:
         items:
           $ref: '#/definitions/ProductImageResponse'
         type: array
+      is_lot_tracked:
+        type: boolean
+      min_stock_qty:
+        type: string
       name:
         type: string
       option_names:
@@ -1324,9 +1697,14 @@ definitions:
       id:
         description: ID of an existing variant to update; empty creates a variant.
         type: string
+      initial_cost:
+        description: InitialCost per base unit for InitialStock; empty means 0.
+        example: "45000"
+        type: string
       initial_stock:
-        description: InitialStock applies to new variants only; use stock adjustments
-          later.
+        description: |-
+          InitialStock applies to new variants only, posted as an opening
+          adjustment in the online warehouse; use stock adjustments later.
         minimum: 0
         type: integer
       is_active:
@@ -1344,6 +1722,17 @@ definitions:
       sku:
         maxLength: 64
         type: string
+      unit_id:
+        description: UnitID is the base unit stock is counted in; empty keeps it (PCS
+          for a new variant).
+        type: string
+      units:
+        description: Units are other units for stock documents and purchases, e.g.
+          DUS = 12.
+        items:
+          $ref: '#/definitions/VariantUnitRequest'
+        maxItems: 5
+        type: array
       weight_gram:
         minimum: 1
         type: integer
@@ -1375,9 +1764,20 @@ definitions:
       sku:
         type: string
       stock_on_hand:
+        description: StockOnHand, StockReserved and Available are the online warehouse,
+          in whole base units.
         type: integer
       stock_reserved:
         type: integer
+      unit_code:
+        example: PCS
+        type: string
+      unit_id:
+        type: string
+      units:
+        items:
+          $ref: '#/definitions/VariantUnitResponse'
+        type: array
       weight_gram:
         type: integer
     type: object
@@ -1612,6 +2012,45 @@ definitions:
         type: string
       weight_gram:
         type: integer
+    type: object
+  QuickAdjustRequest:
+    properties:
+      batch_code:
+        maxLength: 64
+        type: string
+      batch_id:
+        type: string
+      expiry_date:
+        example: "2027-06-30"
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      qty:
+        example: "5"
+        type: string
+      reason:
+        enum:
+        - opening
+        - found
+        - loss
+        - damage
+        - scrap
+        - expiry
+        type: string
+      unit_cost:
+        description: UnitCost per unit for stock coming in; required while the item
+          has no cost yet.
+        example: "54000"
+        type: string
+      unit_id:
+        type: string
+      warehouse_id:
+        description: WarehouseID defaults to the online warehouse.
+        type: string
+    required:
+    - qty
+    - reason
     type: object
   RefundDoneRequest:
     properties:
@@ -1877,17 +2316,6 @@ definitions:
       store_courier:
         $ref: '#/definitions/StoreCourierResponse'
     type: object
-  StockAdjustmentRequest:
-    properties:
-      delta:
-        description: Delta is added to stock on hand; negative reduces it.
-        type: integer
-      note:
-        maxLength: 200
-        type: string
-    required:
-    - delta
-    type: object
   StockCountsResponse:
     properties:
       all:
@@ -1897,143 +2325,164 @@ definitions:
       out:
         type: integer
     type: object
-  StockItemResponse:
+  StockDocListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/StockDocSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  StockDocSummaryResponse:
+    properties:
+      business_date:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      dest:
+        type: string
+      id:
+        type: string
+      lines:
+        type: integer
+      notes:
+        type: string
+      number:
+        type: string
+      posted_at:
+        type: string
+      status:
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+      warehouse:
+        description: Warehouse is the source of a transfer; Dest its destination (""
+          otherwise).
+        type: string
+    type: object
+  StockLineRequest:
+    properties:
+      batch_code:
+        maxLength: 64
+        type: string
+      batch_id:
+        description: 'Lot-tracked products: an existing batch_id, or batch_code (+
+          expiry_date for a new batch).'
+        type: string
+      expiry_date:
+        example: "2027-06-30"
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      qty:
+        description: Qty in the line's unit, a decimal string above 0 (0 allowed in
+          a stock count).
+        example: "2"
+        type: string
+      reason:
+        description: 'Reason (adjustments only): opening and found add stock; loss,
+          damage, scrap and expiry remove it.'
+        enum:
+        - opening
+        - found
+        - loss
+        - damage
+        - scrap
+        - expiry
+        type: string
+      unit_cost:
+        description: UnitCost per line unit for stock coming in; empty uses the average
+          cost.
+        example: "54000"
+        type: string
+      unit_id:
+        description: UnitID defaults to the variant's base unit.
+        type: string
+      variant_id:
+        type: string
+    required:
+    - qty
+    - variant_id
+    type: object
+  StockListResponse:
+    properties:
+      counts:
+        $ref: '#/definitions/StockCountsResponse'
+      expiry_warning_days:
+        description: ExpiryWarningDays is how far ahead the expiring filter looks.
+        type: integer
+      list:
+        items:
+          $ref: '#/definitions/StockRowResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+      total_value:
+        description: TotalValue is the value of every row matching the search, all
+          pages.
+        example: "12500000"
+        type: string
+    type: object
+  StockRowResponse:
     properties:
       available:
-        type: integer
+        example: "10"
+        type: string
+      avg_cost:
+        description: AvgCost is the value per base unit on hand; Value is on hand
+          × cost.
+        example: "45000"
+        type: string
+      cost_method:
+        enum:
+        - average
+        - fifo
+        type: string
       image_url:
         type: string
       is_active:
         type: boolean
+      lot_tracked:
+        type: boolean
+      min_stock:
+        description: MinStock is where the stock counts as low.
+        example: "5"
+        type: string
+      nearest_expiry:
+        description: NearestExpiry is the earliest expiry of a batch with stock (yyyy-mm-dd).
+        type: string
+      on_hand:
+        example: "12"
+        type: string
       product_id:
         type: string
       product_name:
         type: string
       product_status:
         type: string
+      reserved:
+        example: "2"
+        type: string
       sku:
         type: string
-      stock_on_hand:
-        type: integer
-      stock_reserved:
-        type: integer
-      variant_id:
+      unit_code:
+        example: PCS
         type: string
-      variant_label:
-        description: VariantLabel joins option values in the product's option order,
-          e.g. "M / Merah"; empty for a single variant.
-        type: string
-    type: object
-  StockLedgerResponse:
-    properties:
-      list:
-        items:
-          $ref: '#/definitions/StockLedgerRowResponse'
-        type: array
-      pagination:
-        $ref: '#/definitions/HasMorePaginationMeta'
-    type: object
-  StockLedgerRowResponse:
-    properties:
-      created_at:
-        type: string
-      delta_on_hand:
-        type: integer
-      delta_reserved:
-        type: integer
-      id:
-        type: string
-      note:
-        description: Note is the admin's note, or the order number.
-        type: string
-      on_hand_after:
-        type: integer
-      product_id:
-        type: string
-      product_name:
-        type: string
-      reason:
-        description: Reason is adjustment, initial, order_reserve, order_commit, order_release
-          or order_restock.
-        type: string
-      ref_id:
-        type: string
-      ref_type:
-        description: RefType is "order" when the movement came from one; RefID is
-          its id.
-        type: string
-      reserved_after:
-        type: integer
-      sku:
+      value:
+        example: "540000"
         type: string
       variant_id:
         type: string
       variant_label:
+        description: VariantLabel joins option values, e.g. "M / Merah"; empty for
+          a single variant.
         type: string
-    type: object
-  StockListResponse:
-    properties:
-      counts:
-        $ref: '#/definitions/StockCountsResponse'
-      list:
-        items:
-          $ref: '#/definitions/StockItemResponse'
-        type: array
-      low_at:
-        description: LowAt is the most available stock that still counts as low.
-        type: integer
-      pagination:
-        $ref: '#/definitions/HasMorePaginationMeta'
-    type: object
-  StockMovementListResponse:
-    properties:
-      list:
-        items:
-          $ref: '#/definitions/StockMovementResponse'
-        type: array
-      pagination:
-        $ref: '#/definitions/HasMorePaginationMeta'
-      variant:
-        $ref: '#/definitions/StockMovementVariantResponse'
-    type: object
-  StockMovementResponse:
-    properties:
-      created_at:
-        type: string
-      delta_on_hand:
-        type: integer
-      delta_reserved:
-        type: integer
-      id:
-        type: string
-      note:
-        description: Note is the admin's note, or the order number.
-        type: string
-      on_hand_after:
-        type: integer
-      reason:
-        description: Reason is adjustment, initial, order_reserve, order_commit, order_release
-          or order_restock.
-        type: string
-      ref_id:
-        type: string
-      ref_type:
-        description: RefType is "order" when the movement came from one; RefID is
-          its id.
-        type: string
-      reserved_after:
-        type: integer
-    type: object
-  StockMovementVariantResponse:
-    properties:
-      id:
-        type: string
-      sku:
-        type: string
-      stock_on_hand:
-        type: integer
-      stock_reserved:
-        type: integer
     type: object
   StoreCourierRequest:
     properties:
@@ -2147,10 +2596,199 @@ definitions:
         example: bola-basket
         type: string
     type: object
+  TransferLineResponse:
+    properties:
+      batch_id:
+        type: string
+      factor:
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      qty:
+        type: string
+      unit_cost:
+        description: UnitCost per base unit, set when posted.
+        type: string
+      unit_id:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  TransferRequest:
+    properties:
+      business_date:
+        example: "2026-12-29"
+        type: string
+      dest_warehouse_id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StockLineRequest'
+        maxItems: 500
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      source_warehouse_id:
+        type: string
+    required:
+    - dest_warehouse_id
+    - lines
+    - source_warehouse_id
+    type: object
+  TransferResponse:
+    properties:
+      business_date:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      dest_warehouse:
+        type: string
+      dest_warehouse_id:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/TransferLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: ADJ-2026-00002
+        type: string
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      source_warehouse:
+        type: string
+      source_warehouse_id:
+        type: string
+      status:
+        description: 'Status: draft can change; posted moved the stock; cancelled
+          never will.'
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+    type: object
+  UnitRequest:
+    properties:
+      allow_decimal:
+        type: boolean
+      code:
+        example: DUS
+        maxLength: 16
+        type: string
+      is_active:
+        description: IsActive defaults to true.
+        type: boolean
+      name:
+        example: Dus
+        maxLength: 50
+        type: string
+    required:
+    - code
+    - name
+    type: object
+  UnitResponse:
+    properties:
+      allow_decimal:
+        type: boolean
+      code:
+        type: string
+      id:
+        type: string
+      in_use:
+        description: 'InUse: a variant counts in it, so it cannot be switched off.'
+        type: boolean
+      is_active:
+        type: boolean
+      is_system:
+        type: boolean
+      name:
+        type: string
+    type: object
   UpdateTrackingRequest:
     properties:
       tracking_no:
         maxLength: 60
+        type: string
+    type: object
+  VariantUnitRequest:
+    properties:
+      factor:
+        description: Factor is how many base units one holds, a decimal string above
+          1.
+        example: "12"
+        type: string
+      unit_id:
+        type: string
+    required:
+    - factor
+    - unit_id
+    type: object
+  VariantUnitResponse:
+    properties:
+      allow_decimal:
+        type: boolean
+      factor:
+        example: "12"
+        type: string
+      unit_code:
+        type: string
+      unit_id:
+        type: string
+      unit_name:
+        type: string
+    type: object
+  WarehouseRequest:
+    properties:
+      address:
+        maxLength: 500
+        type: string
+      code:
+        example: TOKO1
+        maxLength: 16
+        type: string
+      name:
+        maxLength: 100
+        type: string
+    required:
+    - code
+    - name
+    type: object
+  WarehouseResponse:
+    properties:
+      address:
+        type: string
+      code:
+        type: string
+      created_at:
+        type: string
+      has_movement:
+        type: boolean
+      has_stock:
+        description: 'HasStock: it still holds or reserves stock, so it cannot be
+          switched off.'
+        type: boolean
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_online:
+        description: 'IsOnline: online orders reserve and ship from this warehouse.'
+        type: boolean
+      is_system:
+        type: boolean
+      name:
         type: string
     type: object
 info:
@@ -3650,18 +4288,31 @@ paths:
       - Admin Settings
   /v1/admin/stock:
     get:
-      description: Every variant with its stock. counts are per level for the same
-        search, whatever level is chosen.
+      description: Every variant with its stock summed over all warehouses, or one.
+        counts and total_value cover the whole search, whatever level is chosen.
       parameters:
       - description: Product name or SKU
         in: query
         name: search
         type: string
-      - description: low (1 up to low_at available) or out (none available)
+      - description: One warehouse; empty sums all
+        in: query
+        name: warehouse_id
+        type: string
+      - description: Category
+        in: query
+        name: category_id
+        type: string
+      - description: low (above 0 up to the product's minimum) or out (none available)
         in: query
         name: level
         type: string
-      - description: name (default) or available (least first)
+      - description: Only items with a batch expiring within expiry_warning_days (or
+          expired)
+        in: query
+        name: expiring
+        type: boolean
+      - description: name (default), available (least first) or value (most first)
         in: query
         name: sort
         type: string
@@ -3692,19 +4343,20 @@ paths:
       summary: Stock per variant
       tags:
       - Admin Inventory
-  /v1/admin/stock-movements:
+  /v1/admin/stock-adjustments:
     get:
-      description: Every stock change of every variant, newest first, each with its
-        variant's stock right after it.
       parameters:
-      - description: Product name, SKU, order number or note
+      - description: draft, posted or cancelled
+        in: query
+        name: status
+        type: string
+      - description: Warehouse
+        in: query
+        name: warehouse_id
+        type: string
+      - description: Number or notes
         in: query
         name: search
-        type: string
-      - description: initial, adjustment, order_reserve, order_commit, order_release
-          or order_restock
-        in: query
-        name: reason
         type: string
       - description: Page (default 1)
         in: query
@@ -3724,13 +4376,855 @@ paths:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/StockLedgerResponse'
+                  $ref: '#/definitions/StockDocListResponse'
               type: object
         "400":
           description: Bad Request
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Stock ledger
+      summary: Stock adjustments
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - application/json
+      description: Every line names a reason; opening and found add stock (unit_cost
+        per line unit, required while the item has no cost), the others remove it.
+      parameters:
+      - description: Adjustment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AdjustmentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdjustmentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a draft adjustment
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-adjustments/{id}:
+    delete:
+      parameters:
+      - description: Adjustment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft adjustment
+      tags:
+      - Admin Stock Documents
+    get:
+      parameters:
+      - description: Adjustment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdjustmentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock adjustment
+      tags:
+      - Admin Stock Documents
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Adjustment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Adjustment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AdjustmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdjustmentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Replace a draft adjustment
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-adjustments/{id}/cancel:
+    post:
+      parameters:
+      - description: Adjustment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdjustmentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a draft adjustment
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-adjustments/{id}/post:
+    post:
+      description: Numbers it (ADJ-YYYY-NNNNN) and moves the stock; stock never goes
+        below zero.
+      parameters:
+      - description: Adjustment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdjustmentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post an adjustment
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-movements:
+    get:
+      description: Stock movements, newest first, each with the cell's stock right
+        after it and its cost.
+      parameters:
+      - description: One variant
+        in: query
+        name: variant_id
+        type: string
+      - description: One warehouse
+        in: query
+        name: warehouse_id
+        type: string
+      - description: receipt, issue, adjustment, return_in, return_out, transfer_in,
+          transfer_out or reversal
+        in: query
+        name: type
+        type: string
+      - description: Product name, SKU, document number or notes
+        in: query
+        name: search
+        type: string
+      - description: Business date from (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: Business date to (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock card
+      tags:
+      - Admin Inventory
+  /v1/admin/stock-opnames:
+    get:
+      parameters:
+      - description: draft, posted or cancelled
+        in: query
+        name: status
+        type: string
+      - description: Warehouse
+        in: query
+        name: warehouse_id
+        type: string
+      - description: Number or notes
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StockDocListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock counts
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Stock count
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/OpnameRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OpnameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start a stock count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}:
+    delete:
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft stock count
+      tags:
+      - Admin Stock Documents
+    get:
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OpnameResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/cancel:
+    post:
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OpnameResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a stock count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/counts:
+    post:
+      consumes:
+      - application/json
+      description: The system quantity is taken when each item is counted; counting
+        a cell again replaces it.
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Counts
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/OpnameCountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OpnameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record counted quantities
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/items:
+    get:
+      description: Active variants in the count's scope with their stock in its warehouse
+        (at most 200).
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Product name or SKU
+        in: query
+        name: search
+        type: string
+      - description: Only items not counted yet
+        in: query
+        name: uncounted
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/OpnameItemResponse'
+                  type: array
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Items to count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/post:
+    post:
+      description: Adjusts every counted line by its difference (OPN-YYYY-NNNNN);
+        uncounted items stay as they are.
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OpnameResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a stock count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-transfers:
+    get:
+      parameters:
+      - description: draft, posted or cancelled
+        in: query
+        name: status
+        type: string
+      - description: Source or destination warehouse
+        in: query
+        name: warehouse_id
+        type: string
+      - description: Number or notes
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StockDocListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock transfers
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Transfer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TransferRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a draft transfer
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-transfers/{id}:
+    delete:
+      parameters:
+      - description: Transfer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft transfer
+      tags:
+      - Admin Stock Documents
+    get:
+      parameters:
+      - description: Transfer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock transfer
+      tags:
+      - Admin Stock Documents
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Transfer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Transfer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TransferRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Replace a draft transfer
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-transfers/{id}/cancel:
+    post:
+      parameters:
+      - description: Transfer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a draft transfer
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-transfers/{id}/post:
+    post:
+      description: Moves the stock with its batch and cost (TRF-YYYY-NNNNN).
+      parameters:
+      - description: Transfer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a transfer
+      tags:
+      - Admin Stock Documents
+  /v1/admin/units:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/UnitResponse'
+                  type: array
+              type: object
+      summary: Units of measure
+      tags:
+      - Admin Inventory
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Unit
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UnitRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UnitResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create unit
+      tags:
+      - Admin Inventory
+  /v1/admin/units/{id}:
+    put:
+      consumes:
+      - application/json
+      description: A unit in use keeps allowing decimals and stays on; a built-in
+        unit keeps its code.
+      parameters:
+      - description: Unit ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Unit
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UnitRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UnitResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update unit
       tags:
       - Admin Inventory
   /v1/admin/uploads/images:
@@ -3788,11 +5282,41 @@ paths:
       summary: Search variants (admin)
       tags:
       - Admin Flash Sales
+  /v1/admin/variants/{id}/batches:
+    get:
+      description: Batches still holding stock, earliest expiry first, per warehouse.
+      parameters:
+      - description: Variant ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/BatchRowResponse'
+                  type: array
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Batches of a variant
+      tags:
+      - Admin Inventory
   /v1/admin/variants/{id}/stock-adjustments:
     post:
       consumes:
       - application/json
-      description: Adds delta to stock on hand and records it in the stock ledger.
+      description: 'The product page''s "Atur stok": makes and posts a one-line adjustment.'
       parameters:
       - description: Variant ID
         in: path
@@ -3804,18 +5328,18 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/StockAdjustmentRequest'
+          $ref: '#/definitions/QuickAdjustRequest'
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
             allOf:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/ProductVariantResponse'
+                  $ref: '#/definitions/AdjustmentResponse'
               type: object
         "400":
           description: Bad Request
@@ -3829,27 +5353,12 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Adjust variant stock
+      summary: Adjust a variant's stock now
       tags:
-      - Admin Products
-  /v1/admin/variants/{id}/stock-movements:
+      - Admin Stock Documents
+  /v1/admin/warehouses:
     get:
-      description: The variant's stock ledger, newest first. Each row carries the
-        stock right after it.
-      parameters:
-      - description: Variant ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Page (default 1)
-        in: query
-        name: page
-        type: integer
-      - description: Rows per page (default 20, max 100)
-        in: query
-        name: limit
-        type: integer
+      description: Every warehouse, the online one first.
       produces:
       - application/json
       responses:
@@ -3860,15 +5369,163 @@ paths:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/StockMovementListResponse'
+                  items:
+                    $ref: '#/definitions/WarehouseResponse'
+                  type: array
+              type: object
+      summary: Warehouses
+      tags:
+      - Admin Inventory
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Warehouse
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WarehouseRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/WarehouseResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create warehouse
+      tags:
+      - Admin Inventory
+  /v1/admin/warehouses/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Warehouse ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Warehouse
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WarehouseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/WarehouseResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update warehouse
+      tags:
+      - Admin Inventory
+  /v1/admin/warehouses/{id}/active:
+    put:
+      consumes:
+      - application/json
+      description: Off only when it holds no stock and online orders do not ship from
+        it.
+      parameters:
+      - description: Warehouse ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: State
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ActiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/WarehouseResponse'
               type: object
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: List variant stock movements
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Switch a warehouse on or off
       tags:
-      - Admin Products
+      - Admin Inventory
+  /v1/admin/warehouses/{id}/online:
+    post:
+      description: Refused while unpaid orders still hold stock in the current online
+        warehouse.
+      parameters:
+      - description: Warehouse ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/WarehouseResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Ship online orders from a warehouse
+      tags:
+      - Admin Inventory
   /v1/auth/login:
     post:
       consumes:

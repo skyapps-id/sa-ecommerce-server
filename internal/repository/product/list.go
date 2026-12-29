@@ -34,7 +34,8 @@ JOIN LATERAL (
            (array_agg(e.compare_at ORDER BY e.price, e.sort_order) FILTER (WHERE e.is_active))[1] AS compare_at_price,
            MIN(e.flash_ends_at) FILTER (WHERE e.is_active) AS flash_ends_at
     FROM (
-        SELECT v.is_active, v.sort_order, v.stock_on_hand, v.stock_reserved,
+        SELECT v.is_active, v.sort_order, COALESCE((SELECT floor(os.on_hand)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_on_hand,
+       COALESCE((SELECT ceil(os.reserved)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_reserved,
                COALESCE(fl.flash_price, v.price) AS price,
                CASE WHEN fl.flash_price IS NULL THEN v.compare_at_price
                     ELSE GREATEST(v.price, COALESCE(v.compare_at_price, v.price)) END AS compare_at,
