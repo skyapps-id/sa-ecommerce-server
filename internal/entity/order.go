@@ -167,10 +167,20 @@ type Order struct {
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.
 	CancelRequest *CancelRequest
+	// Invoice is issued when the order is paid; not loaded in lists.
+	Invoice *Invoice
 	// History is every status change, oldest first, when loaded.
 	History []OrderStatusHistory
 	// Money is what it received and gave back; only loaded for the admin.
 	Money *OrderMoney
+}
+
+// Invoice is the numbered bill of a paid order. The order number is random and
+// what the shopper quotes; this one runs in sequence for the books.
+type Invoice struct {
+	OrderID  string
+	Number   string
+	IssuedAt time.Time
 }
 
 // Cancel request statuses.

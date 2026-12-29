@@ -210,6 +210,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Worker kedaluwarsa pesanan (24 jam) + lepas reservasi
 - [x] Front: halaman bayar & halaman status pesanan (guest via token)
 - [x] Front: bayar ulang dan batalkan pesanan
+- [x] Invoice bernomor urut saat pesanan dibayar + halaman cetak / PDF
 
 ## M5 — Pengelolaan Pesanan & Pengiriman
 

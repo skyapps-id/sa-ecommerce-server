@@ -203,12 +203,19 @@ type OrderResponse struct {
 	Items        []OrderItemResponse `json:"items"`
 	// Payment is the latest attempt, if any.
 	Payment *PaymentResponse `json:"payment"`
+	// Invoice is null until the order is paid, and in lists.
+	Invoice *InvoiceResponse `json:"invoice"`
 	// History is every status the order has had, oldest first.
 	History []OrderHistoryResponse `json:"history"`
 	// Pickup is where to collect a pick-up order (the store's current details); only on the order page.
 	Pickup *PickupResponse `json:"pickup"`
 	// CancelRequest: the shopper asked to cancel while the order was being packed.
 	CancelRequest *CancelRequestResponse `json:"cancel_request"`
+}
+
+type InvoiceResponse struct {
+	Number   string    `json:"number" example:"INV-2026-00001"`
+	IssuedAt time.Time `json:"issued_at"`
 }
 
 type CancelRequestResponse struct {
@@ -259,6 +266,9 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 	if sh := o.Shipment; sh != nil {
 		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,
 			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo}
+	}
+	if i := o.Invoice; i != nil {
+		out.Invoice = &InvoiceResponse{Number: i.Number, IssuedAt: i.IssuedAt}
 	}
 	if r := o.CancelRequest; r != nil {
 		out.CancelRequest = &CancelRequestResponse{Status: r.Status, Reason: r.Reason, Answer: r.Answer,

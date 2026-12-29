@@ -113,6 +113,13 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
+	var inv model.Invoice
+	if err := db.Where("order_id = ?", o.ID).Limit(1).Find(&inv).Error; err != nil {
+		return nil, err
+	}
+	if inv.Number != "" {
+		o.Invoice = &entity.Invoice{OrderID: inv.OrderID, Number: inv.Number, IssuedAt: inv.IssuedAt}
+	}
 	if lock {
 		// Locked to change it: the history is not needed.
 		return o, nil
@@ -204,6 +211,10 @@ SELECT count(*) FROM (
 	SELECT 1 FROM order_cancel_requests WHERE status = 'pending' LIMIT ?
 ) x`, limit).Scan(&n).Error
 	return n, err
+}
+
+func (r *Repository) CreateInvoice(ctx context.Context, tx *gorm.DB, inv *entity.Invoice) error {
+	return tx.WithContext(ctx).Create(&model.Invoice{OrderID: inv.OrderID, Number: inv.Number, IssuedAt: inv.IssuedAt}).Error
 }
 
 func (r *Repository) SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error {
@@ -362,8 +373,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if f.Query != "" {
 		like := "%" + escapeLike(f.Query) + "%"
 		q = q.Where(`order_no ILIKE ? OR contact_name ILIKE ? OR email ILIKE ? OR phone ILIKE ?
-	OR EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = orders.id AND s.tracking_no ILIKE ?)`,
-			like, like, like, like, like)
+	OR EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = orders.id AND s.tracking_no ILIKE ?)
+	OR EXISTS (SELECT 1 FROM invoices i WHERE i.order_id = orders.id AND i.number ILIKE ?)`,
+			like, like, like, like, like, like)
 	}
 	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
 		Find(&rows).Error; err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -233,12 +234,19 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 		if err := u.Payments.Update(ctx, tx, p); err != nil {
 			return err
 		}
-		o, err := u.settle(ctx, tx, p)
+		o, filled, err := u.settle(ctx, tx, p)
 		if err != nil {
 			return err
 		}
-		// Last: the account's balance row is shared by every order.
-		return u.Money.Received(ctx, tx, o, p)
+		// Last: the account's balance row and the invoice counter are shared by
+		// every order.
+		if err := u.Money.Received(ctx, tx, o, p); err != nil {
+			return err
+		}
+		if !filled {
+			return nil
+		}
+		return u.invoice(ctx, tx, o, now)
 	case payment.StatusFailed, payment.StatusExpired:
 		if p.Status != entity.PaymentPending {
 			return nil
@@ -254,45 +262,55 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 }
 
 // settle fills the order a paid attempt belongs to: the reservation becomes a
-// sale. Money that arrives too late, or twice, is flagged for a refund.
-func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) (*entity.Order, error) {
-	o, err := u.Orders.Lock(ctx, tx, p.OrderID)
+// sale (filled). Money that arrives too late, or twice, is flagged for a refund.
+func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) (o *entity.Order, filled bool, err error) {
+	o, err = u.Orders.Lock(ctx, tx, p.OrderID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return o, u.fill(ctx, tx, o, p)
+	filled, err = u.fill(ctx, tx, o, p)
+	return o, filled, err
 }
 
-func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) error {
+func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) (filled bool, err error) {
 	switch o.Status {
 	case entity.OrderPendingPayment:
 		if err := u.Stock.Issue(ctx, tx, o); err != nil {
-			return err
+			return false, err
 		}
-		return u.paid(ctx, tx, o, "paid: "+p.InvoiceNo)
+		return true, u.paid(ctx, tx, o, "paid: "+p.InvoiceNo)
 	case entity.OrderExpired:
 		// A flash price belonged to its session and the quota went back when
 		// the order expired: the money goes back instead (RFC 0009 §3).
 		if o.HasFlashItems() {
-			return u.refund(ctx, tx, o, "paid after expiry, flash sale price: "+p.InvoiceNo)
+			return false, u.refund(ctx, tx, o, "paid after expiry, flash sale price: "+p.InvoiceNo)
 		}
 		// Late payment (RFC 0004 §5): fill it if the stock is still there.
 		// Reserve holds every item or nothing.
 		short, err := u.Stock.Reserve(ctx, tx, o)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if short != "" {
-			return u.refund(ctx, tx, o, "paid after expiry, out of stock: "+p.InvoiceNo)
+			return false, u.refund(ctx, tx, o, "paid after expiry, out of stock: "+p.InvoiceNo)
 		}
 		if err := u.Stock.Issue(ctx, tx, o); err != nil {
-			return err
+			return false, err
 		}
-		return u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo)
+		return true, u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo)
 	default:
 		// Cancelled, or already paid by another attempt.
-		return u.refund(ctx, tx, o, "payment for a "+string(o.Status)+" order: "+p.InvoiceNo)
+		return false, u.refund(ctx, tx, o, "payment for a "+string(o.Status)+" order: "+p.InvoiceNo)
 	}
+}
+
+// invoice numbers a newly paid order's bill. A late second payment gets none.
+func (u *Usecase) invoice(ctx context.Context, tx *gorm.DB, o *entity.Order, at time.Time) error {
+	no, err := u.Documents.Next(ctx, tx, entity.DocSalesInvoice, at.In(jakarta))
+	if err != nil {
+		return err
+	}
+	return u.Orders.CreateInvoice(ctx, tx, &entity.Invoice{OrderID: o.ID, Number: no, IssuedAt: at})
 }
 
 func (u *Usecase) paid(ctx context.Context, tx *gorm.DB, o *entity.Order, note string) error {

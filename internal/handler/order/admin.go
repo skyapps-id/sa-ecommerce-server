@@ -72,7 +72,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 // @Param needs_refund query bool false "Only orders waiting for a refund"
 // @Param cancel_requested query bool false "Only orders whose shopper asked to cancel and waits for an answer"
 // @Param customer_id query string false "Only this customer's orders"
-// @Param q query string false "Order number, contact name, email, phone or tracking number"
+// @Param q query string false "Order number, contact name, email, phone, tracking or invoice number"
 // @Param from query string false "Placed on or after this day (YYYY-MM-DD, WIB)"
 // @Param to query string false "Placed on or before this day (YYYY-MM-DD, WIB)"
 // @Param page query int false "Page (default 1)"

@@ -14,10 +14,12 @@ const (
 	DocStockAdjustment DocType = "STOCK_ADJUSTMENT"
 	DocStockOpname     DocType = "STOCK_OPNAME"
 	DocStockTransfer   DocType = "STOCK_TRANSFER"
+	DocSalesInvoice    DocType = "SALES_INVOICE"
 )
 
 // DocTypes is every document type, in the order the settings page shows them.
 var DocTypes = []DocType{
+	DocSalesInvoice,
 	DocStockAdjustment, DocStockOpname, DocStockTransfer,
 	DocPurchase, DocPurchaseReturn, DocSupplierPayment, DocSupplier,
 	DocCashTx, DocClearingSettlement, DocBankReconciliation,

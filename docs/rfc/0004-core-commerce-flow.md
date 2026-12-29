@@ -244,6 +244,16 @@ payment_notifications
 - **Bayar terlambat** (pesanan sudah EXPIRED): kalau stok masih cukup, reservasi dibuat ulang dan pesanan menjadi PAID. Kalau tidak, pembayaran dicatat sebagai `paid`, pesanan tetap EXPIRED, dan pesanan muncul di daftar "perlu refund" di admin.
 - Kredensial Midtrans (server key, mode sandbox/production) diatur lewat env.
 
+### Invoice
+
+`invoices` (`order_id` PK, `number` unik, `issued_at`): satu invoice per pesanan yang dibayar (2026-12-29).
+
+- **Nomor pesanan** acak dan dipakai pembeli. **Nomor invoice** berurutan untuk pembukuan: `SALES_INVOICE`, bawaan `INV-{YYYY}-{SEQ}`, formatnya diatur di Pengaturan → Penomoran ([RFC 0010 §10](0010-inventory.md)).
+- Terbit di transaksi yang mengubah pesanan menjadi PAID, paling akhir, jadi nomornya tidak lompat dan tidak kembar. Pesanan yang tidak dibayar tidak punya invoice; pembayaran kedua atau yang terlambat (perlu refund) tidak menerbitkan nomor.
+- Isi lainnya diambil dari pesanan, yang sudah menyimpan salinan produk, harga, dan alamat. Nama, logo, dan alamat toko memakai pengaturan saat dibuka.
+- Pesanan yang batal setelah dibayar tetap punya invoice, dengan tanda dibatalkan. Belum ada nota kredit.
+- Halaman `/orders/[no]/invoice` bisa dicetak atau disimpan sebagai PDF lewat browser, dengan aturan akses yang sama seperti pesanannya. Ini bukan faktur pajak.
+
 ## 6. Pengiriman
 
 ```

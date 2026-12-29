@@ -95,6 +95,14 @@ func (m *Order) ToEntity() *entity.Order {
 	}
 }
 
+type Invoice struct {
+	OrderID  string `gorm:"primaryKey"`
+	Number   string
+	IssuedAt time.Time
+}
+
+func (Invoice) TableName() string { return "invoices" }
+
 type OrderCancelRequest struct {
 	OrderID   string `gorm:"primaryKey"`
 	Status    string

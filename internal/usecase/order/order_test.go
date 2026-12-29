@@ -3,7 +3,9 @@ package order
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +27,7 @@ import (
 
 // world is the in-memory database the fakes share.
 type world struct {
+	lastDoc  int
 	cart     *entity.Cart
 	items    []entity.CartItem
 	variants map[string]*entity.ProductVariant
@@ -259,6 +262,14 @@ func (f fakeOrders) NoByTracking(_ context.Context, courier, tracking string) (s
 	}
 	return "", gorm.ErrRecordNotFound
 }
+func (f fakeOrders) CreateInvoice(_ context.Context, _ *gorm.DB, inv *entity.Invoice) error {
+	if f.w.orders[inv.OrderID].Invoice != nil {
+		return errors.New("already invoiced")
+	}
+	cp := *inv
+	f.w.orders[inv.OrderID].Invoice = &cp
+	return nil
+}
 func (f fakeOrders) SaveShipment(_ context.Context, _ *gorm.DB, s *entity.Shipment) error {
 	if s.ID == "" {
 		s.ID = utils.NewID()
@@ -412,6 +423,13 @@ type fixture struct {
 
 type fakeNumbers struct{}
 
+type fakeDocs struct{ w *world }
+
+func (f fakeDocs) Next(_ context.Context, _ *gorm.DB, t entity.DocType, day time.Time) (string, error) {
+	f.w.lastDoc++
+	return fmt.Sprintf("%s-%s-%d", t, day.Format("2006"), f.w.lastDoc), nil
+}
+
 func (fakeNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
 	return "SA-" + day.Format("060102") + "-" + utils.NewID()[31:], nil
 }
@@ -436,7 +454,7 @@ func newFixture(t *testing.T) *fixture {
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
-		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{},
+		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }
@@ -804,3 +822,23 @@ func TestPlaceTriesAnotherNumber(t *testing.T) {
 }
 
 func ptr(v float64) *float64 { return &v }
+
+func TestInvoiceIsIssuedOncePaid(t *testing.T) {
+	f := newFixture(t)
+	placed := f.place("key-invoice-0000001")
+	o, no := f.w.orders[placed.Order.ID], placed.Order.OrderNo+"-P1"
+	if o.Invoice != nil {
+		t.Fatalf("unpaid order has invoice %+v", o.Invoice)
+	}
+	if err := f.notify(no, payment.StatusFailed, 143000); err != nil || o.Invoice != nil {
+		t.Fatalf("failed payment: %v, %+v", err, o.Invoice)
+	}
+	for range 2 { // the provider sends it twice
+		if err := f.notify(no, payment.StatusPaid, 143000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o.Invoice == nil || !strings.HasPrefix(o.Invoice.Number, "SALES_INVOICE-") || f.w.lastDoc != 1 {
+		t.Fatalf("invoice = %+v, %d numbers used", o.Invoice, f.w.lastDoc)
+	}
+}

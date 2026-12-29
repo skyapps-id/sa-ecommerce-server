@@ -3348,7 +3348,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Order number, contact name, email, phone or tracking number",
+                        "description": "Order number, contact name, email, phone, tracking or invoice number",
                         "name": "q",
                         "in": "query"
                     },
@@ -11016,6 +11016,14 @@
                         "$ref": "#/definitions/OrderHistoryResponse"
                     }
                 },
+                "invoice": {
+                    "description": "Invoice is null until the order is paid, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/InvoiceResponse"
+                        }
+                    ]
+                },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
                     "type": "boolean"
@@ -12855,6 +12863,18 @@
                 }
             }
         },
+        "InvoiceResponse": {
+            "type": "object",
+            "properties": {
+                "issued_at": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "INV-2026-00001"
+                }
+            }
+        },
         "LedgerResponse": {
             "type": "object",
             "properties": {
@@ -13563,6 +13583,14 @@
                     "items": {
                         "$ref": "#/definitions/OrderHistoryResponse"
                     }
+                },
+                "invoice": {
+                    "description": "Invoice is null until the order is paid, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/InvoiceResponse"
+                        }
+                    ]
                 },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",

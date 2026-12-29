@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"gorm.io/gorm"
+
 	"sa-ecommerce/server/internal/entity"
 )
 
@@ -17,6 +19,12 @@ type NumberingUsecase interface {
 type OrderNumberUsecase interface {
 	OrderFormat(ctx context.Context) (*entity.OrderNumberFormat, error)
 	SaveOrderFormat(ctx context.Context, in entity.OrderNumberFormat) (*entity.OrderNumberFormat, error)
+}
+
+// DocNumbers issues the next number of a document inside its transaction, as
+// the last step: the counter stays locked until the transaction ends.
+type DocNumbers interface {
+	Next(ctx context.Context, tx *gorm.DB, docType entity.DocType, day time.Time) (string, error)
 }
 
 // OrderNumbers numbers a new order placed on day (WIB). The number is random

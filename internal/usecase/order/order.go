@@ -59,8 +59,10 @@ type Deps struct {
 	// Loyalty gives points for completed orders (RFC 0015).
 	Loyalty usecase.OrderLoyalty
 	Numbers usecase.OrderNumbers
-	TM      usecase.TransactionManager
-	Events  usecase.OrderEvents
+	// Documents numbers the invoices.
+	Documents usecase.DocNumbers
+	TM        usecase.TransactionManager
+	Events    usecase.OrderEvents
 }
 
 type Usecase struct {

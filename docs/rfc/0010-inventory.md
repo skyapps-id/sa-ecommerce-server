@@ -214,6 +214,7 @@ Dua tabel: `document_number_configs` (format per jenis dokumen) dan `document_se
 | `STOCK_OPNAME` | `OPN-{YYYY}-{SEQ}` | `OPN-2026-00001` |
 | `STOCK_TRANSFER` | `TRF-{YYYY}-{SEQ}` | `TRF-2026-00001` |
 | `PURCHASE`, `PURCHASE_RETURN`, `SUPPLIER_PAYMENT` | RFC 0011 | `PB-…`, `RB-…`, `BH-…` |
+| `SALES_INVOICE` | `INV-{YYYY}-{SEQ}` (RFC 0004 §5) | `INV-2026-00001` |
 | `CASH_TX`, `CLEARING_SETTLEMENT`, `BANK_RECONCILIATION` | RFC 0012 | `KB-…`, `PC-…`, `REK-…` |
 
 **Nomor pesanan online** (RFC 0004) juga bisa diubah di halaman yang sama, tapi memakai kode acak `{RAND}` dan bukan nomor urut, karena nomor itu dilihat pembeli dan tidak boleh membocorkan jumlah pesanan toko.

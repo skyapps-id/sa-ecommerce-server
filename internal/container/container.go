@@ -148,20 +148,21 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
 	events := driver.NewOrderEvents(cfg.DatabaseURL())
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
-		Orders:   repoorder.NewRepository(db),
-		Payments: repopayment.NewRepository(db),
-		Carts:    cartRepo,
-		Stock:    usecasestockengine.NewOrders(engine),
-		Flash:    flashRepo,
-		Accounts: accountUC,
-		Shipping: shippingUC,
-		Gateway:  gateway,
-		Carrier:  carrier,
-		Money:    financeUC,
-		Loyalty:  loyaltyUC,
-		Numbers:  orderNumbers,
-		TM:       tm,
-		Events:   events,
+		Orders:    repoorder.NewRepository(db),
+		Payments:  repopayment.NewRepository(db),
+		Carts:     cartRepo,
+		Stock:     usecasestockengine.NewOrders(engine),
+		Flash:     flashRepo,
+		Accounts:  accountUC,
+		Shipping:  shippingUC,
+		Gateway:   gateway,
+		Carrier:   carrier,
+		Money:     financeUC,
+		Loyalty:   loyaltyUC,
+		Numbers:   orderNumbers,
+		Documents: numbers,
+		TM:        tm,
+		Events:    events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
 	return &Container{

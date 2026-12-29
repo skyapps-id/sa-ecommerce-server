@@ -344,6 +344,10 @@ definitions:
         items:
           $ref: '#/definitions/OrderHistoryResponse'
         type: array
+      invoice:
+        allOf:
+        - $ref: '#/definitions/InvoiceResponse'
+        description: Invoice is null until the order is paid, and in lists.
       is_pickup:
         description: 'IsPickup: the shopper collects the order at the store.'
         type: boolean
@@ -1641,6 +1645,14 @@ definitions:
       url:
         type: string
     type: object
+  InvoiceResponse:
+    properties:
+      issued_at:
+        type: string
+      number:
+        example: INV-2026-00001
+        type: string
+    type: object
   LedgerResponse:
     properties:
       list:
@@ -2140,6 +2152,10 @@ definitions:
         items:
           $ref: '#/definitions/OrderHistoryResponse'
         type: array
+      invoice:
+        allOf:
+        - $ref: '#/definitions/InvoiceResponse'
+        description: Invoice is null until the order is paid, and in lists.
       is_pickup:
         description: 'IsPickup: the shopper collects the order at the store.'
         type: boolean
@@ -6993,7 +7009,8 @@ paths:
         in: query
         name: customer_id
         type: string
-      - description: Order number, contact name, email, phone or tracking number
+      - description: Order number, contact name, email, phone, tracking or invoice
+          number
         in: query
         name: q
         type: string

@@ -3355,7 +3355,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Order number, contact name, email, phone or tracking number",
+                        "description": "Order number, contact name, email, phone, tracking or invoice number",
                         "name": "q",
                         "in": "query"
                     },
@@ -11023,6 +11023,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/OrderHistoryResponse"
                     }
                 },
+                "invoice": {
+                    "description": "Invoice is null until the order is paid, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/InvoiceResponse"
+                        }
+                    ]
+                },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
                     "type": "boolean"
@@ -12862,6 +12870,18 @@ const docTemplate = `{
                 }
             }
         },
+        "InvoiceResponse": {
+            "type": "object",
+            "properties": {
+                "issued_at": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "INV-2026-00001"
+                }
+            }
+        },
         "LedgerResponse": {
             "type": "object",
             "properties": {
@@ -13570,6 +13590,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/OrderHistoryResponse"
                     }
+                },
+                "invoice": {
+                    "description": "Invoice is null until the order is paid, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/InvoiceResponse"
+                        }
+                    ]
                 },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
