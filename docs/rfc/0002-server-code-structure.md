@@ -66,6 +66,7 @@ Sama dengan SA-POS RFC-002 §12.2–§12.5, ringkasnya:
 - **JSON** snake_case, waktu RFC3339 UTC.
 - **Skema DB:** `id uuid`, `timestamptz`, `created_at`/`updated_at`, index `idx_<tabel>_<kolom>` / `uq_<tabel>_<kolom>`, tanpa soft delete.
 - **Migrasi:** satu file `YYYYMMDDNN_<kata-kerja>_<tabel>.go`, didaftarkan berurutan di `register.go`. Tiap migrasi berjalan dalam satu transaksi bersama baris `migrations`-nya. Hanya dijalankan oleh `cmd/migrate`, tidak oleh server.
+- **Isi migrasi hanya `CREATE`, tanpa `ALTER`** (sejak 2026-12-29). Migrasi lama sudah digabung menjadi bentuk akhir tiap tabel. Versi baru harus lebih besar dari 2026122910, karena database lama sudah mencatat nomor-nomor sebelumnya. Database lama yang berisi data harus sudah sampai versi 2026122909 sebelum memakai file gabungan ini.
 - **Testing:** paket `testing` standar, table-driven, fake repository tulisan tangan, tanpa testify/mockery.
 
 ## Urutan Menambah Fitur

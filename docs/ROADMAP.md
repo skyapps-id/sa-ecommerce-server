@@ -16,9 +16,10 @@ Terakhir diperbarui: 2026-12-29
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
-| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
+| MC | Pelanggan & loyalty | 0015 | 🟡 inti selesai, tinggal voucher per golongan |
+| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal adapter Biteship & hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
-| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
+| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & pelacakan kurir |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
 
 ## Keputusan yang Masih Terbuka
@@ -229,4 +230,5 @@ Terakhir diperbarui: 2026-12-29
 - [ ] Backup database
 - [ ] Deploy server, front, admin
 - [ ] Uji beban checkout
+- [ ] Perbaiki deadlock stok saat checkout & kedaluwarsa bersamaan, plus test konkurensinya (RFC 0010 §4)
 - [ ] Audit SEO front (Core Web Vitals, structured data)

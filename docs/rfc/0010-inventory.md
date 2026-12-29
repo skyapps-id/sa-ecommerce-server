@@ -128,7 +128,9 @@ Paket `internal/usecase/stockengine`, diport dari `stock_engine` SA-POS. Semua o
 
 Penguncian:
 - Sel yang belum ada dibuat dengan `INSERT … ON CONFLICT DO NOTHING`.
-- Semua sel yang disentuh dikunci dengan `SELECT … FOR UPDATE`, **berurutan menurut (varian, gudang)**, supaya tidak deadlock.
+- Semua sel yang disentuh dikunci dengan `SELECT … FOR UPDATE`, **berurutan menurut (varian, gudang)**, supaya dua transaksi tidak saling menunggu di sel yang sama.
+- `CHECK` di database menolak stok negatif, jadi stok tidak bisa terjual melebihi yang ada.
+- **Batasan yang diketahui:** deadlock masih bisa terjadi saat sangat ramai. Stok tetap benar karena transaksinya dibatalkan utuh, tetapi checkout itu gagal dan pembeli harus mengulang. Penyebabnya: `ExpireDue` memproses sampai 100 pesanan dalam satu transaksi, dan baris `stock_variant_totals` diperbarui tanpa urutan tetap. Usulan perbaikan (belum dikerjakan): satu transaksi per pesanan kedaluwarsa, urutan simpan yang tetap, dan coba ulang otomatis saat deadlock.
 - Hitungan memakai `decimal` di Go.
 
 ### 5. HPP (SA-POS §50)

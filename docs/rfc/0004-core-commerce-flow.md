@@ -189,7 +189,7 @@ PENDING_PAYMENT ──► PAID ──► PROCESSING ──► SHIPPED ──► 
 | PAID, PROCESSING | CANCELLED | admin | Refund manual, stok dikembalikan opsional |
 | PROCESSING | SHIPPED | admin (input resi) | Buat `shipments`, `shipped_at` |
 | SHIPPED | DELIVERED | admin | `delivered_at` |
-| DELIVERED | COMPLETED | sistem (3 hari) / customer | `completed_at` |
+| DELIVERED | COMPLETED | sistem (3 hari) / customer | `completed_at`, poin loyalty untuk pelanggan berakun ([RFC 0015](0015-customers-loyalty.md)) |
 
 Transisi di luar tabel ini ditolak dengan `409 ORDER_INVALID_TRANSITION`. Aturan transisi ditulis sebagai fungsi murni di `entity` dan wajib punya unit test. Update status memakai `WHERE status = <status lama>` agar dua proses tidak bisa mengubah pesanan yang sama bersamaan.
 
@@ -314,7 +314,7 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
 
 Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026-12-28:
 
-- **Endpoint admin memakai nomor pesanan**, bukan id: `GET /v1/admin/orders` (filter `status` (boleh beberapa, dipisah koma), `needs_refund`, `q` = nomor/nama/email/HP/resi, `from`/`to` tanggal WIB; respons membawa jumlah per status dan jumlah "perlu refund"), `GET /v1/admin/orders/:order_no`, `POST …/process`, `POST …/ship` (`{tracking_no, note}`), `PUT …/shipment` (koreksi resi selama SHIPPED), `POST …/deliver`, `POST …/cancel` (`{reason, restock}`), `POST …/refund-done` (`{note}`). Respons admin membawa `next_actions` supaya UI tidak menebak aturan transisi.
+- **Endpoint admin memakai nomor pesanan**, bukan id: `GET /v1/admin/orders` (filter `status` (boleh beberapa, dipisah koma), `needs_refund`, `q` = nomor/nama/email/HP/resi, `from`/`to` tanggal WIB, `customer_id` = pesanan satu pelanggan (RFC 0015); respons membawa jumlah per status dan jumlah "perlu refund"), `GET /v1/admin/orders/:order_no`, `POST …/process`, `POST …/ship` (`{tracking_no, note}`), `PUT …/shipment` (koreksi resi selama SHIPPED), `POST …/deliver`, `POST …/cancel` (`{reason, restock}`), `POST …/refund-done` (`{note}`). Respons admin membawa `next_actions` supaya UI tidak menebak aturan transisi.
 - **`shipments` disederhanakan:** satu baris per pesanan (kurir, layanan, `tracking_no`). Waktu tiap langkah disimpan di `orders` (`processing_at`, `shipped_at`, `delivered_at`, `completed_at`) beserta `cancel_reason`, jadi kolom status dan waktu di `shipments` tidak dipakai. Pesanan lama diisi dari riwayat status saat migrasi.
 - **Resi wajib** kecuali dikirim kurir toko. Resi dirapikan (spasi dibuang, huruf besar), hanya huruf, angka, `- / .`, maks. 50.
 - **Ambil di toko tidak pernah SHIPPED:** PROCESSING ("disiapkan") langsung ke DELIVERED ("sudah diambil") oleh admin. Aturan ini ada di `Order.CanMove` dan diuji.
