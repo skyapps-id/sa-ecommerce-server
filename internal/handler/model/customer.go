@@ -60,12 +60,15 @@ type LoyaltyStatusResponse struct {
 	Tier     *LoyaltyTierBody `json:"tier"`
 	// NextTier is null at the highest tier.
 	NextTier *LoyaltyTierBody `json:"next_tier"`
+	// Tiers is the whole ladder, lowest first.
+	Tiers []LoyaltyTierBody `json:"tiers"`
 }
 
 func ToLoyaltyStatusResponse(s *entity.LoyaltyStatus) LoyaltyStatusResponse {
 	return LoyaltyStatusResponse{Enabled: s.Settings.Enabled, AmountPerPoint: money.String(s.Settings.AmountPerPoint),
 		Year: s.Year, Points: s.Points, ResetsOn: s.ResetsOn().Format(time.DateOnly),
-		Tier: toTier(s.Tier), NextTier: toTier(s.Next)}
+		Tier: toTier(s.Tier), NextTier: toTier(s.Next),
+		Tiers: ToLoyaltySettingsBody(&s.Settings).Tiers}
 }
 
 type AdminCustomerRow struct {

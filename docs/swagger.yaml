@@ -1790,6 +1790,11 @@ definitions:
         type: string
       tier:
         $ref: '#/definitions/LoyaltyTierBody'
+      tiers:
+        description: Tiers is the whole ladder, lowest first.
+        items:
+          $ref: '#/definitions/LoyaltyTierBody'
+        type: array
       year:
         type: integer
     type: object

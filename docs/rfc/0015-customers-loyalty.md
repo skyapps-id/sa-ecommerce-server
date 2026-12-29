@@ -54,7 +54,7 @@ Migrasi memberi poin untuk pesanan yang sudah selesai sebelumnya, dengan nilai a
 | GET | `/v1/admin/customers/:id` | Profil, alamat, total belanja, loyalty |
 | GET | `/v1/admin/orders?customer_id=` | Pesanan satu pelanggan |
 | GET, PUT | `/v1/admin/settings/loyalty` | Pengaturan |
-| GET | `/v1/account/loyalty` | Poin dan golongan pelanggan yang login |
+| GET | `/v1/account/loyalty` | Poin dan golongan pelanggan yang login, beserta semua golongan (`tiers`) untuk tangga golongan di profil |
 
 Daftar pelanggan tidak memakai `count(*)`. Pesanan terakhir dibaca per baris halaman lewat `idx_orders_customer`.
 

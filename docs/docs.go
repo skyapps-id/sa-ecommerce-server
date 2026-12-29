@@ -13150,6 +13150,13 @@ const docTemplate = `{
                 "tier": {
                     "$ref": "#/definitions/LoyaltyTierBody"
                 },
+                "tiers": {
+                    "description": "Tiers is the whole ladder, lowest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LoyaltyTierBody"
+                    }
+                },
                 "year": {
                     "type": "integer"
                 }
