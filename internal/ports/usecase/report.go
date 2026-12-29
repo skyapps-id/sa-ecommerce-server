@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"time"
 
 	"sa-ecommerce/server/internal/entity"
 )
@@ -10,4 +11,12 @@ type ReportUsecase interface {
 	// Sales reports the last days days of sales, today included (WIB);
 	// VALIDATION_FAILED unless days is one of entity.SalesReportDays.
 	Sales(ctx context.Context, days int) (*entity.SalesReport, error)
+	// The reports of RFC 0014. A nil date starts at the first of this month or
+	// ends today; VALIDATION_FAILED when the period is backwards or too long.
+	Profit(ctx context.Context, from, to *time.Time) (*entity.ProfitReport, error)
+	Purchases(ctx context.Context, from, to *time.Time) (*entity.PurchaseReport, error)
+	GatewayFees(ctx context.Context, from, to *time.Time) (*entity.GatewayFeeReport, error)
+	// StockValue and PayableAging are as of now.
+	StockValue(ctx context.Context) (*entity.StockValueReport, error)
+	PayableAging(ctx context.Context) (*entity.PayableAgingReport, error)
 }

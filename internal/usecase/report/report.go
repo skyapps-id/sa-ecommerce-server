@@ -1,4 +1,4 @@
-// Package report builds the admin dashboard's sales figures.
+// Package report builds the dashboard's sales figures and the reports of RFC 0014.
 package report
 
 import (
@@ -29,11 +29,12 @@ var wib = func() *time.Location {
 const dateLayout = "2006-01-02"
 
 type Usecase struct {
-	reports repository.ReportRepository
+	reports  repository.ReportRepository
+	settings repository.SettingsRepository
 }
 
-func NewUsecase(reports repository.ReportRepository) *Usecase {
-	return &Usecase{reports: reports}
+func NewUsecase(reports repository.ReportRepository, settings repository.SettingsRepository) *Usecase {
+	return &Usecase{reports: reports, settings: settings}
 }
 
 func (u *Usecase) Sales(ctx context.Context, days int) (*entity.SalesReport, error) {
@@ -77,6 +78,6 @@ func (u *Usecase) Sales(ctx context.Context, days int) (*entity.SalesReport, err
 }
 
 func internal(ctx context.Context, err error) error {
-	logger.ErrorCtx(ctx, "failed to build sales report", "error", err)
-	return apperror.New(apperror.InternalError, "failed to build sales report")
+	logger.ErrorCtx(ctx, "failed to build report", "error", err)
+	return apperror.New(apperror.InternalError, "failed to build report")
 }

@@ -464,6 +464,9 @@ type PurchaseReturnList struct {
 	HasMore bool
 }
 
+// SettingTax is the store_settings key of TaxSettings.
+const SettingTax = "tax"
+
 // TaxSettings is the store's VAT status (RFC 0011 §4).
 type TaxSettings struct {
 	// TaxEnabled: the store is PKP, so input VAT is credited, not a cost.

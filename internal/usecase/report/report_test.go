@@ -11,9 +11,11 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/ports/repository"
 )
 
 type fakeRepo struct {
+	repository.ReportRepository
 	days     []entity.SalesDay
 	from, to time.Time
 	topFrom  time.Time
@@ -48,7 +50,7 @@ func TestSales(t *testing.T) {
 		day("2026-12-28", 30000, 1),  // yesterday
 		day("2026-12-29", 100000, 3), // today
 	}}
-	r, err := NewUsecase(repo).Sales(context.Background(), 7)
+	r, err := NewUsecase(repo, nil).Sales(context.Background(), 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func TestSales(t *testing.T) {
 }
 
 func TestSalesDays(t *testing.T) {
-	uc := NewUsecase(&fakeRepo{})
+	uc := NewUsecase(&fakeRepo{}, nil)
 	for _, d := range []int{30, 90} {
 		r, err := uc.Sales(context.Background(), d)
 		if err != nil || len(r.Daily) != d {

@@ -291,7 +291,7 @@ Dashboard menampilkan:
 
 ## Rencana Implementasi
 
-Tahap 1–5 selesai. Laporan (§11) menyusul di tahap 4 RFC 0010.
+Tahap 1–5 selesai. Laporan (§11) ada di RFC 0014.
 
 
 1. `cash_accounts`, buku besar kas, mesin posting kas, dan seed akun `KAS`. Dibuat bersama RFC 0011 tahap 2.

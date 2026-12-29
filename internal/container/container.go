@@ -155,7 +155,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		CartUsecase:       usecasecart.NewUsecase(cartRepo, tm),
 		BannerUsecase:     usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
 		FlashSaleUsecase:  usecaseflashsale.NewUsecase(flashRepo, tm),
-		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db)),
+		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
 		InventoryUsecase:  usecaseinventory.NewUsecase(inventoryRepo, tm),
 		StockDocUsecase:   stockDocUC,
 		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),

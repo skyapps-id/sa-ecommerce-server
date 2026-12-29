@@ -946,6 +946,27 @@ definitions:
     required:
     - new_password
     type: object
+  ChannelFeesResponse:
+    properties:
+      channel:
+        example: QRIS (Doku)
+        type: string
+      channel_id:
+        type: string
+      fee:
+        example: "10500"
+        type: string
+      gross:
+        example: "1500000"
+        type: string
+      net:
+        example: "1489500"
+        type: string
+      payments:
+        description: Payments paid out in the period.
+        example: 12
+        type: integer
+    type: object
   CheckoutAddressRequest:
     properties:
       address_line:
@@ -1181,6 +1202,27 @@ definitions:
       token:
         type: string
     type: object
+  DebtAgingResponse:
+    properties:
+      not_due:
+        example: "1000000"
+        type: string
+      over_90:
+        example: "0"
+        type: string
+      to_30:
+        example: "500000"
+        type: string
+      to_60:
+        example: "0"
+        type: string
+      to_90:
+        example: "0"
+        type: string
+      total:
+        example: "1500000"
+        type: string
+    type: object
   DocItemResponse:
     properties:
       batch_code:
@@ -1239,6 +1281,21 @@ definitions:
         description: 'Locked: bank reconciliation books here, so it stays on.'
         type: boolean
       name:
+        type: string
+    type: object
+  ExpenseTotalResponse:
+    properties:
+      amount:
+        example: "250000"
+        type: string
+      category_id:
+        type: string
+      name:
+        example: Iklan & Promosi
+        type: string
+      system_key:
+        description: SystemKey is empty for the admin's own categories.
+        example: ads
         type: string
     type: object
   FlashSaleItemRequest:
@@ -1412,6 +1469,25 @@ definitions:
         type: string
       variant_label:
         type: string
+    type: object
+  GatewayFeeReportResponse:
+    properties:
+      channels:
+        description: Channels are the most expensive first.
+        items:
+          $ref: '#/definitions/ChannelFeesResponse'
+        type: array
+      fee:
+        example: "10500"
+        type: string
+      gross:
+        example: "1500000"
+        type: string
+      net:
+        example: "1489500"
+        type: string
+      period:
+        $ref: '#/definitions/PeriodResponse'
     type: object
   HasMorePaginationMeta:
     properties:
@@ -1870,6 +1946,16 @@ definitions:
       redirect_url:
         type: string
     type: object
+  PayableAgingReportResponse:
+    properties:
+      suppliers:
+        description: Suppliers are the biggest debt first.
+        items:
+          $ref: '#/definitions/SupplierDebtResponse'
+        type: array
+      total:
+        $ref: '#/definitions/DebtAgingResponse'
+    type: object
   PayableResponse:
     properties:
       debt:
@@ -1985,6 +2071,15 @@ definitions:
         - paid
         - failed
         - expired
+        type: string
+    type: object
+  PeriodResponse:
+    properties:
+      from:
+        example: "2026-12-01"
+        type: string
+      to:
+        example: "2026-12-29"
         type: string
     type: object
   PickupResponse:
@@ -2404,6 +2499,84 @@ definitions:
     required:
     - name
     type: object
+  ProfitFiguresResponse:
+    properties:
+      cash_difference:
+        description: CashDifference is negative when cash counts came up short.
+        example: "0"
+        type: string
+      cogs:
+        example: "900000"
+        type: string
+      discount:
+        example: "0"
+        type: string
+      expense_categories:
+        description: ExpenseCategories are the biggest first.
+        items:
+          $ref: '#/definitions/ExpenseTotalResponse'
+        type: array
+      expenses:
+        example: "250000"
+        type: string
+      goods:
+        description: Goods is before order discounts and without shipping.
+        example: "1500000"
+        type: string
+      gross_profit:
+        example: "600000"
+        type: string
+      net_profit:
+        example: "425000"
+        type: string
+      net_sales:
+        example: "1500000"
+        type: string
+      orders:
+        example: 12
+        type: integer
+      other_income:
+        example: "0"
+        type: string
+      output_tax:
+        description: OutputTax is the VAT inside the prices; 0 unless the store is
+          PKP.
+        example: "0"
+        type: string
+      return_difference:
+        description: ReturnDifference is what suppliers gave back for returned goods
+          less their cost.
+        example: "0"
+        type: string
+      shipping:
+        description: Shipping is what shoppers paid for delivery.
+        example: "90000"
+        type: string
+      stock_difference:
+        description: StockDifference is negative for stock lost, damaged or expired.
+        example: "-15000"
+        type: string
+      uncosted_orders:
+        description: 'UncostedOrders have an item without a cost: cogs is too low.'
+        example: 0
+        type: integer
+    type: object
+  ProfitReportResponse:
+    properties:
+      now:
+        $ref: '#/definitions/ProfitFiguresResponse'
+      period:
+        $ref: '#/definitions/PeriodResponse'
+      previous:
+        $ref: '#/definitions/ProfitFiguresResponse'
+      previous_period:
+        allOf:
+        - $ref: '#/definitions/PeriodResponse'
+        description: Previous is the period of the same length just before.
+      tax_enabled:
+        description: 'TaxEnabled: the store is PKP, so output_tax is taken out.'
+        type: boolean
+    type: object
   PublicBannerListResponse:
     properties:
       list:
@@ -2777,6 +2950,47 @@ definitions:
       payment_id:
         type: string
       status:
+        type: string
+    type: object
+  PurchaseReportResponse:
+    properties:
+      cash:
+        example: "600000"
+        type: string
+      credit:
+        example: "5000000"
+        type: string
+      discount:
+        example: "0"
+        type: string
+      invoices:
+        example: 9
+        type: integer
+      more_suppliers:
+        type: boolean
+      period:
+        $ref: '#/definitions/PeriodResponse'
+      returns:
+        description: Returns is the value of goods sent back in the period.
+        example: "100000"
+        type: string
+      shipping:
+        example: "50000"
+        type: string
+      subtotal:
+        example: "5000000"
+        type: string
+      suppliers:
+        description: Suppliers are the biggest first, at most 100.
+        items:
+          $ref: '#/definitions/SupplierPurchasesResponse'
+        type: array
+      tax:
+        description: Tax is the VAT on the invoices, inside total.
+        example: "550000"
+        type: string
+      total:
+        example: "5600000"
         type: string
     type: object
   PurchaseRequest:
@@ -3715,6 +3929,46 @@ definitions:
           a single variant.
         type: string
     type: object
+  StockValueReportResponse:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/StockValueRowResponse'
+        type: array
+      total:
+        example: "1250000"
+        type: string
+      uncosted:
+        description: Uncosted variants have stock but no cost, so they count as 0.
+        example: 3
+        type: integer
+      variants:
+        example: 34
+        type: integer
+      warehouses:
+        items:
+          $ref: '#/definitions/StockValueRowResponse'
+        type: array
+    type: object
+  StockValueRowResponse:
+    properties:
+      id:
+        type: string
+      name:
+        example: Gudang Utama
+        type: string
+      parent:
+        description: Parent is the parent category; empty for warehouses and top categories.
+        example: ""
+        type: string
+      value:
+        example: "1250000"
+        type: string
+      variants:
+        description: Variants with stock on hand.
+        example: 34
+        type: integer
+    type: object
   StoreCourierRequest:
     properties:
       enabled:
@@ -3885,6 +4139,19 @@ definitions:
     properties:
       data: {}
     type: object
+  SupplierDebtResponse:
+    properties:
+      debt:
+        $ref: '#/definitions/DebtAgingResponse'
+      invoices:
+        example: 2
+        type: integer
+      supplier:
+        example: PT Sumber Makmur
+        type: string
+      supplier_id:
+        type: string
+    type: object
   SupplierListResponse:
     properties:
       list:
@@ -3993,6 +4260,24 @@ definitions:
       void_reason:
         type: string
       voided_at:
+        type: string
+    type: object
+  SupplierPurchasesResponse:
+    properties:
+      invoices:
+        example: 4
+        type: integer
+      returns:
+        example: "100000"
+        type: string
+      supplier:
+        example: PT Sumber Makmur
+        type: string
+      supplier_id:
+        description: SupplierID and Supplier are empty for purchases without a supplier.
+        type: string
+      total:
+        example: "2400000"
         type: string
     type: object
   SupplierRequest:
@@ -7330,6 +7615,120 @@ paths:
       summary: Price a purchase
       tags:
       - Admin Purchasing
+  /v1/admin/reports/gateway-fees:
+    get:
+      description: Fees of the payouts received in the period; a payout with several
+        methods shares its fee by amount.
+      parameters:
+      - description: 'First date, yyyy-mm-dd (default: the 1st of this month)'
+        in: query
+        name: from
+        type: string
+      - description: Last date, yyyy-mm-dd (default today); at most 366 days
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/GatewayFeeReportResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: from, to'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Payment gateway fees per method
+      tags:
+      - Admin Reports
+  /v1/admin/reports/payable-aging:
+    get:
+      description: Unpaid purchases today, by days overdue.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PayableAgingReportResponse'
+              type: object
+      summary: Supplier debt by age
+      tags:
+      - Admin Reports
+  /v1/admin/reports/profit:
+    get:
+      description: Orders paid in the period (WIB) and not cancelled, their cost,
+        other income and expenses, next to the period of the same length before (RFC
+        0014 §1).
+      parameters:
+      - description: 'First date, yyyy-mm-dd (default: the 1st of this month)'
+        in: query
+        name: from
+        type: string
+      - description: Last date, yyyy-mm-dd (default today); at most 366 days
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProfitReportResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: from, to'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Profit and loss
+      tags:
+      - Admin Reports
+  /v1/admin/reports/purchases:
+    get:
+      description: Posted purchases and returns by document date.
+      parameters:
+      - description: 'First date, yyyy-mm-dd (default: the 1st of this month)'
+        in: query
+        name: from
+        type: string
+      - description: Last date, yyyy-mm-dd (default today); at most 366 days
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReportResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: from, to'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Purchases per supplier
+      tags:
+      - Admin Reports
   /v1/admin/reports/sales:
     get:
       description: Sales over the last days, today included. An order counts on the
@@ -7361,6 +7760,24 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Sales report (admin dashboard)
+      tags:
+      - Admin Reports
+  /v1/admin/reports/stock-value:
+    get:
+      description: Stock on hand at cost, per warehouse and per category.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StockValueReportResponse'
+              type: object
+      summary: Stock value now
       tags:
       - Admin Reports
   /v1/admin/settings/seo:

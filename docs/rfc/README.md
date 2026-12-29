@@ -36,3 +36,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0011](0011-purchasing.md) | Pembelian & Supplier (mengikuti SA-POS) | Accepted |
 | [0012](0012-cash-bank.md) | Kas, Bank & Kliring Payment Gateway (mengikuti SA-POS) | Accepted |
 | [0013](0013-store-settings.md) | Pengaturan Toko & SEO | Implemented |
+| [0014](0014-reports.md) | Laporan | Implemented |

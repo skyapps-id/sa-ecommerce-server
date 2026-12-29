@@ -15,7 +15,7 @@ Terakhir diperbarui: 2026-12-29
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
-| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 Stok, pembelian, kas & bank selesai; tinggal laporan |
+| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
@@ -121,7 +121,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
 - [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
-- [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
+- [x] Tahap 4 (RFC 0014): menu Laporan: laba rugi, umur hutang, payment gateway, nilai stok, pembelian
 
 ## ML — Multi Bahasa (RFC 0005)
 

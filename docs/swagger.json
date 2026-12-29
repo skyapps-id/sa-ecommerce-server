@@ -4943,6 +4943,194 @@
                 }
             }
         },
+        "/v1/admin/reports/gateway-fees": {
+            "get": {
+                "description": "Fees of the payouts received in the period; a payout with several methods shares its fee by amount.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Payment gateway fees per method",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First date, yyyy-mm-dd (default: the 1st of this month)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last date, yyyy-mm-dd (default today); at most 366 days",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/GatewayFeeReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: from, to",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reports/payable-aging": {
+            "get": {
+                "description": "Unpaid purchases today, by days overdue.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Supplier debt by age",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PayableAgingReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reports/profit": {
+            "get": {
+                "description": "Orders paid in the period (WIB) and not cancelled, their cost, other income and expenses, next to the period of the same length before (RFC 0014 §1).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Profit and loss",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First date, yyyy-mm-dd (default: the 1st of this month)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last date, yyyy-mm-dd (default today); at most 366 days",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProfitReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: from, to",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reports/purchases": {
+            "get": {
+                "description": "Posted purchases and returns by document date.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Purchases per supplier",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First date, yyyy-mm-dd (default: the 1st of this month)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last date, yyyy-mm-dd (default today); at most 366 days",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PurchaseReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: from, to",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/reports/sales": {
             "get": {
                 "description": "Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included.",
@@ -4989,6 +5177,38 @@
                         "description": "VALIDATION_FAILED: days",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reports/stock-value": {
+            "get": {
+                "description": "Stock on hand at cost, per warehouse and per category.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reports"
+                ],
+                "summary": "Stock value now",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockValueReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -10705,6 +10925,35 @@
                 }
             }
         },
+        "ChannelFeesResponse": {
+            "type": "object",
+            "properties": {
+                "channel": {
+                    "type": "string",
+                    "example": "QRIS (Doku)"
+                },
+                "channel_id": {
+                    "type": "string"
+                },
+                "fee": {
+                    "type": "string",
+                    "example": "10500"
+                },
+                "gross": {
+                    "type": "string",
+                    "example": "1500000"
+                },
+                "net": {
+                    "type": "string",
+                    "example": "1489500"
+                },
+                "payments": {
+                    "description": "Payments paid out in the period.",
+                    "type": "integer",
+                    "example": 12
+                }
+            }
+        },
         "CheckoutAddressRequest": {
             "type": "object",
             "required": [
@@ -11049,6 +11298,35 @@
                 }
             }
         },
+        "DebtAgingResponse": {
+            "type": "object",
+            "properties": {
+                "not_due": {
+                    "type": "string",
+                    "example": "1000000"
+                },
+                "over_90": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "to_30": {
+                    "type": "string",
+                    "example": "500000"
+                },
+                "to_60": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "to_90": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "1500000"
+                }
+            }
+        },
         "DocItemResponse": {
             "type": "object",
             "properties": {
@@ -11137,6 +11415,27 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "ExpenseTotalResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "250000"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Iklan \u0026 Promosi"
+                },
+                "system_key": {
+                    "description": "SystemKey is empty for the admin's own categories.",
+                    "type": "string",
+                    "example": "ads"
                 }
             }
         },
@@ -11373,6 +11672,33 @@
                 },
                 "variant_label": {
                     "type": "string"
+                }
+            }
+        },
+        "GatewayFeeReportResponse": {
+            "type": "object",
+            "properties": {
+                "channels": {
+                    "description": "Channels are the most expensive first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ChannelFeesResponse"
+                    }
+                },
+                "fee": {
+                    "type": "string",
+                    "example": "10500"
+                },
+                "gross": {
+                    "type": "string",
+                    "example": "1500000"
+                },
+                "net": {
+                    "type": "string",
+                    "example": "1489500"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
                 }
             }
         },
@@ -12031,6 +12357,21 @@
                 }
             }
         },
+        "PayableAgingReportResponse": {
+            "type": "object",
+            "properties": {
+                "suppliers": {
+                    "description": "Suppliers are the biggest debt first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SupplierDebtResponse"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/DebtAgingResponse"
+                }
+            }
+        },
         "PayableResponse": {
             "type": "object",
             "properties": {
@@ -12197,6 +12538,19 @@
                         "failed",
                         "expired"
                     ]
+                }
+            }
+        },
+        "PeriodResponse": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-29"
                 }
             }
         },
@@ -12764,6 +13118,111 @@
                 }
             }
         },
+        "ProfitFiguresResponse": {
+            "type": "object",
+            "properties": {
+                "cash_difference": {
+                    "description": "CashDifference is negative when cash counts came up short.",
+                    "type": "string",
+                    "example": "0"
+                },
+                "cogs": {
+                    "type": "string",
+                    "example": "900000"
+                },
+                "discount": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "expense_categories": {
+                    "description": "ExpenseCategories are the biggest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ExpenseTotalResponse"
+                    }
+                },
+                "expenses": {
+                    "type": "string",
+                    "example": "250000"
+                },
+                "goods": {
+                    "description": "Goods is before order discounts and without shipping.",
+                    "type": "string",
+                    "example": "1500000"
+                },
+                "gross_profit": {
+                    "type": "string",
+                    "example": "600000"
+                },
+                "net_profit": {
+                    "type": "string",
+                    "example": "425000"
+                },
+                "net_sales": {
+                    "type": "string",
+                    "example": "1500000"
+                },
+                "orders": {
+                    "type": "integer",
+                    "example": 12
+                },
+                "other_income": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "output_tax": {
+                    "description": "OutputTax is the VAT inside the prices; 0 unless the store is PKP.",
+                    "type": "string",
+                    "example": "0"
+                },
+                "return_difference": {
+                    "description": "ReturnDifference is what suppliers gave back for returned goods less their cost.",
+                    "type": "string",
+                    "example": "0"
+                },
+                "shipping": {
+                    "description": "Shipping is what shoppers paid for delivery.",
+                    "type": "string",
+                    "example": "90000"
+                },
+                "stock_difference": {
+                    "description": "StockDifference is negative for stock lost, damaged or expired.",
+                    "type": "string",
+                    "example": "-15000"
+                },
+                "uncosted_orders": {
+                    "description": "UncostedOrders have an item without a cost: cogs is too low.",
+                    "type": "integer",
+                    "example": 0
+                }
+            }
+        },
+        "ProfitReportResponse": {
+            "type": "object",
+            "properties": {
+                "now": {
+                    "$ref": "#/definitions/ProfitFiguresResponse"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                },
+                "previous": {
+                    "$ref": "#/definitions/ProfitFiguresResponse"
+                },
+                "previous_period": {
+                    "description": "Previous is the period of the same length just before.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PeriodResponse"
+                        }
+                    ]
+                },
+                "tax_enabled": {
+                    "description": "TaxEnabled: the store is PKP, so output_tax is taken out.",
+                    "type": "boolean"
+                }
+            }
+        },
         "PublicBannerListResponse": {
             "type": "object",
             "properties": {
@@ -13307,6 +13766,62 @@
                 },
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "PurchaseReportResponse": {
+            "type": "object",
+            "properties": {
+                "cash": {
+                    "type": "string",
+                    "example": "600000"
+                },
+                "credit": {
+                    "type": "string",
+                    "example": "5000000"
+                },
+                "discount": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "invoices": {
+                    "type": "integer",
+                    "example": 9
+                },
+                "more_suppliers": {
+                    "type": "boolean"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                },
+                "returns": {
+                    "description": "Returns is the value of goods sent back in the period.",
+                    "type": "string",
+                    "example": "100000"
+                },
+                "shipping": {
+                    "type": "string",
+                    "example": "50000"
+                },
+                "subtotal": {
+                    "type": "string",
+                    "example": "5000000"
+                },
+                "suppliers": {
+                    "description": "Suppliers are the biggest first, at most 100.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SupplierPurchasesResponse"
+                    }
+                },
+                "tax": {
+                    "description": "Tax is the VAT on the invoices, inside total.",
+                    "type": "string",
+                    "example": "550000"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "5600000"
                 }
             }
         },
@@ -14607,6 +15122,62 @@
                 }
             }
         },
+        "StockValueReportResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockValueRowResponse"
+                    }
+                },
+                "total": {
+                    "type": "string",
+                    "example": "1250000"
+                },
+                "uncosted": {
+                    "description": "Uncosted variants have stock but no cost, so they count as 0.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "variants": {
+                    "type": "integer",
+                    "example": 34
+                },
+                "warehouses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockValueRowResponse"
+                    }
+                }
+            }
+        },
+        "StockValueRowResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Gudang Utama"
+                },
+                "parent": {
+                    "description": "Parent is the parent category; empty for warehouses and top categories.",
+                    "type": "string",
+                    "example": ""
+                },
+                "value": {
+                    "type": "string",
+                    "example": "1250000"
+                },
+                "variants": {
+                    "description": "Variants with stock on hand.",
+                    "type": "integer",
+                    "example": 34
+                }
+            }
+        },
         "StoreCourierRequest": {
             "type": "object",
             "properties": {
@@ -14854,6 +15425,25 @@
                 "data": {}
             }
         },
+        "SupplierDebtResponse": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "$ref": "#/definitions/DebtAgingResponse"
+                },
+                "invoices": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "supplier": {
+                    "type": "string",
+                    "example": "PT Sumber Makmur"
+                },
+                "supplier_id": {
+                    "type": "string"
+                }
+            }
+        },
         "SupplierListResponse": {
             "type": "object",
             "properties": {
@@ -15005,6 +15595,31 @@
                 },
                 "voided_at": {
                     "type": "string"
+                }
+            }
+        },
+        "SupplierPurchasesResponse": {
+            "type": "object",
+            "properties": {
+                "invoices": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "returns": {
+                    "type": "string",
+                    "example": "100000"
+                },
+                "supplier": {
+                    "type": "string",
+                    "example": "PT Sumber Makmur"
+                },
+                "supplier_id": {
+                    "description": "SupplierID and Supplier are empty for purchases without a supplier.",
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "2400000"
                 }
             }
         },

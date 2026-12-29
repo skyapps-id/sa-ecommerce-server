@@ -52,7 +52,6 @@ const (
 	maxNotesLen = 500
 	defLimit    = 20
 	maxLimit    = 100
-	taxKey      = "tax"
 )
 
 func internal(ctx context.Context, msg string, err error) error {
@@ -126,7 +125,7 @@ func isUnique(err error) bool {
 
 func (u *Usecase) TaxSettings(ctx context.Context) (entity.TaxSettings, error) {
 	s := entity.DefaultTaxSettings()
-	if _, err := u.Settings.Get(ctx, taxKey, &s); err != nil {
+	if _, err := u.Settings.Get(ctx, entity.SettingTax, &s); err != nil {
 		return s, internal(ctx, "failed to read tax settings", err)
 	}
 	return s, nil
@@ -137,7 +136,7 @@ func (u *Usecase) SaveTaxSettings(ctx context.Context, in entity.TaxSettings) (e
 	if r.IsNegative() || r.GreaterThan(hundred) || !r.Equal(r.Truncate(2)) {
 		return in, invalid("purchase_tax_rate", "between 0 and 100, at most 2 decimals")
 	}
-	if err := u.Settings.Put(ctx, taxKey, in); err != nil {
+	if err := u.Settings.Put(ctx, entity.SettingTax, in); err != nil {
 		return in, internal(ctx, "failed to save tax settings", err)
 	}
 	return in, nil
