@@ -60,8 +60,8 @@ func (r *Repository) list(ctx context.Context, table, lineTable, fk, whCol, dest
 	if destCol != "" {
 		q = q.Joins("JOIN warehouses dw ON dw.id = d." + destCol)
 	}
-	if f.Status != "" {
-		q = q.Where("d.status = ?", f.Status)
+	if len(f.Statuses) > 0 {
+		q = q.Where("d.status IN ?", f.Statuses)
 	}
 	if f.WarehouseID != "" {
 		if destCol != "" {

@@ -138,6 +138,13 @@ func (r *Repository) SupplierUsed(ctx context.Context, tx *gorm.DB, id string) (
 
 // --- Purchases ------------------------------------------------------------------
 
+// payStatusSQL is entity.PayStatusOf as conditions: it is derived, not a column.
+var payStatusSQL = map[entity.PayStatus]string{
+	entity.PayUnpaid:  "(d.paid_amount = 0 AND d.total_amount > 0)",
+	entity.PayPartial: "(d.paid_amount > 0 AND d.paid_amount < d.total_amount)",
+	entity.PayPaid:    "(d.paid_amount >= d.total_amount)",
+}
+
 func (r *Repository) ListPurchases(ctx context.Context, f entity.PurchaseFilter) (*entity.PurchaseList, error) {
 	q := r.db.WithContext(ctx).Table("purchases d").
 		Select(`d.id, d.number, COALESCE(s.name, '') AS supplier, d.supplier_invoice_no, w.name AS warehouse,
@@ -145,19 +152,18 @@ func (r *Repository) ListPurchases(ctx context.Context, f entity.PurchaseFilter)
 			(SELECT count(*) FROM purchase_lines l WHERE l.purchase_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
 		Joins("LEFT JOIN suppliers s ON s.id = d.supplier_id")
-	if f.Status != "" {
-		q = q.Where("d.status = ?", f.Status)
+	if len(f.Statuses) > 0 {
+		q = q.Where("d.status IN ?", f.Statuses)
 	}
 	if f.SupplierID != "" {
 		q = q.Where("d.supplier_id = ?", f.SupplierID)
 	}
-	switch f.PayStatus {
-	case entity.PayUnpaid:
-		q = q.Where("d.status = 'posted' AND d.paid_amount = 0 AND d.total_amount > 0")
-	case entity.PayPartial:
-		q = q.Where("d.status = 'posted' AND d.paid_amount > 0 AND d.paid_amount < d.total_amount")
-	case entity.PayPaid:
-		q = q.Where("d.status = 'posted' AND d.paid_amount >= d.total_amount")
+	if len(f.PayStatuses) > 0 {
+		pay := make([]string, len(f.PayStatuses))
+		for i, s := range f.PayStatuses {
+			pay[i] = payStatusSQL[s]
+		}
+		q = q.Where("d.status = 'posted' AND (" + strings.Join(pay, " OR ") + ")")
 	}
 	if f.Open {
 		q = q.Where("d.status = 'posted' AND d.paid_amount < d.total_amount")
@@ -473,6 +479,9 @@ func (r *Repository) paymentQuery(db *gorm.DB) *gorm.DB {
 
 func (r *Repository) ListPayments(ctx context.Context, f entity.SupplierPaymentFilter) (*entity.SupplierPaymentList, error) {
 	q := r.paymentQuery(r.db.WithContext(ctx))
+	if len(f.Statuses) > 0 {
+		q = q.Where("sp.status IN ?", f.Statuses)
+	}
 	if f.SupplierID != "" {
 		q = q.Where("sp.supplier_id = ?", f.SupplierID)
 	}
@@ -601,8 +610,8 @@ func (r *Repository) ListReturns(ctx context.Context, f entity.StockDocFilter) (
 			(SELECT count(*) FROM purchase_return_lines l WHERE l.purchase_return_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
 		Joins("JOIN suppliers s ON s.id = d.supplier_id")
-	if f.Status != "" {
-		q = q.Where("d.status = ?", f.Status)
+	if len(f.Statuses) > 0 {
+		q = q.Where("d.status IN ?", f.Statuses)
 	}
 	if f.WarehouseID != "" {
 		q = q.Where("d.warehouse_id = ?", f.WarehouseID)

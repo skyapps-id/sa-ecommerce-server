@@ -329,8 +329,8 @@ type CustomerOrderFilter struct {
 
 // AdminOrderFilter narrows the admin's order list.
 type AdminOrderFilter struct {
-	// Status is one status; empty for all.
-	Status OrderStatus
+	// Statuses keeps orders in any of these; empty keeps all.
+	Statuses []OrderStatus
 	// NeedsRefund lists only orders flagged for a refund.
 	NeedsRefund bool
 	// Query matches the order number, contact name, email or phone.

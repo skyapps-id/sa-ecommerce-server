@@ -87,7 +87,7 @@ func (h *FinanceHandler) UpdateCategory(c echo.Context) error {
 // @Tags Admin Finance
 // @Produce json
 // @Param type query string false "Type" Enums(expense,other_income,transfer,capital_in,owner_draw,adjustment)
-// @Param status query string false "Status" Enums(posted,voided)
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(posted,voided) collectionFormat(csv)
 // @Param cash_account_id query string false "Account, on either side of a transfer"
 // @Param expense_category_id query string false "Expense category"
 // @Param search query string false "Number, payee or description"
@@ -103,7 +103,7 @@ func (h *FinanceHandler) ListTransactions(c echo.Context) error {
 	var dec model.DecimalFields
 	from, to := c.QueryParam("from"), c.QueryParam("to")
 	f := entity.CashTransactionFilter{Type: entity.CashTxType(c.QueryParam("type")),
-		Status: entity.CashTxStatus(c.QueryParam("status")), AccountID: c.QueryParam("cash_account_id"),
+		Statuses: request.CSV[entity.CashTxStatus](c, "status"), AccountID: c.QueryParam("cash_account_id"),
 		CategoryID: c.QueryParam("expense_category_id"), Search: c.QueryParam("search"),
 		From: dec.Date("from", &from), To: dec.Date("to", &to), Page: page, Limit: limit}
 	if err := dec.Err(); err != nil {
@@ -242,13 +242,15 @@ func (h *FinanceHandler) Pending(c echo.Context) error {
 // @Tags Admin Finance
 // @Produce json
 // @Param provider query string false "Gateway"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(posted,cancelled) collectionFormat(csv)
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.ClearingSettlementListResponse}
 // @Router /v1/admin/clearing-settlements [get]
 func (h *FinanceHandler) ListSettlements(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
-	out, err := h.uc.ListSettlements(c.Request().Context(), entity.ClearingFilter{Provider: c.QueryParam("provider"), Page: page, Limit: limit})
+	out, err := h.uc.ListSettlements(c.Request().Context(), entity.ClearingFilter{
+		Statuses: request.CSV[entity.ClearingStatus](c, "status"), Provider: c.QueryParam("provider"), Page: page, Limit: limit})
 	if err != nil {
 		return err
 	}
@@ -316,13 +318,15 @@ func (h *FinanceHandler) CancelSettlement(c echo.Context) error {
 // @Tags Admin Finance
 // @Produce json
 // @Param cash_account_id query string false "Account"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,completed) collectionFormat(csv)
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.BankReconciliationListResponse}
 // @Router /v1/admin/bank-reconciliations [get]
 func (h *FinanceHandler) ListReconciliations(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
-	out, err := h.uc.ListReconciliations(c.Request().Context(), entity.ReconciliationFilter{AccountID: c.QueryParam("cash_account_id"), Page: page, Limit: limit})
+	out, err := h.uc.ListReconciliations(c.Request().Context(), entity.ReconciliationFilter{
+		Statuses: request.CSV[entity.ReconciliationStatus](c, "status"), AccountID: c.QueryParam("cash_account_id"), Page: page, Limit: limit})
 	if err != nil {
 		return err
 	}

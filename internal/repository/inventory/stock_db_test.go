@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/shopspring/decimal"
-
 	"sa-ecommerce/server/internal/driver"
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/migration"
@@ -95,16 +93,15 @@ func TestStockFilters(t *testing.T) {
 			levels     []entity.StockLevel
 			search     string
 			want       string
-			value      int64
 		}{
-			"everything":                {nil, nil, "", "FULL LOW HELD NONE", 39000},
-			"in stock, held or not":     {nil, []entity.StockLevel{in}, "", "FULL LOW HELD", 39000},
-			"low or out in a warehouse": {wh[:1], []entity.StockLevel{low, out}, "", "LOW HELD NONE", 25000},
-			"low in another warehouse":  {wh[1:2], []entity.StockLevel{low}, "", "FULL", 14000},
-			"two warehouses are summed": {wh[:2], []entity.StockLevel{low}, "", "", 39000},
-			"two warehouses, out":       {wh[:2], []entity.StockLevel{out}, "", "HELD NONE", 39000},
-			"an empty warehouse":        {wh[2:], []entity.StockLevel{in}, "", "", 0},
-			"a search leaves the value": {wh[1:], nil, "ful", "FULL", 14000},
+			"everything":                {nil, nil, "", "FULL LOW HELD NONE"},
+			"in stock, held or not":     {nil, []entity.StockLevel{in}, "", "FULL LOW HELD"},
+			"low or out in a warehouse": {wh[:1], []entity.StockLevel{low, out}, "", "LOW HELD NONE"},
+			"low in another warehouse":  {wh[1:2], []entity.StockLevel{low}, "", "FULL"},
+			"two warehouses are summed": {wh[:2], []entity.StockLevel{low}, "", ""},
+			"two warehouses, out":       {wh[:2], []entity.StockLevel{out}, "", "HELD NONE"},
+			"an empty warehouse":        {wh[2:], []entity.StockLevel{in}, "", ""},
+			"a search in warehouses":    {wh[1:], nil, "ful", "FULL"},
 		} {
 			got, err := repo.Stock(context.Background(), entity.StockFilter{WarehouseIDs: c.warehouses, Levels: c.levels,
 				Search: c.search, Sort: entity.StockSortName, Page: 1, Limit: 20})
@@ -115,8 +112,8 @@ func TestStockFilters(t *testing.T) {
 			for _, r := range got.Items {
 				skus = append(skus, r.SKU)
 			}
-			if !slices.Equal(skus, strings.Fields(c.want)) || !got.TotalValue.Equal(decimal.NewFromInt(c.value)) {
-				t.Errorf("%s: %v worth %s, want %s worth %d", name, skus, got.TotalValue, c.want, c.value)
+			if !slices.Equal(skus, strings.Fields(c.want)) {
+				t.Errorf("%s: %v, want %s", name, skus, c.want)
 			}
 		}
 	}

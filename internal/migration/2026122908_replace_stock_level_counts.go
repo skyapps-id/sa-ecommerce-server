@@ -31,13 +31,6 @@ CREATE TABLE stock_variant_totals (
 );
 CREATE INDEX idx_stock_variant_totals_scope ON stock_variant_totals (scope_id, variant_id);
 
-CREATE TABLE stock_values (
-    scope_id uuid     NOT NULL,
-    shard    smallint NOT NULL,
-    value    numeric  NOT NULL DEFAULT 0,
-    PRIMARY KEY (scope_id, shard)
-);
-
 -- stock_balances → stock_variant_totals, for the cell's warehouse and for all.
 CREATE FUNCTION stock_balances_count() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -60,51 +53,13 @@ BEGIN
     RETURN NULL;
 END $$;
 
--- stock_variant_totals → stock_values.
-CREATE FUNCTION stock_totals_count() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    EXECUTE format($q$
-    INSERT INTO stock_values AS c (scope_id, shard, value)
-    SELECT scope_id, counter_shard(variant_id), sum(sign * value) FROM (%s) d
-    GROUP BY 1, 2
-    HAVING sum(sign * value) <> 0
-    ORDER BY 1, 2
-    ON CONFLICT (scope_id, shard) DO UPDATE SET value = c.value + EXCLUDED.value
-    $q$, transition_rows(TG_OP, 'scope_id, variant_id, value'));
-    RETURN NULL;
-END $$;
-
 CREATE TRIGGER trg_stock_balances_count_ins AFTER INSERT ON stock_balances
     REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_balances_count();
 CREATE TRIGGER trg_stock_balances_count_upd AFTER UPDATE ON stock_balances
     REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_balances_count();
 CREATE TRIGGER trg_stock_balances_count_del AFTER DELETE ON stock_balances
     REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_balances_count();
-CREATE TRIGGER trg_stock_variant_totals_count_ins AFTER INSERT ON stock_variant_totals
-    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
-CREATE TRIGGER trg_stock_variant_totals_count_upd AFTER UPDATE ON stock_variant_totals
-    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
-CREATE TRIGGER trg_stock_variant_totals_count_del AFTER DELETE ON stock_variant_totals
-    REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
-
--- Recount everything from stock_balances (also the backfill).
-CREATE FUNCTION stock_counters_rebuild() RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-    LOCK TABLE stock_balances, product_variants IN SHARE ROW EXCLUSIVE MODE;
-    ALTER TABLE stock_variant_totals DISABLE TRIGGER USER;
-    DELETE FROM stock_variant_totals;
-    INSERT INTO stock_variant_totals (variant_id, scope_id, on_hand, reserved, value)
-    SELECT b.variant_id, s.scope_id, sum(b.qty_on_hand), sum(b.qty_reserved), sum(b.qty_on_hand * b.avg_cost)
-    FROM stock_balances b
-    CROSS JOIN LATERAL (VALUES (b.warehouse_id), ('00000000-0000-0000-0000-000000000000'::uuid)) s (scope_id)
-    GROUP BY b.variant_id, s.scope_id;
-    ALTER TABLE stock_variant_totals ENABLE TRIGGER USER;
-
-    DELETE FROM stock_values;
-    INSERT INTO stock_values (scope_id, shard, value)
-    SELECT scope_id, counter_shard(variant_id), sum(value) FROM stock_variant_totals GROUP BY 1, 2;
-END $$;
-
+`+stockValueCounters+`
 SELECT stock_counters_rebuild();
 `)
 		},
@@ -134,4 +89,53 @@ DROP FUNCTION IF EXISTS products_min_stock_count();
 DROP TABLE stock_variant_totals;
 DROP FUNCTION stock_totals_count();
 DROP FUNCTION stock_balances_count();
+`
+
+// stockValueCounters sums the stock value per scope; 2026122909 dropped it.
+const stockValueCounters = `
+CREATE TABLE stock_values (
+    scope_id uuid     NOT NULL,
+    shard    smallint NOT NULL,
+    value    numeric  NOT NULL DEFAULT 0,
+    PRIMARY KEY (scope_id, shard)
+);
+
+-- stock_variant_totals → stock_values.
+CREATE FUNCTION stock_totals_count() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE format($q$
+    INSERT INTO stock_values AS c (scope_id, shard, value)
+    SELECT scope_id, counter_shard(variant_id), sum(sign * value) FROM (%s) d
+    GROUP BY 1, 2
+    HAVING sum(sign * value) <> 0
+    ORDER BY 1, 2
+    ON CONFLICT (scope_id, shard) DO UPDATE SET value = c.value + EXCLUDED.value
+    $q$, transition_rows(TG_OP, 'scope_id, variant_id, value'));
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_stock_variant_totals_count_ins AFTER INSERT ON stock_variant_totals
+    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
+CREATE TRIGGER trg_stock_variant_totals_count_upd AFTER UPDATE ON stock_variant_totals
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
+CREATE TRIGGER trg_stock_variant_totals_count_del AFTER DELETE ON stock_variant_totals
+    REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION stock_totals_count();
+
+-- Recount everything from stock_balances (also the backfill).
+CREATE FUNCTION stock_counters_rebuild() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    LOCK TABLE stock_balances, product_variants IN SHARE ROW EXCLUSIVE MODE;
+    ALTER TABLE stock_variant_totals DISABLE TRIGGER USER;
+    DELETE FROM stock_variant_totals;
+    INSERT INTO stock_variant_totals (variant_id, scope_id, on_hand, reserved, value)
+    SELECT b.variant_id, s.scope_id, sum(b.qty_on_hand), sum(b.qty_reserved), sum(b.qty_on_hand * b.avg_cost)
+    FROM stock_balances b
+    CROSS JOIN LATERAL (VALUES (b.warehouse_id), ('00000000-0000-0000-0000-000000000000'::uuid)) s (scope_id)
+    GROUP BY b.variant_id, s.scope_id;
+    ALTER TABLE stock_variant_totals ENABLE TRIGGER USER;
+
+    DELETE FROM stock_values;
+    INSERT INTO stock_values (scope_id, shard, value)
+    SELECT scope_id, counter_shard(variant_id), sum(value) FROM stock_variant_totals GROUP BY 1, 2;
+END $$;
 `

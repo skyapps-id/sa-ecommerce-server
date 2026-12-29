@@ -22,8 +22,10 @@ const completeBatch = 100
 // processing, shipping and delivery; the shopper or the worker completes it.
 
 func (u *Usecase) AdminList(ctx context.Context, f entity.AdminOrderFilter) (*usecase.AdminOrderList, error) {
-	if f.Status != "" && !entity.ValidOrderStatus(f.Status) {
-		return nil, invalid("status", "unknown status")
+	for _, s := range f.Statuses {
+		if !entity.ValidOrderStatus(s) {
+			return nil, invalid("status", "unknown status")
+		}
 	}
 	if !f.From.IsZero() && !f.To.IsZero() && !f.From.Before(f.To) {
 		return nil, invalid("to", "must be after from")

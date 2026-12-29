@@ -153,6 +153,11 @@ func (u *Usecase) PendingItems(ctx context.Context, provider, channelID string) 
 
 func (u *Usecase) ListSettlements(ctx context.Context, f entity.ClearingFilter) (*entity.ClearingSettlementList, error) {
 	pageOf(&f.Page, &f.Limit, 20)
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "posted or cancelled")
+		}
+	}
 	out, err := u.Repo.ListSettlements(ctx, f)
 	if err != nil {
 		return nil, internal(ctx, "failed to list payouts", err)

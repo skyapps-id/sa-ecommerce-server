@@ -5,6 +5,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
@@ -13,7 +14,7 @@ import (
 // @Produce json
 // @Param search query string false "Name contains"
 // @Param category_id query string false "Category, including its sub-categories"
-// @Param status query string false "draft, active or archived"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,active,archived) collectionFormat(csv)
 // @Param sort query string false "newest (default), price_asc, price_desc or discount"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
@@ -25,13 +26,10 @@ func (h *ProductHandler) List(c echo.Context) error {
 	filter := entity.ProductFilter{
 		Search:     c.QueryParam("search"),
 		CategoryID: c.QueryParam("category_id"),
+		Statuses:   request.CSV[entity.ProductStatus](c, "status"),
 		Sort:       entity.ProductSort(c.QueryParam("sort")),
 		Page:       page,
 		Limit:      limit,
-	}
-	if v := c.QueryParam("status"); v != "" {
-		status := entity.ProductStatus(v)
-		filter.Status = &status
 	}
 	out, err := h.uc.List(c.Request().Context(), filter)
 	if err != nil {

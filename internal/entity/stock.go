@@ -380,7 +380,8 @@ type TransferInput struct {
 
 // StockDocFilter lists one kind of stock document.
 type StockDocFilter struct {
-	Status      DocStatus
+	// Statuses keeps documents in any of these; empty keeps all.
+	Statuses    []DocStatus
 	WarehouseID string
 	// Search matches the number or the notes.
 	Search string
@@ -539,8 +540,6 @@ func (r StockRow) AvgCost() decimal.Decimal {
 type StockList struct {
 	Items   []StockRow
 	HasMore bool
-	// TotalValue is all stock in the chosen warehouses, whatever else is filtered.
-	TotalValue decimal.Decimal
 }
 
 type LedgerFilter struct {

@@ -67,6 +67,8 @@ const (
 	CashTxVoided CashTxStatus = "voided"
 )
 
+func (s CashTxStatus) Valid() bool { return s == CashTxPosted || s == CashTxVoided }
+
 type CashTransaction struct {
 	ID                string
 	ClientID          string
@@ -139,8 +141,9 @@ type CashTransactionInput struct {
 }
 
 type CashTransactionFilter struct {
-	Type       CashTxType
-	Status     CashTxStatus
+	Type CashTxType
+	// Statuses keeps transactions in any of these; empty keeps all.
+	Statuses   []CashTxStatus
 	AccountID  string
 	CategoryID string
 	Search     string
@@ -239,6 +242,8 @@ const (
 	ClearingCancelled ClearingStatus = "cancelled"
 )
 
+func (s ClearingStatus) Valid() bool { return s == ClearingPosted || s == ClearingCancelled }
+
 type ClearingSettlement struct {
 	ID              string
 	ClientID        string
@@ -276,6 +281,8 @@ type ClearingSettlementInput struct {
 }
 
 type ClearingFilter struct {
+	// Statuses keeps payouts in any of these; empty keeps all.
+	Statuses []ClearingStatus
 	Provider string
 	Page     int
 	Limit    int
@@ -351,6 +358,10 @@ const (
 	ReconciliationCompleted ReconciliationStatus = "completed"
 )
 
+func (s ReconciliationStatus) Valid() bool {
+	return s == ReconciliationDraft || s == ReconciliationCompleted
+}
+
 type BankReconciliation struct {
 	ID            string
 	Number        string
@@ -402,6 +413,8 @@ type ReconciliationAdjustInput struct {
 }
 
 type ReconciliationFilter struct {
+	// Statuses keeps reconciliations in any of these; empty keeps all.
+	Statuses  []ReconciliationStatus
 	AccountID string
 	Page      int
 	Limit     int

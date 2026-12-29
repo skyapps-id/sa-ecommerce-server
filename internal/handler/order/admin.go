@@ -59,7 +59,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 // @Summary List orders (admin)
 // @Tags Admin Orders
 // @Produce json
-// @Param status query string false "One status" Enums(PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED)
+// @Param status query []string false "Any of these statuses, comma separated; empty for all" Enums(PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED) collectionFormat(csv)
 // @Param needs_refund query bool false "Only orders waiting for a refund"
 // @Param q query string false "Order number, contact name, email, phone or tracking number"
 // @Param from query string false "Placed on or after this day (YYYY-MM-DD, WIB)"
@@ -83,7 +83,7 @@ func (a *AdminOrderHandler) List(c echo.Context) error {
 		to = to.AddDate(0, 0, 1)
 	}
 	out, err := a.h.uc.AdminList(c.Request().Context(), entity.AdminOrderFilter{
-		Status: entity.OrderStatus(c.QueryParam("status")), NeedsRefund: c.QueryParam("needs_refund") == "true",
+		Statuses: request.CSV[entity.OrderStatus](c, "status"), NeedsRefund: c.QueryParam("needs_refund") == "true",
 		Query: c.QueryParam("q"), From: from, To: to, Page: page, Limit: limit,
 	})
 	if err != nil {

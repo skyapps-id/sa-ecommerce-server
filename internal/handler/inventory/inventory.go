@@ -3,7 +3,6 @@
 package inventory
 
 import (
-	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -38,19 +37,8 @@ func date(c echo.Context, field string) (*time.Time, error) {
 	return &t, nil
 }
 
-// csv reads a comma-separated query parameter, skipping empty parts.
-func csv[T ~string](c echo.Context, field string) []T {
-	var out []T
-	for part := range strings.SplitSeq(c.QueryParam(field), ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, T(part))
-		}
-	}
-	return out
-}
-
 // @Summary Stock per variant
-// @Description Every variant with its stock summed over all warehouses, or the chosen ones. total_value is all stock in those warehouses, whatever else is filtered.
+// @Description Every variant with its stock summed over all warehouses, or the chosen ones.
 // @Tags Admin Inventory
 // @Produce json
 // @Param search query string false "Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly"
@@ -68,9 +56,9 @@ func (h *InventoryHandler) Stock(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	out, err := h.uc.Stock(c.Request().Context(), entity.StockFilter{
 		Search:       c.QueryParam("search"),
-		WarehouseIDs: csv[string](c, "warehouse_id"),
+		WarehouseIDs: request.CSV[string](c, "warehouse_id"),
 		CategoryID:   c.QueryParam("category_id"),
-		Levels:       csv[entity.StockLevel](c, "level"),
+		Levels:       request.CSV[entity.StockLevel](c, "level"),
 		Expiring:     c.QueryParam("expiring") == "true",
 		Sort:         entity.StockSort(c.QueryParam("sort")),
 		Page:         page,

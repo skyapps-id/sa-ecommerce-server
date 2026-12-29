@@ -18,6 +18,11 @@ import (
 
 func (u *Usecase) ListReconciliations(ctx context.Context, f entity.ReconciliationFilter) (*entity.BankReconciliationList, error) {
 	pageOf(&f.Page, &f.Limit, 20)
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "draft or completed")
+		}
+	}
 	if f.AccountID != "" && !validID(f.AccountID) {
 		return nil, invalid("cash_account_id", "unknown account")
 	}

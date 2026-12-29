@@ -73,9 +73,9 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 	if f.PublicOnly {
 		where = append(where, "p.status = 'active'", "c.is_active", "agg.price_min IS NOT NULL")
 	}
-	if f.Status != nil {
-		where = append(where, "p.status = ?")
-		args = append(args, string(*f.Status))
+	if len(f.Statuses) > 0 {
+		where = append(where, "p.status IN ?")
+		args = append(args, f.Statuses)
 	}
 	if f.Search != "" {
 		cond, a := model.AnyName("p.", "%"+escapeLike(f.Search)+"%")

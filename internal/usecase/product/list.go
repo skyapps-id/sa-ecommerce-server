@@ -15,8 +15,10 @@ func (u *Usecase) List(ctx context.Context, filter entity.ProductFilter) (*entit
 	if filter.CategoryID != "" && !validID(filter.CategoryID) {
 		return nil, invalid("category_id", "must be a uuid")
 	}
-	if filter.Status != nil && !filter.Status.Valid() {
-		return nil, invalid("status", "must be draft, active or archived")
+	for _, s := range filter.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "must be draft, active or archived")
+		}
 	}
 	filter.PublicOnly = false
 	return u.list(ctx, filter)
@@ -24,7 +26,7 @@ func (u *Usecase) List(ctx context.Context, filter entity.ProductFilter) (*entit
 
 func (u *Usecase) PublicList(ctx context.Context, categorySlug string, filter entity.ProductFilter) (*entity.ProductListResult, error) {
 	filter.PublicOnly = true
-	filter.Status = nil
+	filter.Statuses = nil
 	filter.CategoryID = ""
 	if categorySlug != "" {
 		c, err := u.categories.FindBySlug(ctx, categorySlug)

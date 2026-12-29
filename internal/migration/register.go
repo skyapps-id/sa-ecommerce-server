@@ -21,4 +21,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(reportIndexesMigration())
 	m.Register(reportTableIndexesMigration())
 	m.Register(stockValuesMigration())
+	m.Register(dropStockValuesMigration())
 }

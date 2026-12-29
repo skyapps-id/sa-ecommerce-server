@@ -20,16 +20,18 @@ import (
 
 func (u *Usecase) ListPurchases(ctx context.Context, f entity.PurchaseFilter) (*entity.PurchaseList, error) {
 	pageOf(&f.Page, &f.Limit)
-	if f.Status != "" && !f.Status.Valid() {
-		return nil, invalid("status", "draft, posted, cancelled or voided")
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "draft, posted, cancelled or voided")
+		}
 	}
 	if f.SupplierID != "" && !validID(f.SupplierID) {
 		return nil, invalid("supplier_id", "unknown supplier")
 	}
-	switch f.PayStatus {
-	case "", entity.PayUnpaid, entity.PayPartial, entity.PayPaid:
-	default:
-		return nil, invalid("pay_status", "unpaid, partial or paid")
+	for _, s := range f.PayStatuses {
+		if !s.Valid() {
+			return nil, invalid("pay_status", "unpaid, partial or paid")
+		}
 	}
 	f.Search = strings.TrimSpace(f.Search)
 	out, err := u.Repo.ListPurchases(ctx, f)

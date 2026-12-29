@@ -236,7 +236,7 @@ Nomor nota supplier yang sama bukan error. Peringatannya dikirim sebagai `warnin
 
 Menu **Pembelian**:
 - **Pembelian**:
-  - daftar dengan filter supplier, status, dan status bayar;
+  - daftar dengan filter supplier, status, dan status bayar (keduanya boleh beberapa: `status=draft,posted`);
   - form dengan tabel baris (cari varian, satuan, qty, bonus, harga, diskon, PPN, batch);
   - ringkasan total di samping.
 - **Retur Pembelian**.

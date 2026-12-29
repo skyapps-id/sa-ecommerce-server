@@ -192,9 +192,9 @@ func (h *PurchasingHandler) DeleteSupplier(c echo.Context) error {
 // @Summary Purchases
 // @Tags Admin Purchasing
 // @Produce json
-// @Param status query string false "draft, posted, cancelled or voided"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled,voided) collectionFormat(csv)
 // @Param supplier_id query string false "Supplier"
-// @Param pay_status query string false "unpaid, partial or paid"
+// @Param pay_status query []string false "Any of these, comma separated; empty for all" Enums(unpaid,partial,paid) collectionFormat(csv)
 // @Param open query bool false "Posted purchases still owed, oldest due first"
 // @Param search query string false "Number, supplier invoice, supplier or notes"
 // @Param page query int false "Page (default 1)"
@@ -205,8 +205,8 @@ func (h *PurchasingHandler) DeleteSupplier(c echo.Context) error {
 func (h *PurchasingHandler) ListPurchases(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	out, err := h.uc.ListPurchases(c.Request().Context(), entity.PurchaseFilter{
-		Status: entity.PurchaseStatus(c.QueryParam("status")), SupplierID: c.QueryParam("supplier_id"),
-		PayStatus: entity.PayStatus(c.QueryParam("pay_status")), Open: c.QueryParam("open") == "true",
+		Statuses: request.CSV[entity.PurchaseStatus](c, "status"), SupplierID: c.QueryParam("supplier_id"),
+		PayStatuses: request.CSV[entity.PayStatus](c, "pay_status"), Open: c.QueryParam("open") == "true",
 		Search: c.QueryParam("search"), Page: page, Limit: limit})
 	if err != nil {
 		return err
@@ -387,6 +387,7 @@ func (h *PurchasingHandler) Payables(c echo.Context) error {
 // @Summary Supplier payments
 // @Tags Admin Purchasing
 // @Produce json
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(posted,voided) collectionFormat(csv)
 // @Param supplier_id query string false "Supplier"
 // @Param search query string false "Number, reference or supplier"
 // @Param page query int false "Page (default 1)"
@@ -396,6 +397,7 @@ func (h *PurchasingHandler) Payables(c echo.Context) error {
 func (h *PurchasingHandler) ListPayments(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	out, err := h.uc.ListPayments(c.Request().Context(), entity.SupplierPaymentFilter{
+		Statuses:   request.CSV[entity.PaymentStatus](c, "status"),
 		SupplierID: c.QueryParam("supplier_id"), Search: c.QueryParam("search"), Page: page, Limit: limit})
 	if err != nil {
 		return err
@@ -473,7 +475,7 @@ func (h *PurchasingHandler) VoidPayment(c echo.Context) error {
 // @Summary Purchase returns
 // @Tags Admin Purchasing
 // @Produce json
-// @Param status query string false "draft, posted or cancelled"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled) collectionFormat(csv)
 // @Param warehouse_id query string false "Warehouse"
 // @Param search query string false "Number, supplier or notes"
 // @Param page query int false "Page (default 1)"
@@ -483,7 +485,7 @@ func (h *PurchasingHandler) VoidPayment(c echo.Context) error {
 func (h *PurchasingHandler) ListReturns(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	out, err := h.uc.ListReturns(c.Request().Context(), entity.StockDocFilter{
-		Status: entity.DocStatus(c.QueryParam("status")), WarehouseID: c.QueryParam("warehouse_id"),
+		Statuses: request.CSV[entity.DocStatus](c, "status"), WarehouseID: c.QueryParam("warehouse_id"),
 		Search: c.QueryParam("search"), Page: page, Limit: limit})
 	if err != nil {
 		return err

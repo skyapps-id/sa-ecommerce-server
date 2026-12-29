@@ -114,6 +114,9 @@ func settlements(db *gorm.DB) *gorm.DB {
 
 func (r *Repository) ListSettlements(ctx context.Context, f entity.ClearingFilter) (*entity.ClearingSettlementList, error) {
 	q := settlements(r.db.WithContext(ctx))
+	if len(f.Statuses) > 0 {
+		q = q.Where("s.status IN ?", f.Statuses)
+	}
 	if f.Provider != "" {
 		q = q.Where("s.provider = ?", f.Provider)
 	}

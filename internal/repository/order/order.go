@@ -277,8 +277,8 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	var rows []model.Order
 	db := r.db.WithContext(ctx)
 	q := db.Model(&model.Order{})
-	if f.Status != "" {
-		q = q.Where("status = ?", string(f.Status))
+	if len(f.Statuses) > 0 {
+		q = q.Where("status IN ?", f.Statuses)
 	}
 	if f.NeedsRefund {
 		q = q.Where("needs_refund")

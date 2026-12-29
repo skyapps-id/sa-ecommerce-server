@@ -90,8 +90,7 @@ WITH s AS (
     %WHERE%
 )`
 
-// allScope is the stock_variant_totals / stock_values scope that sums every
-// warehouse.
+// allScope is the stock_variant_totals scope that sums every warehouse.
 const allScope = "00000000-0000-0000-0000-000000000000"
 
 // levelSQL says which rows of s are on each level. Levels overlap (an item can
@@ -157,12 +156,6 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 		with = strings.Replace(with, "%WHERE%", "", 1)
 	}
 
-	var total decimal.Decimal
-	if err := r.db.WithContext(ctx).Raw("SELECT round(COALESCE(sum(value), 0), 2) FROM stock_values WHERE scope_id IN ?", scopes).
-		Scan(&total).Error; err != nil {
-		return nil, err
-	}
-
 	query, qargs := with+"\nSELECT * FROM s", append([]any{}, args...)
 	var cond []string
 	if len(f.Levels) > 0 {
@@ -198,7 +191,7 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 	if err := r.db.WithContext(ctx).Raw(query, qargs...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &entity.StockList{TotalValue: total, HasMore: len(rows) > f.Limit}
+	out := &entity.StockList{HasMore: len(rows) > f.Limit}
 	if out.HasMore {
 		rows = rows[:f.Limit]
 	}

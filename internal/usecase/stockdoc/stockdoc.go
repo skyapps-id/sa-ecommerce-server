@@ -92,8 +92,10 @@ func notes(s string) (string, error) {
 }
 
 func paging(f *entity.StockDocFilter) error {
-	if f.Status != "" && !f.Status.Valid() {
-		return invalid("status", "draft, posted or cancelled")
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return invalid("status", "draft, posted or cancelled")
+		}
 	}
 	if f.WarehouseID != "" && !validID(f.WarehouseID) {
 		return invalid("warehouse_id", "unknown warehouse")

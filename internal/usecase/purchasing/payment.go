@@ -36,6 +36,11 @@ func (u *Usecase) Payables(ctx context.Context) ([]entity.Payable, entity.Payabl
 
 func (u *Usecase) ListPayments(ctx context.Context, f entity.SupplierPaymentFilter) (*entity.SupplierPaymentList, error) {
 	pageOf(&f.Page, &f.Limit)
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "posted or voided")
+		}
+	}
 	if f.SupplierID != "" && !validID(f.SupplierID) {
 		return nil, invalid("supplier_id", "unknown supplier")
 	}

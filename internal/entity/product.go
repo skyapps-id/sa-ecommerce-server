@@ -133,7 +133,8 @@ type ProductFilter struct {
 	Search string
 	// CategoryID includes products of its sub-categories.
 	CategoryID string
-	Status     *ProductStatus
+	// Statuses keeps products in any of these; empty keeps all.
+	Statuses []ProductStatus
 	// PublicOnly keeps products the storefront may show.
 	PublicOnly bool
 	// OnSale keeps products whose cheapest active variant has a compare-at price above its price.

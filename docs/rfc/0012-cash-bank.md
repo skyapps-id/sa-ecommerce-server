@@ -241,7 +241,7 @@ Kode error baru:
 
 Menu **Kas & Bank**:
 - **Akun**: saldo semua akun, tambah/ubah/nonaktifkan, dan buku kas per akun dengan saldo berjalan.
-- **Transaksi Kas**: daftar dengan filter jenis/akun/status. Tombol **Catat** per jenis; modal, prive, dan penyesuaian saldo hanya untuk pemilik.
+- **Transaksi Kas**: daftar dengan filter jenis/akun/status (status boleh beberapa; begitu juga pembayaran supplier, pencairan, dan rekonsiliasi). Tombol **Catat** per jenis; modal, prive, dan penyesuaian saldo hanya untuk pemilik.
 - **Pencairan**: outstanding per kanal → pilih item per tanggal → posting, beserta riwayatnya.
 - **Rekonsiliasi Bank**.
 - **Kategori Biaya**.

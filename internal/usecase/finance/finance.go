@@ -195,8 +195,10 @@ func (u *Usecase) ListTransactions(ctx context.Context, f entity.CashTransaction
 	if f.Type != "" && !f.Type.Valid() {
 		return nil, invalid("type", "unknown type")
 	}
-	if f.Status != "" && f.Status != entity.CashTxPosted && f.Status != entity.CashTxVoided {
-		return nil, invalid("status", "posted or voided")
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "posted or voided")
+		}
 	}
 	if f.AccountID != "" && !validID(f.AccountID) {
 		return nil, invalid("cash_account_id", "unknown account")

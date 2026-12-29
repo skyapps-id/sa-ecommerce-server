@@ -93,8 +93,6 @@ type StockRowResponse struct {
 
 type StockListResponse struct {
 	List []StockRowResponse `json:"list"`
-	// TotalValue is all stock in the chosen warehouses, whatever else is filtered.
-	TotalValue string `json:"total_value" example:"12500000"`
 	// ExpiryWarningDays is how far ahead the expiring filter looks.
 	ExpiryWarningDays int                            `json:"expiry_warning_days"`
 	Pagination        response.HasMorePaginationMeta `json:"pagination"`
@@ -103,7 +101,6 @@ type StockListResponse struct {
 func ToStockListResponse(r *entity.StockList, page, limit int) StockListResponse {
 	out := StockListResponse{
 		List:              make([]StockRowResponse, len(r.Items)),
-		TotalValue:        money.String(r.TotalValue),
 		ExpiryWarningDays: entity.ExpiryWarningDays,
 		Pagination:        response.NewHasMorePaginationMeta(page, limit, r.HasMore),
 	}

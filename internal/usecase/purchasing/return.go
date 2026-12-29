@@ -20,8 +20,10 @@ import (
 
 func (u *Usecase) ListReturns(ctx context.Context, f entity.StockDocFilter) (*entity.PurchaseReturnList, error) {
 	pageOf(&f.Page, &f.Limit)
-	if f.Status != "" && !f.Status.Valid() {
-		return nil, invalid("status", "draft, posted or cancelled")
+	for _, s := range f.Statuses {
+		if !s.Valid() {
+			return nil, invalid("status", "draft, posted or cancelled")
+		}
 	}
 	if f.WarehouseID != "" && !validID(f.WarehouseID) {
 		return nil, invalid("warehouse_id", "unknown warehouse")

@@ -1,6 +1,8 @@
 package request
 
 import (
+	"strings"
+
 	"github.com/labstack/echo/v4"
 
 	"sa-ecommerce/server/internal/pkg/apperror"
@@ -17,4 +19,16 @@ func Bind(c echo.Context, req any) error {
 			WithDetails(pkgValidator.FormatErrors(err))
 	}
 	return nil
+}
+
+// CSV reads a list query parameter: ?field=a,b. Blank parts are dropped, so an
+// empty or missing parameter is an empty list.
+func CSV[T ~string](c echo.Context, field string) []T {
+	var out []T
+	for part := range strings.SplitSeq(c.QueryParam(field), ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, T(part))
+		}
+	}
+	return out
 }

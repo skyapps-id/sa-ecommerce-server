@@ -27,7 +27,7 @@ func actor(c echo.Context) string { return middleware.AdminFrom(c).Subject.ID }
 
 func filter(c echo.Context) (entity.StockDocFilter, int, int) {
 	page, limit := response.ParsePagination(c)
-	return entity.StockDocFilter{Status: entity.DocStatus(c.QueryParam("status")),
+	return entity.StockDocFilter{Statuses: request.CSV[entity.DocStatus](c, "status"),
 		WarehouseID: c.QueryParam("warehouse_id"), Search: c.QueryParam("search"), Page: page, Limit: limit}, page, limit
 }
 
@@ -36,7 +36,7 @@ func filter(c echo.Context) (entity.StockDocFilter, int, int) {
 // @Summary Stock adjustments
 // @Tags Admin Stock Documents
 // @Produce json
-// @Param status query string false "draft, posted or cancelled"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled) collectionFormat(csv)
 // @Param warehouse_id query string false "Warehouse"
 // @Param search query string false "Number or notes"
 // @Param page query int false "Page (default 1)"
@@ -193,7 +193,7 @@ func (h *StockDocHandler) QuickAdjust(c echo.Context) error {
 // @Summary Stock counts
 // @Tags Admin Stock Documents
 // @Produce json
-// @Param status query string false "draft, posted or cancelled"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled) collectionFormat(csv)
 // @Param warehouse_id query string false "Warehouse"
 // @Param search query string false "Number or notes"
 // @Param page query int false "Page (default 1)"
@@ -349,7 +349,7 @@ func (h *StockDocHandler) DeleteOpname(c echo.Context) error {
 // @Summary Stock transfers
 // @Tags Admin Stock Documents
 // @Produce json
-// @Param status query string false "draft, posted or cancelled"
+// @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled) collectionFormat(csv)
 // @Param warehouse_id query string false "Source or destination warehouse"
 // @Param search query string false "Number or notes"
 // @Param page query int false "Page (default 1)"

@@ -119,8 +119,8 @@ func (r *Repository) ListTransactions(ctx context.Context, f entity.CashTransact
 	if f.Type != "" {
 		q = q.Where("t.type = ?", f.Type)
 	}
-	if f.Status != "" {
-		q = q.Where("t.status = ?", f.Status)
+	if len(f.Statuses) > 0 {
+		q = q.Where("t.status IN ?", f.Statuses)
 	}
 	if f.AccountID != "" {
 		q = q.Where("(t.cash_account_id = ? OR t.to_cash_account_id = ?)", f.AccountID, f.AccountID)

@@ -3882,11 +3882,6 @@ definitions:
         type: array
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
-      total_value:
-        description: TotalValue is all stock in the chosen warehouses, whatever else
-          is filtered.
-        example: "12500000"
-        type: string
     type: object
   StockRowResponse:
     properties:
@@ -5061,6 +5056,16 @@ paths:
         in: query
         name: cash_account_id
         type: string
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - draft
+          - completed
+          type: string
+        name: status
+        type: array
       - description: Page (default 1)
         in: query
         name: page
@@ -5768,13 +5773,16 @@ paths:
         in: query
         name: type
         type: string
-      - description: Status
-        enum:
-        - posted
-        - voided
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - posted
+          - voided
+          type: string
         name: status
-        type: string
+        type: array
       - description: Account, on either side of a transfer
         in: query
         name: cash_account_id
@@ -6114,6 +6122,16 @@ paths:
         in: query
         name: provider
         type: string
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - posted
+          - cancelled
+          type: string
+        name: status
+        type: array
       - description: Page (default 1)
         in: query
         name: page
@@ -6553,19 +6571,22 @@ paths:
   /v1/admin/orders:
     get:
       parameters:
-      - description: One status
-        enum:
-        - PENDING_PAYMENT
-        - PAID
-        - PROCESSING
-        - SHIPPED
-        - DELIVERED
-        - COMPLETED
-        - EXPIRED
-        - CANCELLED
+      - collectionFormat: csv
+        description: Any of these statuses, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - PENDING_PAYMENT
+          - PAID
+          - PROCESSING
+          - SHIPPED
+          - DELIVERED
+          - COMPLETED
+          - EXPIRED
+          - CANCELLED
+          type: string
         name: status
-        type: string
+        type: array
       - description: Only orders waiting for a refund
         in: query
         name: needs_refund
@@ -6971,10 +6992,17 @@ paths:
         in: query
         name: category_id
         type: string
-      - description: draft, active or archived
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - active
+          - archived
+          type: string
         name: status
-        type: string
+        type: array
       - description: newest (default), price_asc, price_desc or discount
         in: query
         name: sort
@@ -7146,10 +7174,17 @@ paths:
   /v1/admin/purchase-returns:
     get:
       parameters:
-      - description: draft, posted or cancelled
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          type: string
         name: status
-        type: string
+        type: array
       - description: Warehouse
         in: query
         name: warehouse_id
@@ -7375,18 +7410,33 @@ paths:
   /v1/admin/purchases:
     get:
       parameters:
-      - description: draft, posted, cancelled or voided
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          - voided
+          type: string
         name: status
-        type: string
+        type: array
       - description: Supplier
         in: query
         name: supplier_id
         type: string
-      - description: unpaid, partial or paid
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - unpaid
+          - partial
+          - paid
+          type: string
         name: pay_status
-        type: string
+        type: array
       - description: Posted purchases still owed, oldest due first
         in: query
         name: open
@@ -8121,8 +8171,7 @@ paths:
   /v1/admin/stock:
     get:
       description: Every variant with its stock summed over all warehouses, or the
-        chosen ones. total_value is all stock in those warehouses, whatever else is
-        filtered.
+        chosen ones.
       parameters:
       - description: Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly
         in: query
@@ -8190,10 +8239,17 @@ paths:
   /v1/admin/stock-adjustments:
     get:
       parameters:
-      - description: draft, posted or cancelled
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          type: string
         name: status
-        type: string
+        type: array
       - description: Warehouse
         in: query
         name: warehouse_id
@@ -8478,10 +8534,17 @@ paths:
   /v1/admin/stock-opnames:
     get:
       parameters:
-      - description: draft, posted or cancelled
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          type: string
         name: status
-        type: string
+        type: array
       - description: Warehouse
         in: query
         name: warehouse_id
@@ -8749,10 +8812,17 @@ paths:
   /v1/admin/stock-transfers:
     get:
       parameters:
-      - description: draft, posted or cancelled
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
         in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          type: string
         name: status
-        type: string
+        type: array
       - description: Source or destination warehouse
         in: query
         name: warehouse_id
@@ -8977,6 +9047,16 @@ paths:
   /v1/admin/supplier-payments:
     get:
       parameters:
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - posted
+          - voided
+          type: string
+        name: status
+        type: array
       - description: Supplier
         in: query
         name: supplier_id

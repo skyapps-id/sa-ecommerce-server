@@ -677,6 +677,20 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "completed"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page (default 1)",
                         "name": "page",
@@ -1837,12 +1851,16 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "enum": [
-                            "posted",
-                            "voided"
-                        ],
-                        "type": "string",
-                        "description": "Status",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "posted",
+                                "voided"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -2399,6 +2417,20 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Gateway",
                         "name": "provider",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "posted",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
                         "in": "query"
                     },
                     {
@@ -3127,18 +3159,22 @@ const docTemplate = `{
                 "summary": "List orders (admin)",
                 "parameters": [
                     {
-                        "enum": [
-                            "PENDING_PAYMENT",
-                            "PAID",
-                            "PROCESSING",
-                            "SHIPPED",
-                            "DELIVERED",
-                            "COMPLETED",
-                            "EXPIRED",
-                            "CANCELLED"
-                        ],
-                        "type": "string",
-                        "description": "One status",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "PENDING_PAYMENT",
+                                "PAID",
+                                "PROCESSING",
+                                "SHIPPED",
+                                "DELIVERED",
+                                "COMPLETED",
+                                "EXPIRED",
+                                "CANCELLED"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these statuses, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -3797,8 +3833,17 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "draft, active or archived",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "active",
+                                "archived"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -4082,8 +4127,17 @@ const docTemplate = `{
                 "summary": "Purchase returns",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "draft, posted or cancelled",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -4457,8 +4511,18 @@ const docTemplate = `{
                 "summary": "Purchases",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "draft, posted, cancelled or voided",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled",
+                                "voided"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -4469,8 +4533,17 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "unpaid, partial or paid",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "unpaid",
+                                "partial",
+                                "paid"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "pay_status",
                         "in": "query"
                     },
@@ -5664,7 +5737,7 @@ const docTemplate = `{
         },
         "/v1/admin/stock": {
             "get": {
-                "description": "Every variant with its stock summed over all warehouses, or the chosen ones. total_value is all stock in those warehouses, whatever else is filtered.",
+                "description": "Every variant with its stock summed over all warehouses, or the chosen ones.",
                 "produces": [
                     "application/json"
                 ],
@@ -5774,8 +5847,17 @@ const docTemplate = `{
                 "summary": "Stock adjustments",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "draft, posted or cancelled",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -6238,8 +6320,17 @@ const docTemplate = `{
                 "summary": "Stock counts",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "draft, posted or cancelled",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -6678,8 +6769,17 @@ const docTemplate = `{
                 "summary": "Stock transfers",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "draft, posted or cancelled",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
                         "name": "status",
                         "in": "query"
                     },
@@ -7052,6 +7152,20 @@ const docTemplate = `{
                 ],
                 "summary": "Supplier payments",
                 "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "posted",
+                                "voided"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
                     {
                         "type": "string",
                         "description": "Supplier",
@@ -15149,11 +15263,6 @@ const docTemplate = `{
                 },
                 "pagination": {
                     "$ref": "#/definitions/HasMorePaginationMeta"
-                },
-                "total_value": {
-                    "description": "TotalValue is all stock in the chosen warehouses, whatever else is filtered.",
-                    "type": "string",
-                    "example": "12500000"
                 }
             }
         },

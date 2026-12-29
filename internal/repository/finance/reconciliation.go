@@ -22,6 +22,9 @@ func reconciliations(db *gorm.DB) *gorm.DB {
 
 func (r *Repository) ListReconciliations(ctx context.Context, f entity.ReconciliationFilter) (*entity.BankReconciliationList, error) {
 	q := reconciliations(r.db.WithContext(ctx))
+	if len(f.Statuses) > 0 {
+		q = q.Where("r.status IN ?", f.Statuses)
+	}
 	if f.AccountID != "" {
 		q = q.Where("r.cash_account_id = ?", f.AccountID)
 	}

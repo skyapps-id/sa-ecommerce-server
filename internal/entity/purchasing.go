@@ -106,6 +106,8 @@ const (
 	PayPaid    PayStatus = "paid"
 )
 
+func (s PayStatus) Valid() bool { return s == PayUnpaid || s == PayPartial || s == PayPaid }
+
 func PayStatusOf(total, paid decimal.Decimal) PayStatus {
 	switch {
 	case paid.GreaterThanOrEqual(total):
@@ -241,9 +243,10 @@ type PurchaseInput struct {
 }
 
 type PurchaseFilter struct {
-	Status     PurchaseStatus
-	SupplierID string
-	PayStatus  PayStatus
+	// Statuses and PayStatuses keep purchases in any of these; empty keeps all.
+	Statuses    []PurchaseStatus
+	PayStatuses []PayStatus
+	SupplierID  string
 	// Open lists posted purchases still owed, oldest due first.
 	Open   bool
 	Search string
@@ -295,6 +298,8 @@ const (
 	PaymentVoided PaymentStatus = "voided"
 )
 
+func (s PaymentStatus) Valid() bool { return s == PaymentPosted || s == PaymentVoided }
+
 type PaymentAllocation struct {
 	PurchaseID string
 	Number     string
@@ -342,6 +347,8 @@ type SupplierPaymentInput struct {
 }
 
 type SupplierPaymentFilter struct {
+	// Statuses keeps payments in any of these; empty keeps all.
+	Statuses   []PaymentStatus
 	SupplierID string
 	Search     string
 	Page       int
