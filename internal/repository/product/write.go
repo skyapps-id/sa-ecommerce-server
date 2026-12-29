@@ -27,11 +27,16 @@ func (r *Repository) SlugTaken(ctx context.Context, tx *gorm.DB, slug, exceptID 
 
 func (r *Repository) Create(ctx context.Context, tx *gorm.DB, p *entity.Product) error {
 	p.ID = utils.NewID()
-	return tx.WithContext(ctx).Create(model.ToProductModel(p)).Error
+	db := tx.WithContext(ctx)
+	if err := db.Create(model.ToProductModel(p)).Error; err != nil {
+		return err
+	}
+	return replaceSpecs(db, p.ID, p.Specs)
 }
 
 func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product) error {
-	return tx.WithContext(ctx).
+	db := tx.WithContext(ctx)
+	if err := db.
 		Model(&model.Product{}).
 		Where("id = ?", p.ID).
 		Updates(map[string]any{
@@ -46,7 +51,10 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 			"is_lot_tracked": p.IsLotTracked,
 			"min_stock_qty":  p.MinStockQty,
 			"updated_at":     clock.Now(),
-		}).Error
+		}).Error; err != nil {
+		return err
+	}
+	return replaceSpecs(db, p.ID, p.Specs)
 }
 
 func (r *Repository) Delete(ctx context.Context, tx *gorm.DB, id string) error {

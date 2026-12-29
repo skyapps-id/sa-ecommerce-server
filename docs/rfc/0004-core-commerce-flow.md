@@ -75,6 +75,14 @@ product_variants
 
 product_images
   id, product_id FK (CASCADE), variant_id FK NULL, object_key, url, alt, sort_order, created_at
+
+product_specs       -- mis. RAM: 8 GB
+  product_id FK (CASCADE), sort_order, name, value, translations jsonb
+  PK (product_id, sort_order)
+
+category_specs      -- baris yang ditawarkan form produk, tanpa isi
+  category_id FK (CASCADE), sort_order, name, translations jsonb
+  PK (category_id, sort_order)
 ```
 
 ### Aturan
@@ -84,6 +92,17 @@ product_images
 - Stok tersedia dihitung sebagai `stock_on_hand - stock_reserved`. Front hanya menampilkan "tersedia/habis/sisa sedikit", bukan angka pasti.
 - Produk yang pernah dipesan tidak boleh dihapus, hanya di-`archived`. Histori pesanan memakai snapshot (lihat bagian 4).
 - Gambar disimpan di object storage S3-compatible. Server menerima upload multipart, memvalidasi tipe (JPEG/PNG/WebP) dan ukuran (maks 5 MB), lalu menyimpan `object_key`.
+
+### Spesifikasi produk
+
+Ditambahkan 2026-12-30, untuk barang seperti handphone yang perlu data teknis selain deskripsi.
+
+- Spesifikasi adalah daftar nama dan isi, maksimal 50 baris. Nama maksimal 60 karakter dan tidak boleh sama dalam satu produk, isi maksimal 500 karakter. Urutannya mengikuti form.
+- Teks bahasa lain boleh kosong per kolom; yang kosong memakai teks bahasa Indonesia, karena "8 GB" tidak perlu diterjemahkan.
+- Kategori bisa punya baris bawaan. Form produk menampilkannya saat kategori dipilih. Kategori tanpa baris memakai milik induk terdekat yang punya. Baris ini hanya bantuan mengisi: mengubahnya tidak mengubah produk yang sudah ada, dan baris yang isinya kosong tidak disimpan.
+- Yang membedakan harga atau stok (warna, memori) tetap memakai opsi varian, bukan spesifikasi.
+- Tampil di halaman produk, di JSON-LD sebagai `additionalProperty`, dan ikut disimpan di snapshot pesanan.
+- Belum ada: filter produk menurut spesifikasi dan perbandingan produk.
 
 ## 2. Stok
 
@@ -184,7 +203,7 @@ order_item_snapshots
   order_item_id PK, snapshot_id FK, options jsonb, compare_at_price
 ```
 
-- `content` berisi nama, slug, deskripsi, nama opsi, terjemahan, kategori, dan semua gambar. Harga, label varian, SKU, dan berat tetap di `order_items`.
+- `content` berisi nama, slug, deskripsi, nama opsi, spesifikasi, terjemahan, kategori, dan semua gambar. Harga, label varian, SKU, dan berat tetap di `order_items`.
 - Disimpan di transaksi yang membuat pesanan. Pesanan dari produk yang tidak berubah memakai baris yang sama, jadi deskripsi tidak disalin per pesanan. Baris baru muncul hanya kalau produknya berubah.
 - View `product_contents` menyusun isinya, dipakai saat checkout dan oleh migrasi.
 - Gambar disimpan sebagai URL. File upload tidak pernah dihapus atau ditimpa; kalau nanti ada pembersihan file, URL di snapshot harus dikecualikan.

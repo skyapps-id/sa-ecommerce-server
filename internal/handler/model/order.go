@@ -332,6 +332,7 @@ type OrderedItemResponse struct {
 	Images         []ProductImageResponse `json:"images"`
 	VariantLabel   string                 `json:"variant_label"`
 	Options        []OrderedItemOption    `json:"options"`
+	Specs          []SpecResponse         `json:"specs"`
 	SKU            string                 `json:"sku"`
 	WeightGram     int                    `json:"weight_gram"`
 	Price          string                 `json:"price" example:"75000"`
@@ -346,13 +347,14 @@ type OrderedItemResponse struct {
 func ToOrderedItemResponse(in *usecase.OrderedItem, loc string) OrderedItemResponse {
 	it := in.Item
 	out := OrderedItemResponse{OrderNo: in.Order.OrderNo, OrderedAt: in.Order.CreatedAt, Name: it.ProductName,
-		Images: []ProductImageResponse{}, VariantLabel: it.VariantLabel, Options: []OrderedItemOption{}, SKU: it.SKU,
+		Images: []ProductImageResponse{}, VariantLabel: it.VariantLabel, Options: []OrderedItemOption{}, Specs: []SpecResponse{}, SKU: it.SKU,
 		WeightGram: it.WeightGram, Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
 	if s := in.Snapshot; s != nil {
 		p := s.Product.Localized(loc)
 		out.IsComplete = true
 		out.Name, out.Description, out.Category = p.Name, p.Description, p.Category.Name
 		out.Images = toImages(p.Images)
+		out.Specs = toSpecs(p.Specs)
 		out.CompareAtPrice = money.StringPtr(s.CompareAtPrice)
 		for _, name := range p.OptionNames {
 			if v := p.Variants[0].Options[name]; v != "" {

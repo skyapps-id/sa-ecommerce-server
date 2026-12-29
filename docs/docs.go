@@ -12029,6 +12029,13 @@ const docTemplate = `{
                 "sort_order": {
                     "type": "integer"
                 },
+                "specs": {
+                    "description": "Specs are the specification rows to fill in for its products.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CategorySpecRequest"
+                    }
+                },
                 "translations": {
                     "description": "Translations by language other than id, e.g. {\"en\": {...}}; an empty\nname removes the translation.",
                     "type": "object",
@@ -12062,6 +12069,13 @@ const docTemplate = `{
                 "sort_order": {
                     "type": "integer"
                 },
+                "specs": {
+                    "description": "Specs is empty for a category that uses its parent's.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CategorySpecResponse"
+                    }
+                },
                 "translations": {
                     "description": "Translations always has an object; missing languages fall back to id.",
                     "type": "object",
@@ -12071,6 +12085,35 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "CategorySpecRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Baterai"
+                },
+                "translations": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/SpecNameRequest"
+                    }
+                }
+            }
+        },
+        "CategorySpecResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "translations": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/SpecNameResponse"
+                    }
                 }
             }
         },
@@ -13854,6 +13897,12 @@ const docTemplate = `{
                 "sku": {
                     "type": "string"
                 },
+                "specs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SpecResponse"
+                    }
+                },
                 "variant_label": {
                     "type": "string"
                 },
@@ -14344,6 +14393,13 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 160
                 },
+                "specs": {
+                    "description": "Specs are shown in this order, at most 50; names must differ.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ProductSpecRequest"
+                    }
+                },
                 "status": {
                     "description": "Status defaults to draft.",
                     "type": "string",
@@ -14423,6 +14479,12 @@ const docTemplate = `{
                 "slug": {
                     "type": "string"
                 },
+                "specs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ProductSpecResponse"
+                    }
+                },
                 "status": {
                     "type": "string",
                     "enum": [
@@ -14446,6 +14508,43 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/ProductVariantResponse"
                     }
+                }
+            }
+        },
+        "ProductSpecRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Baterai"
+                },
+                "translations": {
+                    "description": "Translations by language other than id; an empty text shows the id one.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/SpecTextRequest"
+                    }
+                },
+                "value": {
+                    "type": "string",
+                    "example": "5000 mAh"
+                }
+            }
+        },
+        "ProductSpecResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "translations": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/SpecTextResponse"
+                    }
+                },
+                "value": {
+                    "type": "string"
                 }
             }
         },
@@ -15022,6 +15121,12 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
+                    }
+                },
+                "specs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SpecResponse"
                     }
                 },
                 "updated_at": {
@@ -16488,6 +16593,59 @@ const docTemplate = `{
                 },
                 "store_courier": {
                     "$ref": "#/definitions/StoreCourierResponse"
+                }
+            }
+        },
+        "SpecNameRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Battery"
+                }
+            }
+        },
+        "SpecNameResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "SpecResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Baterai"
+                },
+                "value": {
+                    "type": "string",
+                    "example": "5000 mAh"
+                }
+            }
+        },
+        "SpecTextRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "example": "Battery"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "SpecTextResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
                 }
             }
         },

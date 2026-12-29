@@ -6,6 +6,7 @@ type category struct {
 	name, en string
 	parent   string // name of a category listed earlier
 	sort     int
+	specs    [][]string // name, English name
 }
 
 type product struct {
@@ -23,6 +24,7 @@ type product struct {
 	stock        []int      // per variant, repeated when shorter
 	image        string     // folder on the demo CDN
 	photos       int
+	specs        [][]string // name, English name, value, English value when it differs
 }
 
 var (
@@ -50,6 +52,13 @@ var categories = []category{
 	{name: "Dekorasi Rumah", en: "Home Decor", parent: "Rumah & Dapur", sort: 1},
 	{name: "Peralatan Dapur", en: "Kitchenware", parent: "Rumah & Dapur", sort: 2},
 	{name: "Olahraga", en: "Sports", sort: 6},
+	{name: "Elektronik", en: "Electronics", sort: 7},
+	{name: "Handphone", en: "Mobile Phones", parent: "Elektronik", sort: 1, specs: [][]string{
+		{"Merek", "Brand"}, {"Layar", "Display"}, {"Prosesor", "Processor"}, {"RAM", ""},
+		{"Memori Internal", "Storage"}, {"Kamera Belakang", "Rear Camera"}, {"Kamera Depan", "Front Camera"},
+		{"Baterai", "Battery"}, {"Sistem Operasi", "Operating System"}, {"Jaringan", "Network"},
+		{"Kartu SIM", "SIM Card"}, {"Garansi", "Warranty"},
+	}},
 }
 
 var products = []product{
@@ -303,6 +312,33 @@ var products = []product{
 		descEN: "1.5 litre blender with 3 speeds and pulse, with stainless steel blades.",
 		price:  459000, compare: 150000, weight: 3200, stock: []int{2},
 		image: "kitchen-accessories/boxed-blender", photos: 3,
+		specs: [][]string{
+			{"Kapasitas", "Capacity", "1,5 liter", "1.5 litres"},
+			{"Tingkat Kecepatan", "Speed Settings", "3, ditambah tombol pulse", "3, plus pulse"},
+			{"Bahan Pisau", "Blade Material", "Baja tahan karat", "Stainless steel"},
+		},
+	},
+	// Handphone
+	{
+		name: "Realme C35", en: "Realme C35", category: "Handphone", sku: "HP",
+		desc:    "Layar lebar Full HD+ dan baterai tahan seharian dalam bodi tipis.",
+		descEN:  "A large Full HD+ screen and all-day battery in a slim body.",
+		options: []string{"Memori"}, optionsEN: []string{"Memory"}, values: [][]string{{"4 GB / 64 GB", "4 GB / 128 GB"}},
+		price: 1999000, compare: 200000, weight: 400, stock: []int{9, 6},
+		image: "smartphones/realme-c35", photos: 3,
+		specs: [][]string{
+			{"Merek", "Brand", "Realme"},
+			{"Layar", "Display", "6,6 inci IPS LCD, Full HD+", "6.6-inch IPS LCD, Full HD+"},
+			{"Prosesor", "Processor", "Unisoc Tiger T616"},
+			{"RAM", "", "4 GB"},
+			{"Memori Internal", "Storage", "64 GB atau 128 GB, bisa ditambah microSD", "64 GB or 128 GB, expandable with microSD"},
+			{"Kamera Belakang", "Rear Camera", "50 MP + 2 MP + 0,3 MP", "50 MP + 2 MP + 0.3 MP"},
+			{"Kamera Depan", "Front Camera", "8 MP"},
+			{"Baterai", "Battery", "5000 mAh, pengisian cepat 18 W", "5000 mAh, 18 W fast charging"},
+			{"Sistem Operasi", "Operating System", "Android 11"},
+			{"Jaringan", "Network", "4G LTE"},
+			{"Kartu SIM", "SIM Card", "Dua nano-SIM", "Dual nano-SIM"},
+		},
 	},
 	// Olahraga
 	{

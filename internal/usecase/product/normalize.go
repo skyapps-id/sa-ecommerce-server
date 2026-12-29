@@ -74,6 +74,11 @@ func normalize(p *entity.Product) error {
 	if err := normalizeStock(p); err != nil {
 		return err
 	}
+	specs, field, reason := entity.NormalizeSpecs(p.Specs, true)
+	if field != "" {
+		return invalid(field, reason)
+	}
+	p.Specs = specs
 	return normalizeImages(p)
 }
 

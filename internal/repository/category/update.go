@@ -11,7 +11,8 @@ import (
 )
 
 func (r *Repository) Update(ctx context.Context, tx *gorm.DB, c *entity.Category) error {
-	return tx.WithContext(ctx).
+	db := tx.WithContext(ctx)
+	if err := db.
 		Model(&model.Category{}).
 		Where("id = ?", c.ID).
 		Updates(map[string]any{
@@ -22,5 +23,8 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, c *entity.Category
 			"sort_order":   c.SortOrder,
 			"translations": model.CategoryTranslations(c.Translations),
 			"updated_at":   clock.Now(),
-		}).Error
+		}).Error; err != nil {
+		return err
+	}
+	return replaceSpecs(db, c.ID, c.Specs)
 }

@@ -67,6 +67,9 @@ func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Produc
 	for i := range images {
 		p.Images[i] = images[i].ToEntity()
 	}
+	if p.Specs, err = findSpecs(db, p.ID); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 

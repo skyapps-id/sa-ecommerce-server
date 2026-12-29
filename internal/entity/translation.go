@@ -66,13 +66,14 @@ func (p Product) Slugs() map[string]string {
 }
 
 // Localized returns a copy of the product in loc: name, slug, description,
-// category and option names. Variant options are re-keyed by the translated
+// category, specifications and option names. Variant options are re-keyed by the translated
 // option names so option_names and options keep matching.
 func (p Product) Localized(loc string) Product {
 	if p.Category != nil {
 		c := p.Category.Localized(loc)
 		p.Category = &c
 	}
+	p.Specs = localizedSpecs(p.Specs, loc)
 	t, ok := p.Translations[loc]
 	if !ok {
 		return p

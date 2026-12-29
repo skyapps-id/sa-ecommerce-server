@@ -27,6 +27,8 @@ type snapshotContent struct {
 		URL string `json:"url"`
 		Alt string `json:"alt"`
 	} `json:"images"`
+	// Specs is missing for a product without specifications.
+	Specs []entity.Spec `json:"specs"`
 }
 
 // saveSnapshots keeps what the product pages of the order's items show now.
@@ -88,10 +90,10 @@ WHERE i.order_item_id = ?`, orderItemID).Scan(&row).Error; err != nil {
 		return nil, err
 	}
 	p := entity.Product{Name: c.Name, Slug: c.Slug, Description: c.Description, OptionNames: c.OptionNames,
-		Translations: c.Translations,
-		Category:     &entity.CategoryRef{Name: c.Category.Name, Translations: c.Category.Translations},
-		Variants:     []entity.ProductVariant{{Options: row.Options}},
-		Images:       make([]entity.ProductImage, len(c.Images))}
+		Translations: c.Translations, Specs: c.Specs,
+		Category: &entity.CategoryRef{Name: c.Category.Name, Translations: c.Category.Translations},
+		Variants: []entity.ProductVariant{{Options: row.Options}},
+		Images:   make([]entity.ProductImage, len(c.Images))}
 	for i, img := range c.Images {
 		p.Images[i] = entity.ProductImage{URL: img.URL, Alt: img.Alt, SortOrder: i}
 	}

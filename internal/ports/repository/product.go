@@ -10,11 +10,11 @@ import (
 
 type ProductRepository interface {
 	FindAll(ctx context.Context, filter entity.ProductFilter) (*entity.ProductListResult, error)
-	// FindByID and FindBySlug load the category, variants and images.
+	// FindByID and FindBySlug load the category, variants, images and specifications.
 	FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*entity.Product, error)
 	FindBySlug(ctx context.Context, slug string) (*entity.Product, error)
 	SlugTaken(ctx context.Context, tx *gorm.DB, slug, exceptID string) (bool, error)
-	// Create assigns p.ID; variants and images are saved separately.
+	// Create assigns p.ID and saves the specifications, as Update does; variants and images are saved separately.
 	Create(ctx context.Context, tx *gorm.DB, p *entity.Product) error
 	Update(ctx context.Context, tx *gorm.DB, p *entity.Product) error
 	Delete(ctx context.Context, tx *gorm.DB, id string) error

@@ -36,6 +36,7 @@ type Product struct {
 	OptionNames []string
 	Variants    []ProductVariant
 	Images      []ProductImage
+	Specs       []Spec
 	// Translations by language other than the default (RFC 0005).
 	Translations map[string]ProductTranslation
 	// Stock settings (RFC 0010): cost method and lot tracking lock once the

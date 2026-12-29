@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -102,6 +103,7 @@ func (s *seeder) category(c category, ids map[string]string) (string, bool, erro
 		IsActive:     true,
 		SortOrder:    c.sort,
 		Translations: map[string]entity.CategoryTranslation{"en": {Name: c.en}},
+		Specs:        specs(c.specs),
 	}
 	if c.parent != "" {
 		parent, ok := ids[c.parent]
@@ -134,6 +136,7 @@ func (s *seeder) product(n int, p product, categoryID string) (bool, error) {
 		Translations: map[string]entity.ProductTranslation{
 			"en": {Name: p.en, Description: p.descEN, OptionNames: p.optionsEN},
 		},
+		Specs: specs(p.specs),
 	}
 	if in.Status == "" {
 		in.Status = entity.ProductActive
@@ -167,6 +170,17 @@ func (s *seeder) product(n int, p product, categoryID string) (bool, error) {
 
 	_, err := s.ctn.ProductUsecase.Create(s.ctx, "", in)
 	return err == nil, err
+}
+
+// specs reads rows of name, English name, value and English value.
+func specs(rows [][]string) []entity.Spec {
+	out := make([]entity.Spec, len(rows))
+	for i, r := range rows {
+		r = append(slices.Clone(r), "", "", "")
+		out[i] = entity.Spec{Name: r[0], Value: r[2],
+			Translations: map[string]entity.SpecText{"en": {Name: r[1], Value: r[3]}}}
+	}
+	return out
 }
 
 // photo downloads one image and stores it the way an admin upload is stored.

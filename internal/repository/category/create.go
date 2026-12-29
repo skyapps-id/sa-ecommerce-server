@@ -12,6 +12,9 @@ import (
 
 func (r *Repository) Create(ctx context.Context, tx *gorm.DB, c *entity.Category) error {
 	c.ID = utils.NewID()
-	return tx.WithContext(ctx).
-		Create(model.ToCategoryModel(c)).Error
+	db := tx.WithContext(ctx)
+	if err := db.Create(model.ToCategoryModel(c)).Error; err != nil {
+		return err
+	}
+	return replaceSpecs(db, c.ID, c.Specs)
 }

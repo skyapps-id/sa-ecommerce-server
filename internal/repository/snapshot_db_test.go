@@ -59,7 +59,9 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	count(1)
 	exec(`UPDATE products SET name = 'Kaos Baru', description = 'Poliester' WHERE id = ?`, product)
 	exec(`DELETE FROM product_images`)
-	order("SA-3")
+	exec(`INSERT INTO product_specs (product_id, sort_order, name, value, translations) VALUES
+(?, 1, 'Berat', '200 g', '{}'), (?, 0, 'Bahan', 'Katun', '{"en":{"name":"Material","value":"Cotton"}}')`, product, product)
+	third := order("SA-3")
 	count(2)
 
 	s, err := repo.ItemSnapshot(context.Background(), first)
@@ -75,6 +77,16 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	}
 	if en := p.Localized("en"); en.Name != "Tee" || en.Variants[0].Options["Size"] != "M" {
 		t.Fatalf("english = %+v", en)
+	}
+	if len(p.Specs) != 0 {
+		t.Fatalf("specs from before they were added = %+v", p.Specs)
+	}
+	s, err = repo.ItemSnapshot(context.Background(), third)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if en := s.Product.Localized("en").Specs; len(en) != 2 || en[0].Name != "Material" || en[0].Value != "Cotton" || en[1].Name != "Berat" {
+		t.Fatalf("specs = %+v", en)
 	}
 	if _, err := repo.ItemSnapshot(context.Background(), utils.NewID()); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("unknown item: %v", err)

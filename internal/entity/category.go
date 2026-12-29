@@ -12,8 +12,11 @@ type Category struct {
 	SortOrder int
 	// Translations by language other than the default (RFC 0005).
 	Translations map[string]CategoryTranslation
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Specs are the rows to fill in for its products (see Spec); a category
+	// without any uses its parent's. Not loaded by slug.
+	Specs     []Spec
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type CategoryFilter struct {

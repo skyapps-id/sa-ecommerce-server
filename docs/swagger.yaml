@@ -999,6 +999,11 @@ definitions:
         type: string
       sort_order:
         type: integer
+      specs:
+        description: Specs are the specification rows to fill in for its products.
+        items:
+          $ref: '#/definitions/CategorySpecRequest'
+        type: array
       translations:
         additionalProperties:
           $ref: '#/definitions/CategoryTranslationRequest'
@@ -1025,6 +1030,11 @@ definitions:
         type: string
       sort_order:
         type: integer
+      specs:
+        description: Specs is empty for a category that uses its parent's.
+        items:
+          $ref: '#/definitions/CategorySpecResponse'
+        type: array
       translations:
         additionalProperties:
           $ref: '#/definitions/CategoryTranslationResponse'
@@ -1033,6 +1043,25 @@ definitions:
         type: object
       updated_at:
         type: string
+    type: object
+  CategorySpecRequest:
+    properties:
+      name:
+        example: Baterai
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/SpecNameRequest'
+        type: object
+    type: object
+  CategorySpecResponse:
+    properties:
+      name:
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/SpecNameResponse'
+        type: object
     type: object
   CategoryTranslationRequest:
     properties:
@@ -2281,6 +2310,10 @@ definitions:
         type: integer
       sku:
         type: string
+      specs:
+        items:
+          $ref: '#/definitions/SpecResponse'
+        type: array
       variant_label:
         type: string
       weight_gram:
@@ -2635,6 +2668,11 @@ definitions:
         description: Slug is generated from the name when empty.
         maxLength: 160
         type: string
+      specs:
+        description: Specs are shown in this order, at most 50; names must differ.
+        items:
+          $ref: '#/definitions/ProductSpecRequest'
+        type: array
       status:
         description: Status defaults to draft.
         enum:
@@ -2697,6 +2735,10 @@ definitions:
         type: array
       slug:
         type: string
+      specs:
+        items:
+          $ref: '#/definitions/ProductSpecResponse'
+        type: array
       status:
         enum:
         - draft
@@ -2715,6 +2757,32 @@ definitions:
         items:
           $ref: '#/definitions/ProductVariantResponse'
         type: array
+    type: object
+  ProductSpecRequest:
+    properties:
+      name:
+        example: Baterai
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/SpecTextRequest'
+        description: Translations by language other than id; an empty text shows the
+          id one.
+        type: object
+      value:
+        example: 5000 mAh
+        type: string
+    type: object
+  ProductSpecResponse:
+    properties:
+      name:
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/SpecTextResponse'
+        type: object
+      value:
+        type: string
     type: object
   ProductSummaryResponse:
     properties:
@@ -3130,6 +3198,10 @@ definitions:
         description: Slugs maps every language to the slug, for language links and
           hreflang.
         type: object
+      specs:
+        items:
+          $ref: '#/definitions/SpecResponse'
+        type: array
       updated_at:
         type: string
       variants:
@@ -4174,6 +4246,41 @@ definitions:
         type: string
       store_courier:
         $ref: '#/definitions/StoreCourierResponse'
+    type: object
+  SpecNameRequest:
+    properties:
+      name:
+        example: Battery
+        type: string
+    type: object
+  SpecNameResponse:
+    properties:
+      name:
+        type: string
+    type: object
+  SpecResponse:
+    properties:
+      name:
+        example: Baterai
+        type: string
+      value:
+        example: 5000 mAh
+        type: string
+    type: object
+  SpecTextRequest:
+    properties:
+      name:
+        example: Battery
+        type: string
+      value:
+        type: string
+    type: object
+  SpecTextResponse:
+    properties:
+      name:
+        type: string
+      value:
+        type: string
     type: object
   StockDocListResponse:
     properties:

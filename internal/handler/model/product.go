@@ -25,6 +25,8 @@ type ProductRequest struct {
 	OptionNames []string                `json:"option_names" validate:"max=3"`
 	Variants    []ProductVariantRequest `json:"variants" validate:"required,min=1,max=100,dive"`
 	Images      []ProductImageRequest   `json:"images" validate:"max=10,dive"`
+	// Specs are shown in this order, at most 50; names must differ.
+	Specs []ProductSpecRequest `json:"specs"`
 	// Translations by language other than id, e.g. {"en": {...}}; an empty
 	// translation is dropped.
 	Translations map[string]ProductTranslationRequest `json:"translations"`
@@ -123,6 +125,7 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 		MinStockQty:  dec.Optional("min_stock_qty", r.MinStockQty),
 		Variants:     make([]entity.ProductVariant, len(r.Variants)),
 		Images:       make([]entity.ProductImage, len(r.Images)),
+		Specs:        productSpecs(r.Specs),
 	}
 	if len(r.Translations) > 0 {
 		p.Translations = make(map[string]entity.ProductTranslation, len(r.Translations))
@@ -213,6 +216,7 @@ type ProductResponse struct {
 	OptionNames []string                 `json:"option_names"`
 	Variants    []ProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse   `json:"images"`
+	Specs       []ProductSpecResponse    `json:"specs"`
 	// Translations always has an object; missing languages fall back to id.
 	Translations map[string]ProductTranslationResponse `json:"translations"`
 	CostMethod   string                                `json:"cost_method" enums:"average,fifo"`
@@ -258,6 +262,7 @@ func ToProductResponse(p *entity.Product) ProductResponse {
 		OptionNames:  optionNames(p.OptionNames),
 		Variants:     make([]ProductVariantResponse, len(p.Variants)),
 		Images:       toImages(p.Images),
+		Specs:        toProductSpecs(p.Specs),
 		Translations: productTranslations(p.Translations),
 		CostMethod:   string(p.CostMethod),
 		IsLotTracked: p.IsLotTracked,
@@ -365,6 +370,7 @@ type PublicProductResponse struct {
 	OptionNames []string                       `json:"option_names"`
 	Variants    []PublicProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse         `json:"images"`
+	Specs       []SpecResponse                 `json:"specs"`
 	UpdatedAt   string                         `json:"updated_at"`
 }
 
@@ -399,6 +405,7 @@ func ToPublicProductResponse(product *entity.Product, loc string) PublicProductR
 		OptionNames: optionNames(p.OptionNames),
 		Variants:    make([]PublicProductVariantResponse, len(p.Variants)),
 		Images:      toImages(p.Images),
+		Specs:       toSpecs(p.Specs),
 		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	for i, v := range p.Variants {

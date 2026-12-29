@@ -37,6 +37,11 @@ func (u *Usecase) save(ctx context.Context, in *entity.Category, create bool) (*
 	if err := normalizeTranslations(in); err != nil {
 		return nil, err
 	}
+	specs, field, reason := entity.NormalizeSpecs(in.Specs, false)
+	if field != "" {
+		return nil, invalid(field, reason)
+	}
+	in.Specs = specs
 
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		if !create {

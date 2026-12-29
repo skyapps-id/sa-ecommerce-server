@@ -41,5 +41,8 @@ func (r *Repository) FindAll(ctx context.Context, f entity.CategoryFilter) (*ent
 	for i := range rows {
 		out.Items[i] = *rows[i].ToEntity()
 	}
+	if err := attachSpecs(r.db.WithContext(ctx), out.Items); err != nil {
+		return nil, err
+	}
 	return out, nil
 }

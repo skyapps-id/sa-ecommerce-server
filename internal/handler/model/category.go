@@ -18,6 +18,8 @@ type CategoryRequest struct {
 	// Translations by language other than id, e.g. {"en": {...}}; an empty
 	// name removes the translation.
 	Translations map[string]CategoryTranslationRequest `json:"translations"`
+	// Specs are the specification rows to fill in for its products.
+	Specs []CategorySpecRequest `json:"specs"`
 }
 
 type CategoryTranslationRequest struct {
@@ -25,6 +27,8 @@ type CategoryTranslationRequest struct {
 	// Slug is generated from the name when empty.
 	Slug string `json:"slug" validate:"max=120"`
 }
+
+func (r CategoryRequest) SpecsEntity() []entity.Spec { return categorySpecs(r.Specs) }
 
 func (r CategoryRequest) TranslationsEntity() map[string]entity.CategoryTranslation {
 	out := make(map[string]entity.CategoryTranslation, len(r.Translations))
@@ -48,8 +52,10 @@ type CategoryResponse struct {
 	SortOrder int     `json:"sort_order"`
 	// Translations always has an object; missing languages fall back to id.
 	Translations map[string]CategoryTranslationResponse `json:"translations"`
-	CreatedAt    string                                 `json:"created_at"`
-	UpdatedAt    string                                 `json:"updated_at"`
+	// Specs is empty for a category that uses its parent's.
+	Specs     []CategorySpecResponse `json:"specs"`
+	CreatedAt string                 `json:"created_at"`
+	UpdatedAt string                 `json:"updated_at"`
 }
 
 func ToCategoryResponse(c *entity.Category) CategoryResponse {
@@ -64,6 +70,7 @@ func ToCategoryResponse(c *entity.Category) CategoryResponse {
 		IsActive:     c.IsActive,
 		SortOrder:    c.SortOrder,
 		Translations: categoryTranslations(c.Translations),
+		Specs:        toCategorySpecs(c.Specs),
 		CreatedAt:    c.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:    c.UpdatedAt.UTC().Format(time.RFC3339),
 	}
