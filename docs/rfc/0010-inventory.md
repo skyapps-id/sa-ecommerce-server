@@ -92,7 +92,7 @@ Tabel berikut sama persis dengan SA-POS §56, tanpa `station_id`: `stock_batches
 
 **`stock_balances`** punya satu baris per varian × gudang × batch:
 - `qty_on_hand`, `qty_reserved`;
-- `qty_available` (kolom `GENERATED`);
+- `qty_available` (kolom `GENERATED`) = `qty_on_hand − qty_reserved`: stok yang masih bisa dijual;
 - `avg_cost numeric(18,4)`.
 
 **`stock_movements`** berisi:
@@ -160,6 +160,15 @@ Penguncian:
 | Bayar terlambat (pesanan sudah EXPIRED) | `Reserve` ulang. Bila berhasil, langsung `Issue`. Bila tidak, `needs_refund` seperti sekarang. |
 | Batal setelah dibayar, dengan restock | `Reverse` semua mutasi `issue` pesanan itu: stok kembali ke batch dan layer asalnya dengan biaya asal |
 | Batal setelah dibayar, tanpa restock | Tidak ada mutasi (barang dianggap hilang atau rusak; catat penyesuaian bila perlu) |
+
+Keranjang tidak menahan stok. Saat item ditambah atau diubah, jumlahnya hanya dicek terhadap `available` (RFC 0004 §3), dan tidak ada yang ditulis ke `stock_balances`. Stok baru ditahan saat checkout, sehingga keranjang yang ditinggal tidak mengunci stok. Akibatnya, dua pembeli bisa sama-sama memasukkan unit terakhir ke keranjang, dan pembeli yang checkout lebih dulu yang mendapatkannya.
+
+| Kejadian | on_hand | reserved | available |
+|---|---|---|---|
+| Masuk keranjang | 0 | 0 | 0 |
+| Checkout | 0 | + qty | − qty |
+| Dibayar | − qty | − qty | 0 |
+| Batal / kedaluwarsa sebelum dibayar | 0 | − qty | + qty |
 
 ### 8. Stok yang dilihat toko online
 
@@ -239,9 +248,10 @@ Kode error baru:
 ### 13. Admin UI
 
 Menu **Inventori**:
-- **Stok**: daftar per gudang dengan nilai persediaan, kartu stok, dan batch;
-- **Penyesuaian**, **Stok Opname**, **Transfer**;
-- **Gudang** dan **Satuan**.
+- **Stok**: daftar per gudang (atau semua gudang) dengan kolom Di gudang (`on_hand`), Dipesan (`reserved`, pesanan belum dibayar), Tersedia (`on_hand − reserved`), HPP, dan Nilai, plus kartu stok dan batch. Filter level: Ada stok (`on_hand > 0`), Menipis (tersedia di bawah stok minimum), dan Habis (tersedia ≤ 0). Barang yang seluruhnya sedang dipesan masuk Ada stok sekaligus Habis;
+- **Penyesuaian**, **Stok Opname**, **Transfer**.
+
+Menu **Master Data** (ditambahkan 2026-12-29, menggantikan Katalog): Kategori, Produk, **Gudang**, dan **Satuan (UoM)**.
 
 Form produk menambah:
 - metode HPP;
