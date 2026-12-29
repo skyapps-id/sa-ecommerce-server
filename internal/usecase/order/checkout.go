@@ -189,11 +189,8 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	o.ShippingCost, o.Discount = rate.Price, decimal.Zero
 	o.IdempotencyKey = in.IdempotencyKey
 	o.ExpiresAt = now.Add(u.cfg.PaymentTTL)
-	if o.OrderNo, err = newOrderNo(now); err != nil {
-		return nil, internal(ctx, "failed to number order", err)
-	}
 
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	place := func(tx *gorm.DB) error {
 		// Read again under the cart's lock: what is reserved is what was priced.
 		locked, err := u.loadCart(ctx, tx, in.Owner)
 		if err != nil {
@@ -227,7 +224,15 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 			return err
 		}
 		return u.Carts.Delete(ctx, tx, locked.cart.ID)
-	})
+	}
+	for range maxNumberTries {
+		if o.OrderNo, err = u.Numbers.NextOrder(ctx, now.In(jakarta)); err != nil {
+			return nil, wrap(ctx, "failed to number order", err)
+		}
+		if err = u.TM.WithTransaction(ctx, place); !isNumberTaken(err) {
+			break
+		}
+	}
 	if isUniqueViolation(err) {
 		// Two requests with the same key raced: answer with the one that won.
 		if placed, rerr := u.replay(ctx, in); placed != nil || rerr != nil {
@@ -358,6 +363,14 @@ func customerRef(owner usecase.CartOwner) *string {
 	}
 	id := owner.CustomerID
 	return &id
+}
+
+// maxNumberTries is how often a new random number is tried when it is taken.
+const maxNumberTries = 5
+
+func isNumberTaken(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "orders_order_no_key"
 }
 
 func isUniqueViolation(err error) bool {

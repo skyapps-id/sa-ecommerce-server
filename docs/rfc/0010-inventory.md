@@ -216,7 +216,13 @@ Dua tabel: `document_number_configs` (format per jenis dokumen) dan `document_se
 | `PURCHASE`, `PURCHASE_RETURN`, `SUPPLIER_PAYMENT` | RFC 0011 | `PB-…`, `RB-…`, `BH-…` |
 | `CASH_TX`, `CLEARING_SETTLEMENT`, `BANK_RECONCILIATION` | RFC 0012 | `KB-…`, `PC-…`, `REK-…` |
 
-Nomor pesanan online tetap acak (RFC 0004), karena nomor itu dilihat pembeli dan tidak boleh mudah ditebak.
+**Nomor pesanan online** (RFC 0004) juga bisa diubah di halaman yang sama, tapi memakai kode acak `{RAND}` dan bukan nomor urut, karena nomor itu dilihat pembeli dan tidak boleh membocorkan jumlah pesanan toko.
+
+- Bawaan: `{PREFIX}-{YY}{MM}{DD}-{RAND}` dengan awalan `SA` dan 5 karakter acak, misalnya `SA-261229-7KQ2M`.
+- Yang bisa diubah: awalan, format (`{RAND}` wajib tepat satu kali, `{SEQ}` tidak dikenal), dan panjang kode acak (5–10).
+- Hanya huruf besar, angka, dan `-`, maks. 30 karakter, karena nomor ini menjadi bagian URL halaman pesanan dan nomor tagihan ke payment gateway (`<order_no>-P<n>`).
+- Tanpa penghitung, jadi checkout yang bersamaan tidak saling menunggu. Index unik `orders_order_no_key` menolak nomor kembar, lalu checkout mencoba nomor lain.
+- Disimpan di `store_settings.order_number`, bukan di `document_number_configs`.
 
 **Pengaturan → Penomoran** (`/settings/numbering`, ditambahkan 2026-12-29) mengubah format tiap jenis dokumen: awalan, format, jumlah digit, nomor awal, kenaikan, dan kapan nomor mulai ulang. Kode supplier otomatis (`SUPPLIER`) ikut diatur di sini.
 
@@ -245,6 +251,7 @@ Pemindahan ini sudah dijalankan (2026-12-29). File migrasi sekarang hanya berisi
 | `GET /v1/admin/stock` | Daftar stok per varian. Filter: gudang (satu, beberapa, atau semua), kategori, `level` (`in`, `low`, `out`; boleh beberapa), hampir kedaluwarsa. Beberapa nilai dipisah koma. Berisi HPP & nilai persediaan. |
 | `GET /v1/admin/stock/batches?variant_id=` | Batch per varian, dengan stok & status kedaluwarsa |
 | `GET /v1/admin/settings/numbering` · `PUT /{doc_type}` | Format nomor dokumen (§10) |
+| `GET/PUT /v1/admin/settings/order-number` | Format nomor pesanan online (§10) |
 | `GET /v1/admin/stock-movements` | Kartu stok & semua mutasi. Filter: varian, gudang, jenis, tanggal, cari. |
 | `GET/POST /v1/admin/stock-adjustments` · `GET/PUT/DELETE /{id}` · `POST /{id}/post` · `/cancel` | §9 |
 | `GET/POST /v1/admin/stock-opnames` · `GET/PUT/DELETE /{id}` · `PUT /{id}/counts` · `POST /{id}/post` · `/cancel` | §9 |

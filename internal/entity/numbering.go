@@ -146,12 +146,17 @@ func (c *NumberConfig) Pattern(day time.Time) string {
 }
 
 func (c *NumberConfig) render(day time.Time, seq string) string {
+	return renderNumber(c.Format, c.Prefix, day, "{SEQ}", seq)
+}
+
+// renderNumber fills a format; token is the part that sets numbers apart.
+func renderNumber(format, prefix string, day time.Time, token, value string) string {
 	return strings.NewReplacer(
-		"{PREFIX}", c.Prefix,
+		"{PREFIX}", prefix,
 		"{YYYY}", day.Format("2006"),
 		"{YY}", day.Format("06"),
 		"{MM}", day.Format("01"),
 		"{DD}", day.Format("02"),
-		"{SEQ}", seq,
-	).Replace(c.Format)
+		token, value,
+	).Replace(format)
 }

@@ -308,7 +308,7 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
 - **Pembayaran yang terlambat atau dobel:** pesanan EXPIRED yang dibayar dibuat PAID bila stok masih ada (transisi EXPIRED → PAID oleh sistem). Bila stok tidak cukup, atau pesanan sudah CANCELLED atau sudah dibayar percobaan lain, pesanan ditandai `needs_refund` dan dicatat di riwayat.
 - **Total dicek dua kali:** sebelum transaksi (dibandingkan dengan `expected_total` → `PRICE_CHANGED` beserta `details.total`), lalu sekali lagi di bawah lock keranjang. Keranjang yang masih punya baris bermasalah ditolak `CART_NOT_READY`.
 - **Worker kedaluwarsa** berjalan tiap menit di proses API (`FOR UPDATE SKIP LOCKED`, 100 per putaran), melepas reservasi dan menandai percobaan bayar yang tertunda sebagai `expired`.
-- **Nomor pesanan** memakai tanggal WIB, dan alfabetnya tanpa 0/O/1/I/L.
+- **Nomor pesanan** memakai tanggal WIB, dan alfabetnya tanpa 0/O/1/I/L. Awalan, format, dan panjang kode acaknya bisa diubah di Pengaturan → Penomoran (RFC 0010 §10). Kalau nomor acaknya kebetulan sudah terpakai, checkout mencoba nomor lain (maks. 5 kali).
 - Kode error tambahan: `CART_EMPTY`, `CART_NOT_READY`, `ORDER_EXPIRED`, `PAYMENT_UNAVAILABLE`.
 - **Belum dikerjakan:** adapter DOKU dan Biteship (menunggu key), simulasi status pengiriman lewat webhook kurir (M5), email konfirmasi, dan pembersihan keranjang guest.
 

@@ -4,6 +4,7 @@ package numbering
 import (
 	"github.com/labstack/echo/v4"
 
+	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
@@ -11,11 +12,12 @@ import (
 )
 
 type NumberingHandler struct {
-	uc usecase.NumberingUsecase
+	uc     usecase.NumberingUsecase
+	orders usecase.OrderNumberUsecase
 }
 
-func NewNumberingHandler(uc usecase.NumberingUsecase) *NumberingHandler {
-	return &NumberingHandler{uc: uc}
+func NewNumberingHandler(uc usecase.NumberingUsecase, orders usecase.OrderNumberUsecase) *NumberingHandler {
+	return &NumberingHandler{uc: uc, orders: orders}
 }
 
 // @Summary Document number formats
@@ -54,4 +56,38 @@ func (h *NumberingHandler) Update(c echo.Context) error {
 		return err
 	}
 	return response.OK(c, model.ToNumberConfigResponse(v))
+}
+
+// @Summary Order number format
+// @Tags Admin Settings
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=model.OrderNumberFormat}
+// @Router /v1/admin/settings/order-number [get]
+func (h *NumberingHandler) OrderFormat(c echo.Context) error {
+	f, err := h.orders.OrderFormat(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.OrderNumberFormat(*f))
+}
+
+// @Summary Change the order number format
+// @Description Orders keep the number they have. The number always has a random part, in capitals, and is at most 30 characters.
+// @Tags Admin Settings
+// @Accept json
+// @Produce json
+// @Param body body model.OrderNumberFormat true "Format"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderNumberFormat}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Router /v1/admin/settings/order-number [put]
+func (h *NumberingHandler) SaveOrderFormat(c echo.Context) error {
+	var req model.OrderNumberFormat
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	f, err := h.orders.SaveOrderFormat(c.Request().Context(), entity.OrderNumberFormat(req))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.OrderNumberFormat(*f))
 }

@@ -64,27 +64,28 @@ import (
 
 // Container exposes only usecase interfaces to the router.
 type Container struct {
-	CategoryUsecase   portsusecase.CategoryUsecase
-	ProductUsecase    portsusecase.ProductUsecase
-	MediaUsecase      portsusecase.MediaUsecase
-	AuthUsecase       portsusecase.AuthUsecase
-	AccountUsecase    portsusecase.AccountUsecase
-	RegionUsecase     portsusecase.RegionUsecase
-	CartUsecase       portsusecase.CartUsecase
-	BannerUsecase     portsusecase.BannerUsecase
-	FlashSaleUsecase  portsusecase.FlashSaleUsecase
-	ReportUsecase     portsusecase.ReportUsecase
-	InventoryUsecase  portsusecase.InventoryUsecase
-	StockDocUsecase   portsusecase.StockDocUsecase
-	CashUsecase       portsusecase.CashUsecase
-	PurchasingUsecase portsusecase.PurchasingUsecase
-	FinanceUsecase    portsusecase.FinanceUsecase
-	ShippingUsecase   portsusecase.ShippingUsecase
-	StoreUsecase      portsusecase.StoreUsecase
-	OrderUsecase      portsusecase.OrderUsecase
-	CustomerUsecase   portsusecase.CustomerUsecase
-	LoyaltyUsecase    portsusecase.LoyaltyUsecase
-	NumberingUsecase  portsusecase.NumberingUsecase
+	CategoryUsecase    portsusecase.CategoryUsecase
+	ProductUsecase     portsusecase.ProductUsecase
+	MediaUsecase       portsusecase.MediaUsecase
+	AuthUsecase        portsusecase.AuthUsecase
+	AccountUsecase     portsusecase.AccountUsecase
+	RegionUsecase      portsusecase.RegionUsecase
+	CartUsecase        portsusecase.CartUsecase
+	BannerUsecase      portsusecase.BannerUsecase
+	FlashSaleUsecase   portsusecase.FlashSaleUsecase
+	ReportUsecase      portsusecase.ReportUsecase
+	InventoryUsecase   portsusecase.InventoryUsecase
+	StockDocUsecase    portsusecase.StockDocUsecase
+	CashUsecase        portsusecase.CashUsecase
+	PurchasingUsecase  portsusecase.PurchasingUsecase
+	FinanceUsecase     portsusecase.FinanceUsecase
+	ShippingUsecase    portsusecase.ShippingUsecase
+	StoreUsecase       portsusecase.StoreUsecase
+	OrderUsecase       portsusecase.OrderUsecase
+	CustomerUsecase    portsusecase.CustomerUsecase
+	LoyaltyUsecase     portsusecase.LoyaltyUsecase
+	NumberingUsecase   portsusecase.NumberingUsecase
+	OrderNumberUsecase portsusecase.OrderNumberUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
@@ -139,6 +140,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo, tm)
 	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
+	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:   repoorder.NewRepository(db),
 		Payments: repopayment.NewRepository(db),
@@ -150,6 +152,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Gateway:  gateway,
 		Money:    financeUC,
 		Loyalty:  loyaltyUC,
+		Numbers:  orderNumbers,
 		TM:       tm,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
@@ -159,24 +162,25 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
-		AccountUsecase:    accountUC,
-		RegionUsecase:     usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:       usecasecart.NewUsecase(cartRepo, tm),
-		BannerUsecase:     usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
-		FlashSaleUsecase:  usecaseflashsale.NewUsecase(flashRepo, tm),
-		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
-		InventoryUsecase:  usecaseinventory.NewUsecase(inventoryRepo, tm),
-		StockDocUsecase:   stockDocUC,
-		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),
-		PurchasingUsecase: purchasingUC,
-		FinanceUsecase:    financeUC,
-		ShippingUsecase:   shippingUC,
-		StoreUsecase:      usecasestore.NewUsecase(settingsRepo),
-		OrderUsecase:      orderUC,
-		CustomerUsecase:   usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
-		LoyaltyUsecase:    loyaltyUC,
-		NumberingUsecase:  usecasenumbering.NewSettings(numberingRepo, tm),
-		PaymentSandbox:    sandboxGW,
+		AccountUsecase:     accountUC,
+		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:        usecasecart.NewUsecase(cartRepo, tm),
+		BannerUsecase:      usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		FlashSaleUsecase:   usecaseflashsale.NewUsecase(flashRepo, tm),
+		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
+		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, tm),
+		StockDocUsecase:    stockDocUC,
+		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
+		PurchasingUsecase:  purchasingUC,
+		FinanceUsecase:     financeUC,
+		ShippingUsecase:    shippingUC,
+		StoreUsecase:       usecasestore.NewUsecase(settingsRepo),
+		OrderUsecase:       orderUC,
+		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
+		LoyaltyUsecase:     loyaltyUC,
+		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),
+		OrderNumberUsecase: orderNumbers,
+		PaymentSandbox:     sandboxGW,
 	}, nil
 }
 

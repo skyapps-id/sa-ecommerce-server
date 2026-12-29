@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
@@ -385,6 +386,12 @@ type fixture struct {
 	v2 string // Rp 25.000, 1 in stock
 }
 
+type fakeNumbers struct{}
+
+func (fakeNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
+	return "SA-" + day.Format("060102") + "-" + utils.NewID()[31:], nil
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	w := &world{variants: map[string]*entity.ProductVariant{}, products: map[string]entity.Product{},
@@ -404,7 +411,7 @@ func newFixture(t *testing.T) *fixture {
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
-		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w},
+		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }
@@ -653,14 +660,50 @@ func TestLatePaymentWithoutStockNeedsRefund(t *testing.T) {
 	}
 }
 
-func TestOrderNo(t *testing.T) {
-	no, err := newOrderNo(time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC))
-	if err != nil {
-		t.Fatal(err)
+// takenNumbers hands out numbers in turn.
+type takenNumbers struct {
+	list []string
+	days []string
+}
+
+func (n *takenNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
+	no := n.list[min(len(n.days), len(n.list)-1)]
+	n.days = append(n.days, day.Format("060102"))
+	return no, nil
+}
+
+// clashingOrders refuses the numbers in taken, like the unique index.
+type clashingOrders struct {
+	fakeOrders
+	taken string
+}
+
+func (r clashingOrders) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
+	if o.OrderNo == r.taken {
+		return &pgconn.PgError{Code: "23505", ConstraintName: "orders_order_no_key"}
 	}
-	// 20:00 UTC is already the 29th in Jakarta.
-	if len(no) != len("SA-261229-XXXXX") || no[:10] != "SA-261229-" {
-		t.Fatalf("order no = %q", no)
+	return r.fakeOrders.Create(ctx, tx, o)
+}
+
+func TestPlaceTriesAnotherNumber(t *testing.T) {
+	f := newFixture(t)
+	numbers := &takenNumbers{list: []string{"A-P1", "A-P2"}}
+	f.uc.Numbers, f.uc.Orders = numbers, clashingOrders{fakeOrders{f.w}, "A-P1"}
+	placed, err := f.uc.Place(context.Background(), f.input("key-number-taken-1"))
+	if err != nil || placed.Order.OrderNo != "A-P2" || len(numbers.days) != 2 {
+		t.Fatalf("placed %+v %v after %v", placed, err, numbers.days)
+	}
+	// "-P" inside the order number does not confuse the payment page.
+	o, _, err := f.uc.FindPayment(context.Background(), "A-P2-P1")
+	if err != nil || o.OrderNo != "A-P2" {
+		t.Fatalf("payment of %v %v", o, err)
+	}
+
+	f = newFixture(t)
+	numbers = &takenNumbers{list: []string{"A-P1"}}
+	f.uc.Numbers, f.uc.Orders = numbers, clashingOrders{fakeOrders{f.w}, "A-P1"}
+	if _, err := f.uc.Place(context.Background(), f.input("key-number-taken-2")); err == nil || len(numbers.days) != maxNumberTries {
+		t.Fatalf("err %v after %d tries", err, len(numbers.days))
 	}
 }
 

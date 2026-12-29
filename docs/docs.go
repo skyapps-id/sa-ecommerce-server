@@ -5726,6 +5726,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/settings/order-number": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Order number format",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderNumberFormat"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Orders keep the number they have. The number always has a random part, in capitals, and is at most 30 characters.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Change the order number format",
+                "parameters": [
+                    {
+                        "description": "Format",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/OrderNumberFormat"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderNumberFormat"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/seo": {
             "get": {
                 "produces": [
@@ -13023,6 +13104,25 @@ const docTemplate = `{
                 "suggested": {
                     "description": "Suggested is what should still go back to the shopper.",
                     "type": "string"
+                }
+            }
+        },
+        "OrderNumberFormat": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "description": "Format takes {PREFIX}, {YYYY}, {YY}, {MM}, {DD} and {RAND} (exactly once).",
+                    "type": "string",
+                    "example": "{PREFIX}-{YY}{MM}{DD}-{RAND}"
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "SA"
+                },
+                "random_length": {
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 5
                 }
             }
         },

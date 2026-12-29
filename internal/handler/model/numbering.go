@@ -45,3 +45,11 @@ func ToNumberConfigResponses(list []entity.NumberConfigView) []NumberConfigRespo
 	}
 	return out
 }
+
+// OrderNumberFormat is both the request and the response.
+type OrderNumberFormat struct {
+	Prefix string `json:"prefix" example:"SA"`
+	// Format takes {PREFIX}, {YYYY}, {YY}, {MM}, {DD} and {RAND} (exactly once).
+	Format       string `json:"format" example:"{PREFIX}-{YY}{MM}{DD}-{RAND}"`
+	RandomLength int    `json:"random_length" minimum:"5" maximum:"10"`
+}

@@ -2026,6 +2026,21 @@ definitions:
         description: Suggested is what should still go back to the shopper.
         type: string
     type: object
+  OrderNumberFormat:
+    properties:
+      format:
+        description: Format takes {PREFIX}, {YYYY}, {YY}, {MM}, {DD} and {RAND} (exactly
+          once).
+        example: '{PREFIX}-{YY}{MM}{DD}-{RAND}'
+        type: string
+      prefix:
+        example: SA
+        type: string
+      random_length:
+        maximum: 10
+        minimum: 5
+        type: integer
+    type: object
   OrderRefundResponse:
     properties:
       amount:
@@ -8332,6 +8347,54 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Change a document number format
+      tags:
+      - Admin Settings
+  /v1/admin/settings/order-number:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderNumberFormat'
+              type: object
+      summary: Order number format
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: Orders keep the number they have. The number always has a random
+        part, in capitals, and is at most 30 characters.
+      parameters:
+      - description: Format
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/OrderNumberFormat'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderNumberFormat'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change the order number format
       tags:
       - Admin Settings
   /v1/admin/settings/seo:

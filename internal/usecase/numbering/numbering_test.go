@@ -1,6 +1,8 @@
 package numbering
 
 import (
+	"context"
+	"regexp"
 	"testing"
 	"time"
 
@@ -59,6 +61,61 @@ func TestValidate(t *testing.T) {
 		tc.edit(&c)
 		if f, r := c.Validate(); f != tc.field || r != tc.reason {
 			t.Errorf("%s: got %q %q, want %q %q", tc.name, f, r, tc.field, tc.reason)
+		}
+	}
+}
+
+type memSettings struct{ value *entity.OrderNumberFormat }
+
+func (m *memSettings) Get(_ context.Context, _ string, dst any) (bool, error) {
+	if m.value == nil {
+		return false, nil
+	}
+	*dst.(*entity.OrderNumberFormat) = *m.value
+	return true, nil
+}
+
+func (m *memSettings) Put(_ context.Context, _ string, v any) error {
+	f := v.(entity.OrderNumberFormat)
+	m.value = &f
+	return nil
+}
+
+func TestOrderNumbers(t *testing.T) {
+	ctx, day := context.Background(), time.Date(2026, 12, 29, 3, 0, 0, 0, time.UTC)
+	orders := NewOrders(&memSettings{})
+	next := func(pattern string) {
+		t.Helper()
+		n, err := orders.NextOrder(ctx, day)
+		if err != nil || !regexp.MustCompile("^"+pattern+"$").MatchString(n) {
+			t.Fatalf("got %q %v, want %s", n, err, pattern)
+		}
+	}
+	next("SA-261229-[2-9A-HJKMNP-Z]{5}")
+	f, err := orders.SaveOrderFormat(ctx, entity.OrderNumberFormat{Prefix: " toko ", Format: "{prefix}{RAND}-{MM}{YYYY}", RandomLength: 8})
+	if err != nil || f.Prefix != "TOKO" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	next("TOKO[2-9A-HJKMNP-Z]{8}-122026")
+
+	for _, tc := range []struct {
+		f             entity.OrderNumberFormat
+		field, reason string
+	}{
+		{entity.OrderNumberFormat{Format: "{RAND}", RandomLength: 5}, "", ""},
+		{entity.OrderNumberFormat{Prefix: "A/B", Format: "{RAND}", RandomLength: 5}, "prefix", "characters"},
+		{entity.OrderNumberFormat{Prefix: "ABCDEFGHIJKLMNOP", Format: "{RAND}", RandomLength: 5}, "prefix", "too_long"},
+		{entity.OrderNumberFormat{Format: "{YY}/{RAND}", RandomLength: 5}, "format", "characters"},
+		{entity.OrderNumberFormat{Format: "{YY}{MM}", RandomLength: 5}, "format", "rand_once"},
+		{entity.OrderNumberFormat{Format: "{RAND}{RAND}", RandomLength: 5}, "format", "rand_once"},
+		{entity.OrderNumberFormat{Format: "{RAND}{SEQ}", RandomLength: 5}, "format", "unknown_token"},
+		{entity.OrderNumberFormat{Format: "{RAND}", RandomLength: 4}, "random_length", "range"},
+		{entity.OrderNumberFormat{Format: "{RAND}", RandomLength: 11}, "random_length", "range"},
+		{entity.OrderNumberFormat{Prefix: "ABCDEFGHIJKLMNO", Format: "{PREFIX}-{YYYY}{MM}{DD}-{RAND}", RandomLength: 6}, "format", "too_long"},
+		{entity.OrderNumberFormat{Prefix: "ABCDEFGHIJKLMNO", Format: "{PREFIX}-{YYYY}{MM}{DD}-{RAND}", RandomLength: 5}, "", ""},
+	} {
+		if field, reason := tc.f.Validate(); field != tc.field || reason != tc.reason {
+			t.Errorf("%+v: got %q %q, want %q %q", tc.f, field, reason, tc.field, tc.reason)
 		}
 	}
 }

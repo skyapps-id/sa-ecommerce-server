@@ -106,8 +106,8 @@ func (u *Usecase) FindPayment(ctx context.Context, invoiceNo string) (*entity.Or
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to load payment", err)
 	}
-	orderNo, _, _ := strings.Cut(p.InvoiceNo, "-P")
-	o, err := u.Orders.FindByNo(ctx, nil, orderNo)
+	// The last "-P": an order number may contain one too.
+	o, err := u.Orders.FindByNo(ctx, nil, p.InvoiceNo[:max(strings.LastIndex(p.InvoiceNo, "-P"), 0)])
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to load order", err)
 	}

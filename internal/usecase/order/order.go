@@ -6,7 +6,6 @@ package order
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -56,6 +55,7 @@ type Deps struct {
 	Money usecase.OrderMoney
 	// Loyalty gives points for completed orders (RFC 0015).
 	Loyalty usecase.OrderLoyalty
+	Numbers usecase.OrderNumbers
 	TM      usecase.TransactionManager
 }
 
@@ -222,27 +222,12 @@ func sortedItems(items []entity.OrderItem) []entity.OrderItem {
 	return out
 }
 
-// orderNoAlphabet has no 0/O or 1/I/L, so a number read aloud is not misheard.
-const orderNoAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-
 var jakarta = func() *time.Location {
 	if loc, err := time.LoadLocation("Asia/Jakarta"); err == nil {
 		return loc
 	}
 	return time.FixedZone("WIB", 7*3600)
 }()
-
-// newOrderNo is SA-YYMMDD-XXXXX (RFC 0004 §4): the date in WIB and five random characters.
-func newOrderNo(now time.Time) (string, error) {
-	b := make([]byte, 5)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	for i := range b {
-		b[i] = orderNoAlphabet[int(b[i])%len(orderNoAlphabet)]
-	}
-	return "SA-" + now.In(jakarta).Format("060102") + "-" + string(b), nil
-}
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
