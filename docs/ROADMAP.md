@@ -123,6 +123,14 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
 - [x] Tahap 4 (RFC 0014): menu Laporan: 27 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
 
+## MC — Pelanggan & Loyalty (RFC 0015)
+
+- [x] Admin: daftar pelanggan (cari, filter golongan) dan detail (profil, alamat, total belanja, pesanan)
+- [x] Poin dari pesanan selesai, reset tiap tahun (WIB), golongan dari poin tahun berjalan
+- [x] Pengaturan → Loyalty: aktif/nonaktif, belanja per poin, golongan dan batasnya
+- [x] Front: kartu poin & golongan di akun
+- [ ] Voucher per golongan
+
 ## ML — Multi Bahasa (RFC 0005)
 
 ### Server

@@ -283,6 +283,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if f.NeedsRefund {
 		q = q.Where("needs_refund")
 	}
+	if f.CustomerID != "" {
+		q = q.Where("customer_id = ?", f.CustomerID)
+	}
 	if !f.From.IsZero() {
 		q = q.Where("created_at >= ?", f.From)
 	}

@@ -205,6 +205,9 @@ func TestShopperConfirmsReceipt(t *testing.T) {
 	if h := lastHistory(f.w); h.Actor != entity.ActorCustomer || *h.FromStatus != entity.OrderShipped {
 		t.Fatalf("history = %+v", h)
 	}
+	if len(f.w.awarded) != 1 || f.w.awarded[0] != no {
+		t.Fatalf("awarded = %v", f.w.awarded)
+	}
 }
 
 func TestCompleteDueAfterThreeDays(t *testing.T) {
@@ -234,6 +237,9 @@ func TestCompleteDueAfterThreeDays(t *testing.T) {
 	}
 	if h := lastHistory(f.w); h.Actor != entity.ActorSystem {
 		t.Fatalf("history = %+v", h)
+	}
+	if len(f.w.awarded) != 1 || f.w.awarded[0] != no {
+		t.Fatalf("awarded = %v", f.w.awarded)
 	}
 }
 

@@ -54,7 +54,9 @@ type Deps struct {
 	Gateway  payment.Gateway
 	// Money books payments and refunds (RFC 0012 §5–6).
 	Money usecase.OrderMoney
-	TM    usecase.TransactionManager
+	// Loyalty gives points for completed orders (RFC 0015).
+	Loyalty usecase.OrderLoyalty
+	TM      usecase.TransactionManager
 }
 
 type Usecase struct {

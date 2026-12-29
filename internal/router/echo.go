@@ -16,10 +16,12 @@ import (
 	handlercash "sa-ecommerce/server/internal/handler/cash"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
+	handlercustomer "sa-ecommerce/server/internal/handler/customer"
 	handlerfinance "sa-ecommerce/server/internal/handler/finance"
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
+	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
@@ -61,6 +63,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
+	customerH := handlercustomer.NewCustomerHandler(ctn.CustomerUsecase)
+	loyaltyH := handlerloyalty.NewLoyaltyHandler(ctn.LoyaltyUsecase)
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 
@@ -120,6 +124,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	account.PUT("/addresses/:id", accountH.UpdateAddress)
 	account.DELETE("/addresses/:id", accountH.DeleteAddress)
 	account.GET("/orders", orderH.ListMine)
+	account.GET("/loyalty", loyaltyH.Mine)
 
 	// Cart: guest token (X-Cart-Token) and/or customer bearer token, both
 	// from the front server (RFC 0004 §3)
@@ -207,6 +212,10 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
 
 	// Store identity and SEO (RFC 0013).
+	admin.GET("/customers", customerH.List, signedIn)
+	admin.GET("/customers/:id", customerH.Get, signedIn)
+	admin.GET("/settings/loyalty", loyaltyH.GetSettings, signedIn)
+	admin.PUT("/settings/loyalty", loyaltyH.PutSettings, signedIn)
 	admin.GET("/settings/store", storeH.GetProfile, signedIn)
 	admin.PUT("/settings/store", storeH.PutProfile, signedIn)
 	admin.GET("/settings/seo", storeH.GetSEO, signedIn)

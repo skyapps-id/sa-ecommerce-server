@@ -188,6 +188,74 @@ definitions:
     required:
     - reason
     type: object
+  AdminCustomerListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/AdminCustomerRow'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  AdminCustomerResponse:
+    properties:
+      addresses:
+        items:
+          $ref: '#/definitions/AddressResponse'
+        type: array
+      avatar_url:
+        type: string
+      created_at:
+        type: string
+      email:
+        type: string
+      email_verified:
+        type: boolean
+      has_password:
+        description: |-
+          HasPassword is false for accounts that only sign in with Google; they
+          set a password without confirming the current one.
+        type: boolean
+      id:
+        type: string
+      last_login_at:
+        type: string
+      last_order_at:
+        type: string
+      loyalty:
+        $ref: '#/definitions/LoyaltyStatusResponse'
+      name:
+        type: string
+      order_count:
+        description: OrderCount and TotalSpent cover paid orders that were not cancelled.
+        type: integer
+      phone:
+        type: string
+      total_spent:
+        type: string
+    type: object
+  AdminCustomerRow:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      last_order_at:
+        type: string
+      name:
+        type: string
+      phone:
+        type: string
+      points:
+        description: Points of the current year.
+        type: integer
+      tier:
+        allOf:
+        - $ref: '#/definitions/LoyaltyTierBody'
+        description: Tier is null while loyalty is off.
+    type: object
   AdminOrderHistoryResponse:
     properties:
       actor:
@@ -1620,6 +1688,52 @@ definitions:
     required:
     - email
     - password
+    type: object
+  LoyaltySettingsBody:
+    properties:
+      amount_per_point:
+        description: AmountPerPoint is how many rupiah of goods earn one point.
+        example: "10000"
+        type: string
+      enabled:
+        type: boolean
+      tiers:
+        items:
+          $ref: '#/definitions/LoyaltyTierBody'
+        type: array
+    type: object
+  LoyaltyStatusResponse:
+    properties:
+      amount_per_point:
+        type: string
+      enabled:
+        type: boolean
+      next_tier:
+        allOf:
+        - $ref: '#/definitions/LoyaltyTierBody'
+        description: NextTier is null at the highest tier.
+      points:
+        type: integer
+      resets_on:
+        description: ResetsOn is the day (WIB) points count from 0 again.
+        example: "2027-01-01"
+        type: string
+      tier:
+        $ref: '#/definitions/LoyaltyTierBody'
+      year:
+        type: integer
+    type: object
+  LoyaltyTierBody:
+    properties:
+      id:
+        description: ID is empty for a new tier; the server assigns it and it never
+          changes.
+        maxLength: 40
+        type: string
+      min_points:
+        type: integer
+      name:
+        type: string
     type: object
   MessageData:
     properties:
@@ -4887,6 +5001,29 @@ paths:
       summary: Update an address
       tags:
       - Account
+  /v1/account/loyalty:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LoyaltyStatusResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: My points and tier
+      tags:
+      - Account
   /v1/account/orders:
     get:
       parameters:
@@ -6311,6 +6448,77 @@ paths:
       summary: Payments and refunds waiting for a payout
       tags:
       - Admin Finance
+  /v1/admin/customers:
+    get:
+      description: Shoppers with an account, newest first. Guests are only on their
+        orders.
+      parameters:
+      - description: Name, email or phone
+        in: query
+        name: q
+        type: string
+      - collectionFormat: csv
+        description: Any of these loyalty tier ids, comma separated; empty for all
+        in: query
+        items:
+          type: string
+        name: tier
+        type: array
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminCustomerListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List customers (admin)
+      tags:
+      - Admin Customers
+  /v1/admin/customers/{id}:
+    get:
+      description: 'Profile, addresses, order totals and loyalty. Their orders: /v1/admin/orders?customer_id=.'
+      parameters:
+      - description: Customer id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminCustomerResponse'
+              type: object
+        "404":
+          description: CUSTOMER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get a customer (admin)
+      tags:
+      - Admin Customers
   /v1/admin/expense-categories:
     get:
       parameters:
@@ -6591,6 +6799,10 @@ paths:
         in: query
         name: needs_refund
         type: boolean
+      - description: Only this customer's orders
+        in: query
+        name: customer_id
+        type: string
       - description: Order number, contact name, email, phone or tracking number
         in: query
         name: q
@@ -7955,6 +8167,54 @@ paths:
       summary: A report that is one table
       tags:
       - Admin Reports
+  /v1/admin/settings/loyalty:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LoyaltySettingsBody'
+              type: object
+      summary: Loyalty settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: The rate applies to orders completed from now on; tier limits apply
+        at once. One tier must start at 0 points. Errors are keyed like tiers[0].name.
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LoyaltySettingsBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LoyaltySettingsBody'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save loyalty settings
+      tags:
+      - Admin Settings
   /v1/admin/settings/seo:
     get:
       produces:

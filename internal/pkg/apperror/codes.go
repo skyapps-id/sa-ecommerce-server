@@ -64,6 +64,7 @@ const (
 
 	// Flash sales (RFC 0009)
 	FlashSaleNotFound = "FLASH_SALE_NOT_FOUND"
+	CustomerNotFound  = "CUSTOMER_NOT_FOUND"
 	// FlashSaleOverlap: another active session shares part of the schedule.
 	FlashSaleOverlap = "FLASH_SALE_OVERLAP"
 	// FlashSaleLocked: the change touches what a started session fixes.
@@ -187,6 +188,7 @@ var codeMap = map[string]int{
 	PaymentAmountMismatch:   http.StatusBadRequest,
 
 	FlashSaleNotFound:      http.StatusNotFound,
+	CustomerNotFound:       http.StatusNotFound,
 	FlashSaleOverlap:       http.StatusConflict,
 	FlashSaleLocked:        http.StatusConflict,
 	FlashSaleInUse:         http.StatusConflict,

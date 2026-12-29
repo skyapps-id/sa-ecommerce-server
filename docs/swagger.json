@@ -383,6 +383,48 @@
                 }
             }
         },
+        "/v1/account/loyalty": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "My points and tier",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LoyaltyStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/account/orders": {
             "get": {
                 "security": [
@@ -2720,6 +2762,121 @@
                 }
             }
         },
+        "/v1/admin/customers": {
+            "get": {
+                "description": "Shoppers with an account, newest first. Guests are only on their orders.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Customers"
+                ],
+                "summary": "List customers (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Name, email or phone",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these loyalty tier ids, comma separated; empty for all",
+                        "name": "tier",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminCustomerListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/customers/{id}": {
+            "get": {
+                "description": "Profile, addresses, order totals and loyalty. Their orders: /v1/admin/orders?customer_id=.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Customers"
+                ],
+                "summary": "Get a customer (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Customer id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminCustomerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "CUSTOMER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/expense-categories": {
             "get": {
                 "produces": [
@@ -3175,6 +3332,12 @@
                         "type": "boolean",
                         "description": "Only orders waiting for a refund",
                         "name": "needs_refund",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this customer's orders",
+                        "name": "customer_id",
                         "in": "query"
                     },
                     {
@@ -5362,6 +5525,87 @@
                     },
                     "404": {
                         "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/loyalty": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Loyalty settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LoyaltySettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "The rate applies to orders completed from now on; tier limits apply at once. One tier must start at 0 points. Errors are keyed like tiers[0].name.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save loyalty settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LoyaltySettingsBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LoyaltySettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -10054,6 +10298,107 @@
                 }
             }
         },
+        "AdminCustomerListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminCustomerRow"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "AdminCustomerResponse": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AddressResponse"
+                    }
+                },
+                "avatar_url": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "email_verified": {
+                    "type": "boolean"
+                },
+                "has_password": {
+                    "description": "HasPassword is false for accounts that only sign in with Google; they\nset a password without confirming the current one.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_login_at": {
+                    "type": "string"
+                },
+                "last_order_at": {
+                    "type": "string"
+                },
+                "loyalty": {
+                    "$ref": "#/definitions/LoyaltyStatusResponse"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "order_count": {
+                    "description": "OrderCount and TotalSpent cover paid orders that were not cancelled.",
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "total_spent": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminCustomerRow": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_order_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "points": {
+                    "description": "Points of the current year.",
+                    "type": "integer"
+                },
+                "tier": {
+                    "description": "Tier is null while loyalty is off.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/LoyaltyTierBody"
+                        }
+                    ]
+                }
+            }
+        },
         "AdminOrderHistoryResponse": {
             "type": "object",
             "properties": {
@@ -12084,6 +12429,74 @@
                 "password": {
                     "type": "string",
                     "maxLength": 200
+                }
+            }
+        },
+        "LoyaltySettingsBody": {
+            "type": "object",
+            "properties": {
+                "amount_per_point": {
+                    "description": "AmountPerPoint is how many rupiah of goods earn one point.",
+                    "type": "string",
+                    "example": "10000"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "tiers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LoyaltyTierBody"
+                    }
+                }
+            }
+        },
+        "LoyaltyStatusResponse": {
+            "type": "object",
+            "properties": {
+                "amount_per_point": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "next_tier": {
+                    "description": "NextTier is null at the highest tier.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/LoyaltyTierBody"
+                        }
+                    ]
+                },
+                "points": {
+                    "type": "integer"
+                },
+                "resets_on": {
+                    "description": "ResetsOn is the day (WIB) points count from 0 again.",
+                    "type": "string",
+                    "example": "2027-01-01"
+                },
+                "tier": {
+                    "$ref": "#/definitions/LoyaltyTierBody"
+                },
+                "year": {
+                    "type": "integer"
+                }
+            }
+        },
+        "LoyaltyTierBody": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "ID is empty for a new tier; the server assigns it and it never changes.",
+                    "type": "string",
+                    "maxLength": 40
+                },
+                "min_points": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },

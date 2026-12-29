@@ -2,17 +2,12 @@ package repository_test
 
 import (
 	"context"
-	"database/sql"
-	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"sa-ecommerce/server/internal/driver"
 	"sa-ecommerce/server/internal/entity"
-	"sa-ecommerce/server/internal/migration"
 	"sa-ecommerce/server/internal/repository/finance"
 	"sa-ecommerce/server/internal/repository/order"
 	"sa-ecommerce/server/internal/repository/product"
@@ -24,40 +19,7 @@ import (
 // Every document list takes several statuses. The filters are SQL, so they run
 // on a real, throwaway database: TEST_DATABASE_URL=postgres://...
 func TestStatusFilters(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-	root, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := "status_test_" + strings.ReplaceAll(utils.NewID(), "-", "")
-	if _, err := root.Exec("CREATE DATABASE " + name); err != nil {
-		t.Fatal(err)
-	}
-	u, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + name
-	db, err := driver.NewPostgresDB(u.String(), "silent")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, _ := db.DB()
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-		if _, err := root.Exec("DROP DATABASE " + name + " WITH (FORCE)"); err != nil {
-			t.Log(err)
-		}
-		_ = root.Close()
-	})
-	m := migration.NewMigrator(sqlDB)
-	migration.RegisterAll(m)
-	if err := m.Up(); err != nil {
-		t.Fatal(err)
-	}
+	db := testDB(t)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if err := db.Exec(q, args...).Error; err != nil {

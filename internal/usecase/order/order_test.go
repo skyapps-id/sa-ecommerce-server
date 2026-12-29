@@ -35,6 +35,8 @@ type world struct {
 	notes     []entity.PaymentNotification
 	// money logs the payments and refunds handed to the cash book.
 	money []string
+	// awarded are the orders that were handed to loyalty.
+	awarded []string
 	// flash holds the flash sale items by id; variants carry their live offer.
 	flash map[string]*entity.FlashSaleItem
 }
@@ -42,6 +44,18 @@ type world struct {
 type fakeTM struct{}
 
 func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+type fakeLoyalty struct{ w *world }
+
+func (fakeLoyalty) Settings(context.Context) (*entity.LoyaltySettings, error) {
+	return &entity.LoyaltySettings{}, nil
+}
+func (f fakeLoyalty) Award(_ context.Context, _ *gorm.DB, _ *entity.LoyaltySettings, orders []*entity.Order) error {
+	for _, o := range orders {
+		f.w.awarded = append(f.w.awarded, o.OrderNo)
+	}
+	return nil
+}
 
 // Money: what the order flow hands to the cash book.
 
@@ -390,7 +404,7 @@ func newFixture(t *testing.T) *fixture {
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
-		Money: fakeMoney{w},
+		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }

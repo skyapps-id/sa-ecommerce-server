@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -25,6 +26,11 @@ func (u *Usecase) AdminList(ctx context.Context, f entity.AdminOrderFilter) (*us
 	for _, s := range f.Statuses {
 		if !entity.ValidOrderStatus(s) {
 			return nil, invalid("status", "unknown status")
+		}
+	}
+	if f.CustomerID != "" {
+		if _, err := uuid.Parse(f.CustomerID); err != nil {
+			return nil, invalid("customer_id", "must be an id")
 		}
 	}
 	if !f.From.IsZero() && !f.To.IsZero() && !f.From.Before(f.To) {
@@ -226,6 +232,10 @@ func (u *Usecase) Complete(ctx context.Context, orderNo string, access usecase.O
 	if access.CustomerID != "" {
 		actorID = &access.CustomerID
 	}
+	loyalty, err := u.Loyalty.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
@@ -237,7 +247,10 @@ func (u *Usecase) Complete(ctx context.Context, orderNo string, access usecase.O
 		if err := u.setStatus(ctx, tx, cur, entity.OrderCompleted); err != nil {
 			return err
 		}
-		return u.history(ctx, tx, cur.ID, cur.Status, entity.OrderCompleted, entity.ActorCustomer, actorID, "received")
+		if err := u.history(ctx, tx, cur.ID, cur.Status, entity.OrderCompleted, entity.ActorCustomer, actorID, "received"); err != nil {
+			return err
+		}
+		return u.Loyalty.Award(ctx, tx, loyalty, []*entity.Order{cur})
 	})
 	if err != nil {
 		return nil, wrap(ctx, "failed to complete order", err)
@@ -246,12 +259,17 @@ func (u *Usecase) Complete(ctx context.Context, orderNo string, access usecase.O
 }
 
 func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
+	loyalty, err := u.Loyalty.Settings(ctx)
+	if err != nil {
+		return 0, err
+	}
 	n := 0
-	err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
 		ids, err := u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), completeBatch)
 		if err != nil {
 			return err
 		}
+		done := make([]*entity.Order, 0, len(ids))
 		for _, id := range ids {
 			o, err := u.Orders.Lock(ctx, tx, id)
 			if err != nil {
@@ -264,9 +282,10 @@ func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
 				"completed automatically"); err != nil {
 				return err
 			}
-			n++
+			done = append(done, o)
 		}
-		return nil
+		n = len(done)
+		return u.Loyalty.Award(ctx, tx, loyalty, done)
 	})
 	if err != nil {
 		return 0, internal(ctx, "failed to complete orders", err)

@@ -333,6 +333,8 @@ type AdminOrderFilter struct {
 	Statuses []OrderStatus
 	// NeedsRefund lists only orders flagged for a refund.
 	NeedsRefund bool
+	// CustomerID keeps one account's orders; empty keeps all.
+	CustomerID string
 	// Query matches the order number, contact name, email or phone.
 	Query string
 	// From and To bound the creation time (To exclusive); zero for open.
