@@ -166,4 +166,15 @@ type StockMovement struct {
 	RefID         *string
 	Note          string
 	CreatedAt     time.Time
+
+	// Read only: the variant's stock right after this movement.
+	OnHandAfter   int
+	ReservedAfter int
+}
+
+// StockMovementList is one page of a variant's ledger, newest first.
+type StockMovementList struct {
+	Variant ProductVariant
+	Items   []StockMovement
+	HasMore bool
 }

@@ -50,6 +50,43 @@ func (r *Repository) Record(ctx context.Context, tx *gorm.DB, m *entity.StockMov
 	return tx.WithContext(ctx).Create(model.ToStockMovementModel(m)).Error
 }
 
+// movementRow is a ledger row with the stock right after it.
+type movementRow struct {
+	model.StockMovement
+	OnHandAfter   int
+	ReservedAfter int
+}
+
+func (r *Repository) Movements(ctx context.Context, tx *gorm.DB, variantID string, page, limit int) ([]entity.StockMovement, bool, error) {
+	// The window sums every newer movement, so current stock minus that sum
+	// is the stock right after each row. It runs before LIMIT/OFFSET, so a
+	// later page still counts the rows of earlier pages.
+	var rows []movementRow
+	err := tx.WithContext(ctx).Raw(`
+SELECT m.*,
+       v.stock_on_hand  - COALESCE(SUM(m.delta_on_hand)  OVER newer, 0) AS on_hand_after,
+       v.stock_reserved - COALESCE(SUM(m.delta_reserved) OVER newer, 0) AS reserved_after
+FROM stock_movements m
+JOIN product_variants v ON v.id = m.variant_id
+WHERE m.variant_id = ?
+WINDOW newer AS (ORDER BY m.created_at DESC, m.id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT ? OFFSET ?`, variantID, limit+1, (page-1)*limit).Scan(&rows).Error
+	if err != nil {
+		return nil, false, err
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	out := make([]entity.StockMovement, len(rows))
+	for i, row := range rows {
+		out[i] = row.ToEntity()
+		out[i].OnHandAfter, out[i].ReservedAfter = row.OnHandAfter, row.ReservedAfter
+	}
+	return out, hasMore, nil
+}
+
 func (r *Repository) Reserve(ctx context.Context, tx *gorm.DB, variantID string, qty int) (bool, error) {
 	res := tx.WithContext(ctx).
 		Model(&model.ProductVariant{}).

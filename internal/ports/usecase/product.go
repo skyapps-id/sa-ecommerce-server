@@ -17,6 +17,8 @@ type ProductUsecase interface {
 	Update(ctx context.Context, in entity.Product) (*entity.Product, error)
 	Delete(ctx context.Context, id string) error
 	AdjustStock(ctx context.Context, variantID string, delta int, note string) (*entity.ProductVariant, error)
+	// StockMovements pages a variant's stock ledger, newest first.
+	StockMovements(ctx context.Context, variantID string, page, limit int) (*entity.StockMovementList, error)
 
 	// Storefront
 	// PublicList resolves categorySlug (active categories only) and lists

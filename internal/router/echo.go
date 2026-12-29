@@ -190,6 +190,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
 
 	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
+	admin.GET("/variants/:id/stock-movements", productH.StockMovements, signedIn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

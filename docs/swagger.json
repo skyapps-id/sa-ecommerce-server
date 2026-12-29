@@ -2616,6 +2616,65 @@
                 }
             }
         },
+        "/v1/admin/variants/{id}/stock-movements": {
+            "get": {
+                "description": "The variant's stock ledger, newest first. Each row carries the stock right after it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Products"
+                ],
+                "summary": "List variant stock movements",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Variant ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockMovementListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/login": {
             "post": {
                 "consumes": [
@@ -6678,6 +6737,78 @@
                 "note": {
                     "type": "string",
                     "maxLength": 200
+                }
+            }
+        },
+        "StockMovementListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockMovementResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                },
+                "variant": {
+                    "$ref": "#/definitions/StockMovementVariantResponse"
+                }
+            }
+        },
+        "StockMovementResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "delta_on_hand": {
+                    "type": "integer"
+                },
+                "delta_reserved": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note is the admin's note, or the order number.",
+                    "type": "string"
+                },
+                "on_hand_after": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "description": "Reason is adjustment, initial, order_reserve, order_commit, order_release or order_restock.",
+                    "type": "string"
+                },
+                "ref_id": {
+                    "type": "string"
+                },
+                "ref_type": {
+                    "description": "RefType is \"order\" when the movement came from one; RefID is its id.",
+                    "type": "string"
+                },
+                "reserved_after": {
+                    "type": "integer"
+                }
+            }
+        },
+        "StockMovementVariantResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "stock_on_hand": {
+                    "type": "integer"
+                },
+                "stock_reserved": {
+                    "type": "integer"
                 }
             }
         },

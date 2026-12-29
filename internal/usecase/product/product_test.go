@@ -20,6 +20,7 @@ type fakeStore struct {
 	categories map[string]entity.Category
 	movements  []entity.StockMovement
 	lastFilter entity.ProductFilter
+	lastLimit  int
 }
 
 func newFakeStore() *fakeStore {
@@ -162,6 +163,26 @@ func (f *fakeStore) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovemen
 	m.ID = utils.NewID()
 	f.movements = append(f.movements, *m)
 	return nil
+}
+
+// Movements pages newest first and counts the stock back like the SQL does.
+func (f *fakeStore) Movements(_ context.Context, _ *gorm.DB, id string, page, limit int) ([]entity.StockMovement, bool, error) {
+	v := f.variants[id]
+	onHand, reserved := v.StockOnHand, v.StockReserved
+	var all []entity.StockMovement
+	for i := len(f.movements) - 1; i >= 0; i-- {
+		m := f.movements[i]
+		if m.VariantID != id {
+			continue
+		}
+		m.OnHandAfter, m.ReservedAfter = onHand, reserved
+		onHand, reserved = onHand-m.DeltaOnHand, reserved-m.DeltaReserved
+		all = append(all, m)
+	}
+	f.lastLimit = limit
+	from := min((page-1)*limit, len(all))
+	to := min(from+limit, len(all))
+	return all[from:to], to < len(all), nil
 }
 
 // fakeCategories adapts the store to CategoryRepository.
@@ -618,3 +639,43 @@ func (f *fakeStore) Reserve(context.Context, *gorm.DB, string, int) (bool, error
 func (f *fakeStore) Release(context.Context, *gorm.DB, string, int) error { return nil }
 
 func (f *fakeStore) Commit(context.Context, *gorm.DB, string, int) error { return nil }
+
+func TestStockMovements(t *testing.T) {
+	uc, store, catID := newTestUsecase(t)
+	created, _ := uc.Create(context.Background(), shirt(catID))
+	id := created.Variants[0].ID
+	if created.Variants[0].SKU != "KP-S" {
+		id = created.Variants[1].ID
+	}
+	// Initial 10, then +5 and -3: 12 on hand.
+	if _, err := uc.AdjustStock(context.Background(), id, 5, "restock"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.AdjustStock(context.Background(), id, -3, "rusak"); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := uc.StockMovements(context.Background(), id, 1, 2)
+	if err != nil {
+		t.Fatalf("movements: %v", err)
+	}
+	if out.Variant.StockOnHand != 12 || !out.HasMore || len(out.Items) != 2 {
+		t.Fatalf("page 1 = %+v", out)
+	}
+	if out.Items[0].Note != "rusak" || out.Items[0].OnHandAfter != 12 || out.Items[1].OnHandAfter != 15 {
+		t.Errorf("page 1 items = %+v", out.Items)
+	}
+	out, _ = uc.StockMovements(context.Background(), id, 2, 2)
+	if out.HasMore || len(out.Items) != 1 || out.Items[0].Reason != entity.StockReasonInitial || out.Items[0].OnHandAfter != 10 {
+		t.Errorf("page 2 = %+v", out)
+	}
+
+	// A bad limit falls back to 20; an unknown or malformed id is not found.
+	if _, err := uc.StockMovements(context.Background(), id, 0, 500); err != nil || store.lastLimit != 20 {
+		t.Errorf("limit = %d, err = %v", store.lastLimit, err)
+	}
+	_, err = uc.StockMovements(context.Background(), utils.NewID(), 1, 20)
+	wantCode(t, err, apperror.VariantNotFound)
+	_, err = uc.StockMovements(context.Background(), "nope", 1, 20)
+	wantCode(t, err, apperror.VariantNotFound)
+}

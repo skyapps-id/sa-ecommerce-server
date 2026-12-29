@@ -132,6 +132,20 @@ type StockMovement struct {
 
 func (StockMovement) TableName() string { return "stock_movements" }
 
+func (m *StockMovement) ToEntity() entity.StockMovement {
+	return entity.StockMovement{
+		ID:            m.ID,
+		VariantID:     m.VariantID,
+		DeltaOnHand:   m.DeltaOnHand,
+		DeltaReserved: m.DeltaReserved,
+		Reason:        m.Reason,
+		RefType:       m.RefType,
+		RefID:         m.RefID,
+		Note:          m.Note,
+		CreatedAt:     m.CreatedAt,
+	}
+}
+
 func ToStockMovementModel(s *entity.StockMovement) *StockMovement {
 	return &StockMovement{
 		ID:            s.ID,

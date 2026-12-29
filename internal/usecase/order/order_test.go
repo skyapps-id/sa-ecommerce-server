@@ -99,6 +99,9 @@ func (f fakeStock) Record(_ context.Context, _ *gorm.DB, m *entity.StockMovement
 	f.w.movements = append(f.w.movements, *m)
 	return nil
 }
+func (f fakeStock) Movements(context.Context, *gorm.DB, string, int, int) ([]entity.StockMovement, bool, error) {
+	return nil, false, nil
+}
 func (f fakeStock) Reserve(_ context.Context, _ *gorm.DB, id string, qty int) (bool, error) {
 	v := f.w.variants[id]
 	if !v.IsActive || v.Available() < qty {

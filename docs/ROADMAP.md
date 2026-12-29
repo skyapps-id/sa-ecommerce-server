@@ -82,7 +82,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Publik: `GET /v1/products/slug/:slug`
 - [x] Test usecase produk, varian, stok
 - [x] Banner beranda (RFC 0008): CRUD admin, urutan, jadwal tayang, terjemahan en, `GET /v1/banners`
-- [ ] Riwayat stok per varian (`GET` stock movements) di admin
+- [x] Riwayat stok per varian: `GET /v1/admin/variants/:id/stock-movements` (terbaru dulu, saldo stok setelah tiap mutasi) + panel riwayat di admin
 - [x] Publik: filter `on_sale` dan urutan `discount` di `GET /v1/products`
 
 ### UI
