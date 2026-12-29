@@ -91,18 +91,9 @@ type StockRowResponse struct {
 	NearestExpiry *string `json:"nearest_expiry"`
 }
 
-type StockCountsResponse struct {
-	All int `json:"all"`
-	// In: rows with something on hand.
-	In  int `json:"in"`
-	Low int `json:"low"`
-	Out int `json:"out"`
-}
-
 type StockListResponse struct {
-	List   []StockRowResponse  `json:"list"`
-	Counts StockCountsResponse `json:"counts"`
-	// TotalValue is the value of every row matching the search, all pages.
+	List []StockRowResponse `json:"list"`
+	// TotalValue is all stock in the chosen warehouses, whatever else is filtered.
 	TotalValue string `json:"total_value" example:"12500000"`
 	// ExpiryWarningDays is how far ahead the expiring filter looks.
 	ExpiryWarningDays int                            `json:"expiry_warning_days"`
@@ -112,7 +103,6 @@ type StockListResponse struct {
 func ToStockListResponse(r *entity.StockList, page, limit int) StockListResponse {
 	out := StockListResponse{
 		List:              make([]StockRowResponse, len(r.Items)),
-		Counts:            StockCountsResponse(r.Counts),
 		TotalValue:        money.String(r.TotalValue),
 		ExpiryWarningDays: entity.ExpiryWarningDays,
 		Pagination:        response.NewHasMorePaginationMeta(page, limit, r.HasMore),

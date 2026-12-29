@@ -3,6 +3,7 @@
 package inventory
 
 import (
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -37,14 +38,25 @@ func date(c echo.Context, field string) (*time.Time, error) {
 	return &t, nil
 }
 
+// csv reads a comma-separated query parameter, skipping empty parts.
+func csv[T ~string](c echo.Context, field string) []T {
+	var out []T
+	for part := range strings.SplitSeq(c.QueryParam(field), ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, T(part))
+		}
+	}
+	return out
+}
+
 // @Summary Stock per variant
-// @Description Every variant with its stock summed over all warehouses, or one. counts and total_value cover the whole search, whatever level is chosen.
+// @Description Every variant with its stock summed over all warehouses, or the chosen ones. total_value is all stock in those warehouses, whatever else is filtered.
 // @Tags Admin Inventory
 // @Produce json
 // @Param search query string false "Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly"
-// @Param warehouse_id query string false "One warehouse; empty sums all"
+// @Param warehouse_id query []string false "Warehouses, comma separated; empty sums all" collectionFormat(csv)
 // @Param category_id query string false "Category"
-// @Param level query string false "in (something on hand), low (above 0 up to the product's minimum) or out (none available)" Enums(in,low,out)
+// @Param level query []string false "Any of, comma separated: in (something on hand), low (above 0 up to the product's minimum), out (none available)" collectionFormat(csv) Enums(in,low,out)
 // @Param expiring query bool false "Only items with a batch expiring within expiry_warning_days (or expired)"
 // @Param sort query string false "name (default), available (least first) or value (most first)"
 // @Param page query int false "Page (default 1)"
@@ -55,14 +67,14 @@ func date(c echo.Context, field string) (*time.Time, error) {
 func (h *InventoryHandler) Stock(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	out, err := h.uc.Stock(c.Request().Context(), entity.StockFilter{
-		Search:      c.QueryParam("search"),
-		WarehouseID: c.QueryParam("warehouse_id"),
-		CategoryID:  c.QueryParam("category_id"),
-		Level:       entity.StockLevel(c.QueryParam("level")),
-		Expiring:    c.QueryParam("expiring") == "true",
-		Sort:        entity.StockSort(c.QueryParam("sort")),
-		Page:        page,
-		Limit:       limit,
+		Search:       c.QueryParam("search"),
+		WarehouseIDs: csv[string](c, "warehouse_id"),
+		CategoryID:   c.QueryParam("category_id"),
+		Levels:       csv[entity.StockLevel](c, "level"),
+		Expiring:     c.QueryParam("expiring") == "true",
+		Sort:         entity.StockSort(c.QueryParam("sort")),
+		Page:         page,
+		Limit:        limit,
 	})
 	if err != nil {
 		return err

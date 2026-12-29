@@ -61,10 +61,10 @@ func splitList(s string) []string {
 
 // --- Stock list -------------------------------------------------------------------
 
-// stockWith reads each variant's stock in one scope (a warehouse, or allScope)
+// stockWith reads each variant's stock in the chosen warehouses, or allScope,
 // from stock_variant_totals, which triggers keep in step with stock_balances.
 // %CELLS% limits the batch cells behind the nearest expiry, %WHERE% the variants.
-// Placeholders, in order: the warehouse (only with %CELLS%), the scope, %WHERE%.
+// Placeholders, in order: the warehouses (only with %CELLS%), the scopes, %WHERE%.
 const stockWith = `
 WITH s AS (
     SELECT v.id AS variant_id, v.sku, COALESCE(v.barcode, '') AS barcode, v.is_active, v.sort_order,
@@ -86,21 +86,21 @@ WITH s AS (
     FROM product_variants v
     JOIN products p ON p.id = v.product_id
     JOIN units_of_measure u ON u.id = v.uom_id
-    LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ?
+    LEFT JOIN %TOTALS%
     %WHERE%
 )`
 
-// allScope is the stock_variant_totals / stock_level_counts scope that sums
-// every warehouse.
+// allScope is the stock_variant_totals / stock_values scope that sums every
+// warehouse.
 const allScope = "00000000-0000-0000-0000-000000000000"
 
-// countersSQL reads the list counts of a scope from stock_level_counts,
-// which triggers maintain: no table is counted on the request.
-const countersSQL = `
-SELECT (SELECT COALESCE(sum(variants), 0) FROM stock_level_counts WHERE scope_id = ?) AS all,
-       COALESCE(sum(in_stock), 0) AS "in", COALESCE(sum(low), 0) AS low,
-       COALESCE(sum(available), 0) AS available, round(COALESCE(sum(value), 0), 2) AS value
-FROM stock_level_counts WHERE scope_id = ?`
+// levelSQL says which rows of s are on each level. Levels overlap (an item can
+// be in stock and low), so they are not one column to compare.
+var levelSQL = map[entity.StockLevel]string{
+	entity.StockLevelIn:  "on_hand > 0",
+	entity.StockLevelLow: "(available > 0 AND available <= min_stock)",
+	entity.StockLevelOut: "available <= 0",
+}
 
 type stockRow struct {
 	VariantID        string
@@ -125,25 +125,22 @@ type stockRow struct {
 	NearestExpiry    *time.Time
 }
 
-type countsRow struct {
-	All       int
-	In        int
-	Low       int
-	Out       int
-	Available int
-	Value     decimal.Decimal
-}
-
 func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
-	with, args, scope := stockWith, []any{}, allScope
-	if f.WarehouseID != "" {
-		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id = ?", 1)
-		args = append(args, f.WarehouseID)
-		scope = f.WarehouseID
+	with, args, scopes := stockWith, []any{}, []string{allScope}
+	if len(f.WarehouseIDs) > 0 {
+		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id IN ?", 1)
+		args = append(args, f.WarehouseIDs)
+		scopes = f.WarehouseIDs
 	} else {
 		with = strings.Replace(with, "%CELLS%", "", 1)
 	}
-	args = append(args, scope)
+	if len(scopes) > 1 {
+		with = strings.Replace(with, "%TOTALS%", `(SELECT variant_id, sum(on_hand) AS on_hand, sum(reserved) AS reserved, sum(value) AS value
+        FROM stock_variant_totals WHERE scope_id IN ? GROUP BY variant_id) t ON t.variant_id = v.id`, 1)
+	} else {
+		with = strings.Replace(with, "%TOTALS%", "stock_variant_totals t ON t.variant_id = v.id AND t.scope_id IN ?", 1)
+	}
+	args = append(args, scopes)
 	var where []string
 	if f.Search != "" {
 		cond, a := matchVariant(f.Search)
@@ -160,33 +157,20 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 		with = strings.Replace(with, "%WHERE%", "", 1)
 	}
 
-	// The whole catalogue reads the trigger-kept counters; a search or a
-	// category narrows the rows first, then they are counted.
-	var counts countsRow
-	if len(where) == 0 {
-		if err := r.db.WithContext(ctx).Raw(countersSQL, allScope, scope).Scan(&counts).Error; err != nil {
-			return nil, err
-		}
-		counts.Out = counts.All - counts.Available
-	} else if err := r.db.WithContext(ctx).Raw(with+`
-SELECT COUNT(*) AS all,
-       COUNT(*) FILTER (WHERE on_hand > 0) AS "in",
-       COUNT(*) FILTER (WHERE available > 0 AND available <= min_stock) AS low,
-       COUNT(*) FILTER (WHERE available <= 0) AS out,
-       COALESCE(sum(value), 0) AS value
-FROM s`, args...).Scan(&counts).Error; err != nil {
+	var total decimal.Decimal
+	if err := r.db.WithContext(ctx).Raw("SELECT round(COALESCE(sum(value), 0), 2) FROM stock_values WHERE scope_id IN ?", scopes).
+		Scan(&total).Error; err != nil {
 		return nil, err
 	}
 
 	query, qargs := with+"\nSELECT * FROM s", append([]any{}, args...)
 	var cond []string
-	switch f.Level {
-	case entity.StockLevelLow:
-		cond = append(cond, "available > 0 AND available <= min_stock")
-	case entity.StockLevelOut:
-		cond = append(cond, "available <= 0")
-	case entity.StockLevelIn:
-		cond = append(cond, "on_hand > 0")
+	if len(f.Levels) > 0 {
+		levels := make([]string, len(f.Levels))
+		for i, l := range f.Levels {
+			levels[i] = levelSQL[l]
+		}
+		cond = append(cond, "("+strings.Join(levels, " OR ")+")")
 	}
 	if f.Expiring {
 		cond = append(cond, "nearest_expiry IS NOT NULL AND nearest_expiry <= (now() AT TIME ZONE 'Asia/Jakarta')::date + ?::int")
@@ -214,8 +198,7 @@ FROM s`, args...).Scan(&counts).Error; err != nil {
 	if err := r.db.WithContext(ctx).Raw(query, qargs...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &entity.StockList{Counts: entity.StockCounts{All: counts.All, In: counts.In, Low: counts.Low, Out: counts.Out},
-		TotalValue: counts.Value, HasMore: len(rows) > f.Limit}
+	out := &entity.StockList{TotalValue: total, HasMore: len(rows) > f.Limit}
 	if out.HasMore {
 		rows = rows[:f.Limit]
 	}

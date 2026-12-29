@@ -35,6 +35,110 @@ CREATE FUNCTION stock_low_threshold() RETURNS numeric
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     AS $$ SELECT 5::numeric $$;
 
+`+stockCounterTables+`
+-- Triggers fire once per statement and read its transition tables, so a bulk
+-- write costs one upsert per touched counter row, not one per written row.
+-- Upserts go in key order so concurrent statements lock rows in the same order.
+
+-- transition_rows names the statement's changed rows with a sign: +1 for new
+-- rows, -1 for old ones (an update has both). Transition tables exist only for
+-- their own event, so each statement's query is built for it.
+CREATE FUNCTION transition_rows(op text, cols text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE op
+        WHEN 'INSERT' THEN format('SELECT 1 AS sign, %s FROM new_rows', cols)
+        WHEN 'DELETE' THEN format('SELECT -1 AS sign, %s FROM old_rows', cols)
+        ELSE format('SELECT 1 AS sign, %1$s FROM new_rows UNION ALL SELECT -1, %1$s FROM old_rows', cols)
+    END
+$$;
+
+`+stockCounterTriggers+`
+-- Orders per status ------------------------------------------------------------
+
+CREATE TABLE order_status_counts (
+    status text     NOT NULL,
+    shard  smallint NOT NULL,
+    n      bigint   NOT NULL DEFAULT 0,
+    refund bigint   NOT NULL DEFAULT 0,
+    PRIMARY KEY (status, shard)
+);
+
+CREATE FUNCTION orders_count() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    src text := transition_rows(TG_OP, 'id, status, needs_refund');
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        -- Only orders whose status or refund flag changed.
+        src := $s$
+        SELECT x.* FROM new_rows nr JOIN old_rows orow USING (id)
+        CROSS JOIN LATERAL (VALUES (1, nr.id, nr.status, nr.needs_refund),
+                                   (-1, orow.id, orow.status, orow.needs_refund)) x (sign, id, status, needs_refund)
+        WHERE nr.status <> orow.status OR nr.needs_refund <> orow.needs_refund
+        $s$;
+    END IF;
+    EXECUTE format($q$
+    INSERT INTO order_status_counts AS c (status, shard, n, refund)
+    SELECT status, shard, n, r FROM (
+        SELECT status, counter_shard(id) AS shard, sum(sign) AS n, sum(sign * needs_refund::int) AS r
+        FROM (%s) d GROUP BY 1, 2
+    ) x
+    WHERE n <> 0 OR r <> 0
+    ORDER BY 1, 2
+    ON CONFLICT (status, shard) DO UPDATE SET n = c.n + EXCLUDED.n, refund = c.refund + EXCLUDED.refund
+    $q$, src);
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER trg_orders_count_ins AFTER INSERT ON orders
+    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
+CREATE TRIGGER trg_orders_count_upd AFTER UPDATE ON orders
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
+CREATE TRIGGER trg_orders_count_del AFTER DELETE ON orders
+    REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
+
+CREATE FUNCTION order_counters_rebuild() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE;
+    DELETE FROM order_status_counts;
+    INSERT INTO order_status_counts (status, shard, n, refund)
+    SELECT status, counter_shard(id), count(*), count(*) FILTER (WHERE needs_refund)
+    FROM orders GROUP BY 1, 2;
+END $$;
+
+SELECT stock_counters_rebuild();
+SELECT order_counters_rebuild();
+`)
+		},
+		Down: func(tx *sql.Tx) error {
+			return exec(tx, `
+DROP TRIGGER IF EXISTS trg_orders_count_ins ON orders;
+DROP TRIGGER IF EXISTS trg_orders_count_upd ON orders;
+DROP TRIGGER IF EXISTS trg_orders_count_del ON orders;
+DROP TRIGGER IF EXISTS trg_product_variants_count_ins ON product_variants;
+DROP TRIGGER IF EXISTS trg_product_variants_count_del ON product_variants;
+DROP TRIGGER IF EXISTS trg_products_min_stock_count ON products;
+DROP TRIGGER IF EXISTS trg_stock_balances_count_ins ON stock_balances;
+DROP TRIGGER IF EXISTS trg_stock_balances_count_upd ON stock_balances;
+DROP TRIGGER IF EXISTS trg_stock_balances_count_del ON stock_balances;
+DROP FUNCTION IF EXISTS order_counters_rebuild();
+DROP FUNCTION IF EXISTS orders_count();
+DROP TABLE IF EXISTS order_status_counts;
+DROP FUNCTION IF EXISTS stock_counters_rebuild();
+DROP FUNCTION IF EXISTS product_variants_count();
+DROP FUNCTION IF EXISTS products_min_stock_count();
+DROP TABLE IF EXISTS stock_variant_totals;
+DROP FUNCTION IF EXISTS stock_totals_count();
+DROP FUNCTION IF EXISTS stock_balances_count();
+DROP FUNCTION IF EXISTS transition_rows(text, text);
+DROP TABLE IF EXISTS stock_level_counts;
+DROP FUNCTION IF EXISTS stock_low_threshold();
+DROP FUNCTION IF EXISTS counter_shard(uuid);
+`)
+		},
+	}
+}
+
+// The stock counters; 2026122908 replaced them with stock_values.
+const stockCounterTables = `
 -- Stock per variant and scope -------------------------------------------------
 
 CREATE TABLE stock_variant_totals (
@@ -58,22 +162,9 @@ CREATE TABLE stock_level_counts (
     value     numeric  NOT NULL DEFAULT 0,
     PRIMARY KEY (scope_id, shard)
 );
+`
 
--- Triggers fire once per statement and read its transition tables, so a bulk
--- write costs one upsert per touched counter row, not one per written row.
--- Upserts go in key order so concurrent statements lock rows in the same order.
-
--- transition_rows names the statement's changed rows with a sign: +1 for new
--- rows, -1 for old ones (an update has both). Transition tables exist only for
--- their own event, so each statement's query is built for it.
-CREATE FUNCTION transition_rows(op text, cols text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-    SELECT CASE op
-        WHEN 'INSERT' THEN format('SELECT 1 AS sign, %s FROM new_rows', cols)
-        WHEN 'DELETE' THEN format('SELECT -1 AS sign, %s FROM old_rows', cols)
-        ELSE format('SELECT 1 AS sign, %1$s FROM new_rows UNION ALL SELECT -1, %1$s FROM old_rows', cols)
-    END
-$$;
-
+const stockCounterTriggers = `
 -- stock_balances → stock_variant_totals, for the cell's warehouse and for all.
 CREATE FUNCTION stock_balances_count() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -190,88 +281,4 @@ BEGIN
     SELECT '00000000-0000-0000-0000-000000000000', counter_shard(id), count(*) FROM product_variants GROUP BY 2
     ON CONFLICT (scope_id, shard) DO UPDATE SET variants = EXCLUDED.variants;
 END $$;
-
--- Orders per status ------------------------------------------------------------
-
-CREATE TABLE order_status_counts (
-    status text     NOT NULL,
-    shard  smallint NOT NULL,
-    n      bigint   NOT NULL DEFAULT 0,
-    refund bigint   NOT NULL DEFAULT 0,
-    PRIMARY KEY (status, shard)
-);
-
-CREATE FUNCTION orders_count() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-    src text := transition_rows(TG_OP, 'id, status, needs_refund');
-BEGIN
-    IF TG_OP = 'UPDATE' THEN
-        -- Only orders whose status or refund flag changed.
-        src := $s$
-        SELECT x.* FROM new_rows nr JOIN old_rows orow USING (id)
-        CROSS JOIN LATERAL (VALUES (1, nr.id, nr.status, nr.needs_refund),
-                                   (-1, orow.id, orow.status, orow.needs_refund)) x (sign, id, status, needs_refund)
-        WHERE nr.status <> orow.status OR nr.needs_refund <> orow.needs_refund
-        $s$;
-    END IF;
-    EXECUTE format($q$
-    INSERT INTO order_status_counts AS c (status, shard, n, refund)
-    SELECT status, shard, n, r FROM (
-        SELECT status, counter_shard(id) AS shard, sum(sign) AS n, sum(sign * needs_refund::int) AS r
-        FROM (%s) d GROUP BY 1, 2
-    ) x
-    WHERE n <> 0 OR r <> 0
-    ORDER BY 1, 2
-    ON CONFLICT (status, shard) DO UPDATE SET n = c.n + EXCLUDED.n, refund = c.refund + EXCLUDED.refund
-    $q$, src);
-    RETURN NULL;
-END $$;
-
-CREATE TRIGGER trg_orders_count_ins AFTER INSERT ON orders
-    REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
-CREATE TRIGGER trg_orders_count_upd AFTER UPDATE ON orders
-    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
-CREATE TRIGGER trg_orders_count_del AFTER DELETE ON orders
-    REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION orders_count();
-
-CREATE FUNCTION order_counters_rebuild() RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-    LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE;
-    DELETE FROM order_status_counts;
-    INSERT INTO order_status_counts (status, shard, n, refund)
-    SELECT status, counter_shard(id), count(*), count(*) FILTER (WHERE needs_refund)
-    FROM orders GROUP BY 1, 2;
-END $$;
-
-SELECT stock_counters_rebuild();
-SELECT order_counters_rebuild();
-`)
-		},
-		Down: func(tx *sql.Tx) error {
-			return exec(tx, `
-DROP TRIGGER IF EXISTS trg_orders_count_ins ON orders;
-DROP TRIGGER IF EXISTS trg_orders_count_upd ON orders;
-DROP TRIGGER IF EXISTS trg_orders_count_del ON orders;
-DROP TRIGGER IF EXISTS trg_product_variants_count_ins ON product_variants;
-DROP TRIGGER IF EXISTS trg_product_variants_count_del ON product_variants;
-DROP TRIGGER IF EXISTS trg_products_min_stock_count ON products;
-DROP TRIGGER IF EXISTS trg_stock_balances_count_ins ON stock_balances;
-DROP TRIGGER IF EXISTS trg_stock_balances_count_upd ON stock_balances;
-DROP TRIGGER IF EXISTS trg_stock_balances_count_del ON stock_balances;
-DROP FUNCTION IF EXISTS order_counters_rebuild();
-DROP FUNCTION IF EXISTS orders_count();
-DROP TABLE IF EXISTS order_status_counts;
-DROP FUNCTION IF EXISTS stock_counters_rebuild();
-DROP FUNCTION IF EXISTS product_variants_count();
-DROP FUNCTION IF EXISTS products_min_stock_count();
-DROP TABLE IF EXISTS stock_variant_totals;
-DROP FUNCTION IF EXISTS stock_totals_count();
-DROP FUNCTION IF EXISTS stock_balances_count();
-DROP FUNCTION IF EXISTS transition_rows(text, text);
-DROP TABLE IF EXISTS stock_level_counts;
-DROP FUNCTION IF EXISTS stock_low_threshold();
-DROP FUNCTION IF EXISTS counter_shard(uuid);
-`)
-		},
-	}
-}
+`

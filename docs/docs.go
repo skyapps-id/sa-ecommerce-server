@@ -5664,7 +5664,7 @@ const docTemplate = `{
         },
         "/v1/admin/stock": {
             "get": {
-                "description": "Every variant with its stock summed over all warehouses, or one. counts and total_value cover the whole search, whatever level is chosen.",
+                "description": "Every variant with its stock summed over all warehouses, or the chosen ones. total_value is all stock in those warehouses, whatever else is filtered.",
                 "produces": [
                     "application/json"
                 ],
@@ -5680,8 +5680,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "One warehouse; empty sums all",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Warehouses, comma separated; empty sums all",
                         "name": "warehouse_id",
                         "in": "query"
                     },
@@ -5692,13 +5696,17 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "enum": [
-                            "in",
-                            "low",
-                            "out"
-                        ],
-                        "type": "string",
-                        "description": "in (something on hand), low (above 0 up to the product's minimum) or out (none available)",
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "in",
+                                "low",
+                                "out"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of, comma separated: in (something on hand), low (above 0 up to the product's minimum), out (none available)",
                         "name": "level",
                         "in": "query"
                     },
@@ -15014,24 +15022,6 @@ const docTemplate = `{
                 }
             }
         },
-        "StockCountsResponse": {
-            "type": "object",
-            "properties": {
-                "all": {
-                    "type": "integer"
-                },
-                "in": {
-                    "description": "In: rows with something on hand.",
-                    "type": "integer"
-                },
-                "low": {
-                    "type": "integer"
-                },
-                "out": {
-                    "type": "integer"
-                }
-            }
-        },
         "StockDocListResponse": {
             "type": "object",
             "properties": {
@@ -15147,9 +15137,6 @@ const docTemplate = `{
         "StockListResponse": {
             "type": "object",
             "properties": {
-                "counts": {
-                    "$ref": "#/definitions/StockCountsResponse"
-                },
                 "expiry_warning_days": {
                     "description": "ExpiryWarningDays is how far ahead the expiring filter looks.",
                     "type": "integer"
@@ -15164,7 +15151,7 @@ const docTemplate = `{
                     "$ref": "#/definitions/HasMorePaginationMeta"
                 },
                 "total_value": {
-                    "description": "TotalValue is the value of every row matching the search, all pages.",
+                    "description": "TotalValue is all stock in the chosen warehouses, whatever else is filtered.",
                     "type": "string",
                     "example": "12500000"
                 }

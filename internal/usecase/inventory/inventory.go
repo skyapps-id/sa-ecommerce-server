@@ -70,8 +70,10 @@ func paging(page, limit int) (int, int) {
 }
 
 func (u *Usecase) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
-	if !f.Level.Valid() {
-		return nil, invalid("level", "must be in, low or out")
+	for _, l := range f.Levels {
+		if !l.Valid() {
+			return nil, invalid("level", "must be in, low or out")
+		}
 	}
 	if f.Sort == "" {
 		f.Sort = entity.StockSortName
@@ -79,8 +81,10 @@ func (u *Usecase) Stock(ctx context.Context, f entity.StockFilter) (*entity.Stoc
 	if !f.Sort.Valid() {
 		return nil, invalid("sort", "must be name, available or value")
 	}
-	if f.WarehouseID != "" && !validID(f.WarehouseID) {
-		return nil, invalid("warehouse_id", "unknown warehouse")
+	for _, id := range f.WarehouseIDs {
+		if !validID(id) {
+			return nil, invalid("warehouse_id", "unknown warehouse")
+		}
 	}
 	if f.CategoryID != "" && !validID(f.CategoryID) {
 		return nil, invalid("category_id", "unknown category")

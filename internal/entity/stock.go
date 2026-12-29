@@ -461,7 +461,6 @@ func (c *NumberConfig) FormatNumber(seq int, day time.Time) string {
 type StockLevel string
 
 const (
-	StockLevelAll StockLevel = ""
 	// StockLevelLow: available above 0 up to the product's minimum (default LowStockThreshold).
 	StockLevelLow StockLevel = "low"
 	// StockLevelOut: nothing available.
@@ -471,7 +470,7 @@ const (
 )
 
 func (l StockLevel) Valid() bool {
-	return l == StockLevelAll || l == StockLevelLow || l == StockLevelOut || l == StockLevelIn
+	return l == StockLevelLow || l == StockLevelOut || l == StockLevelIn
 }
 
 type StockSort string
@@ -489,10 +488,11 @@ func (s StockSort) Valid() bool {
 type StockFilter struct {
 	// Search matches product name or SKU.
 	Search string
-	// WarehouseID limits the stock to one warehouse; empty sums all.
-	WarehouseID string
-	CategoryID  string
-	Level       StockLevel
+	// WarehouseIDs sums the stock of these warehouses; empty sums all.
+	WarehouseIDs []string
+	CategoryID   string
+	// Levels keeps variants on any of these levels; empty keeps all.
+	Levels []StockLevel
 	// Expiring keeps variants with a batch expiring within ExpiryWarningDays (or expired).
 	Expiring bool
 	Sort     StockSort
@@ -536,17 +536,10 @@ func (r StockRow) AvgCost() decimal.Decimal {
 	return r.Value.Div(r.OnHand).Round(4)
 }
 
-type StockCounts struct {
-	All int
-	In  int
-	Low int
-	Out int
-}
-
 type StockList struct {
-	Items      []StockRow
-	HasMore    bool
-	Counts     StockCounts
+	Items   []StockRow
+	HasMore bool
+	// TotalValue is all stock in the chosen warehouses, whatever else is filtered.
 	TotalValue decimal.Decimal
 }
 

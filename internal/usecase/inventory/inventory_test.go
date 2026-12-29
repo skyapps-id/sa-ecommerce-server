@@ -153,9 +153,9 @@ func TestStockRejectsBadFilters(t *testing.T) {
 	uc := NewUsecase(newRepo(), fakeTM{})
 	ctx := context.Background()
 	for name, f := range map[string]entity.StockFilter{
-		"level":     {Level: "some"},
+		"level":     {Levels: []entity.StockLevel{entity.StockLevelLow, "some"}},
 		"sort":      {Sort: "price"},
-		"warehouse": {WarehouseID: "nope"},
+		"warehouse": {WarehouseIDs: []string{"nope"}},
 	} {
 		if _, err := uc.Stock(ctx, f); err == nil {
 			t.Errorf("%s: want an error", name)

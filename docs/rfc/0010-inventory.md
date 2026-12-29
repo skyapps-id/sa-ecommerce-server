@@ -230,7 +230,7 @@ Nomor pesanan online tetap acak (RFC 0004), karena nomor itu dilihat pembeli dan
 |---|---|
 | `GET/POST /v1/admin/warehouses` · `PUT /{id}` · `POST /{id}/activate` · `/deactivate` | §2 |
 | `GET/POST /v1/admin/units` · `PUT /{id}` | §1 |
-| `GET /v1/admin/stock` | Daftar stok per varian. Filter: gudang (atau semua), kategori, `level` (menipis/habis), hampir kedaluwarsa. Berisi HPP & nilai persediaan. |
+| `GET /v1/admin/stock` | Daftar stok per varian. Filter: gudang (satu, beberapa, atau semua), kategori, `level` (`in`, `low`, `out`; boleh beberapa), hampir kedaluwarsa. Beberapa nilai dipisah koma. Berisi HPP & nilai persediaan. |
 | `GET /v1/admin/stock/batches?variant_id=` | Batch per varian, dengan stok & status kedaluwarsa |
 | `GET /v1/admin/stock-movements` | Kartu stok & semua mutasi. Filter: varian, gudang, jenis, tanggal, cari. |
 | `GET/POST /v1/admin/stock-adjustments` · `GET/PUT/DELETE /{id}` · `POST /{id}/post` · `/cancel` | §9 |
@@ -248,7 +248,7 @@ Kode error baru:
 ### 13. Admin UI
 
 Menu **Inventori**:
-- **Stok**: daftar per gudang (atau semua gudang) dengan kolom Di gudang (`on_hand`), Dipesan (`reserved`, pesanan belum dibayar), Tersedia (`on_hand − reserved`), HPP, dan Nilai, plus kartu stok dan batch. Filter level: Ada stok (`on_hand > 0`), Menipis (tersedia di bawah stok minimum), dan Habis (tersedia ≤ 0). Barang yang seluruhnya sedang dipesan masuk Ada stok sekaligus Habis;
+- **Stok**: daftar per gudang (atau semua gudang) dengan kolom Di gudang (`on_hand`), Dipesan (`reserved`, pesanan belum dibayar), Tersedia (`on_hand − reserved`), HPP, dan Nilai, plus kartu stok dan batch. Filter level: Ada stok (`on_hand > 0`), Menipis (tersedia di bawah stok minimum), dan Habis (tersedia ≤ 0). Barang yang seluruhnya sedang dipesan masuk Ada stok sekaligus Habis. Status dan gudang bisa dipilih lebih dari satu; jumlah per status tidak ditampilkan;
 - **Mutasi Stok** (Inggris: Stock Movements, `/stock-movements`): semua barang masuk dan keluar dari semua varian, menu sendiri sejak 2026-12-29. Kartu stok satu varian tetap dibuka dari daftar Stok;
 - **Penyesuaian**, **Stok Opname**, **Transfer**.
 
@@ -264,15 +264,16 @@ Form dokumen mengikuti back-office SA-POS: header dokumen, tabel baris dengan pe
 
 ### 14. Penghitung daftar (ditambahkan 2026-12-29)
 
-Jumlah di tab daftar (Semua / Ada stok / Menipis / Habis, nilai persediaan, dan jumlah pesanan per status) tidak boleh menghitung tabel penuh di setiap request, karena biayanya ikut membesar bersama katalog dan pesanan. Uji 200 ribu varian: hitung langsung 1,3 detik, lewat penghitung 1,2 ms.
+Nilai persediaan dan jumlah pesanan per status tidak boleh menghitung tabel penuh di setiap request, karena biayanya ikut membesar bersama katalog dan pesanan. Uji 200 ribu varian: hitung langsung 1,3 detik, lewat penghitung 1,2 ms.
 
 - `stock_variant_totals`: stok, dipesan, dan nilai per varian × gudang, plus satu baris "semua gudang" (scope = uuid nol). Diisi trigger dari `stock_balances`. Daftar stok membaca agregat dari sini, bukan menjumlah `stock_balances`.
-- `stock_level_counts`: per scope, jumlah varian yang ada stok, tersedia, dan menipis, serta nilai persediaannya. Diisi trigger dari `stock_variant_totals`. Jumlah varian ada di scope uuid nol. Habis = varian − tersedia.
+- `stock_values`: nilai persediaan per scope. Diisi trigger dari `stock_variant_totals`. Menggantikan `stock_level_counts` (migrasi 2026122908): jumlah varian per status dihapus karena tidak berguna di daftar, sedangkan trigger-nya ikut jalan di setiap perubahan stok dan pesanan.
 - `order_status_counts`: pesanan per status dan yang perlu refund. Diisi trigger dari `orders`.
-- Batas minimum produk (`min_stock_qty`, default `stock_low_threshold()` = 5) disalin ke `stock_variant_totals`. Trigger di `products` memperbaruinya kalau batas berubah, jadi status menipis ikut pindah.
+- Status menipis dihitung saat daftar dibaca, dari `min_stock_qty` produk (default `stock_low_threshold()` = 5).
 - Trigger berjalan per statement dengan transition table. Satu statement massal hanya melakukan satu upsert per baris penghitung yang tersentuh, bukan per baris data.
 - Setiap penghitung dibagi ke 16 shard (`counter_shard(id)`), supaya pesanan dan mutasi stok yang bersamaan tidak antre mengunci satu baris. Pembaca menjumlahkan semua shard. Upsert berjalan berurutan menurut kunci supaya tidak terjadi deadlock.
-- Kalau ada pencarian atau filter kategori, jumlah dihitung langsung dari hasil yang sudah tersaring, tetap memakai `stock_variant_totals`.
+- Nilai persediaan mengikuti gudang yang dipilih saja, bukan pencarian atau status, supaya tidak perlu menjumlah isi tabel.
+- Beberapa gudang dibaca dengan `scope_id IN (…)` lalu dijumlah per varian. Status digabung dengan `OR`, bukan `IN`, karena satu barang bisa masuk dua status.
 - `stock_counters_rebuild()` dan `order_counters_rebuild()` menghitung ulang dari nol kalau penghitung perlu diperbaiki.
 
 ## Alternatif yang Dipertimbangkan

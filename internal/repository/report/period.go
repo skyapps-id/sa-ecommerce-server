@@ -97,10 +97,10 @@ func (r *Repository) StockValue(ctx context.Context) (*entity.StockValueReport, 
 	out := &entity.StockValueReport{}
 	// Kept by triggers (RFC 0010 §14); scope 0 is every warehouse together.
 	if err := db.Raw(`
-SELECT w.id, w.name, sum(c.in_stock) AS variants, sum(c.value) AS value
-FROM stock_level_counts c JOIN warehouses w ON w.id = c.scope_id
+SELECT w.id, w.name, count(*) AS variants, sum(t.value) AS value
+FROM stock_variant_totals t JOIN warehouses w ON w.id = t.scope_id
+WHERE t.on_hand > 0
 GROUP BY w.id
-HAVING sum(c.in_stock) > 0
 ORDER BY value DESC, w.name`).Scan(&out.Warehouses).Error; err != nil {
 		return nil, err
 	}

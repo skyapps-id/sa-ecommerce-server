@@ -3786,18 +3786,6 @@ definitions:
       store_courier:
         $ref: '#/definitions/StoreCourierResponse'
     type: object
-  StockCountsResponse:
-    properties:
-      all:
-        type: integer
-      in:
-        description: 'In: rows with something on hand.'
-        type: integer
-      low:
-        type: integer
-      out:
-        type: integer
-    type: object
   StockDocListResponse:
     properties:
       list:
@@ -3885,8 +3873,6 @@ definitions:
     type: object
   StockListResponse:
     properties:
-      counts:
-        $ref: '#/definitions/StockCountsResponse'
       expiry_warning_days:
         description: ExpiryWarningDays is how far ahead the expiring filter looks.
         type: integer
@@ -3897,8 +3883,8 @@ definitions:
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
       total_value:
-        description: TotalValue is the value of every row matching the search, all
-          pages.
+        description: TotalValue is all stock in the chosen warehouses, whatever else
+          is filtered.
         example: "12500000"
         type: string
     type: object
@@ -8134,30 +8120,37 @@ paths:
       - Admin Purchasing
   /v1/admin/stock:
     get:
-      description: Every variant with its stock summed over all warehouses, or one.
-        counts and total_value cover the whole search, whatever level is chosen.
+      description: Every variant with its stock summed over all warehouses, or the
+        chosen ones. total_value is all stock in those warehouses, whatever else is
+        filtered.
       parameters:
       - description: Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly
         in: query
         name: search
         type: string
-      - description: One warehouse; empty sums all
+      - collectionFormat: csv
+        description: Warehouses, comma separated; empty sums all
         in: query
+        items:
+          type: string
         name: warehouse_id
-        type: string
+        type: array
       - description: Category
         in: query
         name: category_id
         type: string
-      - description: in (something on hand), low (above 0 up to the product's minimum)
-          or out (none available)
-        enum:
-        - in
-        - low
-        - out
+      - collectionFormat: csv
+        description: 'Any of, comma separated: in (something on hand), low (above
+          0 up to the product''s minimum), out (none available)'
         in: query
+        items:
+          enum:
+          - in
+          - low
+          - out
+          type: string
         name: level
-        type: string
+        type: array
       - description: Only items with a batch expiring within expiry_warning_days (or
           expired)
         in: query
