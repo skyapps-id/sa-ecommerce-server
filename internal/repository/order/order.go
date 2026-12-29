@@ -321,8 +321,10 @@ func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]
 		N      int
 		Refund int
 	}
-	if err := r.db.WithContext(ctx).Model(&model.Order{}).
-		Select("status, count(*) AS n, count(*) FILTER (WHERE needs_refund) AS refund").
+	// order_status_counts is kept by a trigger on orders (16 shards per status):
+	// the orders table itself is never counted.
+	if err := r.db.WithContext(ctx).Table("order_status_counts").
+		Select("status, sum(n) AS n, sum(refund) AS refund").
 		Group("status").Scan(&rows).Error; err != nil {
 		return nil, 0, err
 	}

@@ -251,6 +251,19 @@ Form produk menambah:
 
 Form dokumen mengikuti back-office SA-POS: header dokumen, tabel baris dengan pencarian varian, ringkasan, lalu Simpan draft atau Posting.
 
+### 14. Penghitung daftar (ditambahkan 2026-12-29)
+
+Jumlah di tab daftar (Semua / Ada stok / Menipis / Habis, nilai persediaan, dan jumlah pesanan per status) tidak boleh menghitung tabel penuh di setiap request, karena biayanya ikut membesar bersama katalog dan pesanan. Uji 200 ribu varian: hitung langsung 1,3 detik, lewat penghitung 1,2 ms.
+
+- `stock_variant_totals`: stok, dipesan, dan nilai per varian × gudang, plus satu baris "semua gudang" (scope = uuid nol). Diisi trigger dari `stock_balances`. Daftar stok membaca agregat dari sini, bukan menjumlah `stock_balances`.
+- `stock_level_counts`: per scope, jumlah varian yang ada stok, tersedia, dan menipis, serta nilai persediaannya. Diisi trigger dari `stock_variant_totals`. Jumlah varian ada di scope uuid nol. Habis = varian − tersedia.
+- `order_status_counts`: pesanan per status dan yang perlu refund. Diisi trigger dari `orders`.
+- Batas minimum produk (`min_stock_qty`, default `stock_low_threshold()` = 5) disalin ke `stock_variant_totals`. Trigger di `products` memperbaruinya kalau batas berubah, jadi status menipis ikut pindah.
+- Trigger berjalan per statement dengan transition table. Satu statement massal hanya melakukan satu upsert per baris penghitung yang tersentuh, bukan per baris data.
+- Setiap penghitung dibagi ke 16 shard (`counter_shard(id)`), supaya pesanan dan mutasi stok yang bersamaan tidak antre mengunci satu baris. Pembaca menjumlahkan semua shard. Upsert berjalan berurutan menurut kunci supaya tidak terjadi deadlock.
+- Kalau ada pencarian atau filter kategori, jumlah dihitung langsung dari hasil yang sudah tersaring, tetap memakai `stock_variant_totals`.
+- `stock_counters_rebuild()` dan `order_counters_rebuild()` menghitung ulang dari nol kalau penghitung perlu diperbaiki.
+
 ## Alternatif yang Dipertimbangkan
 
 - **Tetap kolom stok di varian + ledger sederhana.** Ditolak: tidak bisa memberi HPP, gudang, batch, atau dokumen pembelian.

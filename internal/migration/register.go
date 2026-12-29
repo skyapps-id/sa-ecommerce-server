@@ -14,4 +14,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(shipmentsMigration())
 	m.Register(flashSalesMigration())
 	m.Register(inventoryMigration())
+	m.Register(countersMigration())
 }

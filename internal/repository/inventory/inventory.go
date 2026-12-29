@@ -47,36 +47,44 @@ func matchVariant(term string) (string, []any) {
 
 // --- Stock list -------------------------------------------------------------------
 
-// stockWith sums the cells of each variant (one warehouse, or all) once the
-// variant filters are applied; %CELLS% limits the cells, %WHERE% the variants.
+// stockWith reads each variant's stock in one scope (a warehouse, or allScope)
+// from stock_variant_totals, which triggers keep in step with stock_balances.
+// %CELLS% limits the batch cells behind the nearest expiry, %WHERE% the variants.
+// Placeholders, in order: the warehouse (only with %CELLS%), the scope, %WHERE%.
 const stockWith = `
 WITH s AS (
     SELECT v.id AS variant_id, v.sku, v.is_active, v.sort_order,
            p.id AS product_id, p.name AS product_name, p.status AS product_status,
            p.is_lot_tracked AS lot_tracked, p.cost_method,
-           COALESCE(p.min_stock_qty, ` + lowDefault + `) AS min_stock,
+           COALESCE(p.min_stock_qty, stock_low_threshold()) AS min_stock,
            u.code AS unit_code,
            ` + model.VariantLabelSQL + ` AS variant_label,
            (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order LIMIT 1) AS image_url,
-           COALESCE(c.on_hand, 0) AS on_hand, COALESCE(c.reserved, 0) AS reserved,
-           COALESCE(c.on_hand, 0) - COALESCE(c.reserved, 0) AS available,
-           COALESCE(c.value, 0) AS value, c.nearest_expiry
+           COALESCE(t.on_hand, 0) AS on_hand, COALESCE(t.reserved, 0) AS reserved,
+           COALESCE(t.on_hand, 0) - COALESCE(t.reserved, 0) AS available,
+           round(COALESCE(t.value, 0), 2) AS value,
+           CASE WHEN p.is_lot_tracked THEN (
+               SELECT min(sb.expiry_date) FROM stock_balances b
+               JOIN stock_batches sb ON sb.id = b.batch_id
+               WHERE b.variant_id = v.id AND b.qty_on_hand > 0 %CELLS%) END AS nearest_expiry
     FROM product_variants v
     JOIN products p ON p.id = v.product_id
     JOIN units_of_measure u ON u.id = v.uom_id
-    LEFT JOIN LATERAL (
-        SELECT sum(b.qty_on_hand) AS on_hand, sum(b.qty_reserved) AS reserved,
-               round(sum(b.qty_on_hand * b.avg_cost), 2) AS value,
-               min(sb.expiry_date) FILTER (WHERE b.qty_on_hand > 0) AS nearest_expiry
-        FROM stock_balances b
-        LEFT JOIN stock_batches sb ON sb.id = b.batch_id
-        WHERE b.variant_id = v.id %CELLS%
-    ) c ON true
+    LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ?
     %WHERE%
 )`
 
-// lowDefault is the minimum stock of products that set none.
-const lowDefault = "5"
+// allScope is the stock_variant_totals / stock_level_counts scope that sums
+// every warehouse.
+const allScope = "00000000-0000-0000-0000-000000000000"
+
+// countersSQL reads the list counts of a scope from stock_level_counts,
+// which triggers maintain: no table is counted on the request.
+const countersSQL = `
+SELECT (SELECT COALESCE(sum(variants), 0) FROM stock_level_counts WHERE scope_id = ?) AS all,
+       COALESCE(sum(in_stock), 0) AS "in", COALESCE(sum(low), 0) AS low,
+       COALESCE(sum(available), 0) AS available, round(COALESCE(sum(value), 0), 2) AS value
+FROM stock_level_counts WHERE scope_id = ?`
 
 type stockRow struct {
 	VariantID     string
@@ -98,21 +106,24 @@ type stockRow struct {
 }
 
 type countsRow struct {
-	All   int
-	In    int
-	Low   int
-	Out   int
-	Value decimal.Decimal
+	All       int
+	In        int
+	Low       int
+	Out       int
+	Available int
+	Value     decimal.Decimal
 }
 
 func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
-	with, args := stockWith, []any{}
+	with, args, scope := stockWith, []any{}, allScope
 	if f.WarehouseID != "" {
 		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id = ?", 1)
 		args = append(args, f.WarehouseID)
+		scope = f.WarehouseID
 	} else {
 		with = strings.Replace(with, "%CELLS%", "", 1)
 	}
+	args = append(args, scope)
 	var where []string
 	if f.Search != "" {
 		cond, a := matchVariant(f.Search)
@@ -129,8 +140,15 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 		with = strings.Replace(with, "%WHERE%", "", 1)
 	}
 
+	// The whole catalogue reads the trigger-kept counters; a search or a
+	// category narrows the rows first, then they are counted.
 	var counts countsRow
-	if err := r.db.WithContext(ctx).Raw(with+`
+	if len(where) == 0 {
+		if err := r.db.WithContext(ctx).Raw(countersSQL, allScope, scope).Scan(&counts).Error; err != nil {
+			return nil, err
+		}
+		counts.Out = counts.All - counts.Available
+	} else if err := r.db.WithContext(ctx).Raw(with+`
 SELECT COUNT(*) AS all,
        COUNT(*) FILTER (WHERE on_hand > 0) AS "in",
        COUNT(*) FILTER (WHERE available > 0 AND available <= min_stock) AS low,
