@@ -2455,6 +2455,140 @@
                 }
             }
         },
+        "/v1/admin/stock": {
+            "get": {
+                "description": "Every variant with its stock. counts are per level for the same search, whatever level is chosen.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Stock per variant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product name or SKU",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "low (1 up to low_at available) or out (none available)",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "name (default) or available (least first)",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/stock-movements": {
+            "get": {
+                "description": "Every stock change of every variant, newest first, each with its variant's stock right after it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Inventory"
+                ],
+                "summary": "Stock ledger",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product name, SKU, order number or note",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "initial, adjustment, order_reserve, order_commit, order_release or order_restock",
+                        "name": "reason",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StockLedgerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/uploads/images": {
             "post": {
                 "description": "JPEG, PNG or WebP, at most 5 MB. Put the returned url in a product's images.",
@@ -6737,6 +6871,147 @@
                 "note": {
                     "type": "string",
                     "maxLength": 200
+                }
+            }
+        },
+        "StockCountsResponse": {
+            "type": "object",
+            "properties": {
+                "all": {
+                    "type": "integer"
+                },
+                "low": {
+                    "type": "integer"
+                },
+                "out": {
+                    "type": "integer"
+                }
+            }
+        },
+        "StockItemResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "integer"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "product_status": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "stock_on_hand": {
+                    "type": "integer"
+                },
+                "stock_reserved": {
+                    "type": "integer"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "description": "VariantLabel joins option values in the product's option order, e.g. \"M / Merah\"; empty for a single variant.",
+                    "type": "string"
+                }
+            }
+        },
+        "StockLedgerResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockLedgerRowResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "StockLedgerRowResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "delta_on_hand": {
+                    "type": "integer"
+                },
+                "delta_reserved": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note is the admin's note, or the order number.",
+                    "type": "string"
+                },
+                "on_hand_after": {
+                    "type": "integer"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is adjustment, initial, order_reserve, order_commit, order_release or order_restock.",
+                    "type": "string"
+                },
+                "ref_id": {
+                    "type": "string"
+                },
+                "ref_type": {
+                    "description": "RefType is \"order\" when the movement came from one; RefID is its id.",
+                    "type": "string"
+                },
+                "reserved_after": {
+                    "type": "integer"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "StockListResponse": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "$ref": "#/definitions/StockCountsResponse"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockItemResponse"
+                    }
+                },
+                "low_at": {
+                    "description": "LowAt is the most available stock that still counts as low.",
+                    "type": "integer"
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
                 }
             }
         },

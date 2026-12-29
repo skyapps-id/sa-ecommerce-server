@@ -1888,6 +1888,103 @@ definitions:
     required:
     - delta
     type: object
+  StockCountsResponse:
+    properties:
+      all:
+        type: integer
+      low:
+        type: integer
+      out:
+        type: integer
+    type: object
+  StockItemResponse:
+    properties:
+      available:
+        type: integer
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      product_id:
+        type: string
+      product_name:
+        type: string
+      product_status:
+        type: string
+      sku:
+        type: string
+      stock_on_hand:
+        type: integer
+      stock_reserved:
+        type: integer
+      variant_id:
+        type: string
+      variant_label:
+        description: VariantLabel joins option values in the product's option order,
+          e.g. "M / Merah"; empty for a single variant.
+        type: string
+    type: object
+  StockLedgerResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/StockLedgerRowResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  StockLedgerRowResponse:
+    properties:
+      created_at:
+        type: string
+      delta_on_hand:
+        type: integer
+      delta_reserved:
+        type: integer
+      id:
+        type: string
+      note:
+        description: Note is the admin's note, or the order number.
+        type: string
+      on_hand_after:
+        type: integer
+      product_id:
+        type: string
+      product_name:
+        type: string
+      reason:
+        description: Reason is adjustment, initial, order_reserve, order_commit, order_release
+          or order_restock.
+        type: string
+      ref_id:
+        type: string
+      ref_type:
+        description: RefType is "order" when the movement came from one; RefID is
+          its id.
+        type: string
+      reserved_after:
+        type: integer
+      sku:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
+        type: string
+    type: object
+  StockListResponse:
+    properties:
+      counts:
+        $ref: '#/definitions/StockCountsResponse'
+      list:
+        items:
+          $ref: '#/definitions/StockItemResponse'
+        type: array
+      low_at:
+        description: LowAt is the most available stock that still counts as low.
+        type: integer
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
   StockMovementListResponse:
     properties:
       list:
@@ -3551,6 +3648,91 @@ paths:
       summary: Save shipping settings
       tags:
       - Admin Settings
+  /v1/admin/stock:
+    get:
+      description: Every variant with its stock. counts are per level for the same
+        search, whatever level is chosen.
+      parameters:
+      - description: Product name or SKU
+        in: query
+        name: search
+        type: string
+      - description: low (1 up to low_at available) or out (none available)
+        in: query
+        name: level
+        type: string
+      - description: name (default) or available (least first)
+        in: query
+        name: sort
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StockListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock per variant
+      tags:
+      - Admin Inventory
+  /v1/admin/stock-movements:
+    get:
+      description: Every stock change of every variant, newest first, each with its
+        variant's stock right after it.
+      parameters:
+      - description: Product name, SKU, order number or note
+        in: query
+        name: search
+        type: string
+      - description: initial, adjustment, order_reserve, order_commit, order_release
+          or order_restock
+        in: query
+        name: reason
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StockLedgerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Stock ledger
+      tags:
+      - Admin Inventory
   /v1/admin/uploads/images:
     post:
       consumes:

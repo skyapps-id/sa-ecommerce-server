@@ -17,6 +17,7 @@ import (
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
+	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
@@ -47,6 +48,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	bannerH := handlerbanner.NewBannerHandler(ctn.BannerUsecase)
 	flashH := handlerflashsale.NewFlashSaleHandler(ctn.FlashSaleUsecase)
 	reportH := handlerreport.NewReportHandler(ctn.ReportUsecase)
+	inventoryH := handlerinventory.NewInventoryHandler(ctn.InventoryUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -191,6 +193,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 
 	admin.POST("/variants/:id/stock-adjustments", productH.AdjustStock, signedIn)
 	admin.GET("/variants/:id/stock-movements", productH.StockMovements, signedIn)
+	admin.GET("/stock", inventoryH.Stock, signedIn)
+	admin.GET("/stock-movements", inventoryH.Movements, signedIn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

@@ -21,6 +21,7 @@ import (
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
 	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
+	repoinventory "sa-ecommerce/server/internal/repository/inventory"
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
@@ -37,6 +38,7 @@ import (
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
+	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
@@ -57,6 +59,7 @@ type Container struct {
 	BannerUsecase    portsusecase.BannerUsecase
 	FlashSaleUsecase portsusecase.FlashSaleUsecase
 	ReportUsecase    portsusecase.ReportUsecase
+	InventoryUsecase portsusecase.InventoryUsecase
 	ShippingUsecase  portsusecase.ShippingUsecase
 	OrderUsecase     portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
@@ -120,6 +123,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		BannerUsecase:    usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
 		FlashSaleUsecase: usecaseflashsale.NewUsecase(flashRepo, tm),
 		ReportUsecase:    usecasereport.NewUsecase(reporeport.NewRepository(db)),
+		InventoryUsecase: usecaseinventory.NewUsecase(repoinventory.NewRepository(db)),
 		ShippingUsecase:  shippingUC,
 		OrderUsecase:     orderUC,
 		PaymentSandbox:   sandboxGW,
