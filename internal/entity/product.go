@@ -60,9 +60,11 @@ type CategoryRef struct {
 // ProductVariant carries price (rupiah, see pkg/money), weight and stock. Options keys equal
 // the product's OptionNames.
 type ProductVariant struct {
-	ID             string
-	ProductID      string
-	SKU            string
+	ID        string
+	ProductID string
+	SKU       string
+	// Barcode is the manufacturer's code (see pkg/barcode); empty without one.
+	Barcode        string
 	Options        map[string]string
 	Price          decimal.Decimal
 	CompareAtPrice *decimal.Decimal

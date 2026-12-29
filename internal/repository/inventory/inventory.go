@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/barcode"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -38,8 +39,13 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
-// matchVariant matches a product name (any language) or a SKU.
+// matchVariant matches a product name (any language) or a SKU. A term in
+// barcode format, as a scanner types it, only matches that exact barcode, or
+// the exact SKU for shops that use the barcode as their SKU.
 func matchVariant(term string) (string, []any) {
+	if barcode.Is(term) {
+		return "(v.barcode IN ? OR v.sku = ?)", []any{barcode.Forms(term), term}
+	}
 	pattern := "%" + escapeLike(term) + "%"
 	cond, args := model.AnyName("p.", pattern)
 	return "(" + cond + " OR v.sku ILIKE ?)", append(args, pattern)
@@ -53,7 +59,7 @@ func matchVariant(term string) (string, []any) {
 // Placeholders, in order: the warehouse (only with %CELLS%), the scope, %WHERE%.
 const stockWith = `
 WITH s AS (
-    SELECT v.id AS variant_id, v.sku, v.is_active, v.sort_order,
+    SELECT v.id AS variant_id, v.sku, COALESCE(v.barcode, '') AS barcode, v.is_active, v.sort_order,
            p.id AS product_id, p.name AS product_name, p.status AS product_status,
            p.is_lot_tracked AS lot_tracked, p.cost_method,
            COALESCE(p.min_stock_qty, stock_low_threshold()) AS min_stock,
@@ -89,6 +95,7 @@ FROM stock_level_counts WHERE scope_id = ?`
 type stockRow struct {
 	VariantID     string
 	SKU           string `gorm:"column:sku"`
+	Barcode       string
 	VariantLabel  string
 	IsActive      bool
 	ProductID     string
@@ -201,7 +208,7 @@ FROM s`, args...).Scan(&counts).Error; err != nil {
 	}
 	out.Items = make([]entity.StockRow, len(rows))
 	for i, x := range rows {
-		out.Items[i] = entity.StockRow{VariantID: x.VariantID, SKU: x.SKU, VariantLabel: x.VariantLabel,
+		out.Items[i] = entity.StockRow{VariantID: x.VariantID, SKU: x.SKU, Barcode: x.Barcode, VariantLabel: x.VariantLabel,
 			IsActive: x.IsActive, ProductID: x.ProductID, ProductName: x.ProductName,
 			ProductStatus: entity.ProductStatus(x.ProductStatus), ImageURL: x.ImageURL, UnitCode: x.UnitCode,
 			LotTracked: x.LotTracked, CostMethod: entity.CostMethod(x.CostMethod), MinStock: x.MinStock,

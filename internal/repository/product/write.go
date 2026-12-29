@@ -68,6 +68,21 @@ func (r *Repository) SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, 
 	return taken, nil
 }
 
+func (r *Repository) BarcodesTaken(ctx context.Context, tx *gorm.DB, barcodes []string, exceptIDs []string) ([]string, error) {
+	if len(barcodes) == 0 {
+		return nil, nil
+	}
+	query := tx.WithContext(ctx).Model(&model.ProductVariant{}).Where("barcode IN ?", barcodes)
+	if len(exceptIDs) > 0 {
+		query = query.Where("id NOT IN ?", exceptIDs)
+	}
+	var taken []string
+	if err := query.Pluck("barcode", &taken).Error; err != nil {
+		return nil, err
+	}
+	return taken, nil
+}
+
 func (r *Repository) CreateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error {
 	v.ID = utils.NewID()
 	if v.UnitID == "" {
@@ -86,6 +101,7 @@ func (r *Repository) UpdateVariant(ctx context.Context, tx *gorm.DB, v *entity.P
 		Where("id = ?", v.ID).
 		Updates(map[string]any{
 			"sku":              v.SKU,
+			"barcode":          model.OptionalText(v.Barcode),
 			"options":          model.JSONStringMap(v.Options),
 			"price":            v.Price,
 			"compare_at_price": v.CompareAtPrice,

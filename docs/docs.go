@@ -3766,7 +3766,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Product name or SKU",
+                        "description": "Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly",
                         "name": "search",
                         "in": "query"
                     },
@@ -10361,6 +10361,12 @@ const docTemplate = `{
                 "weight_gram"
             ],
             "properties": {
+                "barcode": {
+                    "description": "Barcode is the manufacturer's code, 8, 12, 13 or 14 digits; empty without one.",
+                    "type": "string",
+                    "maxLength": 14,
+                    "example": "8991234567890"
+                },
                 "compare_at_price": {
                     "description": "CompareAtPrice is the struck-through price; null or greater than price.",
                     "type": "string",
@@ -10423,6 +10429,10 @@ const docTemplate = `{
             "properties": {
                 "available": {
                     "type": "integer"
+                },
+                "barcode": {
+                    "description": "Barcode is empty without one.",
+                    "type": "string"
                 },
                 "compare_at_price": {
                     "type": "string",
@@ -12110,6 +12120,10 @@ const docTemplate = `{
                     "description": "AvgCost is the value per base unit on hand; Value is on hand × cost.",
                     "type": "string",
                     "example": "45000"
+                },
+                "barcode": {
+                    "description": "Barcode is empty without one.",
+                    "type": "string"
                 },
                 "cost_method": {
                     "type": "string",

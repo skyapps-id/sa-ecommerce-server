@@ -10,6 +10,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/barcode"
 	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/slug"
@@ -112,6 +113,7 @@ func normalizeVariants(p *entity.Product) error {
 	}
 
 	skus := map[string]bool{}
+	barcodes := map[string]bool{}
 	combos := map[string]bool{}
 	ids := map[string]bool{}
 	anyActive := false
@@ -133,6 +135,17 @@ func normalizeVariants(p *entity.Product) error {
 			return invalid(field("sku"), "duplicate sku")
 		}
 		skus[strings.ToUpper(v.SKU)] = true
+
+		v.Barcode = strings.TrimSpace(v.Barcode)
+		if v.Barcode != "" {
+			if !barcode.Is(v.Barcode) {
+				return invalid(field("barcode"), "must be 8, 12, 13 or 14 digits")
+			}
+			if barcodes[v.Barcode] {
+				return errBarcodeTaken(field("barcode"))
+			}
+			barcodes[v.Barcode] = true
+		}
 
 		combo, err := normalizeVariantOptions(v, p.OptionNames, field("options"))
 		if err != nil {

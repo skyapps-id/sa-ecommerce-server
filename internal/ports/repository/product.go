@@ -21,6 +21,8 @@ type ProductRepository interface {
 
 	// SKUsTaken returns which of skus belong to a variant outside exceptIDs.
 	SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, exceptIDs []string) ([]string, error)
+	// BarcodesTaken is SKUsTaken for barcodes.
+	BarcodesTaken(ctx context.Context, tx *gorm.DB, barcodes []string, exceptIDs []string) ([]string, error)
 	// CreateVariant assigns v.ID; stock is posted separately (RFC 0010).
 	CreateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error
 	UpdateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error

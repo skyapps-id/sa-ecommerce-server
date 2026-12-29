@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -61,6 +62,9 @@ func (u *Usecase) save(ctx context.Context, actor string, in *entity.Product, cr
 		if err := u.checkSKUs(ctx, tx, in, existing); err != nil {
 			return err
 		}
+		if err := u.checkBarcodes(ctx, tx, in, existing); err != nil {
+			return err
+		}
 
 		if create {
 			if err := u.products.Create(ctx, tx, in); err != nil {
@@ -113,6 +117,30 @@ func (u *Usecase) checkSKUs(ctx context.Context, tx *gorm.DB, in *entity.Product
 		}
 	}
 	return errSKUTaken("variants")
+}
+
+// checkBarcodes refuses barcodes used by another product, like checkSKUs.
+func (u *Usecase) checkBarcodes(ctx context.Context, tx *gorm.DB, in *entity.Product, existing []entity.ProductVariant) error {
+	var codes []string
+	for _, v := range in.Variants {
+		if v.Barcode != "" {
+			codes = append(codes, v.Barcode)
+		}
+	}
+	own := make([]string, len(existing))
+	for i, v := range existing {
+		own[i] = v.ID
+	}
+	taken, err := u.products.BarcodesTaken(ctx, tx, codes, own)
+	if err != nil {
+		return internal(ctx, "failed to check variant barcode", err)
+	}
+	for i, v := range in.Variants {
+		if v.Barcode != "" && slices.Contains(taken, v.Barcode) {
+			return errBarcodeTaken(fmt.Sprintf("variants[%d].barcode", i))
+		}
+	}
+	return nil
 }
 
 // saveVariants deletes variants left out of the request first, so a new

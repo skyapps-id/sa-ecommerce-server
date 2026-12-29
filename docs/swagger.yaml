@@ -1863,6 +1863,12 @@ definitions:
     type: object
   ProductVariantRequest:
     properties:
+      barcode:
+        description: Barcode is the manufacturer's code, 8, 12, 13 or 14 digits; empty
+          without one.
+        example: "8991234567890"
+        maxLength: 14
+        type: string
       compare_at_price:
         description: CompareAtPrice is the struck-through price; null or greater than
           price.
@@ -1919,6 +1925,9 @@ definitions:
     properties:
       available:
         type: integer
+      barcode:
+        description: Barcode is empty without one.
+        type: string
       compare_at_price:
         example: "99000"
         type: string
@@ -3117,6 +3126,9 @@ definitions:
         description: AvgCost is the value per base unit on hand; Value is on hand
           × cost.
         example: "45000"
+        type: string
+      barcode:
+        description: Barcode is empty without one.
         type: string
       cost_method:
         enum:
@@ -5975,7 +5987,7 @@ paths:
       description: Every variant with its stock summed over all warehouses, or one.
         counts and total_value cover the whole search, whatever level is chosen.
       parameters:
-      - description: Product name or SKU
+      - description: Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly
         in: query
         name: search
         type: string

@@ -260,6 +260,7 @@ Form produk menampilkan **harga beli terakhir dan margin**.
 ## Catatan implementasi
 
 - Pembayaran dengan alokasi manual harus berjumlah sama dengan nominal bayar. Tanpa alokasi, pembayaran dialokasikan ke nota dengan jatuh tempo paling awal.
+- `product_variants.barcode` (opsional, unik, 8/12/13/14 angka) dipakai untuk scan. Pencarian barang yang berformat barcode hanya mencocokkan barcode atau SKU yang persis sama, bukan nama. Scan pertama menambah baris dengan jumlah 1; scan ulang menambah 1 ke baris yang sama. Barcode kemasan besar (dus) belum ada: barcode selalu berarti satuan dasar.
 - `last_purchase_cost` adalah harga beli per satuan dasar sebelum PPN (harga nota ÷ faktor), untuk mengisi form berikutnya. HPP per baris tetap di `purchase_lines.unit_cost_base`.
 - Peringatan setelah posting (`price_alerts`): harga jual di bawah HPP baru, atau harga beli naik dibanding pembelian terakhir.
 - Pembelian tunai membuat pembayaran `BH-…` otomatis (`client_id = purchase:<id>`). Pembayaran itu hanya batal lewat void pembelian.

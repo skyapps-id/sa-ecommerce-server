@@ -28,6 +28,11 @@ func errSKUTaken(field string) error {
 		WithDetails(map[string]string{field: "taken"})
 }
 
+func errBarcodeTaken(field string) error {
+	return apperror.New(apperror.VariantBarcodeTaken, "variant barcode already used").
+		WithDetails(map[string]string{field: "taken"})
+}
+
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
 	return apperror.New(apperror.InternalError, msg)
@@ -67,6 +72,8 @@ func saveError(ctx context.Context, msg string, err error) error {
 		return errSlugTaken("translations.en.slug")
 	case "uq_product_variants_sku":
 		return errSKUTaken("variants")
+	case "uq_product_variants_barcode":
+		return errBarcodeTaken("variants")
 	case "uq_product_variants_options":
 		return invalid("variants", "two variants have the same options")
 	}

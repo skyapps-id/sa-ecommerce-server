@@ -3,6 +3,7 @@ package product
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -116,6 +117,16 @@ func (f *fakeStore) SKUsTaken(_ context.Context, _ *gorm.DB, skus []string, exce
 			if s == v.SKU && !except {
 				taken = append(taken, s)
 			}
+		}
+	}
+	return taken, nil
+}
+
+func (f *fakeStore) BarcodesTaken(_ context.Context, _ *gorm.DB, barcodes []string, exceptIDs []string) ([]string, error) {
+	var taken []string
+	for _, v := range f.variants {
+		if slices.Contains(barcodes, v.Barcode) && !slices.Contains(exceptIDs, v.ID) {
+			taken = append(taken, v.Barcode)
 		}
 	}
 	return taken, nil
@@ -314,6 +325,41 @@ func TestCreateRecordsInitialStock(t *testing.T) {
 	if len(store.opening) != 1 || !store.opening[0].Qty.Equal(decimal.NewFromInt(10)) {
 		t.Fatalf("opening = %+v", store.opening)
 	}
+}
+
+func TestVariantBarcode(t *testing.T) {
+	uc, _, catID := newTestUsecase(t)
+	ctx := context.Background()
+
+	bad := shirt(catID)
+	bad.Variants[0].Barcode = "12345"
+	_, err := uc.Create(ctx, "", bad)
+	wantCode(t, err, apperror.ValidationFailed)
+
+	twice := shirt(catID)
+	twice.Variants[0].Barcode = "8991234567890"
+	twice.Variants[1].Barcode = "8991234567890"
+	_, err = uc.Create(ctx, "", twice)
+	wantCode(t, err, apperror.VariantBarcodeTaken)
+
+	first := shirt(catID)
+	first.Variants[0].Barcode = " 8991234567890 "
+	out, err := uc.Create(ctx, "", first)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if !slices.ContainsFunc(out.Variants, func(v entity.ProductVariant) bool { return v.Barcode == "8991234567890" }) {
+		t.Fatalf("barcode not saved: %+v", out.Variants)
+	}
+
+	other := shirt(catID)
+	other.Name = "Kaos Lain"
+	for i := range other.Variants {
+		other.Variants[i].SKU += "-X"
+	}
+	other.Variants[1].Barcode = "8991234567890"
+	_, err = uc.Create(ctx, "", other)
+	wantCode(t, err, apperror.VariantBarcodeTaken)
 }
 
 func TestCreateConflicts(t *testing.T) {

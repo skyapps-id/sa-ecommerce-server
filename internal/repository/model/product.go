@@ -63,7 +63,8 @@ func ToProductModel(p *entity.Product) *Product {
 type ProductVariant struct {
 	ID             string `gorm:"primaryKey"`
 	ProductID      string
-	SKU            string        `gorm:"column:sku"`
+	SKU            string `gorm:"column:sku"`
+	Barcode        *string
 	Options        JSONStringMap `gorm:"type:jsonb"`
 	Price          decimal.Decimal
 	CompareAtPrice *decimal.Decimal
@@ -84,6 +85,7 @@ func (m *ProductVariant) ToEntity() entity.ProductVariant {
 		ID:               m.ID,
 		ProductID:        m.ProductID,
 		SKU:              m.SKU,
+		Barcode:          text(m.Barcode),
 		Options:          map[string]string(m.Options),
 		Price:            m.Price,
 		CompareAtPrice:   m.CompareAtPrice,
@@ -102,6 +104,7 @@ func ToProductVariantModel(v *entity.ProductVariant) *ProductVariant {
 		ID:             v.ID,
 		ProductID:      v.ProductID,
 		SKU:            v.SKU,
+		Barcode:        OptionalText(v.Barcode),
 		Options:        JSONStringMap(v.Options),
 		Price:          v.Price,
 		CompareAtPrice: v.CompareAtPrice,
@@ -171,4 +174,19 @@ func (r *ProductSummaryRow) ToEntity() entity.ProductSummary {
 		CreatedAt:      r.CreatedAt,
 		UpdatedAt:      r.UpdatedAt,
 	}
+}
+
+// OptionalText stores an empty string as NULL.
+func OptionalText(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func text(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

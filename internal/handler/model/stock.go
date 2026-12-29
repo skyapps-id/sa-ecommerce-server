@@ -62,6 +62,8 @@ func (p *DecimalFields) Date(field string, s *string) *time.Time {
 type StockRowResponse struct {
 	VariantID string `json:"variant_id"`
 	SKU       string `json:"sku"`
+	// Barcode is empty without one.
+	Barcode string `json:"barcode"`
 	// VariantLabel joins option values, e.g. "M / Merah"; empty for a single variant.
 	VariantLabel  string  `json:"variant_label"`
 	IsActive      bool    `json:"is_active"`
@@ -111,7 +113,7 @@ func ToStockListResponse(r *entity.StockList, page, limit int) StockListResponse
 		Pagination:        response.NewHasMorePaginationMeta(page, limit, r.HasMore),
 	}
 	for i, s := range r.Items {
-		out.List[i] = StockRowResponse{VariantID: s.VariantID, SKU: s.SKU, VariantLabel: s.VariantLabel,
+		out.List[i] = StockRowResponse{VariantID: s.VariantID, SKU: s.SKU, Barcode: s.Barcode, VariantLabel: s.VariantLabel,
 			IsActive: s.IsActive, ProductID: s.ProductID, ProductName: s.ProductName,
 			ProductStatus: string(s.ProductStatus), ImageURL: s.ImageURL, UnitCode: s.UnitCode,
 			LotTracked: s.LotTracked, CostMethod: string(s.CostMethod), MinStock: qty(s.MinStock),

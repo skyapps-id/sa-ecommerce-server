@@ -118,6 +118,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
 - [x] Tahap 2 server (RFC 0011): akun kas minimal + buku kas (RFC 0012 §1–2), supplier, pembelian + HPP & pratinjau, toggle PKP, hutang & pembayaran, void, retur pembelian
 - [x] Tahap 2 UI: menu Pembelian (pembelian, retur, hutang, supplier), akun kas, toggle PKP, harga beli terakhir di form produk
+- [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
 - [ ] Tahap 3 (RFC 0012): akun kas & bank, transaksi kas & biaya, kanal pembayaran & pencairan, refund, rekonsiliasi
 - [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
 

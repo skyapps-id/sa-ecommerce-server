@@ -65,6 +65,8 @@ type ProductVariantRequest struct {
 	// ID of an existing variant to update; empty creates a variant.
 	ID  string `json:"id" validate:"omitempty,uuid"`
 	SKU string `json:"sku" validate:"required,max=64"`
+	// Barcode is the manufacturer's code, 8, 12, 13 or 14 digits; empty without one.
+	Barcode string `json:"barcode" validate:"max=14" example:"8991234567890"`
 	// Options maps every option name to a value, e.g. {"Ukuran":"M"}.
 	Options map[string]string `json:"options"`
 	// Price in rupiah as a decimal string, e.g. "75000".
@@ -137,7 +139,7 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 		}
 		field := fmt.Sprintf("variants[%d].", i)
 		p.Variants[i] = entity.ProductVariant{
-			ID: v.ID, SKU: v.SKU, Options: v.Options,
+			ID: v.ID, SKU: v.SKU, Barcode: v.Barcode, Options: v.Options,
 			Price:          dec.Parse(field+"price", v.Price),
 			CompareAtPrice: dec.Optional(field+"compare_at_price", v.CompareAtPrice),
 			WeightGram:     v.WeightGram, IsActive: active, InitialStock: v.InitialStock,
@@ -223,8 +225,10 @@ type ProductResponse struct {
 }
 
 type ProductVariantResponse struct {
-	ID             string                `json:"id"`
-	SKU            string                `json:"sku"`
+	ID  string `json:"id"`
+	SKU string `json:"sku"`
+	// Barcode is empty without one.
+	Barcode        string                `json:"barcode"`
 	Options        map[string]string     `json:"options"`
 	Label          string                `json:"label"`
 	Price          string                `json:"price" example:"75000"`
@@ -288,6 +292,7 @@ func ToProductVariantResponse(v *entity.ProductVariant, names []string) ProductV
 		Units:            units,
 		ID:               v.ID,
 		SKU:              v.SKU,
+		Barcode:          v.Barcode,
 		Options:          options(v.Options),
 		Label:            v.Label(names),
 		Price:            money.String(v.Price),

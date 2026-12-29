@@ -17,13 +17,14 @@ const (
 	CategoryInUse     = "CATEGORY_IN_USE"
 
 	// Product
-	ProductNotFound    = "PRODUCT_NOT_FOUND"
-	ProductSlugTaken   = "PRODUCT_SLUG_TAKEN"
-	ProductInUse       = "PRODUCT_IN_USE"
-	VariantNotFound    = "VARIANT_NOT_FOUND"
-	VariantSKUTaken    = "VARIANT_SKU_TAKEN"
-	VariantInUse       = "VARIANT_IN_USE"
-	StockBelowReserved = "STOCK_BELOW_RESERVED"
+	ProductNotFound     = "PRODUCT_NOT_FOUND"
+	ProductSlugTaken    = "PRODUCT_SLUG_TAKEN"
+	ProductInUse        = "PRODUCT_IN_USE"
+	VariantNotFound     = "VARIANT_NOT_FOUND"
+	VariantSKUTaken     = "VARIANT_SKU_TAKEN"
+	VariantBarcodeTaken = "VARIANT_BARCODE_TAKEN"
+	VariantInUse        = "VARIANT_IN_USE"
+	StockBelowReserved  = "STOCK_BELOW_RESERVED"
 
 	// Media
 	ImageInvalid = "IMAGE_INVALID"
@@ -130,13 +131,14 @@ var codeMap = map[string]int{
 	CategorySlugTaken: http.StatusConflict,
 	CategoryInUse:     http.StatusConflict,
 
-	ProductNotFound:    http.StatusNotFound,
-	ProductSlugTaken:   http.StatusConflict,
-	ProductInUse:       http.StatusConflict,
-	VariantNotFound:    http.StatusNotFound,
-	VariantSKUTaken:    http.StatusConflict,
-	VariantInUse:       http.StatusConflict,
-	StockBelowReserved: http.StatusConflict,
+	ProductNotFound:     http.StatusNotFound,
+	ProductSlugTaken:    http.StatusConflict,
+	ProductInUse:        http.StatusConflict,
+	VariantNotFound:     http.StatusNotFound,
+	VariantSKUTaken:     http.StatusConflict,
+	VariantBarcodeTaken: http.StatusConflict,
+	VariantInUse:        http.StatusConflict,
+	StockBelowReserved:  http.StatusConflict,
 
 	ImageInvalid: http.StatusBadRequest,
 

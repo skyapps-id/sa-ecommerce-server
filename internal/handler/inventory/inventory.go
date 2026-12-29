@@ -41,7 +41,7 @@ func date(c echo.Context, field string) (*time.Time, error) {
 // @Description Every variant with its stock summed over all warehouses, or one. counts and total_value cover the whole search, whatever level is chosen.
 // @Tags Admin Inventory
 // @Produce json
-// @Param search query string false "Product name or SKU"
+// @Param search query string false "Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly"
 // @Param warehouse_id query string false "One warehouse; empty sums all"
 // @Param category_id query string false "Category"
 // @Param level query string false "in (something on hand), low (above 0 up to the product's minimum) or out (none available)" Enums(in,low,out)

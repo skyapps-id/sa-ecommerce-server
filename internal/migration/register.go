@@ -16,4 +16,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(inventoryMigration())
 	m.Register(countersMigration())
 	m.Register(purchasingMigration())
+	m.Register(variantBarcodeMigration())
 }

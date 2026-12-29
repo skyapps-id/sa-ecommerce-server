@@ -504,6 +504,7 @@ type StockFilter struct {
 type StockRow struct {
 	VariantID     string
 	SKU           string
+	Barcode       string
 	VariantLabel  string
 	IsActive      bool
 	ProductID     string
