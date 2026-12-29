@@ -115,7 +115,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 1 server: satuan, gudang, saldo & mutasi berbiaya, mesin posting (rata-rata, FIFO, batch), penomoran
 - [x] Tahap 1 server: pesanan online lewat mesin posting (reserve, issue + HPP, unreserve, reverse)
 - [x] Tahap 1 server: dokumen penyesuaian, opname, transfer
-- [ ] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
+- [x] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
 - [ ] Tahap 2 (RFC 0011): supplier, pembelian, hutang & pembayaran, retur pembelian
 - [ ] Tahap 3 (RFC 0012): akun kas & bank, transaksi kas & biaya, kanal pembayaran & pencairan, refund, rekonsiliasi
 - [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
