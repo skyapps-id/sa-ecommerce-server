@@ -352,7 +352,7 @@ func (r *Repository) InvoiceNoUsed(ctx context.Context, tx *gorm.DB, supplierID,
 	var nums []string
 	err := r.conn(ctx, tx).Table("purchases").
 		Select("COALESCE(number, 'draft')").
-		Where("supplier_id = ? AND lower(supplier_invoice_no) = lower(?) AND id <> ? AND status IN ('draft','posted')",
+		Where("supplier_id = ? AND lower(supplier_invoice_no) = lower(?) AND id::text <> ? AND status IN ('draft','posted')",
 			supplierID, invoiceNo, exceptID).
 		Order("created_at").Scan(&nums).Error
 	return nums, err
