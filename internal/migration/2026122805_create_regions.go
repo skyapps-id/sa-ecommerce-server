@@ -18,7 +18,7 @@ var regionsData []byte
 func regionsMigration() Migration {
 	return Migration{
 		Version:     "2026122805",
-		Description: "create regions (Kepmendagri) and add region and pin to addresses",
+		Description: "create regions (Kepmendagri)",
 		Up: func(tx *sql.Tx) error {
 			err := exec(tx, `
 -- Administrative regions: province (level 1), regency/city (2), district (3),
@@ -33,15 +33,6 @@ CREATE TABLE regions (
     longitude   numeric(9,6)
 );
 CREATE INDEX idx_regions_parent_name ON regions (parent_code, name);
-
--- region_code is the village; the names are a snapshot, so no FK: an address
--- stays readable when the region list is updated (RFC 0007 W4).
-ALTER TABLE customer_addresses
-    ADD COLUMN region_code varchar(13),
-    ADD COLUMN village     text NOT NULL DEFAULT '',
-    ADD COLUMN latitude    numeric(9,6),
-    ADD COLUMN longitude   numeric(9,6),
-    ADD CONSTRAINT ck_customer_addresses_pin CHECK ((latitude IS NULL) = (longitude IS NULL));
 `)
 			if err != nil {
 				return err
@@ -49,15 +40,7 @@ ALTER TABLE customer_addresses
 			return loadRegions(tx, regionsData)
 		},
 		Down: func(tx *sql.Tx) error {
-			return exec(tx, `
-ALTER TABLE customer_addresses
-    DROP CONSTRAINT IF EXISTS ck_customer_addresses_pin,
-    DROP COLUMN IF EXISTS longitude,
-    DROP COLUMN IF EXISTS latitude,
-    DROP COLUMN IF EXISTS village,
-    DROP COLUMN IF EXISTS region_code;
-DROP TABLE IF EXISTS regions;
-`)
+			return exec(tx, `DROP TABLE IF EXISTS regions;`)
 		},
 	}
 }

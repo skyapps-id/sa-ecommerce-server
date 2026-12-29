@@ -4,7 +4,7 @@ import "database/sql"
 
 func flashSalesMigration() Migration {
 	return Migration{
-		Version:     "2026122811",
+		Version:     "2026122809",
 		Description: "create flash sales",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
@@ -40,17 +40,10 @@ CREATE TABLE flash_sale_items (
     CONSTRAINT ck_flash_sale_items_limit CHECK (per_customer_limit IS NULL OR per_customer_limit > 0)
 );
 CREATE INDEX idx_flash_sale_items_variant ON flash_sale_items (variant_id);
-
--- The offer an order item was sold under: quota goes back through it, and the
--- per-customer limit counts it. An item with nothing sold may be removed from
--- its session even after orders that expired: the link is then cleared.
-ALTER TABLE order_items ADD COLUMN flash_sale_item_id uuid REFERENCES flash_sale_items (id) ON DELETE SET NULL;
-CREATE INDEX idx_order_items_flash ON order_items (flash_sale_item_id) WHERE flash_sale_item_id IS NOT NULL;
 `)
 		},
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
-ALTER TABLE order_items DROP COLUMN IF EXISTS flash_sale_item_id;
 DROP TABLE IF EXISTS flash_sale_items;
 DROP TABLE IF EXISTS flash_sales;
 `)

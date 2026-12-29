@@ -51,21 +51,28 @@ CREATE INDEX idx_customer_identities_customer_id ON customer_identities (custome
 
 -- Saved shipping addresses; at most one default per customer.
 CREATE TABLE customer_addresses (
-    id             uuid        PRIMARY KEY,
-    customer_id    uuid        NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
-    label          text        NOT NULL,
-    recipient_name text        NOT NULL,
-    phone          text        NOT NULL,
-    address_line   text        NOT NULL,
-    district       text        NOT NULL,
-    city           text        NOT NULL,
-    province       text        NOT NULL,
-    postal_code    text        NOT NULL,
+    id             uuid         PRIMARY KEY,
+    customer_id    uuid         NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+    label          text         NOT NULL,
+    recipient_name text         NOT NULL,
+    phone          text         NOT NULL,
+    address_line   text         NOT NULL,
+    district       text         NOT NULL,
+    city           text         NOT NULL,
+    province       text         NOT NULL,
+    postal_code    text         NOT NULL,
+    -- region_code is the village; the names are a snapshot, so no FK: an address
+    -- stays readable when the region list is updated (RFC 0007 W4).
+    region_code    varchar(13),
+    village        text         NOT NULL DEFAULT '',
+    latitude       numeric(9,6),
+    longitude      numeric(9,6),
     area_id        text,
-    note           text        NOT NULL DEFAULT '',
-    is_default     boolean     NOT NULL DEFAULT false,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    updated_at     timestamptz NOT NULL DEFAULT now()
+    note           text         NOT NULL DEFAULT '',
+    is_default     boolean      NOT NULL DEFAULT false,
+    created_at     timestamptz  NOT NULL DEFAULT now(),
+    updated_at     timestamptz  NOT NULL DEFAULT now(),
+    CONSTRAINT ck_customer_addresses_pin CHECK ((latitude IS NULL) = (longitude IS NULL))
 );
 CREATE INDEX idx_customer_addresses_customer_id ON customer_addresses (customer_id);
 CREATE UNIQUE INDEX uq_customer_addresses_default ON customer_addresses (customer_id) WHERE is_default;

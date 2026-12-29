@@ -224,6 +224,8 @@ Nomor pesanan online tetap acak (RFC 0004), karena nomor itu dilihat pembeli dan
 4. Reservasi pesanan yang masih `PENDING_PAYMENT` dipindah ke `qty_reserved` gudang `UTAMA` dan `order_item_allocations`.
 5. Ledger lama disimpan sebagai `stock_movements_legacy` (hanya baca, untuk riwayat). Setelah itu kolom stok di varian dihapus.
 
+Pemindahan ini sudah dijalankan (2026-12-29). File migrasi sekarang hanya berisi bentuk akhir (`CREATE`), jadi database baru tidak punya `stock_movements_legacy`.
+
 ### 12. API
 
 | Method & path | Isi |
@@ -267,7 +269,7 @@ Form dokumen mengikuti back-office SA-POS: header dokumen, tabel baris dengan pe
 Stok per varian dan jumlah pesanan per status tidak boleh menghitung tabel penuh di setiap request, karena biayanya ikut membesar bersama katalog dan pesanan. Uji 200 ribu varian: hitung langsung 1,3 detik, lewat penghitung 1,2 ms.
 
 - `stock_variant_totals`: stok, dipesan, dan nilai per varian × gudang, plus satu baris "semua gudang" (scope = uuid nol). Diisi trigger dari `stock_balances`. Daftar stok membaca agregat dari sini, bukan menjumlah `stock_balances`.
-- Halaman stok tidak menampilkan jumlah varian per status (`stock_level_counts`, dihapus migrasi 2026122908) maupun total nilai persediaan (`stock_values`, dihapus migrasi 2026122909): trigger-nya ikut jalan di setiap perubahan stok. Total nilai ada di laporan Nilai Persediaan, dijumlah dari `stock_variant_totals` saat laporan dibuka.
+- Halaman stok tidak menampilkan jumlah varian per status (`stock_level_counts`, sudah dihapus) maupun total nilai persediaan (`stock_values`, sudah dihapus): trigger-nya ikut jalan di setiap perubahan stok. Total nilai ada di laporan Nilai Persediaan, dijumlah dari `stock_variant_totals` saat laporan dibuka.
 - `order_status_counts`: pesanan per status dan yang perlu refund. Diisi trigger dari `orders`.
 - Status menipis dihitung saat daftar dibaca, dari `min_stock_qty` produk (default `stock_low_threshold()` = 5).
 - Trigger berjalan per statement dengan transition table. Satu statement massal hanya melakukan satu upsert per baris penghitung yang tersentuh, bukan per baris data.

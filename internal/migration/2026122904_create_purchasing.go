@@ -2,57 +2,14 @@ package migration
 
 import "database/sql"
 
-// purchasingMigration adds purchasing (RFC 0011): suppliers, purchases,
-// supplier payments and purchase returns, plus the minimal cash accounts and
-// cash ledger of RFC 0012 §1–2 that payments draw from.
+// purchasingMigration creates purchasing (RFC 0011): suppliers, purchases,
+// supplier payments and purchase returns.
 func purchasingMigration() Migration {
 	return Migration{
-		Version:     "2026122903",
-		Description: "create purchasing and cash accounts",
+		Version:     "2026122904",
+		Description: "create suppliers, purchases, supplier payments and returns",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
--- Cash & bank accounts (RFC 0012 §1). The balance is kept by the cash
--- engine; every change is one cash_account_entries row.
-CREATE TABLE cash_accounts (
-    id             uuid          PRIMARY KEY,
-    code           text          NOT NULL,
-    name           text          NOT NULL,
-    type           text          NOT NULL CHECK (type IN ('cash','bank','ewallet')),
-    bank_name      text          NOT NULL DEFAULT '',
-    account_number text          NOT NULL DEFAULT '',
-    account_holder text          NOT NULL DEFAULT '',
-    balance        numeric(18,2) NOT NULL DEFAULT 0,
-    is_active      boolean       NOT NULL DEFAULT true,
-    is_system      boolean       NOT NULL DEFAULT false,
-    created_at     timestamptz   NOT NULL DEFAULT now(),
-    updated_at     timestamptz   NOT NULL DEFAULT now(),
-    CONSTRAINT ck_cash_accounts_cash_balance CHECK (type <> 'cash' OR balance >= 0)
-);
-CREATE UNIQUE INDEX uq_cash_accounts_code ON cash_accounts (upper(code));
-
-INSERT INTO cash_accounts (id, code, name, type, is_system)
-VALUES (gen_random_uuid(), 'KAS', 'Kas Toko', 'cash', true);
-
--- Cash ledger (RFC 0012 §2): rows are never changed; corrections are new rows.
-CREATE TABLE cash_account_entries (
-    id               uuid          PRIMARY KEY,
-    cash_account_id  uuid          NOT NULL REFERENCES cash_accounts (id),
-    entry_type       text          NOT NULL CHECK (entry_type IN ('opening','sales_settlement','customer_refund',
-                        'supplier_payment','supplier_refund','expense','other_income','capital_in','owner_draw',
-                        'transfer_out','transfer_in','adjustment','reversal')),
-    amount           numeric(18,2) NOT NULL CHECK (amount <> 0),
-    balance_after    numeric(18,2) NOT NULL,
-    reference_type   text          NOT NULL DEFAULT '',
-    reference_id     uuid,
-    reference_number text          NOT NULL DEFAULT '',
-    occurred_at      timestamptz   NOT NULL,
-    business_date    date          NOT NULL,
-    user_id          uuid          REFERENCES admins (id),
-    notes            text          NOT NULL DEFAULT ''
-);
-CREATE INDEX idx_cash_account_entries_account ON cash_account_entries (cash_account_id, occurred_at DESC, id DESC);
-CREATE INDEX idx_cash_account_entries_reference ON cash_account_entries (reference_type, reference_id);
-
 -- Suppliers (RFC 0011 §1).
 CREATE TABLE suppliers (
     id                uuid        PRIMARY KEY,
@@ -112,6 +69,7 @@ CREATE TABLE purchases (
     CONSTRAINT ck_purchases_paid CHECK (paid_amount <= total_amount)
 );
 CREATE INDEX idx_purchases_list ON purchases (created_at DESC);
+CREATE INDEX idx_purchases_posted_date ON purchases (business_date) WHERE status = 'posted';
 CREATE INDEX idx_purchases_supplier ON purchases (supplier_id, business_date);
 CREATE INDEX idx_purchases_open ON purchases (supplier_id, due_date)
     WHERE status = 'posted' AND paid_amount < total_amount;
@@ -194,6 +152,7 @@ CREATE TABLE purchase_returns (
     CONSTRAINT ck_purchase_returns_refund CHECK ((settlement = 'cash_refund') = (refund_cash_account_id IS NOT NULL))
 );
 CREATE INDEX idx_purchase_returns_list ON purchase_returns (created_at DESC);
+CREATE INDEX idx_purchase_returns_posted_date ON purchase_returns (business_date) WHERE status = 'posted';
 
 CREATE TABLE purchase_return_lines (
     id                 uuid          PRIMARY KEY,
@@ -209,24 +168,10 @@ CREATE TABLE purchase_return_lines (
     unit_cost_base     numeric(18,4),
     CONSTRAINT uq_purchase_return_lines UNIQUE (purchase_return_id, line_number)
 );
-
-ALTER TABLE product_variants
-    ADD COLUMN last_purchase_cost numeric(18,4),
-    ADD COLUMN last_purchase_at   date;
-
-INSERT INTO document_number_configs (doc_type, prefix) VALUES
-    ('PURCHASE', 'PB'),
-    ('PURCHASE_RETURN', 'RB'),
-    ('SUPPLIER_PAYMENT', 'BH');
-INSERT INTO document_number_configs (doc_type, prefix, format, padding, reset_period)
-VALUES ('SUPPLIER', 'SUP', '{PREFIX}-{SEQ}', 4, 'never');
 `)
 		},
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
-DELETE FROM document_sequences WHERE doc_type IN ('PURCHASE','PURCHASE_RETURN','SUPPLIER_PAYMENT','SUPPLIER');
-DELETE FROM document_number_configs WHERE doc_type IN ('PURCHASE','PURCHASE_RETURN','SUPPLIER_PAYMENT','SUPPLIER');
-ALTER TABLE product_variants DROP COLUMN IF EXISTS last_purchase_cost, DROP COLUMN IF EXISTS last_purchase_at;
 DROP TABLE IF EXISTS purchase_return_lines;
 DROP TABLE IF EXISTS purchase_returns;
 DROP TABLE IF EXISTS supplier_payment_allocations;
@@ -234,8 +179,6 @@ DROP TABLE IF EXISTS supplier_payments;
 DROP TABLE IF EXISTS purchase_lines;
 DROP TABLE IF EXISTS purchases;
 DROP TABLE IF EXISTS suppliers;
-DROP TABLE IF EXISTS cash_account_entries;
-DROP TABLE IF EXISTS cash_accounts;
 `)
 		},
 	}

@@ -4,7 +4,7 @@ import "database/sql"
 
 func storeSettingsMigration() Migration {
 	return Migration{
-		Version:     "2026122809",
+		Version:     "2026122808",
 		Description: "create store_settings",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `

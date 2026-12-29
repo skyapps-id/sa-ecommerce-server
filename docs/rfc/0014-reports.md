@@ -81,7 +81,7 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 
 `GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `page`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
 
-Migrasi `2026122906` menambah indeks tanggal di pesanan, pembelian, dan retur, supaya laporan hanya membaca periodenya. Migrasi `2026122907` menambah indeks yang sama untuk pembayaran, refund, buku kas, opname, dan kedaluwarsa batch.
+Pesanan, pembelian, dan retur punya indeks tanggal, supaya laporan hanya membaca periodenya. Begitu juga pembayaran, refund, buku kas, opname, dan kedaluwarsa batch.
 
 ## Batasan
 
