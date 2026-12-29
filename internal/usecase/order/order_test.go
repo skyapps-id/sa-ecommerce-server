@@ -311,6 +311,14 @@ func (f fakePayments) FindByInvoice(_ context.Context, _ *gorm.DB, _, invoice st
 	cp := *p
 	return &cp, nil
 }
+func (f fakePayments) InvoiceByCode(_ context.Context, _, code string) (string, error) {
+	for _, p := range f.w.payments {
+		if p.Code == code {
+			return p.InvoiceNo, nil
+		}
+	}
+	return "", gorm.ErrRecordNotFound
+}
 func (f fakePayments) CountForOrder(_ context.Context, _ *gorm.DB, orderID string) (int64, error) {
 	n := int64(0)
 	for _, p := range f.w.payments {
@@ -425,7 +433,7 @@ func (f *fixture) input(key string) usecase.CheckoutInput {
 			AddressLine: "Jl. Mawar 1", RegionCode: "32.73.01.1001", PostalCode: "40153",
 			Latitude: ptr(-6.87), Longitude: ptr(107.59)}},
 		CourierCode: "kilat", ServiceCode: "REG", ExpectedTotal: rp(143000),
-		IdempotencyKey: key, Locale: "en",
+		IdempotencyKey: key, Locale: "en", PaymentMethod: "SANDBOX_CARD",
 	}
 }
 
@@ -489,6 +497,76 @@ func TestPlaceReservesAndStartsPayment(t *testing.T) {
 	}
 }
 
+// A virtual account or QRIS is paid with a code the store shows; another
+// method closes the code before it.
+func TestPaymentCodes(t *testing.T) {
+	f := newFixture(t)
+	in := f.input("key-code-00000000001")
+	in.PaymentMethod = "SANDBOX_VA_BCA"
+	placed, err := f.uc.Place(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, va := placed.Order, placed.Order.Payment
+	if placed.RedirectURL != "" || va.CodeKind != payment.KindVA || len(va.Code) != 16 {
+		t.Fatalf("va = %q, %+v", placed.RedirectURL, va)
+	}
+	access := usecase.OrderAccess{Token: placed.AccessToken}
+	pay := func(method string) (*entity.Payment, error) {
+		return f.uc.Pay(context.Background(), o.OrderNo, access, method, "id")
+	}
+	for _, m := range []string{"", "SANDBOX_VA_BCA"} { // the same code, not a new one
+		if p, err := pay(m); err != nil || p.Code != va.Code {
+			t.Fatalf("pay %q = %+v, %v", m, p, err)
+		}
+	}
+	if _, err := pay("CASH"); codeOf(err) != apperror.ValidationFailed {
+		t.Fatalf("unknown method: %v", err)
+	}
+	qr, err := pay("SANDBOX_QRIS")
+	if err != nil || qr.CodeKind != payment.KindQRIS || qr.InvoiceNo != o.OrderNo+"-P2" {
+		t.Fatalf("qris = %+v, %v", qr, err)
+	}
+	if got := f.w.payments[va.InvoiceNo].Status; got != entity.PaymentExpired {
+		t.Fatalf("old code is %s", got)
+	}
+
+	// The simulator takes a number as printed, in groups of four.
+	grouped := va.Code[:4] + " " + va.Code[4:]
+	if _, p, err := f.uc.FindPaymentByCode(context.Background(), grouped); err != nil || p.InvoiceNo != va.InvoiceNo {
+		t.Fatalf("by code = %+v, %v", p, err)
+	}
+	if _, _, err := f.uc.FindPaymentByCode(context.Background(), "9901"); codeOf(err) != apperror.OrderNotFound {
+		t.Fatalf("unknown code: %v", err)
+	}
+
+	// Money sent to the closed code still pays the order.
+	if err := f.notify(va.InvoiceNo, payment.StatusPaid, 143000); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.w.orders[o.ID].Status; got != entity.OrderPaid {
+		t.Fatalf("order is %s", got)
+	}
+	if _, err := pay("SANDBOX_VA_BRI"); codeOf(err) != apperror.OrderInvalidTransition {
+		t.Fatalf("paying a paid order: %v", err)
+	}
+}
+
+// Without a method the order is placed and its page asks for one.
+func TestPlaceWithoutMethod(t *testing.T) {
+	f := newFixture(t)
+	in := f.input("key-nomethod-0000001")
+	in.PaymentMethod = ""
+	placed, err := f.uc.Place(context.Background(), in)
+	if err != nil || placed.RedirectURL != "" || placed.Order.Payment != nil {
+		t.Fatalf("placed = %+v, %v", placed, err)
+	}
+	_, err = f.uc.Pay(context.Background(), placed.Order.OrderNo, usecase.OrderAccess{Token: placed.AccessToken}, "", "id")
+	if codeOf(err) != apperror.ValidationFailed {
+		t.Fatalf("pay without method: %v", err)
+	}
+}
+
 func TestPlaceIsIdempotent(t *testing.T) {
 	f := newFixture(t)
 	first := f.place("key-0000000000000002")
@@ -521,8 +599,9 @@ func TestPlaceRejects(t *testing.T) {
 		"no pin": {func(_ *fixture, in *usecase.CheckoutInput) {
 			in.Destination.Address.Latitude, in.Destination.Address.Longitude = nil, nil
 		}, apperror.ValidationFailed},
-		"empty cart":   {func(f *fixture, _ *usecase.CheckoutInput) { f.w.items = nil }, apperror.CartEmpty},
-		"out of stock": {func(f *fixture, _ *usecase.CheckoutInput) { f.w.variants[f.v2].StockReserved = 1 }, apperror.CartNotReady},
+		"unknown payment method": {func(_ *fixture, in *usecase.CheckoutInput) { in.PaymentMethod = "CASH" }, apperror.ValidationFailed},
+		"empty cart":             {func(f *fixture, _ *usecase.CheckoutInput) { f.w.items = nil }, apperror.CartEmpty},
+		"out of stock":           {func(f *fixture, _ *usecase.CheckoutInput) { f.w.variants[f.v2].StockReserved = 1 }, apperror.CartNotReady},
 		"inactive": {func(f *fixture, _ *usecase.CheckoutInput) {
 			f.w.variants[f.v1].IsActive = false
 		}, apperror.CartNotReady},
@@ -601,7 +680,7 @@ func TestNotificationChecks(t *testing.T) {
 	if err := f.notify(inv, payment.StatusFailed, 143000); err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.uc.Pay(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, "id")
+	p, err := f.uc.Pay(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, "SANDBOX_CARD", "id")
 	if err != nil || p.InvoiceNo != o.OrderNo+"-P2" {
 		t.Fatalf("retry = %+v, %v", p, err)
 	}

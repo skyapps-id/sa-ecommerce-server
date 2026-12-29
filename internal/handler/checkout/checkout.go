@@ -71,6 +71,16 @@ func (h *CheckoutHandler) Quote(c echo.Context) error {
 	return response.OK(c, model.ToCheckoutQuoteResponse(q, s))
 }
 
+// @Summary Payment methods
+// @Description What the shopper can pick from at checkout. Empty when the gateway asks on its own page.
+// @Tags Checkout
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=model.PaymentOptionsResponse}
+// @Router /v1/checkout/payment-methods [get]
+func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
+	return response.OK(c, model.ToPaymentOptionsResponse(h.orders.PaymentOptions()))
+}
+
 // @Summary Place the order
 // @Description Re-prices everything on the server, reserves the stock, empties the cart and starts a payment. The same Idempotency-Key returns the same order instead of a second one.
 // @Tags Checkout

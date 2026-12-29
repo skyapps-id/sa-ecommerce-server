@@ -30,7 +30,34 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, p *entity.Payment)
 		return err
 	}
 	p.CreatedAt, p.UpdatedAt = m.CreatedAt, m.UpdatedAt
+	if p.Code == "" {
+		return nil
+	}
+	return r.conn(tx).WithContext(ctx).Create(&model.PaymentCode{PaymentID: p.ID, Kind: p.CodeKind, Code: p.Code}).Error
+}
+
+// LoadCode fills in what the store shows to pay with, if the payment has it.
+func LoadCode(db *gorm.DB, p *entity.Payment) error {
+	var cs []model.PaymentCode
+	if err := db.Where("payment_id = ?", p.ID).Limit(1).Find(&cs).Error; err != nil {
+		return err
+	}
+	if len(cs) > 0 {
+		p.CodeKind, p.Code = cs[0].Kind, cs[0].Code
+	}
 	return nil
+}
+
+func (r *Repository) InvoiceByCode(ctx context.Context, provider, code string) (string, error) {
+	var invoice string
+	err := r.db.WithContext(ctx).Raw(`
+SELECT p.invoice_no FROM payment_codes c JOIN payments p ON p.id = c.payment_id
+WHERE c.code = ? AND p.provider = ?
+ORDER BY p.created_at DESC LIMIT 1`, code, provider).Scan(&invoice).Error
+	if err == nil && invoice == "" {
+		err = gorm.ErrRecordNotFound
+	}
+	return invoice, err
 }
 
 func (r *Repository) conn(tx *gorm.DB) *gorm.DB {
@@ -49,7 +76,12 @@ func (r *Repository) FindByInvoice(ctx context.Context, tx *gorm.DB, provider, i
 	if err := q.Where("provider = ? AND invoice_no = ?", provider, invoiceNo).Take(&m).Error; err != nil {
 		return nil, err
 	}
-	return m.ToEntity(), nil
+	p := m.ToEntity()
+	if tx != nil {
+		// Locked to change its status: the code is not needed.
+		return p, nil
+	}
+	return p, LoadCode(r.db.WithContext(ctx), p)
 }
 
 func (r *Repository) CountForOrder(ctx context.Context, tx *gorm.DB, orderID string) (int64, error) {

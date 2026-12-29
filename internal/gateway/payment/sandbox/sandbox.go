@@ -1,6 +1,8 @@
-// Package sandbox is a payment gateway for development and tests. Its
-// payment page lives on this server (/v1/sandbox/payments/:invoice) and
-// answers with a signed callback through the same webhook path as a real
+// Package sandbox is a payment gateway for development and tests. A virtual
+// account or QRIS gets a code that the store shows and that is paid in the
+// simulator on this server (/v1/sandbox/payments), like a banking app; an
+// e-wallet or card is paid on a page of its own (/v1/sandbox/payments/:invoice).
+// Both answer with a signed callback through the same webhook path as a real
 // provider, so the whole flow can be tried without one.
 package sandbox
 
@@ -12,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/url"
 	"strings"
 	"sync"
@@ -28,7 +31,7 @@ var _ payment.Gateway = (*Gateway)(nil)
 
 type Gateway struct {
 	secret []byte
-	// pageURL is the payment page's base URL; the invoice number is appended.
+	// pageURL is the simulator; a payment page's invoice number is appended.
 	pageURL string
 	// returns remembers where each attempt goes back to; lost on restart,
 	// when the page falls back to the store's order page.
@@ -43,22 +46,67 @@ func New(secret, apiBaseURL string) *Gateway {
 		key = make([]byte, 32)
 		_, _ = rand.Read(key)
 	}
-	return &Gateway{secret: key, pageURL: strings.TrimRight(apiBaseURL, "/") + "/v1/sandbox/payments/"}
+	return &Gateway{secret: key, pageURL: strings.TrimRight(apiBaseURL, "/") + "/v1/sandbox/payments"}
 }
 
 func (*Gateway) Name() string { return "sandbox" }
+
+// vaPrefix starts a bank's sandbox account numbers. No real bank uses them.
+var vaPrefix = map[string]string{
+	"SANDBOX_VA_BCA": "9901", "SANDBOX_VA_MANDIRI": "9902", "SANDBOX_VA_BNI": "9903", "SANDBOX_VA_BRI": "9904",
+}
+
+func (g *Gateway) Options() payment.Options {
+	return payment.Options{SimulatorURL: g.pageURL, Methods: []payment.Method{
+		{Code: "SANDBOX_QRIS", Kind: payment.KindQRIS, Name: "QRIS"},
+		{Code: "SANDBOX_VA_BCA", Kind: payment.KindVA, Name: "BCA Virtual Account"},
+		{Code: "SANDBOX_VA_MANDIRI", Kind: payment.KindVA, Name: "Mandiri Virtual Account"},
+		{Code: "SANDBOX_VA_BNI", Kind: payment.KindVA, Name: "BNI Virtual Account"},
+		{Code: "SANDBOX_VA_BRI", Kind: payment.KindVA, Name: "BRI Virtual Account"},
+		{Code: "SANDBOX_EWALLET", Kind: payment.KindEwallet, Name: "E-wallet"},
+		{Code: "SANDBOX_CARD", Kind: payment.KindCard, Name: "Kartu kredit/debit"},
+	}}
+}
+
+// random is n characters from alphabet.
+func random(alphabet string, n int) (string, error) {
+	out := make([]byte, n)
+	for i := range out {
+		k, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = alphabet[k.Int64()]
+	}
+	return string(out), nil
+}
 
 func (g *Gateway) CreateCheckout(_ context.Context, req payment.CheckoutRequest) (*payment.Checkout, error) {
 	ref := make([]byte, 8)
 	if _, err := rand.Read(ref); err != nil {
 		return nil, err
 	}
-	g.returns.Store(req.InvoiceNo, req.ReturnURL)
-	return &payment.Checkout{
-		RedirectURL: g.pageURL + url.PathEscape(req.InvoiceNo),
-		ProviderRef: "SBX-" + strings.ToUpper(hex.EncodeToString(ref)),
-		ExpiresAt:   req.ExpiresAt,
-	}, nil
+	co := &payment.Checkout{ProviderRef: "SBX-" + strings.ToUpper(hex.EncodeToString(ref)), ExpiresAt: req.ExpiresAt}
+	prefix, isVA := vaPrefix[req.Method]
+	switch {
+	case isVA:
+		digits, err := random("0123456789", 12)
+		if err != nil {
+			return nil, err
+		}
+		co.CodeKind, co.Code = payment.KindVA, prefix+digits
+	case req.Method == "SANDBOX_QRIS":
+		// Not a real QRIS text, so no banking app can take it for one.
+		text, err := random("ABCDEFGHJKMNPQRSTUVWXYZ23456789", 10)
+		if err != nil {
+			return nil, err
+		}
+		co.CodeKind, co.Code = payment.KindQRIS, "SANDBOX-QRIS-"+text
+	default:
+		g.returns.Store(req.InvoiceNo, req.ReturnURL)
+		co.RedirectURL = g.pageURL + "/" + url.PathEscape(req.InvoiceNo)
+	}
+	return co, nil
 }
 
 // ReturnURL is where the shopper goes after the sandbox page, if known.

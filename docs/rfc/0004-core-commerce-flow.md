@@ -310,6 +310,13 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
 - **Worker kedaluwarsa** berjalan tiap menit di proses API (`FOR UPDATE SKIP LOCKED`, 100 per putaran), melepas reservasi dan menandai percobaan bayar yang tertunda sebagai `expired`.
 - **Nomor pesanan** memakai tanggal WIB, dan alfabetnya tanpa 0/O/1/I/L. Awalan, format, dan panjang kode acaknya bisa diubah di Pengaturan → Penomoran (RFC 0010 §10). Kalau nomor acaknya kebetulan sudah terpakai, checkout mencoba nomor lain (maks. 5 kali).
 - Kode error tambahan: `CART_EMPTY`, `CART_NOT_READY`, `ORDER_EXPIRED`, `PAYMENT_UNAVAILABLE`.
+- **Metode bayar dipilih di toko, kodenya tampil di halaman pesanan** (2026-12-29, mengganti alur "langsung ke halaman bayar"):
+  - `Gateway.Options()` memberi daftar metode (`va`, `qris`, `ewallet`, `card`), dibaca front lewat `GET /v1/checkout/payment-methods`. Gateway yang memakai halaman bayarnya sendiri mengembalikan daftar kosong, dan alur redirect lama tetap berlaku.
+  - `POST /v1/checkout/orders` dan `POST /v1/orders/:order_no/pay` menerima `payment_method`. VA dan QRIS menghasilkan kode (nomor VA atau teks QR) yang disimpan di tabel `payment_codes` dan dikirim di `order.payment.code` + `code_kind` selama masih bisa dibayar. E-wallet dan kartu tetap lewat `redirect_url`.
+  - Kalau `payment_method` kosong, pesanan tetap dibuat dan halaman pesanan meminta pembeli memilih metode.
+  - Ganti metode membuat percobaan baru dan menutup yang lama, jadi hanya satu kode yang berlaku. Uang yang telanjur masuk ke kode lama tetap diterima, atau ditandai `needs_refund`.
+  - Halaman pesanan memeriksa status tiap 5 detik selama tabnya terlihat, dan langsung saat pembeli kembali ke tab itu.
+  - Sandbox: `GET /v1/sandbox/payments` adalah simulator tempat kode dimasukkan, lalu dibayar, digagalkan, atau dibuat kedaluwarsa. Nomor VA-nya berawalan `99` dan teks QR-nya bukan QRIS asli, jadi tidak bisa dibayar sungguhan. `/v1/sandbox/payments/:invoice` hanya untuk e-wallet dan kartu.
 - **Belum dikerjakan:** adapter DOKU dan Biteship (menunggu key), simulasi status pengiriman lewat webhook kurir (M5), email konfirmasi, dan pembersihan keranjang guest.
 
 Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026-12-28:

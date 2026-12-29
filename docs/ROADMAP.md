@@ -203,6 +203,7 @@ Terakhir diperbarui: 2026-12-29
 
 - [x] Migrasi `payments`, `payment_notifications`
 - [x] Port `payment.Gateway` + adapter sandbox dengan halaman bayar tiruan
+- [x] Pilih metode bayar di checkout; nomor VA / QRIS tampil di halaman pesanan, dibayar lewat simulator sandbox
 - [ ] Adapter DOKU (menunggu key sandbox; webhook butuh URL publik)
 - [x] Webhook generik `/v1/webhooks/payments/:provider`: verifikasi signature, catat mentah, idempoten, cek nominal
 - [x] Penanganan bayar terlambat & bayar dobel (`needs_refund`)

@@ -79,6 +79,8 @@ func NewUsecase(d Deps, cfg Config) *Usecase {
 
 func (u *Usecase) PaymentProvider() string { return u.Gateway.Name() }
 
+func (u *Usecase) PaymentOptions() payment.Options { return u.Gateway.Options() }
+
 // AccessToken is HMAC(secret, order id): nothing to store, and the same token
 // comes back when a lost response is retried.
 func (u *Usecase) AccessToken(o *entity.Order) string {

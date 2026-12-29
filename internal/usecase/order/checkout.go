@@ -130,6 +130,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	if !idempotencyKey.MatchString(in.IdempotencyKey) {
 		return nil, invalid("idempotency_key", "16 to 100 letters, digits, - or _")
 	}
+	if err := u.checkMethod(in.PaymentMethod); err != nil {
+		return nil, err
+	}
 	if placed, err := u.replay(ctx, in); placed != nil || err != nil {
 		return placed, err
 	}
@@ -244,7 +247,11 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 
 	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
-	if p, err := u.startPayment(ctx, o, in.Locale); err == nil {
+	if in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
+		// The order page asks how to pay.
+		return placed, nil
+	}
+	if p, err := u.startPayment(ctx, o, in.PaymentMethod, in.Locale); err == nil {
 		o.Payment = p
 		placed.RedirectURL = p.RedirectURL
 	}

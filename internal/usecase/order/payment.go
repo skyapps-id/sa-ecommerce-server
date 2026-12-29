@@ -20,7 +20,10 @@ import (
 // expireBatch is how many orders one worker tick expires.
 const expireBatch = 100
 
-func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderAccess, locale string) (*entity.Payment, error) {
+func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderAccess, method, locale string) (*entity.Payment, error) {
+	if err := u.checkMethod(method); err != nil {
+		return nil, err
+	}
 	o, err := u.find(ctx, orderNo, access)
 	if err != nil {
 		return nil, err
@@ -32,15 +35,33 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 	if !now.Before(o.ExpiresAt) {
 		return nil, apperror.New(apperror.OrderExpired, "the time to pay this order is over")
 	}
-	if p := o.Payment; p != nil && p.Status == entity.PaymentPending && now.Before(p.ExpiresAt) && p.RedirectURL != "" {
+	if p := o.Payment; p != nil && p.Status == entity.PaymentPending && now.Before(p.ExpiresAt) &&
+		(p.RedirectURL != "" || p.Code != "") && (method == "" || p.Method != nil && *p.Method == method) {
 		return p, nil
 	}
-	return u.startPayment(ctx, o, locale)
+	if method == "" && len(u.PaymentOptions().Methods) > 0 {
+		return nil, invalid("payment_method", "required")
+	}
+	return u.startPayment(ctx, o, method, locale)
+}
+
+// checkMethod accepts no method (chosen later, or on the gateway's page) or
+// one the gateway offers.
+func (u *Usecase) checkMethod(code string) error {
+	if code == "" {
+		return nil
+	}
+	if _, ok := u.PaymentOptions().Find(code); !ok {
+		return invalid("payment_method", "unknown")
+	}
+	return nil
 }
 
 // startPayment opens a new attempt at the gateway; each attempt has its own
-// invoice number because providers refuse to reuse one.
-func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, locale string) (*entity.Payment, error) {
+// invoice number because providers refuse to reuse one. An attempt still open
+// is closed: the shopper sees one code at a time. Money sent to an old code
+// anyway is still accepted, or flagged for a refund (see fill).
+func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, locale string) (*entity.Payment, error) {
 	n, err := u.Payments.CountForOrder(ctx, nil, o.ID)
 	if err != nil {
 		return nil, internal(ctx, "failed to count payments", err)
@@ -52,6 +73,9 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, locale stri
 		Amount:    o.Total,
 		Status:    entity.PaymentPending,
 		ExpiresAt: o.ExpiresAt,
+	}
+	if method != "" {
+		p.Method = &method
 	}
 	items := make([]payment.Item, 0, len(o.Items)+1)
 	for _, it := range o.Items {
@@ -65,6 +89,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, locale stri
 		items = append(items, payment.Item{Name: "Ongkos kirim", Price: o.ShippingCost, Quantity: 1})
 	}
 	co, err := u.Gateway.CreateCheckout(ctx, payment.CheckoutRequest{
+		Method:    method,
 		InvoiceNo: p.InvoiceNo,
 		Amount:    o.Total,
 		ExpiresAt: o.ExpiresAt,
@@ -76,15 +101,29 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, locale stri
 		logger.ErrorCtx(ctx, "payment gateway failed", "provider", u.Gateway.Name(), "order", o.OrderNo, "error", err)
 		return nil, apperror.New(apperror.PaymentUnavailable, "payment is unavailable right now; try again shortly")
 	}
-	p.RedirectURL = co.RedirectURL
+	p.RedirectURL, p.CodeKind, p.Code = co.RedirectURL, co.CodeKind, co.Code
 	if co.ProviderRef != "" {
 		p.ProviderRef = &co.ProviderRef
 	}
 	if !co.ExpiresAt.IsZero() && co.ExpiresAt.Before(p.ExpiresAt) {
 		p.ExpiresAt = co.ExpiresAt
 	}
-	if err := u.Payments.Create(ctx, nil, p); err != nil {
-		return nil, internal(ctx, "failed to save payment", err)
+	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+		// Payments before the order, as apply locks them.
+		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
+			return err
+		}
+		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		if err != nil {
+			return err
+		}
+		if cur.Status != entity.OrderPendingPayment {
+			return apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
+		}
+		return u.Payments.Create(ctx, tx, p)
+	})
+	if err != nil {
+		return nil, wrap(ctx, "failed to save payment", err)
 	}
 	return p, nil
 }
@@ -112,6 +151,19 @@ func (u *Usecase) FindPayment(ctx context.Context, invoiceNo string) (*entity.Or
 		return nil, nil, internal(ctx, "failed to load order", err)
 	}
 	return o, p, nil
+}
+
+func (u *Usecase) FindPaymentByCode(ctx context.Context, code string) (*entity.Order, *entity.Payment, error) {
+	// As copied or typed: a virtual account number may be grouped with spaces.
+	code = strings.ToUpper(strings.Join(strings.Fields(code), ""))
+	inv, err := u.Payments.InvoiceByCode(ctx, u.Gateway.Name(), code)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil, errOrderNotFound()
+	}
+	if err != nil {
+		return nil, nil, internal(ctx, "failed to find payment code", err)
+	}
+	return u.FindPayment(ctx, inv)
 }
 
 func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error {

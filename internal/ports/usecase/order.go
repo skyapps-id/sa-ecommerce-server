@@ -44,10 +44,13 @@ type CheckoutInput struct {
 	IdempotencyKey string
 	// Locale picks the language of the page the shopper returns to after paying.
 	Locale string
+	// PaymentMethod is one of PaymentOptions; empty leaves the choice for the order page.
+	PaymentMethod string
 }
 
-// PlacedOrder: RedirectURL is empty when the payment provider could not be
-// reached; the shopper can try again from the order page.
+// PlacedOrder: RedirectURL is empty when the order page has what the shopper
+// needs: a code to pay with, or the choice of a method (none chosen, or the
+// provider could not be reached).
 type PlacedOrder struct {
 	Order       *entity.Order
 	AccessToken string
@@ -88,9 +91,12 @@ type OrderUsecase interface {
 	ListMine(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, counts map[entity.OrderTab]int, err error)
 	// Cancel releases the stock of an order that is still unpaid.
 	Cancel(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
-	// Pay returns a payment attempt to send the shopper to, starting a new one
-	// when the last cannot be used any more.
-	Pay(ctx context.Context, orderNo string, access OrderAccess, locale string) (*entity.Payment, error)
+	// Pay returns the open payment attempt, starting a new one when there is
+	// none or the shopper picked another method (empty: keep the current one).
+	Pay(ctx context.Context, orderNo string, access OrderAccess, method, locale string) (*entity.Payment, error)
+
+	// PaymentOptions is what the configured gateway lets the shopper pick from.
+	PaymentOptions() payment.Options
 
 	// PaymentProvider names the configured gateway ("sandbox", "doku", ...).
 	PaymentProvider() string
@@ -99,6 +105,8 @@ type OrderUsecase interface {
 	HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error
 	// FindPayment is for the sandbox payment page.
 	FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error)
+	// FindPaymentByCode is for the sandbox simulator: a virtual account number or QRIS text.
+	FindPaymentByCode(ctx context.Context, code string) (*entity.Order, *entity.Payment, error)
 
 	// Complete is the shopper confirming receipt of a shipped or delivered order.
 	Complete(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)

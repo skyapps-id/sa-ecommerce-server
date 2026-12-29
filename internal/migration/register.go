@@ -19,4 +19,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(purchasingMigration())
 	m.Register(countersMigration())
 	m.Register(loyaltyMigration())
+	m.Register(paymentCodesMigration())
 }

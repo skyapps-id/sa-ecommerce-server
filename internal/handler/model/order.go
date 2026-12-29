@@ -7,6 +7,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/response"
+	"sa-ecommerce/server/internal/ports/payment"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
@@ -112,12 +113,14 @@ type PlaceOrderRequest struct {
 	// ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.
 	ExpectedTotal string `json:"expected_total" validate:"required" example:"168000"`
 	Note          string `json:"note" validate:"max=300"`
+	// PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.
+	PaymentMethod string `json:"payment_method" validate:"max=50" example:"SANDBOX_QRIS"`
 }
 
 func (r PlaceOrderRequest) Input() (usecase.CheckoutInput, error) {
 	var dec DecimalFields
 	in := usecase.CheckoutInput{ContactName: r.ContactName, Email: r.Email, Phone: r.Phone,
-		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note,
+		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note, PaymentMethod: r.PaymentMethod,
 		ExpectedTotal: dec.Parse("expected_total", r.ExpectedTotal)}
 	if d := r.Destination(); d != nil {
 		in.Destination = *d
@@ -155,10 +158,15 @@ type OrderItemResponse struct {
 type PaymentResponse struct {
 	Status string  `json:"status" enums:"pending,paid,failed,expired"`
 	Method *string `json:"method"`
-	// RedirectURL is the payment page, while the attempt is pending.
-	RedirectURL *string    `json:"redirect_url"`
-	ExpiresAt   time.Time  `json:"expires_at"`
-	PaidAt      *time.Time `json:"paid_at"`
+	// RedirectURL is the payment page, while the attempt is pending; null when
+	// the shopper pays with Code.
+	RedirectURL *string `json:"redirect_url"`
+	// Code is what to pay with, while the attempt is pending: a virtual account
+	// number (code_kind va) or the text to draw as a QR (code_kind qris).
+	Code      *string    `json:"code" example:"9901123456789012"`
+	CodeKind  *string    `json:"code_kind" enums:"va,qris"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	PaidAt    *time.Time `json:"paid_at"`
 }
 
 type OrderResponse struct {
@@ -264,6 +272,10 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 			url := p.RedirectURL
 			pr.RedirectURL = &url
 		}
+		if p.Status == entity.PaymentPending && p.Code != "" {
+			kind, code := p.CodeKind, p.Code
+			pr.CodeKind, pr.Code = &kind, &code
+		}
 		out.Payment = pr
 	}
 	return out
@@ -273,13 +285,41 @@ type PlaceOrderResponse struct {
 	Order OrderResponse `json:"order"`
 	// AccessToken opens the order without signing in: keep it (X-Order-Token).
 	AccessToken string `json:"access_token"`
-	// RedirectURL is the payment page; empty when the gateway could not be
-	// reached (pay later from the order page).
+	// RedirectURL is the payment page; empty when the order page has the code to
+	// pay with, or still has to ask for a method.
 	RedirectURL string `json:"redirect_url"`
 }
 
+type PayOrderRequest struct {
+	// PaymentMethod is one of /v1/checkout/payment-methods; empty keeps the current one.
+	PaymentMethod string `json:"payment_method" validate:"max=50" example:"SANDBOX_VA_BCA"`
+}
+
 type PayOrderResponse struct {
+	// RedirectURL is empty when the order now has a code to pay with.
 	RedirectURL string `json:"redirect_url"`
+}
+
+type PaymentMethodResponse struct {
+	Code string `json:"code" example:"SANDBOX_VA_BCA"`
+	// Kind: va and qris are paid with a code the store shows, the others on the gateway's page.
+	Kind string `json:"kind" enums:"va,qris,ewallet,card"`
+	Name string `json:"name" example:"BCA Virtual Account"`
+}
+
+type PaymentOptionsResponse struct {
+	// Methods is empty when the shopper picks one on the gateway's own page.
+	Methods []PaymentMethodResponse `json:"methods"`
+	// SimulatorURL is where test codes are paid; empty in production.
+	SimulatorURL string `json:"simulator_url"`
+}
+
+func ToPaymentOptionsResponse(o payment.Options) PaymentOptionsResponse {
+	out := PaymentOptionsResponse{Methods: make([]PaymentMethodResponse, len(o.Methods)), SimulatorURL: o.SimulatorURL}
+	for i, m := range o.Methods {
+		out.Methods[i] = PaymentMethodResponse{Code: m.Code, Kind: m.Kind, Name: m.Name}
+	}
+	return out
 }
 
 type OrderListResponse struct {

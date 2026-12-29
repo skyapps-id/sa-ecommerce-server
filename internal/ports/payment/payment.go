@@ -28,7 +28,44 @@ type Item struct {
 	Quantity int
 }
 
+// Method kinds. VA and QRIS are paid with a code the store shows; the others
+// are paid on the gateway's own page.
+const (
+	KindVA      = "va"
+	KindQRIS    = "qris"
+	KindEwallet = "ewallet"
+	KindCard    = "card"
+)
+
+// Method is one way to pay that the shopper picks in the store.
+type Method struct {
+	// Code is the provider's name for it, the same as Event.Method.
+	Code string
+	Kind string
+	Name string
+}
+
+// Options is what the store may offer before a payment starts.
+type Options struct {
+	// Methods is empty when the shopper picks one on the gateway's own page.
+	Methods []Method
+	// SimulatorURL is where a test code is paid; empty in production.
+	SimulatorURL string
+}
+
+// Find returns the method with this code.
+func (o Options) Find(code string) (Method, bool) {
+	for _, m := range o.Methods {
+		if m.Code == code {
+			return m, true
+		}
+	}
+	return Method{}, false
+}
+
 type CheckoutRequest struct {
+	// Method is one of Options.Methods; empty when the gateway's page asks.
+	Method string
 	// InvoiceNo is unique per attempt; providers refuse to reuse one.
 	InvoiceNo string
 	Amount    decimal.Decimal
@@ -39,8 +76,13 @@ type CheckoutRequest struct {
 	ReturnURL string
 }
 
-// Checkout is a started payment: send the shopper to RedirectURL.
+// Checkout is a started payment: show Code in the store, or send the shopper
+// to RedirectURL.
 type Checkout struct {
+	// CodeKind is KindVA (Code is the account number) or KindQRIS (Code is the
+	// text of the QR); both are empty when RedirectURL is used.
+	CodeKind    string
+	Code        string
 	RedirectURL string
 	ProviderRef string
 	ExpiresAt   time.Time
@@ -75,6 +117,7 @@ type Notification struct {
 type Gateway interface {
 	// Name is the adapter's id, e.g. "sandbox" or "doku"; it is stored with each payment.
 	Name() string
+	Options() Options
 	CreateCheckout(ctx context.Context, req CheckoutRequest) (*Checkout, error)
 	// ParseNotification verifies the callback (ErrInvalidSignature when it is
 	// not authentic) and reads it. It must not trust anything unsigned.

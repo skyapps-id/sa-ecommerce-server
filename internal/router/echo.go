@@ -140,6 +140,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	// X-Order-Token, a customer with the bearer token.
 	checkout := v1.Group("/checkout", middleware.OptionalCustomer(ctn.AuthUsecase))
 	checkout.POST("/quote", checkoutH.Quote)
+	checkout.GET("/payment-methods", checkoutH.PaymentMethods)
 	checkout.POST("/orders", checkoutH.Place)
 
 	orders := v1.Group("/orders", middleware.OptionalCustomer(ctn.AuthUsecase))
@@ -151,7 +152,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	// Payment gateway callbacks: no session, the adapter checks the signature.
 	v1.POST("/webhooks/payments/:provider", paymentH.Webhook)
 	if ctn.PaymentSandbox != nil {
-		// The sandbox gateway's payment page (development only).
+		// The sandbox gateway's simulator and payment page (development only).
+		v1.GET("/sandbox/payments", paymentH.SandboxSimulator)
 		v1.GET("/sandbox/payments/:invoice", paymentH.SandboxPage)
 		v1.POST("/sandbox/payments/:invoice", paymentH.SandboxAct)
 	}

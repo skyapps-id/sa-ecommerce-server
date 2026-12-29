@@ -10,6 +10,7 @@ import (
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/middleware"
 	"sa-ecommerce/server/internal/pkg/locale"
+	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
@@ -84,20 +85,27 @@ func (h *OrderHandler) Cancel(c echo.Context) error {
 }
 
 // @Summary Pay an order
-// @Description Returns the payment page: the pending attempt, or a new one when the last failed or expired.
+// @Description Starts a payment with the chosen method, or returns the open one. A virtual account or QRIS gets a code, shown by GET /v1/orders/{order_no}; other methods return their payment page. Choosing another method closes the open attempt.
 // @Tags Orders
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param order_no path string true "Order number"
 // @Param X-Order-Token header string false "The order's access token (guest)"
 // @Param locale query string false "Language of the page after paying" Enums(id, en)
+// @Param body body model.PayOrderRequest false "The payment method"
 // @Success 200 {object} response.SuccessResponse{data=model.PayOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED (details: payment_method)"
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
 // @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION or ORDER_EXPIRED"
 // @Failure 503 {object} response.ErrorResponse "PAYMENT_UNAVAILABLE"
 // @Router /v1/orders/{order_no}/pay [post]
 func (h *OrderHandler) Pay(c echo.Context) error {
-	p, err := h.uc.Pay(c.Request().Context(), c.Param("order_no"), access(c), locale.Parse(c.QueryParam("locale")))
+	var req model.PayOrderRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	p, err := h.uc.Pay(c.Request().Context(), c.Param("order_no"), access(c), req.PaymentMethod, locale.Parse(c.QueryParam("locale")))
 	if err != nil {
 		return err
 	}

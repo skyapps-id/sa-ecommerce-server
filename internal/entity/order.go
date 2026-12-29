@@ -243,10 +243,15 @@ type Payment struct {
 	Amount      decimal.Decimal
 	Status      string
 	RedirectURL string
-	ExpiresAt   time.Time
-	PaidAt      *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// CodeKind and Code are what the store shows to pay with: a virtual account
+	// number ("va") or the text of a QRIS code ("qris"). Empty when the shopper
+	// pays at RedirectURL.
+	CodeKind  string
+	Code      string
+	ExpiresAt time.Time
+	PaidAt    *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // PaymentNotification is a provider callback kept as received, before it is trusted.

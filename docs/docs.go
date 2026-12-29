@@ -9529,6 +9529,38 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/checkout/payment-methods": {
+            "get": {
+                "description": "What the shopper can pick from at checkout. Empty when the gateway asks on its own page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Checkout"
+                ],
+                "summary": "Payment methods",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PaymentOptionsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/checkout/quote": {
             "post": {
                 "security": [
@@ -9840,7 +9872,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the payment page: the pending attempt, or a new one when the last failed or expired.",
+                "description": "Starts a payment with the chosen method, or returns the open one. A virtual account or QRIS gets a code, shown by GET /v1/orders/{order_no}; other methods return their payment page. Choosing another method closes the open attempt.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -9871,6 +9906,14 @@ const docTemplate = `{
                         "description": "Language of the page after paying",
                         "name": "locale",
                         "in": "query"
+                    },
+                    {
+                        "description": "The payment method",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/PayOrderRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -9890,6 +9933,12 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED (details: payment_method)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -13281,10 +13330,22 @@ const docTemplate = `{
                 }
             }
         },
+        "PayOrderRequest": {
+            "type": "object",
+            "properties": {
+                "payment_method": {
+                    "description": "PaymentMethod is one of /v1/checkout/payment-methods; empty keeps the current one.",
+                    "type": "string",
+                    "maxLength": 50,
+                    "example": "SANDBOX_VA_BCA"
+                }
+            }
+        },
         "PayOrderResponse": {
             "type": "object",
             "properties": {
                 "redirect_url": {
+                    "description": "RedirectURL is empty when the order now has a code to pay with.",
                     "type": "string"
                 }
             }
@@ -13446,9 +13507,60 @@ const docTemplate = `{
                 }
             }
         },
+        "PaymentMethodResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "SANDBOX_VA_BCA"
+                },
+                "kind": {
+                    "description": "Kind: va and qris are paid with a code the store shows, the others on the gateway's page.",
+                    "type": "string",
+                    "enum": [
+                        "va",
+                        "qris",
+                        "ewallet",
+                        "card"
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "BCA Virtual Account"
+                }
+            }
+        },
+        "PaymentOptionsResponse": {
+            "type": "object",
+            "properties": {
+                "methods": {
+                    "description": "Methods is empty when the shopper picks one on the gateway's own page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PaymentMethodResponse"
+                    }
+                },
+                "simulator_url": {
+                    "description": "SimulatorURL is where test codes are paid; empty in production.",
+                    "type": "string"
+                }
+            }
+        },
         "PaymentResponse": {
             "type": "object",
             "properties": {
+                "code": {
+                    "description": "Code is what to pay with, while the attempt is pending: a virtual account\nnumber (code_kind va) or the text to draw as a QR (code_kind qris).",
+                    "type": "string",
+                    "example": "9901123456789012"
+                },
+                "code_kind": {
+                    "type": "string",
+                    "enum": [
+                        "va",
+                        "qris"
+                    ]
+                },
                 "expires_at": {
                     "type": "string"
                 },
@@ -13459,7 +13571,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "redirect_url": {
-                    "description": "RedirectURL is the payment page, while the attempt is pending.",
+                    "description": "RedirectURL is the payment page, while the attempt is pending; null when\nthe shopper pays with Code.",
                     "type": "string"
                 },
                 "status": {
@@ -13541,6 +13653,12 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 300
                 },
+                "payment_method": {
+                    "description": "PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.",
+                    "type": "string",
+                    "maxLength": 50,
+                    "example": "SANDBOX_QRIS"
+                },
                 "phone": {
                     "type": "string",
                     "maxLength": 20
@@ -13562,7 +13680,7 @@ const docTemplate = `{
                     "$ref": "#/definitions/OrderResponse"
                 },
                 "redirect_url": {
-                    "description": "RedirectURL is the payment page; empty when the gateway could not be\nreached (pay later from the order page).",
+                    "description": "RedirectURL is the payment page; empty when the order page has the code to\npay with, or still has to ask for a method.",
                     "type": "string"
                 }
             }

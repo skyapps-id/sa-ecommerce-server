@@ -204,6 +204,15 @@ func (m *Payment) ToEntity() *entity.Payment {
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
+type PaymentCode struct {
+	PaymentID string `gorm:"primaryKey"`
+	Kind      string
+	Code      string
+	CreatedAt time.Time
+}
+
+func (PaymentCode) TableName() string { return "payment_codes" }
+
 type PaymentNotification struct {
 	ID             string `gorm:"primaryKey"`
 	Provider       string

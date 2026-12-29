@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
+	repopayment "sa-ecommerce/server/internal/repository/payment"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -83,6 +84,11 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	err := db.Where("order_id = ?", o.ID).Order("created_at DESC").Limit(1).Take(&p).Error
 	if err == nil {
 		o.Payment = p.ToEntity()
+		if !lock {
+			if err := repopayment.LoadCode(db, o.Payment); err != nil {
+				return nil, err
+			}
+		}
 	} else if err != gorm.ErrRecordNotFound {
 		return nil, err
 	}

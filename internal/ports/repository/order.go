@@ -43,8 +43,10 @@ type OrderRepository interface {
 }
 
 type PaymentRepository interface {
-	// Create assigns p.ID.
+	// Create assigns p.ID and saves p.Code; give a tx when there is one.
 	Create(ctx context.Context, tx *gorm.DB, p *entity.Payment) error
+	// InvoiceByCode is the newest attempt paid with this virtual account number or QRIS text.
+	InvoiceByCode(ctx context.Context, provider, code string) (string, error)
 	// FindByInvoice locks the row when tx is given.
 	FindByInvoice(ctx context.Context, tx *gorm.DB, provider, invoiceNo string) (*entity.Payment, error)
 	CountForOrder(ctx context.Context, tx *gorm.DB, orderID string) (int64, error)
