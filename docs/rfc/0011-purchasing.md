@@ -1,6 +1,6 @@
 # RFC 0011: Pembelian & Supplier (mengikuti SA-POS)
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Penulis:** Tim SA E-commerce
 - **Tanggal:** 2026-12-29
 - **Terkait:** RFC 0010 (Inventori), RFC 0012 (Kas, Bank & Kliring), SA-POS RFC-003 Bagian 14 (pembelian & supplier), Bagian 21 (PPN masukan per baris)
@@ -22,6 +22,13 @@ RFC 0010 menyiapkan stok berbiaya, tapi stok hanya bisa bertambah lewat penyesua
 - **HPP yang benar** dari nota supplier. HPP harus memperhitungkan diskon, bonus, ongkos kirim, dan PPN.
 - **Catatan hutang** ke supplier, dengan jatuh tempo.
 - **Harga beli terakhir** per varian, untuk mengisi form pembelian berikutnya dan menampilkan margin.
+
+## Keputusan (2026-12-29)
+
+- Tanpa purchase order: pembelian langsung berarti barang masuk, sama dengan SA-POS.
+- Tanpa lampiran foto nota untuk tahap ini.
+- Void pembelian cukup izin admin, tanpa alur persetujuan.
+- Akun kas/bank dibuat versi minimal lebih dulu (RFC 0012 §1–2: `cash_accounts`, `cash_account_entries`, mesin kas). Transaksi kas, kliring, dan rekonsiliasi tetap di RFC 0012.
 
 ## Tujuan
 
@@ -250,11 +257,13 @@ Form produk menampilkan **harga beli terakhir dan margin**.
 - **Penomoran:** jenis dokumen `PURCHASE`, `PURCHASE_RETURN`, dan `SUPPLIER_PAYMENT` ditambahkan ke seed penomoran (RFC 0010 §10).
 - **Laporan:** pembelian per supplier, umur hutang, dan laba kotor memakai HPP dari RFC ini.
 
-## Pertanyaan Terbuka
+## Catatan implementasi
 
-1. Perlu **purchase order** (pesan dulu, barang datang belakangan) di tahap berikutnya?
-2. Perlu **lampiran foto nota** supplier di pembelian?
-3. Perlu **persetujuan** (approval) untuk void pembelian, atau cukup izin admin?
+- Pembayaran dengan alokasi manual harus berjumlah sama dengan nominal bayar. Tanpa alokasi, pembayaran dialokasikan ke nota dengan jatuh tempo paling awal.
+- `last_purchase_cost` adalah harga beli per satuan dasar sebelum PPN (harga nota ÷ faktor), untuk mengisi form berikutnya. HPP per baris tetap di `purchase_lines.unit_cost_base`.
+- Peringatan setelah posting (`price_alerts`): harga jual di bawah HPP baru, atau harga beli naik dibanding pembelian terakhir.
+- Pembelian tunai membuat pembayaran `BH-…` otomatis (`client_id = purchase:<id>`). Pembayaran itu hanya batal lewat void pembelian.
+- Retur `reduce_debt` gagal dengan `PAYMENT_EXCEEDS_DEBT` bila hutang supplier lebih kecil dari nilai retur; pilih `cash_refund`.
 
 ## Rencana Implementasi
 

@@ -18,6 +18,7 @@ import (
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
 	repobanner "sa-ecommerce/server/internal/repository/banner"
 	repocart "sa-ecommerce/server/internal/repository/cart"
+	repocash "sa-ecommerce/server/internal/repository/cash"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
 	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
@@ -25,6 +26,7 @@ import (
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
+	repopurchasing "sa-ecommerce/server/internal/repository/purchasing"
 	reporegion "sa-ecommerce/server/internal/repository/region"
 	reporeport "sa-ecommerce/server/internal/repository/report"
 	reposession "sa-ecommerce/server/internal/repository/session"
@@ -37,6 +39,8 @@ import (
 	usecaseauth "sa-ecommerce/server/internal/usecase/auth"
 	usecasebanner "sa-ecommerce/server/internal/usecase/banner"
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
+	usecasecash "sa-ecommerce/server/internal/usecase/cash"
+	usecasecashengine "sa-ecommerce/server/internal/usecase/cashengine"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
@@ -44,6 +48,7 @@ import (
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
+	usecasepurchasing "sa-ecommerce/server/internal/usecase/purchasing"
 	usecaseregion "sa-ecommerce/server/internal/usecase/region"
 	usecasereport "sa-ecommerce/server/internal/usecase/report"
 	usecaseshipping "sa-ecommerce/server/internal/usecase/shipping"
@@ -53,20 +58,22 @@ import (
 
 // Container exposes only usecase interfaces to the router.
 type Container struct {
-	CategoryUsecase  portsusecase.CategoryUsecase
-	ProductUsecase   portsusecase.ProductUsecase
-	MediaUsecase     portsusecase.MediaUsecase
-	AuthUsecase      portsusecase.AuthUsecase
-	AccountUsecase   portsusecase.AccountUsecase
-	RegionUsecase    portsusecase.RegionUsecase
-	CartUsecase      portsusecase.CartUsecase
-	BannerUsecase    portsusecase.BannerUsecase
-	FlashSaleUsecase portsusecase.FlashSaleUsecase
-	ReportUsecase    portsusecase.ReportUsecase
-	InventoryUsecase portsusecase.InventoryUsecase
-	StockDocUsecase  portsusecase.StockDocUsecase
-	ShippingUsecase  portsusecase.ShippingUsecase
-	OrderUsecase     portsusecase.OrderUsecase
+	CategoryUsecase   portsusecase.CategoryUsecase
+	ProductUsecase    portsusecase.ProductUsecase
+	MediaUsecase      portsusecase.MediaUsecase
+	AuthUsecase       portsusecase.AuthUsecase
+	AccountUsecase    portsusecase.AccountUsecase
+	RegionUsecase     portsusecase.RegionUsecase
+	CartUsecase       portsusecase.CartUsecase
+	BannerUsecase     portsusecase.BannerUsecase
+	FlashSaleUsecase  portsusecase.FlashSaleUsecase
+	ReportUsecase     portsusecase.ReportUsecase
+	InventoryUsecase  portsusecase.InventoryUsecase
+	StockDocUsecase   portsusecase.StockDocUsecase
+	CashUsecase       portsusecase.CashUsecase
+	PurchasingUsecase portsusecase.PurchasingUsecase
+	ShippingUsecase   portsusecase.ShippingUsecase
+	OrderUsecase      portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
@@ -90,8 +97,16 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	flashRepo := repoflashsale.NewRepository(db)
 	inventoryRepo := repoinventory.NewRepository(db)
 	engine := usecasestockengine.New(stockRepo)
+	numbers := usecasenumbering.New(repostock.NewNumbering())
 	stockDocUC := usecasestockdoc.NewUsecase(repostockdoc.NewRepository(db), stockRepo, inventoryRepo, engine,
-		usecasenumbering.New(repostock.NewNumbering()), tm)
+		numbers, tm)
+	cashRepo := repocash.NewRepository(db)
+	cashBook := usecasecashengine.New(cashRepo)
+	settingsRepo := reposettings.NewRepository(db)
+	purchasingUC := usecasepurchasing.NewUsecase(usecasepurchasing.Deps{
+		Repo: repopurchasing.NewRepository(db), Cash: cashRepo, Stock: stockRepo, Inventory: inventoryRepo,
+		Settings: settingsRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, TM: tm,
+	})
 
 	gateway, sandboxGW, err := paymentGateway(cfg)
 	if err != nil {
@@ -107,7 +122,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	}
 
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo, tm)
-	shippingUC := usecaseshipping.NewUsecase(reposettings.NewRepository(db), regionRepo, carrier)
+	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:   repoorder.NewRepository(db),
 		Payments: repopayment.NewRepository(db),
@@ -126,17 +141,19 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits()),
-		AccountUsecase:   accountUC,
-		RegionUsecase:    usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:      usecasecart.NewUsecase(cartRepo, tm),
-		BannerUsecase:    usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
-		FlashSaleUsecase: usecaseflashsale.NewUsecase(flashRepo, tm),
-		ReportUsecase:    usecasereport.NewUsecase(reporeport.NewRepository(db)),
-		InventoryUsecase: usecaseinventory.NewUsecase(inventoryRepo, tm),
-		StockDocUsecase:  stockDocUC,
-		ShippingUsecase:  shippingUC,
-		OrderUsecase:     orderUC,
-		PaymentSandbox:   sandboxGW,
+		AccountUsecase:    accountUC,
+		RegionUsecase:     usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:       usecasecart.NewUsecase(cartRepo, tm),
+		BannerUsecase:     usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		FlashSaleUsecase:  usecaseflashsale.NewUsecase(flashRepo, tm),
+		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db)),
+		InventoryUsecase:  usecaseinventory.NewUsecase(inventoryRepo, tm),
+		StockDocUsecase:   stockDocUC,
+		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),
+		PurchasingUsecase: purchasingUC,
+		ShippingUsecase:   shippingUC,
+		OrderUsecase:      orderUC,
+		PaymentSandbox:    sandboxGW,
 	}, nil
 }
 

@@ -13,6 +13,7 @@ import (
 	handlerauth "sa-ecommerce/server/internal/handler/auth"
 	handlerbanner "sa-ecommerce/server/internal/handler/banner"
 	handlercart "sa-ecommerce/server/internal/handler/cart"
+	handlercash "sa-ecommerce/server/internal/handler/cash"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
@@ -22,6 +23,7 @@ import (
 	handlerorder "sa-ecommerce/server/internal/handler/order"
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
+	handlerpurchasing "sa-ecommerce/server/internal/handler/purchasing"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
 	handlerreport "sa-ecommerce/server/internal/handler/report"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
@@ -51,6 +53,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	reportH := handlerreport.NewReportHandler(ctn.ReportUsecase)
 	inventoryH := handlerinventory.NewInventoryHandler(ctn.InventoryUsecase)
 	stockDocH := handlerstockdoc.NewStockDocHandler(ctn.StockDocUsecase)
+	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
+	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -234,6 +238,49 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	trf.DELETE("/:id", stockDocH.DeleteTransfer)
 	trf.POST("/:id/post", stockDocH.PostTransfer)
 	trf.POST("/:id/cancel", stockDocH.CancelTransfer)
+
+	// Cash & bank accounts (RFC 0012 §1–2).
+	cash := admin.Group("/cash-accounts", signedIn)
+	cash.GET("", cashH.List)
+	cash.POST("", cashH.Create)
+	cash.PUT("/:id", cashH.Update)
+	cash.PUT("/:id/active", cashH.SetActive)
+	cash.GET("/:id/entries", cashH.Entries)
+
+	// Purchasing (RFC 0011).
+	admin.GET("/settings/tax", purchH.GetTax, signedIn)
+	admin.PUT("/settings/tax", purchH.PutTax, signedIn)
+	sup := admin.Group("/suppliers", signedIn)
+	sup.GET("", purchH.ListSuppliers)
+	sup.POST("", purchH.CreateSupplier)
+	sup.GET("/:id", purchH.GetSupplier)
+	sup.PUT("/:id", purchH.UpdateSupplier)
+	sup.PUT("/:id/active", purchH.SetSupplierActive)
+	sup.DELETE("/:id", purchH.DeleteSupplier)
+	pur := admin.Group("/purchases", signedIn)
+	pur.GET("", purchH.ListPurchases)
+	pur.POST("", purchH.CreatePurchase)
+	pur.POST("/calculate", purchH.CalculatePurchase)
+	pur.GET("/:id", purchH.GetPurchase)
+	pur.PUT("/:id", purchH.UpdatePurchase)
+	pur.DELETE("/:id", purchH.DeletePurchase)
+	pur.POST("/:id/post", purchH.PostPurchase)
+	pur.POST("/:id/cancel", purchH.CancelPurchase)
+	pur.POST("/:id/void", purchH.VoidPurchase)
+	admin.GET("/payables", purchH.Payables, signedIn)
+	pay := admin.Group("/supplier-payments", signedIn)
+	pay.GET("", purchH.ListPayments)
+	pay.POST("", purchH.CreatePayment)
+	pay.GET("/:id", purchH.GetPayment)
+	pay.POST("/:id/void", purchH.VoidPayment)
+	ret := admin.Group("/purchase-returns", signedIn)
+	ret.GET("", purchH.ListReturns)
+	ret.POST("", purchH.CreateReturn)
+	ret.GET("/:id", purchH.GetReturn)
+	ret.PUT("/:id", purchH.UpdateReturn)
+	ret.DELETE("/:id", purchH.DeleteReturn)
+	ret.POST("/:id/post", purchH.PostReturn)
+	ret.POST("/:id/cancel", purchH.CancelReturn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

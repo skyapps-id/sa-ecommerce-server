@@ -97,6 +97,25 @@ const (
 	UnitNotFound             = "UNIT_NOT_FOUND"
 	UnitCodeTaken            = "UNIT_CODE_TAKEN"
 	UnitInUse                = "UNIT_IN_USE"
+
+	// Purchasing & cash accounts (RFC 0011, RFC 0012 §1).
+	DocumentNotPosted    = "DOCUMENT_NOT_POSTED"
+	CashAccountNotFound  = "CASH_ACCOUNT_NOT_FOUND"
+	CashAccountCodeTaken = "CASH_ACCOUNT_CODE_TAKEN"
+	CashAccountInactive  = "CASH_ACCOUNT_INACTIVE"
+	CashAccountInUse     = "CASH_ACCOUNT_IN_USE"
+	// CashAccountInsufficient: a cash account (physical money) cannot go below zero.
+	CashAccountInsufficient = "CASH_ACCOUNT_INSUFFICIENT"
+	SupplierNotFound        = "SUPPLIER_NOT_FOUND"
+	SupplierCodeTaken       = "SUPPLIER_CODE_TAKEN"
+	SupplierInactive        = "SUPPLIER_INACTIVE"
+	SupplierInUse           = "SUPPLIER_IN_USE"
+	// PurchaseStockUsed: the stock a purchase brought in has moved on, so it cannot be voided.
+	PurchaseStockUsed   = "PURCHASE_STOCK_USED"
+	PurchaseHasPayments = "PURCHASE_HAS_PAYMENTS"
+	PaymentNotFound     = "PAYMENT_NOT_FOUND"
+	// PaymentExceedsDebt: more than the supplier is owed, or than an invoice still owes.
+	PaymentExceedsDebt = "PAYMENT_EXCEEDS_DEBT"
 )
 
 var codeMap = map[string]int{
@@ -172,6 +191,21 @@ var codeMap = map[string]int{
 	UnitNotFound:             http.StatusNotFound,
 	UnitCodeTaken:            http.StatusConflict,
 	UnitInUse:                http.StatusConflict,
+
+	DocumentNotPosted:       http.StatusConflict,
+	CashAccountNotFound:     http.StatusNotFound,
+	CashAccountCodeTaken:    http.StatusConflict,
+	CashAccountInactive:     http.StatusConflict,
+	CashAccountInUse:        http.StatusConflict,
+	CashAccountInsufficient: http.StatusConflict,
+	SupplierNotFound:        http.StatusNotFound,
+	SupplierCodeTaken:       http.StatusConflict,
+	SupplierInactive:        http.StatusConflict,
+	SupplierInUse:           http.StatusConflict,
+	PurchaseStockUsed:       http.StatusConflict,
+	PurchaseHasPayments:     http.StatusConflict,
+	PaymentNotFound:         http.StatusNotFound,
+	PaymentExceedsDebt:      http.StatusBadRequest,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

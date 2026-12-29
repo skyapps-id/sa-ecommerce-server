@@ -570,6 +570,106 @@ definitions:
         minimum: 0
         type: integer
     type: object
+  CashAccountRequest:
+    properties:
+      account_holder:
+        maxLength: 100
+        type: string
+      account_number:
+        maxLength: 50
+        type: string
+      bank_name:
+        maxLength: 100
+        type: string
+      code:
+        example: BCA
+        maxLength: 20
+        type: string
+      name:
+        example: Rekening BCA
+        maxLength: 100
+        type: string
+      opening_balance:
+        description: OpeningBalance is read only when creating.
+        example: "0"
+        type: string
+      type:
+        description: 'Type: cash is physical money and never goes below 0.'
+        enum:
+        - cash
+        - bank
+        - ewallet
+        type: string
+    required:
+    - code
+    - name
+    - type
+    type: object
+  CashAccountResponse:
+    properties:
+      account_holder:
+        type: string
+      account_number:
+        type: string
+      balance:
+        type: string
+      bank_name:
+        type: string
+      code:
+        type: string
+      has_entries:
+        description: 'HasEntries: the type can no longer change.'
+        type: boolean
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_system:
+        type: boolean
+      name:
+        type: string
+      type:
+        enum:
+        - cash
+        - bank
+        - ewallet
+        type: string
+    type: object
+  CashEntryListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/CashEntryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  CashEntryResponse:
+    properties:
+      amount:
+        description: 'Amount is signed: money in is positive.'
+        type: string
+      balance_after:
+        type: string
+      business_date:
+        type: string
+      entry_type:
+        type: string
+      id:
+        type: string
+      notes:
+        type: string
+      occurred_at:
+        type: string
+      reference_id:
+        type: string
+      reference_number:
+        type: string
+      reference_type:
+        type: string
+      user_name:
+        type: string
+    type: object
   CategoryListResponse:
     properties:
       list:
@@ -1392,6 +1492,58 @@ definitions:
       redirect_url:
         type: string
     type: object
+  PayableResponse:
+    properties:
+      debt:
+        type: string
+      due_soon:
+        type: string
+      invoices:
+        type: integer
+      next_due:
+        type: string
+      overdue:
+        description: Overdue is past its due date; DueSoon falls due within 7 days.
+        type: string
+      supplier:
+        type: string
+      supplier_code:
+        type: string
+      supplier_id:
+        type: string
+    type: object
+  PayablesResponse:
+    properties:
+      debt:
+        type: string
+      due_soon:
+        type: string
+      list:
+        items:
+          $ref: '#/definitions/PayableResponse'
+        type: array
+      overdue:
+        type: string
+    type: object
+  PaymentAllocationRequest:
+    properties:
+      amount:
+        type: string
+      purchase_id:
+        type: string
+    required:
+    - amount
+    - purchase_id
+    type: object
+  PaymentAllocationResponse:
+    properties:
+      amount:
+        type: string
+      number:
+        type: string
+      purchase_id:
+        type: string
+    type: object
   PaymentResponse:
     properties:
       expires_at:
@@ -1470,6 +1622,28 @@ definitions:
         description: |-
           RedirectURL is the payment page; empty when the gateway could not be
           reached (pay later from the order page).
+        type: string
+    type: object
+  PriceAlertResponse:
+    properties:
+      new_cost:
+        description: NewCost is this purchase's cost per base unit.
+        type: string
+      old_cost:
+        description: OldCost is the previous purchase price per base unit (before
+          VAT), if it rose.
+        type: string
+      price:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      sku:
+        type: string
+      variant_id:
+        type: string
+      variant_label:
         type: string
     type: object
   ProductImageRequest:
@@ -2012,6 +2186,504 @@ definitions:
         type: string
       weight_gram:
         type: integer
+    type: object
+  PurchaseLineRequest:
+    properties:
+      batch_code:
+        description: 'Lot-tracked products: batch code, plus expiry for a new batch.'
+        maxLength: 64
+        type: string
+      bonus_qty:
+        description: 'BonusQty is free from the supplier: stock without cost.'
+        example: "0"
+        type: string
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        example: "0"
+        type: string
+      expiry_date:
+        example: "2027-06-30"
+        type: string
+      qty:
+        description: Qty bought, in the line's unit.
+        example: "10"
+        type: string
+      tax_rate:
+        description: TaxRate defaults to the store's purchase tax rate.
+        example: "11"
+        type: string
+      unit_id:
+        description: UnitID defaults to the variant's base unit.
+        type: string
+      unit_price:
+        description: UnitPrice per line unit, before VAT unless the invoice includes
+          it.
+        example: "12000"
+        type: string
+      variant_id:
+        type: string
+    required:
+    - qty
+    - unit_price
+    - variant_id
+    type: object
+  PurchaseLineResponse:
+    properties:
+      batch_code:
+        type: string
+      bonus_qty:
+        type: string
+      discount_kind:
+        type: string
+      discount_value:
+        type: string
+      expiry_date:
+        type: string
+      factor:
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      line_amount:
+        description: LineAmount is after the line's and its share of the invoice discount.
+        type: string
+      qty:
+        type: string
+      shipping_amount:
+        type: string
+      tax_amount:
+        type: string
+      tax_rate:
+        type: string
+      unit_cost_base:
+        description: UnitCostBase is the cost per base unit the stock enters at.
+        type: string
+      unit_id:
+        type: string
+      unit_price:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  PurchaseListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PurchaseSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PurchasePaymentResponse:
+    properties:
+      amount:
+        type: string
+      business_date:
+        type: string
+      method:
+        type: string
+      number:
+        type: string
+      payment_id:
+        type: string
+      status:
+        type: string
+    type: object
+  PurchaseRequest:
+    properties:
+      business_date:
+        example: "2026-12-29"
+        type: string
+      cash_account_id:
+        type: string
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        example: "0"
+        type: string
+      due_date:
+        example: "2027-01-28"
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/PurchaseLineRequest'
+        maxItems: 500
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      payment_type:
+        description: 'PaymentType: cash is paid at posting from cash_account_id; credit
+          becomes debt due on due_date.'
+        enum:
+        - cash
+        - credit
+        type: string
+      shipping_amount:
+        example: "0"
+        type: string
+      supplier_id:
+        description: SupplierID is optional for cash purchases, required for credit.
+        type: string
+      supplier_invoice_no:
+        maxLength: 64
+        type: string
+      tax_invoice_amount:
+        description: TaxInvoiceAmount is the VAT on the supplier's tax invoice, if
+          it differs by rounding.
+        type: string
+      tax_mode:
+        description: TaxMode is how the supplier's invoice shows VAT.
+        enum:
+        - none
+        - included
+        - excluded
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - lines
+    - payment_type
+    - warehouse_id
+    type: object
+  PurchaseResponse:
+    properties:
+      business_date:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      discount_amount:
+        type: string
+      discount_kind:
+        type: string
+      discount_value:
+        type: string
+      due_date:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/PurchaseLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: PB-2026-00001
+        type: string
+      paid_amount:
+        type: string
+      pay_status:
+        enum:
+        - unpaid
+        - partial
+        - paid
+        type: string
+      payment_type:
+        enum:
+        - cash
+        - credit
+        type: string
+      payments:
+        items:
+          $ref: '#/definitions/PurchasePaymentResponse'
+        type: array
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      price_alerts:
+        description: 'PriceAlerts follow posting: items sold below the new cost, or
+          bought dearer than before.'
+        items:
+          $ref: '#/definitions/PriceAlertResponse'
+        type: array
+      shipping_amount:
+        type: string
+      status:
+        description: 'Status: draft can change; posted received the stock; voided
+          was reversed.'
+        enum:
+        - draft
+        - posted
+        - cancelled
+        - voided
+        type: string
+      subtotal_amount:
+        type: string
+      supplier:
+        type: string
+      supplier_id:
+        type: string
+      supplier_invoice_no:
+        type: string
+      tax_adjustment:
+        type: string
+      tax_amount:
+        type: string
+      tax_enabled:
+        type: boolean
+      tax_invoice_amount:
+        type: string
+      tax_mode:
+        enum:
+        - none
+        - included
+        - excluded
+        type: string
+      total_amount:
+        type: string
+      void_reason:
+        type: string
+      voided_at:
+        type: string
+      voided_name:
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
+        type: string
+      warnings:
+        description: Warnings do not stop saving, e.g. a supplier invoice number used
+          before.
+        items:
+          type: string
+        type: array
+    type: object
+  PurchaseReturnLineRequest:
+    properties:
+      batch_id:
+        type: string
+      qty:
+        example: "2"
+        type: string
+      unit_id:
+        type: string
+      unit_value:
+        description: UnitValue per line unit; empty uses the purchase's cost, else
+          the last purchase price.
+        type: string
+      variant_id:
+        type: string
+    required:
+    - qty
+    - variant_id
+    type: object
+  PurchaseReturnLineResponse:
+    properties:
+      batch_id:
+        type: string
+      factor:
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      line_amount:
+        type: string
+      qty:
+        type: string
+      unit_cost_base:
+        type: string
+      unit_id:
+        type: string
+      unit_value:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  PurchaseReturnListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PurchaseReturnSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PurchaseReturnRequest:
+    properties:
+      business_date:
+        example: "2026-12-29"
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/PurchaseReturnLineRequest'
+        maxItems: 500
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      purchase_id:
+        type: string
+      refund_cash_account_id:
+        type: string
+      settlement:
+        description: 'Settlement: reduce_debt cuts the debt, cash_refund puts money
+          in refund_cash_account_id, replacement waits for goods.'
+        enum:
+        - reduce_debt
+        - cash_refund
+        - replacement
+        type: string
+      supplier_id:
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - lines
+    - settlement
+    - supplier_id
+    - warehouse_id
+    type: object
+  PurchaseReturnResponse:
+    properties:
+      business_date:
+        type: string
+      cogs_amount:
+        description: CogsAmount is the cost of the stock that went out.
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/PurchaseReturnLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: RB-2026-00001
+        type: string
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      purchase_id:
+        type: string
+      purchase_number:
+        type: string
+      refund_cash_account:
+        type: string
+      refund_cash_account_id:
+        type: string
+      settlement:
+        enum:
+        - reduce_debt
+        - cash_refund
+        - replacement
+        type: string
+      status:
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+      supplier:
+        type: string
+      supplier_id:
+        type: string
+      supplier_payment_id:
+        type: string
+      total_amount:
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
+        type: string
+    type: object
+  PurchaseReturnSummaryResponse:
+    properties:
+      business_date:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      lines:
+        type: integer
+      number:
+        type: string
+      settlement:
+        enum:
+        - reduce_debt
+        - cash_refund
+        - replacement
+        type: string
+      status:
+        enum:
+        - draft
+        - posted
+        - cancelled
+        type: string
+      supplier:
+        type: string
+      total_amount:
+        type: string
+      warehouse:
+        type: string
+    type: object
+  PurchaseSummaryResponse:
+    properties:
+      business_date:
+        type: string
+      created_at:
+        type: string
+      due_date:
+        type: string
+      id:
+        type: string
+      lines:
+        type: integer
+      number:
+        type: string
+      paid_amount:
+        type: string
+      pay_status:
+        enum:
+        - unpaid
+        - partial
+        - paid
+        type: string
+      payment_type:
+        enum:
+        - cash
+        - credit
+        type: string
+      status:
+        enum:
+        - draft
+        - posted
+        - cancelled
+        - voided
+        type: string
+      supplier:
+        type: string
+      supplier_invoice_no:
+        type: string
+      total_amount:
+        type: string
+      warehouse:
+        type: string
     type: object
   QuickAdjustRequest:
     properties:
@@ -2580,6 +3252,212 @@ definitions:
     properties:
       data: {}
     type: object
+  SupplierListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/SupplierResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  SupplierPaymentListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/SupplierPaymentResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  SupplierPaymentRequest:
+    properties:
+      allocations:
+        description: Allocations must add up to amount; empty pays the oldest due
+          first.
+        items:
+          $ref: '#/definitions/PaymentAllocationRequest'
+        maxItems: 500
+        type: array
+      amount:
+        example: "500000"
+        type: string
+      business_date:
+        example: "2026-12-29"
+        type: string
+      cash_account_id:
+        type: string
+      client_id:
+        description: 'ClientID makes the request idempotent: sending it again returns
+          the same payment.'
+        maxLength: 64
+        type: string
+      method:
+        enum:
+        - cash
+        - transfer
+        - other
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      reference:
+        maxLength: 100
+        type: string
+      supplier_id:
+        type: string
+    required:
+    - amount
+    - cash_account_id
+    - client_id
+    - method
+    - supplier_id
+    type: object
+  SupplierPaymentResponse:
+    properties:
+      allocations:
+        items:
+          $ref: '#/definitions/PaymentAllocationResponse'
+        type: array
+      amount:
+        type: string
+      business_date:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      method:
+        description: Method return is made by a purchase return (no money moves).
+        enum:
+        - cash
+        - transfer
+        - other
+        - return
+        type: string
+      notes:
+        type: string
+      number:
+        example: BH-2026-00001
+        type: string
+      reference:
+        type: string
+      status:
+        enum:
+        - posted
+        - voided
+        type: string
+      supplier:
+        type: string
+      supplier_id:
+        type: string
+      void_reason:
+        type: string
+      voided_at:
+        type: string
+    type: object
+  SupplierRequest:
+    properties:
+      address:
+        maxLength: 500
+        type: string
+      bank_account_name:
+        maxLength: 100
+        type: string
+      bank_account_no:
+        maxLength: 50
+        type: string
+      bank_name:
+        maxLength: 100
+        type: string
+      code:
+        description: 'Code: empty numbers it SUP-0001.'
+        maxLength: 30
+        type: string
+      contact_name:
+        maxLength: 100
+        type: string
+      email:
+        maxLength: 254
+        type: string
+      name:
+        maxLength: 128
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      payment_term_days:
+        maximum: 365
+        minimum: 0
+        type: integer
+      phone:
+        maxLength: 30
+        type: string
+      tax_id:
+        maxLength: 30
+        type: string
+    required:
+    - name
+    type: object
+  SupplierResponse:
+    properties:
+      address:
+        type: string
+      bank_account_name:
+        type: string
+      bank_account_no:
+        type: string
+      bank_name:
+        type: string
+      code:
+        type: string
+      contact_name:
+        type: string
+      debt:
+        description: Debt is what the store still owes on posted purchases.
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      notes:
+        type: string
+      payment_term_days:
+        type: integer
+      phone:
+        type: string
+      tax_id:
+        type: string
+    type: object
+  TaxSettingsRequest:
+    properties:
+      purchase_tax_rate:
+        example: "11"
+        type: string
+      tax_enabled:
+        description: 'TaxEnabled: the store is PKP, so input VAT is credited and stays
+          out of cost.'
+        type: boolean
+    required:
+    - purchase_tax_rate
+    type: object
+  TaxSettingsResponse:
+    properties:
+      purchase_tax_rate:
+        type: string
+      tax_enabled:
+        type: boolean
+    type: object
   TopProductResponse:
     properties:
       image_url:
@@ -2751,6 +3629,14 @@ definitions:
         type: string
       unit_name:
         type: string
+    type: object
+  VoidRequest:
+    properties:
+      reason:
+        maxLength: 500
+        type: string
+    required:
+    - reason
     type: object
   WarehouseRequest:
     properties:
@@ -3354,6 +4240,189 @@ paths:
       summary: Reorder banners
       tags:
       - Admin Banners
+  /v1/admin/cash-accounts:
+    get:
+      parameters:
+      - description: Only active accounts
+        in: query
+        name: active
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/CashAccountResponse'
+                  type: array
+              type: object
+      summary: Cash & bank accounts
+      tags:
+      - Admin Cash
+    post:
+      consumes:
+      - application/json
+      description: The opening balance becomes the account's first entry.
+      parameters:
+      - description: Account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CashAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashAccountResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a cash or bank account
+      tags:
+      - Admin Cash
+  /v1/admin/cash-accounts/{id}:
+    put:
+      consumes:
+      - application/json
+      description: The type cannot change once the account has entries; the balance
+        never changes here.
+      parameters:
+      - description: Account ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CashAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashAccountResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Edit a cash or bank account
+      tags:
+      - Admin Cash
+  /v1/admin/cash-accounts/{id}/active:
+    put:
+      consumes:
+      - application/json
+      description: Only an account holding 0 can be switched off.
+      parameters:
+      - description: Account ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Active
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ActiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashAccountResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Switch an account on or off
+      tags:
+      - Admin Cash
+  /v1/admin/cash-accounts/{id}/entries:
+    get:
+      description: Entries newest first, each with the balance after it.
+      parameters:
+      - description: Account ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: From date (yyyy-mm-dd)
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 50, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashEntryListResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cash book of an account
+      tags:
+      - Admin Cash
   /v1/admin/categories:
     get:
       parameters:
@@ -4016,6 +5085,25 @@ paths:
       summary: Correct the tracking number
       tags:
       - Admin Orders
+  /v1/admin/payables:
+    get:
+      description: 'What the store owes per supplier: total, overdue and due within
+        7 days.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PayablesResponse'
+              type: object
+      summary: Payables
+      tags:
+      - Admin Purchasing
   /v1/admin/products:
     get:
       parameters:
@@ -4199,6 +5287,547 @@ paths:
       summary: Update product
       tags:
       - Admin Products
+  /v1/admin/purchase-returns:
+    get:
+      parameters:
+      - description: draft, posted or cancelled
+        in: query
+        name: status
+        type: string
+      - description: Warehouse
+        in: query
+        name: warehouse_id
+        type: string
+      - description: Number, supplier or notes
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnListResponse'
+              type: object
+      summary: Purchase returns
+      tags:
+      - Admin Purchasing
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Return
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurchaseReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a draft purchase return
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchase-returns/{id}:
+    delete:
+      parameters:
+      - description: Return ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft purchase return
+      tags:
+      - Admin Purchasing
+    get:
+      parameters:
+      - description: Return ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Purchase return
+      tags:
+      - Admin Purchasing
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Return ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Return
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurchaseReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Replace a draft purchase return
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchase-returns/{id}/cancel:
+    post:
+      parameters:
+      - description: Return ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a draft purchase return
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchase-returns/{id}/post:
+    post:
+      description: Numbers it (RB-YYYY-NNNNN), sends the stock out at its cost, then
+        cuts the debt or records the refund.
+      parameters:
+      - description: Return ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseReturnResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a purchase return
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases:
+    get:
+      parameters:
+      - description: draft, posted, cancelled or voided
+        in: query
+        name: status
+        type: string
+      - description: Supplier
+        in: query
+        name: supplier_id
+        type: string
+      - description: unpaid, partial or paid
+        in: query
+        name: pay_status
+        type: string
+      - description: Posted purchases still owed, oldest due first
+        in: query
+        name: open
+        type: boolean
+      - description: Number, supplier invoice, supplier or notes
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Purchases
+      tags:
+      - Admin Purchasing
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Purchase
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurchaseRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a draft purchase
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases/{id}:
+    delete:
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft purchase
+      tags:
+      - Admin Purchasing
+    get:
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Purchase
+      tags:
+      - Admin Purchasing
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Purchase
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurchaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Replace a draft purchase
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases/{id}/cancel:
+    post:
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a draft purchase
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases/{id}/post:
+    post:
+      description: Numbers it (PB-YYYY-NNNNN), receives the stock at its computed
+        cost, and pays a cash purchase at once. price_alerts lists items now sold
+        below cost.
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a purchase
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases/{id}/void:
+    post:
+      consumes:
+      - application/json
+      description: Takes the stock back out at its cost and returns a cash purchase's
+        money. Refused once other payments exist (PURCHASE_HAS_PAYMENTS) or the stock
+        was used (PURCHASE_STOCK_USED).
+      parameters:
+      - description: Purchase ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Void a posted purchase
+      tags:
+      - Admin Purchasing
+  /v1/admin/purchases/calculate:
+    post:
+      consumes:
+      - application/json
+      description: Computes every amount and cost exactly as posting would, without
+        saving (RFC 0011 §3).
+      parameters:
+      - description: Purchase
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurchaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurchaseResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Price a purchase
+      tags:
+      - Admin Purchasing
   /v1/admin/reports/sales:
     get:
       description: Sales over the last days, today included. An order counts on the
@@ -4289,6 +5918,54 @@ paths:
       summary: Save shipping settings
       tags:
       - Admin Settings
+  /v1/admin/settings/tax:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TaxSettingsResponse'
+              type: object
+      summary: Store tax status
+      tags:
+      - Admin Purchasing
+    put:
+      consumes:
+      - application/json
+      description: PKP stores credit input VAT, so it stays out of the cost of purchased
+        stock.
+      parameters:
+      - description: Tax status
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TaxSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TaxSettingsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save the store tax status
+      tags:
+      - Admin Purchasing
   /v1/admin/stock:
     get:
       description: Every variant with its stock summed over all warehouses, or one.
@@ -5138,6 +6815,344 @@ paths:
       summary: Post a transfer
       tags:
       - Admin Stock Documents
+  /v1/admin/supplier-payments:
+    get:
+      parameters:
+      - description: Supplier
+        in: query
+        name: supplier_id
+        type: string
+      - description: Number, reference or supplier
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierPaymentListResponse'
+              type: object
+      summary: Supplier payments
+      tags:
+      - Admin Purchasing
+    post:
+      consumes:
+      - application/json
+      description: 'Posted at once (BH-YYYY-NNNNN): money leaves the cash account
+        and the allocated purchases are paid. Never more than is owed.'
+      parameters:
+      - description: Payment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SupplierPaymentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierPaymentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Pay a supplier
+      tags:
+      - Admin Purchasing
+  /v1/admin/supplier-payments/{id}:
+    get:
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierPaymentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Supplier payment
+      tags:
+      - Admin Purchasing
+  /v1/admin/supplier-payments/{id}/void:
+    post:
+      consumes:
+      - application/json
+      description: Releases its allocations and returns the money to its account.
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierPaymentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Void a supplier payment
+      tags:
+      - Admin Purchasing
+  /v1/admin/suppliers:
+    get:
+      parameters:
+      - description: Name, code, phone or contact
+        in: query
+        name: search
+        type: string
+      - description: true or false; empty lists all
+        in: query
+        name: active
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierListResponse'
+              type: object
+      summary: Suppliers
+      tags:
+      - Admin Purchasing
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Supplier
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SupplierRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a supplier
+      tags:
+      - Admin Purchasing
+  /v1/admin/suppliers/{id}:
+    delete:
+      description: Only a supplier without documents; otherwise SUPPLIER_IN_USE.
+      parameters:
+      - description: Supplier ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a supplier
+      tags:
+      - Admin Purchasing
+    get:
+      parameters:
+      - description: Supplier ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Supplier
+      tags:
+      - Admin Purchasing
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Supplier ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Supplier
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SupplierRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Edit a supplier
+      tags:
+      - Admin Purchasing
+  /v1/admin/suppliers/{id}/active:
+    put:
+      consumes:
+      - application/json
+      description: A supplier switched off is not offered on new documents.
+      parameters:
+      - description: Supplier ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Active
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ActiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/SupplierResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Switch a supplier on or off
+      tags:
+      - Admin Purchasing
   /v1/admin/units:
     get:
       produces:

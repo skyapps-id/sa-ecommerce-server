@@ -15,7 +15,7 @@ Terakhir diperbarui: 2026-12-29
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
-| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 RFC selesai, stok tahap 1 dikerjakan |
+| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 Stok tahap 1 selesai, pembelian server selesai |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
@@ -35,7 +35,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Ongkir tidak terikat merek: provider (Biteship nanti, sandbox sekarang) + kurir toko + ambil di toko (RFC 0004, diputuskan 2026-12-28)
 - [ ] ❓ Key sandbox DOKU & Biteship untuk memasang adapter asli
 - [x] Inventori mengikuti SA-POS: multi gudang + transfer, HPP rata-rata/FIFO per produk, batch & kedaluwarsa, satuan beli, toggle PKP (RFC 0010, diputuskan 2026-12-29)
-- [ ] ❓ Pembelian: perlu PO, foto nota, approval void? (RFC 0011)
+- [x] Pembelian tanpa PO, tanpa foto nota, void cukup izin admin (RFC 0011, diputuskan 2026-12-29)
 - [ ] ❓ Kas & bank: pola pencairan DOKU, impor settlement, peran pemilik (RFC 0012)
 - [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
@@ -116,7 +116,8 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 1 server: pesanan online lewat mesin posting (reserve, issue + HPP, unreserve, reverse)
 - [x] Tahap 1 server: dokumen penyesuaian, opname, transfer
 - [x] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
-- [ ] Tahap 2 (RFC 0011): supplier, pembelian, hutang & pembayaran, retur pembelian
+- [x] Tahap 2 server (RFC 0011): akun kas minimal + buku kas (RFC 0012 §1–2), supplier, pembelian + HPP & pratinjau, toggle PKP, hutang & pembayaran, void, retur pembelian
+- [ ] Tahap 2 UI: menu Pembelian (pembelian, retur, hutang, supplier), akun kas, toggle PKP, harga beli terakhir di form produk
 - [ ] Tahap 3 (RFC 0012): akun kas & bank, transaksi kas & biaya, kanal pembayaran & pencairan, refund, rekonsiliasi
 - [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
 
