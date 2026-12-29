@@ -186,6 +186,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: Masukkan Keranjang & Beli Sekarang (bar bawah di HP), badge jumlah di header, halaman keranjang (stepper, hapus, tanda stok kurang/habis), cookie httpOnly — id & en, diuji di HP 390px & desktop
 - [x] Front: checkout (kontak, alamat, kurir, review)
 - [x] Admin: pengaturan pengiriman (alamat asal, kurir, kurir toko, ambil di toko)
+- [x] Pengaturan toko & SEO (RFC 0013): nama, logo, ikon, kontak, media sosial, judul & deskripsi pencarian; satu menu Pengaturan bertab
 
 ## M4 — Pembayaran
 

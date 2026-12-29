@@ -56,6 +56,7 @@ import (
 	usecaseshipping "sa-ecommerce/server/internal/usecase/shipping"
 	usecasestockdoc "sa-ecommerce/server/internal/usecase/stockdoc"
 	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
+	usecasestore "sa-ecommerce/server/internal/usecase/store"
 )
 
 // Container exposes only usecase interfaces to the router.
@@ -76,6 +77,7 @@ type Container struct {
 	PurchasingUsecase portsusecase.PurchasingUsecase
 	FinanceUsecase    portsusecase.FinanceUsecase
 	ShippingUsecase   portsusecase.ShippingUsecase
+	StoreUsecase      portsusecase.StoreUsecase
 	OrderUsecase      portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
@@ -160,6 +162,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		PurchasingUsecase: purchasingUC,
 		FinanceUsecase:    financeUC,
 		ShippingUsecase:   shippingUC,
+		StoreUsecase:      usecasestore.NewUsecase(settingsRepo),
 		OrderUsecase:      orderUC,
 		PaymentSandbox:    sandboxGW,
 	}, nil

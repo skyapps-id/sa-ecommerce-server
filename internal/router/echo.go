@@ -29,6 +29,7 @@ import (
 	handlerreport "sa-ecommerce/server/internal/handler/report"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
+	handlerstore "sa-ecommerce/server/internal/handler/store"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -60,6 +61,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
+	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 
 	e := echo.New()
@@ -93,6 +95,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1 := e.Group("/v1")
 
 	// Storefront (public, read only)
+	v1.GET("/store", storeH.Public)
 	v1.GET("/categories", categoryH.PublicList)
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
 	v1.GET("/products", productH.PublicList)
@@ -196,6 +199,11 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/cancel", adminOrderH.Cancel)
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
 
+	// Store identity and SEO (RFC 0013).
+	admin.GET("/settings/store", storeH.GetProfile, signedIn)
+	admin.PUT("/settings/store", storeH.PutProfile, signedIn)
+	admin.GET("/settings/seo", storeH.GetSEO, signedIn)
+	admin.PUT("/settings/seo", storeH.PutSEO, signedIn)
 	admin.GET("/settings/shipping", shippingH.Get, signedIn)
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
 

@@ -2624,6 +2624,54 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  PublicStoreResponse:
+    properties:
+      address:
+        type: string
+      description:
+        type: string
+      email:
+        type: string
+      facebook:
+        type: string
+      hours:
+        type: string
+      icon_url:
+        type: string
+      instagram:
+        type: string
+      logo_url:
+        type: string
+      name:
+        type: string
+      phone:
+        type: string
+      seo:
+        $ref: '#/definitions/PublicStoreSEO'
+      show_name:
+        type: boolean
+      tagline:
+        type: string
+      tiktok:
+        type: string
+      whatsapp:
+        type: string
+      youtube:
+        type: string
+    type: object
+  PublicStoreSEO:
+    properties:
+      description:
+        type: string
+      google_verification:
+        type: string
+      hidden:
+        type: boolean
+      image_url:
+        type: string
+      title:
+        type: string
+    type: object
   PurchaseLineRequest:
     properties:
       batch_code:
@@ -3754,6 +3802,83 @@ definitions:
       instructions:
         type: string
       name:
+        type: string
+    type: object
+  StoreProfileBody:
+    properties:
+      address:
+        type: string
+      description:
+        type: string
+      email:
+        type: string
+      facebook:
+        type: string
+      hours:
+        type: string
+      icon_url:
+        type: string
+      instagram:
+        description: Social fields take a username or a link and return the full link.
+        type: string
+      logo_url:
+        type: string
+      name:
+        type: string
+      phone:
+        type: string
+      show_name:
+        description: ShowName keeps the name beside the logo.
+        type: boolean
+      tagline:
+        type: string
+      tiktok:
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/StoreProfileTranslation'
+        description: Translations by language other than id; empty fields fall back
+          to id.
+        type: object
+      whatsapp:
+        type: string
+      youtube:
+        type: string
+    type: object
+  StoreProfileTranslation:
+    properties:
+      description:
+        type: string
+      hours:
+        type: string
+      tagline:
+        type: string
+    type: object
+  StoreSEOBody:
+    properties:
+      description:
+        type: string
+      google_verification:
+        description: GoogleVerification takes the code or the whole meta tag, and
+          returns the code.
+        type: string
+      hidden:
+        description: Hidden asks search engines to leave the whole store out.
+        type: boolean
+      image_url:
+        type: string
+      title:
+        type: string
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/StoreSEOTranslation'
+        type: object
+    type: object
+  StoreSEOTranslation:
+    properties:
+      description:
+        type: string
+      title:
         type: string
     type: object
   SuccessResponse:
@@ -7238,6 +7363,60 @@ paths:
       summary: Sales report (admin dashboard)
       tags:
       - Admin Reports
+  /v1/admin/settings/seo:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSEOBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: SEO settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: SEO
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreSEOBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSEOBody'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save SEO settings
+      tags:
+      - Admin Settings
   /v1/admin/settings/shipping:
     get:
       description: Origin, provider couriers offered, the store's own courier and
@@ -7293,6 +7472,60 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Save shipping settings
+      tags:
+      - Admin Settings
+  /v1/admin/settings/store:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreProfileBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Store profile
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Profile
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreProfileBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreProfileBody'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save store profile
       tags:
       - Admin Settings
   /v1/admin/settings/tax:
@@ -9754,6 +9987,32 @@ paths:
       summary: List the regions under a region
       tags:
       - Regions
+  /v1/store:
+    get:
+      description: Name, logo, contact, social links and SEO defaults in one language.
+      parameters:
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicStoreResponse'
+              type: object
+      summary: Store identity
+      tags:
+      - Store
   /v1/webhooks/payments/{provider}:
     post:
       consumes:
