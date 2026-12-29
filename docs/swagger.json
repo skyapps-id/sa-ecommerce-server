@@ -653,6 +653,568 @@
                 }
             }
         },
+        "/v1/admin/bank-reconciliations": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Bank reconciliations, latest statement first",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Account",
+                        "name": "cash_account_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "One open draft per account. It opens at the last completed statement balance.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Start a bank reconciliation",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BankReconciliationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "RECONCILIATION_DRAFT_EXISTS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "A bank reconciliation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Correct the statement date or balance",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BankReconciliationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_DRAFT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Delete a draft reconciliation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_DRAFT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}/adjust": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Record a bank charge or interest, ticked",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReconciliationAdjustRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_DRAFT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}/complete": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Complete a reconciliation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "RECONCILIATION_UNBALANCED, DOCUMENT_NOT_DRAFT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}/entries": {
+            "get": {
+                "description": "A draft lists every unticked entry up to the statement date and its own ticks; a completed one lists what it ticked.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Ledger entries to tick",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 100, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CashEntryListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}/reopen": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Reopen the latest reconciliation of an account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "RECONCILIATION_NOT_LATEST, RECONCILIATION_DRAFT_EXISTS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/bank-reconciliations/{id}/tick": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Tick or untick entries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReconciliationTickRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankReconciliationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_DRAFT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/banners": {
             "get": {
                 "description": "Every banner, scheduled and inactive ones included, by sort order.",
@@ -1243,6 +1805,284 @@
                 }
             }
         },
+        "/v1/admin/cash-transactions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Cash transactions, newest first",
+                "parameters": [
+                    {
+                        "enum": [
+                            "expense",
+                            "other_income",
+                            "transfer",
+                            "capital_in",
+                            "owner_draw",
+                            "adjustment"
+                        ],
+                        "type": "string",
+                        "description": "Type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "posted",
+                            "voided"
+                        ],
+                        "type": "string",
+                        "description": "Status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Account, on either side of a transfer",
+                        "name": "cash_account_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Expense category",
+                        "name": "expense_category_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number, payee or description",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CashTransactionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Posted at once and never edited; void it to correct. A cash account never goes below 0.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Record a cash transaction",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CashTransactionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CashTransactionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CASH_ACCOUNT_INSUFFICIENT, CASH_ACCOUNT_INACTIVE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/cash-transactions/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "A cash transaction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CashTransactionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/cash-transactions/{id}/void": {
+            "post": {
+                "description": "The money moves back with reversal entries.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Void a cash transaction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/VoidRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CashTransactionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_POSTED, ENTRY_RECONCILED, CASH_ACCOUNT_INSUFFICIENT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/categories": {
             "get": {
                 "produces": [
@@ -1531,6 +2371,483 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/clearing-settlements": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Payouts, newest first",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Gateway",
+                        "name": "provider",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ClearingSettlementListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "The chosen items are paid out; their sum less the fee goes into the account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Record a payout",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ClearingSettlementRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ClearingSettlementResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED, CLEARING_INVALID_AMOUNT",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CLEARING_ITEM_TAKEN, CASH_ACCOUNT_INACTIVE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/clearing-settlements/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "A payout with its items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ClearingSettlementResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/clearing-settlements/{id}/cancel": {
+            "post": {
+                "description": "Its items wait for a payout again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Cancel a payout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/VoidRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ClearingSettlementResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DOCUMENT_NOT_POSTED, ENTRY_RECONCILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/clearing/outstanding": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Money the gateways still have to pay out",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/ClearingOutstandingResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/clearing/pending": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Payments and refunds waiting for a payout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Gateway",
+                        "name": "provider",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "One channel",
+                        "name": "channel_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ClearingPendingResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/expense-categories": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Expense categories",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Only active categories",
+                        "name": "active",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/ExpenseCategoryResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Add an expense category",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ExpenseCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ExpenseCategoryResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "EXPENSE_CATEGORY_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/expense-categories/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Rename or switch off an expense category",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ExpenseCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ExpenseCategoryResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "EXPENSE_CATEGORY_TAKEN",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -2108,7 +3425,7 @@
         },
         "/v1/admin/orders/{order_no}/refund-done": {
             "post": {
-                "description": "Clears the \"needs refund\" flag once the money went back to the shopper.",
+                "description": "Books the money that went back, from an account or at the gateway (taken off a later payout), and clears the \"needs refund\" flag.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2131,6 +3448,7 @@
                         "description": "How it was refunded",
                         "name": "body",
                         "in": "body",
+                        "required": true,
                         "schema": {
                             "$ref": "#/definitions/RefundDoneRequest"
                         }
@@ -2153,6 +3471,12 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED, REFUND_EXCEEDS_PAID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -2339,6 +3663,105 @@
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/payment-channels": {
+            "get": {
+                "description": "One per gateway method, added the first time a shopper pays with it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Payment channels",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/PaymentChannelResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/payment-channels/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Set how a payment channel pays out",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PaymentChannelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PaymentChannelResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -8099,6 +9522,14 @@
                         "$ref": "#/definitions/OrderItemResponse"
                     }
                 },
+                "money": {
+                    "description": "Money is null in the list.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderMoneyResponse"
+                        }
+                    ]
+                },
                 "needs_refund": {
                     "description": "NeedsRefund: money was received that must go back.",
                     "type": "boolean"
@@ -8198,6 +9629,106 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "BankReconciliationListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/BankReconciliationResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "BankReconciliationRequest": {
+            "type": "object",
+            "required": [
+                "statement_balance",
+                "statement_date"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "description": "CashAccountID is only read when creating.",
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "statement_balance": {
+                    "type": "string",
+                    "example": "12500000"
+                },
+                "statement_date": {
+                    "type": "string",
+                    "example": "2026-12-31"
+                }
+            }
+        },
+        "BankReconciliationResponse": {
+            "type": "object",
+            "properties": {
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "completed_by_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "type": "string"
+                },
+                "difference": {
+                    "description": "Difference must be 0 to complete.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "opening_balance": {
+                    "type": "string"
+                },
+                "opening_date": {
+                    "type": "string"
+                },
+                "statement_balance": {
+                    "type": "string"
+                },
+                "statement_date": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "completed"
+                    ]
+                },
+                "ticked_amount": {
+                    "type": "string"
+                },
+                "ticked_count": {
+                    "type": "integer"
                 }
             }
         },
@@ -8653,7 +10184,154 @@
                 "reference_type": {
                     "type": "string"
                 },
+                "ticked": {
+                    "description": "Ticked in a bank reconciliation: its document cannot be voided.",
+                    "type": "boolean"
+                },
                 "user_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "CashTransactionListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CashTransactionResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "CashTransactionRequest": {
+            "type": "object",
+            "required": [
+                "cash_account_id",
+                "client_id",
+                "type"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount is required except for an adjustment.",
+                    "type": "string",
+                    "example": "425000"
+                },
+                "business_date": {
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "description": "ClientID makes a retry safe: the same id returns the first transaction.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "counted_balance": {
+                    "description": "CountedBalance is the real balance, for an adjustment.",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "expense_category_id": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "PLN"
+                },
+                "to_cash_account_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "expense",
+                        "other_income",
+                        "transfer",
+                        "capital_in",
+                        "owner_draw",
+                        "adjustment"
+                    ]
+                }
+            }
+        },
+        "CashTransactionResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is above 0; an adjustment's is the signed difference.",
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "counted_balance": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expense_category": {
+                    "type": "string"
+                },
+                "expense_category_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "posted",
+                        "voided"
+                    ]
+                },
+                "to_cash_account": {
+                    "type": "string"
+                },
+                "to_cash_account_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "expense",
+                        "other_income",
+                        "transfer",
+                        "capital_in",
+                        "owner_draw",
+                        "adjustment"
+                    ]
+                },
+                "void_reason": {
                     "type": "string"
                 }
             }
@@ -8878,6 +10556,216 @@
                 }
             }
         },
+        "ClearingItemResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "channel": {
+                    "type": "string"
+                },
+                "channel_id": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "fee": {
+                    "description": "Fee is the gateway's expected cut.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind: a refund is negative and comes off the payout.",
+                    "type": "string",
+                    "enum": [
+                        "payment",
+                        "refund"
+                    ]
+                },
+                "order_no": {
+                    "type": "string"
+                }
+            }
+        },
+        "ClearingOutstandingResponse": {
+            "type": "object",
+            "properties": {
+                "aged_amount": {
+                    "type": "string"
+                },
+                "aged_count": {
+                    "description": "AgedCount and AgedAmount: waiting longer than 3 days.",
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "channel": {
+                    "type": "string"
+                },
+                "channel_id": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "oldest_date": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "ClearingPendingResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "list": {
+                    "description": "List is oldest first, at most 2000.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ClearingItemResponse"
+                    }
+                }
+            }
+        },
+        "ClearingSettlementListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ClearingSettlementResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "ClearingSettlementRequest": {
+            "type": "object",
+            "required": [
+                "cash_account_id",
+                "client_id"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "fee": {
+                    "type": "string",
+                    "example": "2100"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "payment_ids": {
+                    "type": "array",
+                    "maxItems": 2000,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "received_date": {
+                    "type": "string",
+                    "example": "2026-12-29"
+                },
+                "reference_no": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "refund_ids": {
+                    "type": "array",
+                    "maxItems": 2000,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "ClearingSettlementResponse": {
+            "type": "object",
+            "properties": {
+                "cancelled_reason": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "type": "string"
+                },
+                "fee": {
+                    "type": "string"
+                },
+                "fee_expected": {
+                    "type": "string"
+                },
+                "gross": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_count": {
+                    "type": "integer"
+                },
+                "lines": {
+                    "description": "Lines are empty in the list.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ClearingItemResponse"
+                    }
+                },
+                "net": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "received_date": {
+                    "type": "string"
+                },
+                "reference_no": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "posted",
+                        "cancelled"
+                    ]
+                }
+            }
+        },
         "CourierResponse": {
             "type": "object",
             "properties": {
@@ -8984,6 +10872,43 @@
             "properties": {
                 "error": {
                     "$ref": "#/definitions/ErrorBody"
+                }
+            }
+        },
+        "ExpenseCategoryRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Iklan \u0026 Promosi"
+                }
+            }
+        },
+        "ExpenseCategoryResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_system": {
+                    "type": "boolean"
+                },
+                "locked": {
+                    "description": "Locked: bank reconciliation books here, so it stays on.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
@@ -9690,6 +11615,55 @@
                 }
             }
         },
+        "OrderMoneyResponse": {
+            "type": "object",
+            "properties": {
+                "gateway_refund": {
+                    "description": "GatewayRefund: refunding at the gateway is possible.",
+                    "type": "boolean"
+                },
+                "paid": {
+                    "type": "string"
+                },
+                "refunded": {
+                    "type": "string"
+                },
+                "refunds": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderRefundResponse"
+                    }
+                },
+                "suggested": {
+                    "description": "Suggested is what should still go back to the shopper.",
+                    "type": "string"
+                }
+            }
+        },
+        "OrderRefundResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "refund_date": {
+                    "type": "string"
+                },
+                "via": {
+                    "type": "string",
+                    "enum": [
+                        "account",
+                        "gateway"
+                    ]
+                }
+            }
+        },
         "OrderResponse": {
             "type": "object",
             "properties": {
@@ -9905,6 +11879,69 @@
                 },
                 "purchase_id": {
                     "type": "string"
+                }
+            }
+        },
+        "PaymentChannelRequest": {
+            "type": "object",
+            "required": [
+                "label"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "description": "CashAccountID is required unless requires_clearing.",
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "mdr_flat": {
+                    "description": "MdrFlat is per payment.",
+                    "type": "string",
+                    "example": "4000"
+                },
+                "mdr_percent": {
+                    "type": "string",
+                    "example": "0.7"
+                },
+                "requires_clearing": {
+                    "description": "RequiresClearing: the money arrives later in a payout. Changing it only\naffects payments from now on.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "PaymentChannelResponse": {
+            "type": "object",
+            "properties": {
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "mdr_flat": {
+                    "type": "string"
+                },
+                "mdr_percent": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "example": "QRIS"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "doku"
+                },
+                "requires_clearing": {
+                    "type": "boolean"
                 }
             }
         },
@@ -11574,13 +13611,83 @@
                 }
             }
         },
-        "RefundDoneRequest": {
+        "ReconciliationAdjustRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "client_id",
+                "kind"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "date": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "kind": {
+                    "description": "Kind: charge is an expense \"Biaya Bank \u0026 Admin\"; income is bank interest.",
+                    "type": "string",
+                    "enum": [
+                        "charge",
+                        "income"
+                    ]
+                }
+            }
+        },
+        "ReconciliationTickRequest": {
             "type": "object",
             "properties": {
+                "all": {
+                    "description": "All applies to every entry up to the statement date.",
+                    "type": "boolean"
+                },
+                "entry_ids": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ticked": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "RefundDoneRequest": {
+            "type": "object",
+            "required": [
+                "via"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount defaults to money.suggested.",
+                    "type": "string",
+                    "example": "150000"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
                 "note": {
                     "type": "string",
                     "maxLength": 300,
                     "example": "Transfer BCA 28/12"
+                },
+                "via": {
+                    "description": "Via: account sends it from cash_account_id; gateway was refunded at the\ngateway and comes off a later payout.",
+                    "type": "string",
+                    "enum": [
+                        "account",
+                        "gateway"
+                    ]
                 }
             }
         },

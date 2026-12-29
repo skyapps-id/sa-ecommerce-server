@@ -216,12 +216,13 @@ func (a *AdminOrderHandler) Cancel(c echo.Context) error {
 }
 
 // @Summary Mark a refund done
-// @Description Clears the "needs refund" flag once the money went back to the shopper.
+// @Description Books the money that went back, from an account or at the gateway (taken off a later payout), and clears the "needs refund" flag.
 // @Tags Admin Orders
 // @Accept json
 // @Produce json
 // @Param order_no path string true "Order number"
-// @Param body body model.RefundDoneRequest false "How it was refunded"
+// @Param body body model.RefundDoneRequest true "How it was refunded"
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED, REFUND_EXCEEDS_PAID"
 // @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
 // @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no refund pending"
@@ -231,7 +232,11 @@ func (a *AdminOrderHandler) RefundDone(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	o, err := a.h.uc.RefundDone(c.Request().Context(), c.Param("order_no"), adminID(c), req.Note)
+	in, err := req.ToEntity()
+	if err != nil {
+		return err
+	}
+	o, err := a.h.uc.RefundDone(c.Request().Context(), c.Param("order_no"), adminID(c), in)
 	if err != nil {
 		return err
 	}

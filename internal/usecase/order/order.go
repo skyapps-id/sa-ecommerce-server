@@ -52,7 +52,9 @@ type Deps struct {
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
 	Gateway  payment.Gateway
-	TM       usecase.TransactionManager
+	// Money books payments and refunds (RFC 0012 §5–6).
+	Money usecase.OrderMoney
+	TM    usecase.TransactionManager
 }
 
 type Usecase struct {

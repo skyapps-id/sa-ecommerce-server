@@ -117,8 +117,8 @@ type OrderUsecase interface {
 	// AdminCancel cancels an unpaid order (stock released) or a paid one
 	// (flagged for a refund, stock back on hand if asked).
 	AdminCancel(ctx context.Context, orderNo, adminID string, in AdminCancelInput) (*entity.Order, error)
-	// RefundDone clears the refund flag once the money went back.
-	RefundDone(ctx context.Context, orderNo, adminID, note string) (*entity.Order, error)
+	// RefundDone books the money that went back (RFC 0012 §6) and clears the refund flag.
+	RefundDone(ctx context.Context, orderNo, adminID string, in entity.OrderRefundInput) (*entity.Order, error)
 
 	// CompleteDue completes orders delivered longer than the waiting period ago.
 	CompleteDue(ctx context.Context) (int, error)

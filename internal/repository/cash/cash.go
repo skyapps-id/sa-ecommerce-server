@@ -120,12 +120,17 @@ func toEntry(m *model.CashAccountEntry) entity.CashEntry {
 	return entity.CashEntry{ID: m.ID, CashAccountID: m.CashAccountID, EntryType: entity.CashEntryType(m.EntryType),
 		Amount: m.Amount, BalanceAfter: m.BalanceAfter, ReferenceType: m.ReferenceType, ReferenceID: m.ReferenceID,
 		ReferenceNumber: m.ReferenceNumber, OccurredAt: m.OccurredAt, BusinessDate: m.BusinessDate, UserID: m.UserID,
-		Notes: m.Notes}
+		Notes: m.Notes, ReconciliationID: m.ReconciliationID}
 }
 
 func (r *Repository) EntriesByReference(ctx context.Context, tx *gorm.DB, refType, refID string) ([]entity.CashEntry, error) {
 	var rows []model.CashAccountEntry
-	if err := r.conn(ctx, tx).Where("reference_type = ? AND reference_id = ? AND entry_type <> 'reversal'", refType, refID).
+	q := r.conn(ctx, tx)
+	if tx != nil {
+		// Not ticked in a bank reconciliation meanwhile.
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.Where("reference_type = ? AND reference_id = ? AND entry_type <> 'reversal'", refType, refID).
 		Order("occurred_at, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}

@@ -21,6 +21,7 @@ import (
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
+	repofinance "sa-ecommerce/server/internal/repository/finance"
 	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
 	repoinventory "sa-ecommerce/server/internal/repository/inventory"
 	repoorder "sa-ecommerce/server/internal/repository/order"
@@ -42,6 +43,7 @@ import (
 	usecasecash "sa-ecommerce/server/internal/usecase/cash"
 	usecasecashengine "sa-ecommerce/server/internal/usecase/cashengine"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
+	usecasefinance "sa-ecommerce/server/internal/usecase/finance"
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
@@ -72,6 +74,7 @@ type Container struct {
 	StockDocUsecase   portsusecase.StockDocUsecase
 	CashUsecase       portsusecase.CashUsecase
 	PurchasingUsecase portsusecase.PurchasingUsecase
+	FinanceUsecase    portsusecase.FinanceUsecase
 	ShippingUsecase   portsusecase.ShippingUsecase
 	OrderUsecase      portsusecase.OrderUsecase
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
@@ -102,6 +105,9 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		numbers, tm)
 	cashRepo := repocash.NewRepository(db)
 	cashBook := usecasecashengine.New(cashRepo)
+	financeUC := usecasefinance.NewUsecase(usecasefinance.Deps{
+		Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: cashBook, Numbers: numbers, TM: tm,
+	})
 	settingsRepo := reposettings.NewRepository(db)
 	purchasingUC := usecasepurchasing.NewUsecase(usecasepurchasing.Deps{
 		Repo: repopurchasing.NewRepository(db), Cash: cashRepo, Stock: stockRepo, Inventory: inventoryRepo,
@@ -132,6 +138,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Accounts: accountUC,
 		Shipping: shippingUC,
 		Gateway:  gateway,
+		Money:    financeUC,
 		TM:       tm,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
@@ -151,6 +158,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		StockDocUsecase:   stockDocUC,
 		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),
 		PurchasingUsecase: purchasingUC,
+		FinanceUsecase:    financeUC,
 		ShippingUsecase:   shippingUC,
 		OrderUsecase:      orderUC,
 		PaymentSandbox:    sandboxGW,

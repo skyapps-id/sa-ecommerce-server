@@ -16,6 +16,7 @@ import (
 	handlercash "sa-ecommerce/server/internal/handler/cash"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
+	handlerfinance "sa-ecommerce/server/internal/handler/finance"
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
@@ -55,6 +56,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	stockDocH := handlerstockdoc.NewStockDocHandler(ctn.StockDocUsecase)
 	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
+	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -246,6 +248,36 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cash.PUT("/:id", cashH.Update)
 	cash.PUT("/:id/active", cashH.SetActive)
 	cash.GET("/:id/entries", cashH.Entries)
+
+	// Cash transactions, payouts and bank reconciliation (RFC 0012 §3–7).
+	admin.GET("/expense-categories", financeH.Categories, signedIn)
+	admin.POST("/expense-categories", financeH.CreateCategory, signedIn)
+	admin.PUT("/expense-categories/:id", financeH.UpdateCategory, signedIn)
+	cashTx := admin.Group("/cash-transactions", signedIn)
+	cashTx.GET("", financeH.ListTransactions)
+	cashTx.POST("", financeH.CreateTransaction)
+	cashTx.GET("/:id", financeH.GetTransaction)
+	cashTx.POST("/:id/void", financeH.VoidTransaction)
+	admin.GET("/payment-channels", financeH.Channels, signedIn)
+	admin.PUT("/payment-channels/:id", financeH.UpdateChannel, signedIn)
+	admin.GET("/clearing/outstanding", financeH.Outstanding, signedIn)
+	admin.GET("/clearing/pending", financeH.Pending, signedIn)
+	cs := admin.Group("/clearing-settlements", signedIn)
+	cs.GET("", financeH.ListSettlements)
+	cs.POST("", financeH.CreateSettlement)
+	cs.GET("/:id", financeH.GetSettlement)
+	cs.POST("/:id/cancel", financeH.CancelSettlement)
+	rec := admin.Group("/bank-reconciliations", signedIn)
+	rec.GET("", financeH.ListReconciliations)
+	rec.POST("", financeH.CreateReconciliation)
+	rec.GET("/:id", financeH.GetReconciliation)
+	rec.PUT("/:id", financeH.UpdateReconciliation)
+	rec.DELETE("/:id", financeH.DeleteReconciliation)
+	rec.GET("/:id/entries", financeH.ReconciliationEntries)
+	rec.POST("/:id/tick", financeH.Tick)
+	rec.POST("/:id/adjust", financeH.Adjust)
+	rec.POST("/:id/complete", financeH.Complete)
+	rec.POST("/:id/reopen", financeH.Reopen)
 
 	// Purchasing (RFC 0011).
 	admin.GET("/settings/tax", purchH.GetTax, signedIn)

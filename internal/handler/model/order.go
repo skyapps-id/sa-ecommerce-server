@@ -322,6 +322,8 @@ type AdminOrderResponse struct {
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
 	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking.
 	NextActions []string `json:"next_actions"`
+	// Money is null in the list.
+	Money *OrderMoneyResponse `json:"money"`
 }
 
 // Admin order actions.
@@ -360,7 +362,7 @@ func nextActions(o *entity.Order) []string {
 func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
 	out := AdminOrderResponse{OrderResponse: ToOrderResponse(o), CustomerID: o.CustomerID,
 		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
-		NextActions: nextActions(o)}
+		NextActions: nextActions(o), Money: toOrderMoney(o.Money)}
 	for i, h := range o.History {
 		var from *string
 		if h.FromStatus != nil {
@@ -412,7 +414,53 @@ type AdminCancelOrderRequest struct {
 }
 
 type RefundDoneRequest struct {
-	Note string `json:"note" validate:"max=300" example:"Transfer BCA 28/12"`
+	// Via: account sends it from cash_account_id; gateway was refunded at the
+	// gateway and comes off a later payout.
+	Via string `json:"via" validate:"required,oneof=account gateway" enums:"account,gateway"`
+	// Amount defaults to money.suggested.
+	Amount        *string `json:"amount" example:"150000"`
+	CashAccountID string  `json:"cash_account_id" validate:"omitempty,uuid"`
+	Note          string  `json:"note" validate:"max=300" example:"Transfer BCA 28/12"`
+}
+
+func (r RefundDoneRequest) ToEntity() (entity.OrderRefundInput, error) {
+	var dec DecimalFields
+	in := entity.OrderRefundInput{Via: entity.RefundVia(r.Via), Amount: dec.Optional("amount", r.Amount),
+		CashAccountID: r.CashAccountID, Note: r.Note}
+	return in, dec.Err()
+}
+
+type OrderRefundResponse struct {
+	Via         string `json:"via" enums:"account,gateway"`
+	Amount      string `json:"amount"`
+	CashAccount string `json:"cash_account"`
+	RefundDate  string `json:"refund_date"`
+	Note        string `json:"note"`
+}
+
+// OrderMoneyResponse is what the order received and gave back (RFC 0012 §6).
+type OrderMoneyResponse struct {
+	Paid     string `json:"paid"`
+	Refunded string `json:"refunded"`
+	// Suggested is what should still go back to the shopper.
+	Suggested string `json:"suggested"`
+	// GatewayRefund: refunding at the gateway is possible.
+	GatewayRefund bool                  `json:"gateway_refund"`
+	Refunds       []OrderRefundResponse `json:"refunds"`
+}
+
+func toOrderMoney(m *entity.OrderMoney) *OrderMoneyResponse {
+	if m == nil {
+		return nil
+	}
+	out := &OrderMoneyResponse{Paid: money.String(m.Paid), Refunded: money.String(m.Refunded),
+		Suggested: money.String(m.Suggested), GatewayRefund: m.GatewayRefund,
+		Refunds: make([]OrderRefundResponse, len(m.Refunds))}
+	for i, r := range m.Refunds {
+		out.Refunds[i] = OrderRefundResponse{Via: string(r.Via), Amount: money.String(r.Amount),
+			CashAccount: r.CashAccount, RefundDate: r.RefundDate.Format(dateLayout), Note: r.Note}
+	}
+	return out
 }
 
 // Admin shipping settings

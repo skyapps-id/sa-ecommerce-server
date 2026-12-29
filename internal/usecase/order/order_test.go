@@ -33,6 +33,8 @@ type world struct {
 	movements []string
 	history   []entity.OrderStatusHistory
 	notes     []entity.PaymentNotification
+	// money logs the payments and refunds handed to the cash book.
+	money []string
 	// flash holds the flash sale items by id; variants carry their live offer.
 	flash map[string]*entity.FlashSaleItem
 }
@@ -40,6 +42,22 @@ type world struct {
 type fakeTM struct{}
 
 func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+// Money: what the order flow hands to the cash book.
+
+type fakeMoney struct{ w *world }
+
+func (f fakeMoney) Received(_ context.Context, _ *gorm.DB, _ *entity.Order, p *entity.Payment) error {
+	f.w.money = append(f.w.money, "received "+p.Amount.String())
+	return nil
+}
+func (f fakeMoney) Refund(_ context.Context, _ *gorm.DB, _ string, o *entity.Order, in entity.OrderRefundInput) (*entity.OrderRefund, error) {
+	f.w.money = append(f.w.money, "refund "+o.Total.String())
+	return &entity.OrderRefund{Via: in.Via, Amount: o.Total, CashAccount: "Rekening BCA"}, nil
+}
+func (f fakeMoney) Of(context.Context, *gorm.DB, *entity.Order) (*entity.OrderMoney, error) {
+	return &entity.OrderMoney{}, nil
+}
 
 // Carts
 
@@ -372,6 +390,7 @@ func newFixture(t *testing.T) *fixture {
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, TM: fakeTM{},
+		Money: fakeMoney{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }

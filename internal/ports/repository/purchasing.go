@@ -21,7 +21,7 @@ type CashRepository interface {
 	LockAccounts(ctx context.Context, tx *gorm.DB, ids []string) (map[string]*entity.CashAccount, error)
 	SetBalance(ctx context.Context, tx *gorm.DB, id string, balance decimal.Decimal) error
 	CreateEntry(ctx context.Context, tx *gorm.DB, e *entity.CashEntry) error
-	// EntriesByReference lists a document's entries, reversals excluded.
+	// EntriesByReference lists a document's entries, reversals excluded; locked when tx is given.
 	EntriesByReference(ctx context.Context, tx *gorm.DB, refType, refID string) ([]entity.CashEntry, error)
 	Entries(ctx context.Context, f entity.CashEntryFilter) (*entity.CashEntryList, error)
 }

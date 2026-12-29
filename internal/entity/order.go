@@ -164,6 +164,8 @@ type Order struct {
 	Payment *Payment
 	// History is every status change, oldest first, when loaded.
 	History []OrderStatusHistory
+	// Money is what it received and gave back; only loaded for the admin.
+	Money *OrderMoney
 }
 
 // OrderItem copies the product as it was sold, so later catalog edits do not change it.

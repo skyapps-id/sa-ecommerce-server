@@ -38,6 +38,8 @@ type CashAccountEntry struct {
 	BusinessDate    time.Time
 	UserID          *string
 	Notes           string
+	// ReconciliationID is only set by ticking.
+	ReconciliationID *string `gorm:"<-:false"`
 }
 
 func (CashAccountEntry) TableName() string { return "cash_account_entries" }

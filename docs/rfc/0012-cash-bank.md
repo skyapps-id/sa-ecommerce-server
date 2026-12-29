@@ -1,6 +1,6 @@
 # RFC 0012: Kas, Bank & Kliring Payment Gateway (mengikuti SA-POS)
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Penulis:** Tim SA E-commerce
 - **Tanggal:** 2026-12-29
 - **Terkait:** RFC 0004 §5 (pembayaran), RFC 0010 (Inventori), RFC 0011 (Pembelian & Supplier), SA-POS RFC-003 Bagian 7 (kas, bank & biaya)
@@ -277,7 +277,22 @@ Dashboard menampilkan:
 2. Perlu **impor laporan settlement** (CSV dari dashboard gateway) untuk mencocokkan item secara otomatis?
 3. Siapa yang boleh mencatat modal, prive, dan penyesuaian saldo? Admin saat ini hanya punya satu peran. Perlu peran "pemilik" terpisah (RFC 0006)?
 
+## Catatan implementasi
+
+- **Rekonsiliasi:** centang disimpan di kolom `cash_account_entries.reconciliation_id`, bukan tabel `bank_reconciliation_lines`. Satu entri otomatis hanya bisa masuk satu rekonsiliasi. Daftar entrinya di `GET /{id}/entries` (bukan `/candidates`), dan biaya atau bunga bank dicatat lewat `POST /{id}/adjust`.
+- **Entri yang sudah dicentang**, juga di rekonsiliasi yang masih draf, mengunci dokumen sumbernya (`ENTRY_RECONCILED`). Aturan ini ada di mesin kas, sehingga berlaku juga untuk pembayaran supplier dan pembelian tunai.
+- **Perkiraan potongan** dihitung dari pengaturan kanal saat ini, tidak disalin ke pembayaran. Mengubah MDR ikut mengubah perkiraan item yang belum cair. `clearing_settlements.fee_expected` menyimpan perkiraan saat pencairan diposting.
+- **Kanal tanpa kliring** memposting bruto ke akunnya saat pesanan lunas. Bila akun itu nonaktif, pembayaran kembali menunggu pencairan, supaya pembayaran pembeli tidak pernah ditolak.
+- **Pencairan** untuk satu provider, boleh mencakup beberapa kanal, paling banyak 2.000 item.
+- **Pembayaran lama** yang sudah lunas sebelum migrasi ditandai belum cair.
+- `store_settings.default_cash_account_id` tidak dibuat. Form memilih akun kas lebih dulu, dan pencairan memakai akun tujuan kanal.
+- Modal, prive, dan penyesuaian saldo terbuka untuk semua admin sampai pertanyaan terbuka no. 3 diputuskan.
+- Di menu admin, kategori biaya ada di **Master Data**.
+
 ## Rencana Implementasi
+
+Tahap 1–5 selesai. Laporan (§11) menyusul di tahap 4 RFC 0010.
+
 
 1. `cash_accounts`, buku besar kas, mesin posting kas, dan seed akun `KAS`. Dibuat bersama RFC 0011 tahap 2.
 2. Transaksi kas dan kategori biaya.

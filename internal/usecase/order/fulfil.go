@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
@@ -55,6 +56,9 @@ func (u *Usecase) AdminGet(ctx context.Context, orderNo string) (*entity.Order, 
 	}
 	if err != nil {
 		return nil, internal(ctx, "failed to load order", err)
+	}
+	if o.Money, err = u.Money.Of(ctx, nil, o); err != nil {
+		return nil, err
 	}
 	return o, nil
 }
@@ -169,9 +173,10 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 	return u.AdminGet(ctx, o.OrderNo)
 }
 
-func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID, note string) (*entity.Order, error) {
-	note = strings.TrimSpace(note)
-	if utf8.RuneCountInString(note) > 300 {
+// RefundDone books the money that went back and clears the refund flag.
+func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID string, in entity.OrderRefundInput) (*entity.Order, error) {
+	in.Note = strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(in.Note) > 300 {
 		return nil, invalid("note", "max 300 characters")
 	}
 	o, err := u.AdminGet(ctx, orderNo)
@@ -186,12 +191,20 @@ func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID, note string)
 		if !cur.NeedsRefund {
 			return apperror.New(apperror.OrderInvalidTransition, "this order has no refund pending")
 		}
+		r, err := u.Money.Refund(ctx, tx, adminID, cur, in)
+		if err != nil {
+			return err
+		}
 		if err := u.Orders.ClearNeedsRefund(ctx, tx, cur.ID); err != nil {
 			return err
 		}
-		msg := "refund done"
-		if note != "" {
-			msg += ": " + note
+		from := "gateway"
+		if r.Via == entity.RefundAccount {
+			from = r.CashAccount
+		}
+		msg := "refund done: Rp " + thousands(money.String(r.Amount)) + " (" + from + ")"
+		if in.Note != "" {
+			msg += ": " + in.Note
 		}
 		return u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, msg)
 	})
@@ -324,6 +337,14 @@ func cleanTracking(s string) (string, error) {
 func orDash(s string) string {
 	if s == "" {
 		return "-"
+	}
+	return s
+}
+
+// thousands writes whole rupiah the Indonesian way: "143000" becomes "143.000".
+func thousands(s string) string {
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "." + s[i:]
 	}
 	return s
 }

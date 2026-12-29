@@ -6,7 +6,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Cash & bank accounts (RFC 0012 §1–2): the minimal part purchasing needs.
+// Cash & bank accounts and their ledger (RFC 0012 §1–2).
 
 type CashAccountType string
 
@@ -54,6 +54,15 @@ const (
 	CashSupplierPayment CashEntryType = "supplier_payment"
 	CashSupplierRefund  CashEntryType = "supplier_refund"
 	CashReversal        CashEntryType = "reversal"
+	CashSalesSettlement CashEntryType = "sales_settlement"
+	CashCustomerRefund  CashEntryType = "customer_refund"
+	CashExpense         CashEntryType = "expense"
+	CashOtherIncome     CashEntryType = "other_income"
+	CashCapitalIn       CashEntryType = "capital_in"
+	CashOwnerDraw       CashEntryType = "owner_draw"
+	CashTransferOut     CashEntryType = "transfer_out"
+	CashTransferIn      CashEntryType = "transfer_in"
+	CashAdjustment      CashEntryType = "adjustment"
 )
 
 // CashEntry is one ledger row; Amount is signed.
@@ -71,6 +80,8 @@ type CashEntry struct {
 	UserID          *string
 	UserName        string
 	Notes           string
+	// ReconciliationID is the bank reconciliation the entry is ticked in.
+	ReconciliationID *string
 }
 
 type CashEntryFilter struct {

@@ -87,6 +87,8 @@ type CashEntryResponse struct {
 	BusinessDate    string  `json:"business_date"`
 	UserName        string  `json:"user_name"`
 	Notes           string  `json:"notes"`
+	// Ticked in a bank reconciliation: its document cannot be voided.
+	Ticked bool `json:"ticked"`
 }
 
 type CashEntryListResponse struct {
@@ -101,7 +103,8 @@ func ToCashEntryListResponse(r *entity.CashEntryList, page, limit int) CashEntry
 		out.List[i] = CashEntryResponse{ID: e.ID, EntryType: string(e.EntryType), Amount: money.String(e.Amount),
 			BalanceAfter: money.String(e.BalanceAfter), ReferenceType: e.ReferenceType, ReferenceID: e.ReferenceID,
 			ReferenceNumber: e.ReferenceNumber, OccurredAt: e.OccurredAt.UTC().Format(time.RFC3339),
-			BusinessDate: e.BusinessDate.Format(dateLayout), UserName: e.UserName, Notes: e.Notes}
+			BusinessDate: e.BusinessDate.Format(dateLayout), UserName: e.UserName, Notes: e.Notes,
+			Ticked: e.ReconciliationID != nil}
 	}
 	return out
 }

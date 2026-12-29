@@ -270,6 +270,10 @@ definitions:
         items:
           $ref: '#/definitions/OrderItemResponse'
         type: array
+      money:
+        allOf:
+        - $ref: '#/definitions/OrderMoneyResponse'
+        description: Money is null in the list.
       needs_refund:
         description: 'NeedsRefund: money was received that must go back.'
         type: boolean
@@ -339,6 +343,74 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  BankReconciliationListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/BankReconciliationResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  BankReconciliationRequest:
+    properties:
+      cash_account_id:
+        description: CashAccountID is only read when creating.
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      statement_balance:
+        example: "12500000"
+        type: string
+      statement_date:
+        example: "2026-12-31"
+        type: string
+    required:
+    - statement_balance
+    - statement_date
+    type: object
+  BankReconciliationResponse:
+    properties:
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      completed_at:
+        type: string
+      completed_by_name:
+        type: string
+      created_at:
+        type: string
+      created_by_name:
+        type: string
+      difference:
+        description: Difference must be 0 to complete.
+        type: string
+      id:
+        type: string
+      notes:
+        type: string
+      number:
+        type: string
+      opening_balance:
+        type: string
+      opening_date:
+        type: string
+      statement_balance:
+        type: string
+      statement_date:
+        type: string
+      status:
+        enum:
+        - draft
+        - completed
+        type: string
+      ticked_amount:
+        type: string
+      ticked_count:
+        type: integer
     type: object
   BannerListResponse:
     properties:
@@ -667,7 +739,112 @@ definitions:
         type: string
       reference_type:
         type: string
+      ticked:
+        description: 'Ticked in a bank reconciliation: its document cannot be voided.'
+        type: boolean
       user_name:
+        type: string
+    type: object
+  CashTransactionListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/CashTransactionResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  CashTransactionRequest:
+    properties:
+      amount:
+        description: Amount is required except for an adjustment.
+        example: "425000"
+        type: string
+      business_date:
+        example: "2026-12-29"
+        type: string
+      cash_account_id:
+        type: string
+      client_id:
+        description: 'ClientID makes a retry safe: the same id returns the first transaction.'
+        maxLength: 64
+        type: string
+      counted_balance:
+        description: CountedBalance is the real balance, for an adjustment.
+        type: string
+      description:
+        maxLength: 500
+        type: string
+      expense_category_id:
+        type: string
+      payee:
+        example: PLN
+        maxLength: 100
+        type: string
+      to_cash_account_id:
+        type: string
+      type:
+        enum:
+        - expense
+        - other_income
+        - transfer
+        - capital_in
+        - owner_draw
+        - adjustment
+        type: string
+    required:
+    - cash_account_id
+    - client_id
+    - type
+    type: object
+  CashTransactionResponse:
+    properties:
+      amount:
+        description: Amount is above 0; an adjustment's is the signed difference.
+        type: string
+      business_date:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      counted_balance:
+        type: string
+      created_at:
+        type: string
+      created_by_name:
+        type: string
+      description:
+        type: string
+      expense_category:
+        type: string
+      expense_category_id:
+        type: string
+      id:
+        type: string
+      number:
+        type: string
+      payee:
+        type: string
+      status:
+        enum:
+        - posted
+        - voided
+        type: string
+      to_cash_account:
+        type: string
+      to_cash_account_id:
+        type: string
+      type:
+        enum:
+        - expense
+        - other_income
+        - transfer
+        - capital_in
+        - owner_draw
+        - adjustment
+        type: string
+      void_reason:
         type: string
     type: object
   CategoryListResponse:
@@ -823,6 +1000,149 @@ definitions:
       weight_gram:
         type: integer
     type: object
+  ClearingItemResponse:
+    properties:
+      amount:
+        type: string
+      channel:
+        type: string
+      channel_id:
+        type: string
+      date:
+        type: string
+      fee:
+        description: Fee is the gateway's expected cut.
+        type: string
+      id:
+        type: string
+      kind:
+        description: 'Kind: a refund is negative and comes off the payout.'
+        enum:
+        - payment
+        - refund
+        type: string
+      order_no:
+        type: string
+    type: object
+  ClearingOutstandingResponse:
+    properties:
+      aged_amount:
+        type: string
+      aged_count:
+        description: 'AgedCount and AgedAmount: waiting longer than 3 days.'
+        type: integer
+      amount:
+        type: string
+      cash_account_id:
+        type: string
+      channel:
+        type: string
+      channel_id:
+        type: string
+      count:
+        type: integer
+      oldest_date:
+        type: string
+      provider:
+        type: string
+    type: object
+  ClearingPendingResponse:
+    properties:
+      has_more:
+        type: boolean
+      list:
+        description: List is oldest first, at most 2000.
+        items:
+          $ref: '#/definitions/ClearingItemResponse'
+        type: array
+    type: object
+  ClearingSettlementListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/ClearingSettlementResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  ClearingSettlementRequest:
+    properties:
+      cash_account_id:
+        type: string
+      client_id:
+        maxLength: 64
+        type: string
+      fee:
+        example: "2100"
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      payment_ids:
+        items:
+          type: string
+        maxItems: 2000
+        type: array
+      received_date:
+        example: "2026-12-29"
+        type: string
+      reference_no:
+        maxLength: 100
+        type: string
+      refund_ids:
+        items:
+          type: string
+        maxItems: 2000
+        type: array
+    required:
+    - cash_account_id
+    - client_id
+    type: object
+  ClearingSettlementResponse:
+    properties:
+      cancelled_reason:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      created_at:
+        type: string
+      created_by_name:
+        type: string
+      fee:
+        type: string
+      fee_expected:
+        type: string
+      gross:
+        type: string
+      id:
+        type: string
+      item_count:
+        type: integer
+      lines:
+        description: Lines are empty in the list.
+        items:
+          $ref: '#/definitions/ClearingItemResponse'
+        type: array
+      net:
+        type: string
+      notes:
+        type: string
+      number:
+        type: string
+      provider:
+        type: string
+      received_date:
+        type: string
+      reference_no:
+        type: string
+      status:
+        enum:
+        - posted
+        - cancelled
+        type: string
+    type: object
   CourierResponse:
     properties:
       code:
@@ -895,6 +1215,31 @@ definitions:
     properties:
       error:
         $ref: '#/definitions/ErrorBody'
+    type: object
+  ExpenseCategoryRequest:
+    properties:
+      is_active:
+        type: boolean
+      name:
+        example: Iklan & Promosi
+        maxLength: 100
+        type: string
+    required:
+    - name
+    type: object
+  ExpenseCategoryResponse:
+    properties:
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_system:
+        type: boolean
+      locked:
+        description: 'Locked: bank reconciliation books here, so it stays on.'
+        type: boolean
+      name:
+        type: string
     type: object
   FlashSaleItemRequest:
     properties:
@@ -1398,6 +1743,39 @@ definitions:
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
     type: object
+  OrderMoneyResponse:
+    properties:
+      gateway_refund:
+        description: 'GatewayRefund: refunding at the gateway is possible.'
+        type: boolean
+      paid:
+        type: string
+      refunded:
+        type: string
+      refunds:
+        items:
+          $ref: '#/definitions/OrderRefundResponse'
+        type: array
+      suggested:
+        description: Suggested is what should still go back to the shopper.
+        type: string
+    type: object
+  OrderRefundResponse:
+    properties:
+      amount:
+        type: string
+      cash_account:
+        type: string
+      note:
+        type: string
+      refund_date:
+        type: string
+      via:
+        enum:
+        - account
+        - gateway
+        type: string
+    type: object
   OrderResponse:
     properties:
       address:
@@ -1543,6 +1921,52 @@ definitions:
         type: string
       purchase_id:
         type: string
+    type: object
+  PaymentChannelRequest:
+    properties:
+      cash_account_id:
+        description: CashAccountID is required unless requires_clearing.
+        type: string
+      label:
+        maxLength: 100
+        type: string
+      mdr_flat:
+        description: MdrFlat is per payment.
+        example: "4000"
+        type: string
+      mdr_percent:
+        example: "0.7"
+        type: string
+      requires_clearing:
+        description: |-
+          RequiresClearing: the money arrives later in a payout. Changing it only
+          affects payments from now on.
+        type: boolean
+    required:
+    - label
+    type: object
+  PaymentChannelResponse:
+    properties:
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      id:
+        type: string
+      label:
+        type: string
+      mdr_flat:
+        type: string
+      mdr_percent:
+        type: string
+      method:
+        example: QRIS
+        type: string
+      provider:
+        example: doku
+        type: string
+      requires_clearing:
+        type: boolean
     type: object
   PaymentResponse:
     properties:
@@ -2737,12 +3161,65 @@ definitions:
     - qty
     - reason
     type: object
+  ReconciliationAdjustRequest:
+    properties:
+      amount:
+        type: string
+      client_id:
+        maxLength: 64
+        type: string
+      date:
+        type: string
+      description:
+        maxLength: 500
+        type: string
+      kind:
+        description: 'Kind: charge is an expense "Biaya Bank & Admin"; income is bank
+          interest.'
+        enum:
+        - charge
+        - income
+        type: string
+    required:
+    - amount
+    - client_id
+    - kind
+    type: object
+  ReconciliationTickRequest:
+    properties:
+      all:
+        description: All applies to every entry up to the statement date.
+        type: boolean
+      entry_ids:
+        items:
+          type: string
+        maxItems: 1000
+        type: array
+      ticked:
+        type: boolean
+    type: object
   RefundDoneRequest:
     properties:
+      amount:
+        description: Amount defaults to money.suggested.
+        example: "150000"
+        type: string
+      cash_account_id:
+        type: string
       note:
         example: Transfer BCA 28/12
         maxLength: 300
         type: string
+      via:
+        description: |-
+          Via: account sends it from cash_account_id; gateway was refunded at the
+          gateway and comes off a later payout.
+        enum:
+        - account
+        - gateway
+        type: string
+    required:
+    - via
     type: object
   RegionListResponse:
     properties:
@@ -4098,6 +4575,350 @@ paths:
       summary: Signed-in admin
       tags:
       - Admin Auth
+  /v1/admin/bank-reconciliations:
+    get:
+      parameters:
+      - description: Account
+        in: query
+        name: cash_account_id
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationListResponse'
+              type: object
+      summary: Bank reconciliations, latest statement first
+      tags:
+      - Admin Finance
+    post:
+      consumes:
+      - application/json
+      description: One open draft per account. It opens at the last completed statement
+        balance.
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BankReconciliationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: RECONCILIATION_DRAFT_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start a bank reconciliation
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}:
+    delete:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_DRAFT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft reconciliation
+      tags:
+      - Admin Finance
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A bank reconciliation
+      tags:
+      - Admin Finance
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BankReconciliationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_DRAFT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Correct the statement date or balance
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}/adjust:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReconciliationAdjustRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_DRAFT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record a bank charge or interest, ticked
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}/complete:
+    post:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: RECONCILIATION_UNBALANCED, DOCUMENT_NOT_DRAFT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Complete a reconciliation
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}/entries:
+    get:
+      description: A draft lists every unticked entry up to the statement date and
+        its own ticks; a completed one lists what it ticked.
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 100, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashEntryListResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Ledger entries to tick
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}/reopen:
+    post:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: RECONCILIATION_NOT_LATEST, RECONCILIATION_DRAFT_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reopen the latest reconciliation of an account
+      tags:
+      - Admin Finance
+  /v1/admin/bank-reconciliations/{id}/tick:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReconciliationTickRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankReconciliationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_DRAFT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Tick or untick entries
+      tags:
+      - Admin Finance
   /v1/admin/banners:
     get:
       description: Every banner, scheduled and inactive ones included, by sort order.
@@ -4454,6 +5275,180 @@ paths:
       summary: Cash book of an account
       tags:
       - Admin Cash
+  /v1/admin/cash-transactions:
+    get:
+      parameters:
+      - description: Type
+        enum:
+        - expense
+        - other_income
+        - transfer
+        - capital_in
+        - owner_draw
+        - adjustment
+        in: query
+        name: type
+        type: string
+      - description: Status
+        enum:
+        - posted
+        - voided
+        in: query
+        name: status
+        type: string
+      - description: Account, on either side of a transfer
+        in: query
+        name: cash_account_id
+        type: string
+      - description: Expense category
+        in: query
+        name: expense_category_id
+        type: string
+      - description: Number, payee or description
+        in: query
+        name: search
+        type: string
+      - description: From date (yyyy-mm-dd)
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashTransactionListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cash transactions, newest first
+      tags:
+      - Admin Finance
+    post:
+      consumes:
+      - application/json
+      description: Posted at once and never edited; void it to correct. A cash account
+        never goes below 0.
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CashTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashTransactionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CASH_ACCOUNT_INSUFFICIENT, CASH_ACCOUNT_INACTIVE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record a cash transaction
+      tags:
+      - Admin Finance
+  /v1/admin/cash-transactions/{id}:
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashTransactionResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A cash transaction
+      tags:
+      - Admin Finance
+  /v1/admin/cash-transactions/{id}/void:
+    post:
+      consumes:
+      - application/json
+      description: The money moves back with reversal entries.
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CashTransactionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_POSTED, ENTRY_RECONCILED, CASH_ACCOUNT_INSUFFICIENT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Void a cash transaction
+      tags:
+      - Admin Finance
   /v1/admin/categories:
     get:
       parameters:
@@ -4633,6 +5628,292 @@ paths:
       summary: Update category
       tags:
       - Admin Categories
+  /v1/admin/clearing-settlements:
+    get:
+      parameters:
+      - description: Gateway
+        in: query
+        name: provider
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ClearingSettlementListResponse'
+              type: object
+      summary: Payouts, newest first
+      tags:
+      - Admin Finance
+    post:
+      consumes:
+      - application/json
+      description: The chosen items are paid out; their sum less the fee goes into
+        the account.
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ClearingSettlementRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ClearingSettlementResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED, CLEARING_INVALID_AMOUNT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CLEARING_ITEM_TAKEN, CASH_ACCOUNT_INACTIVE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record a payout
+      tags:
+      - Admin Finance
+  /v1/admin/clearing-settlements/{id}:
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ClearingSettlementResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A payout with its items
+      tags:
+      - Admin Finance
+  /v1/admin/clearing-settlements/{id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Its items wait for a payout again.
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ClearingSettlementResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DOCUMENT_NOT_POSTED, ENTRY_RECONCILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a payout
+      tags:
+      - Admin Finance
+  /v1/admin/clearing/outstanding:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/ClearingOutstandingResponse'
+                  type: array
+              type: object
+      summary: Money the gateways still have to pay out
+      tags:
+      - Admin Finance
+  /v1/admin/clearing/pending:
+    get:
+      parameters:
+      - description: Gateway
+        in: query
+        name: provider
+        required: true
+        type: string
+      - description: One channel
+        in: query
+        name: channel_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ClearingPendingResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Payments and refunds waiting for a payout
+      tags:
+      - Admin Finance
+  /v1/admin/expense-categories:
+    get:
+      parameters:
+      - description: Only active categories
+        in: query
+        name: active
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/ExpenseCategoryResponse'
+                  type: array
+              type: object
+      summary: Expense categories
+      tags:
+      - Admin Finance
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ExpenseCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ExpenseCategoryResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EXPENSE_CATEGORY_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add an expense category
+      tags:
+      - Admin Finance
+  /v1/admin/expense-categories/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ExpenseCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ExpenseCategoryResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EXPENSE_CATEGORY_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Rename or switch off an expense category
+      tags:
+      - Admin Finance
   /v1/admin/flash-sales:
     get:
       description: Recent sessions, latest start first, with items and status.
@@ -4991,8 +6272,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Clears the "needs refund" flag once the money went back to the
-        shopper.
+      description: Books the money that went back, from an account or at the gateway
+        (taken off a later payout), and clears the "needs refund" flag.
       parameters:
       - description: Order number
         in: path
@@ -5002,6 +6283,7 @@ paths:
       - description: How it was refunded
         in: body
         name: body
+        required: true
         schema:
           $ref: '#/definitions/RefundDoneRequest'
       produces:
@@ -5016,6 +6298,10 @@ paths:
                 data:
                   $ref: '#/definitions/AdminOrderResponse'
               type: object
+        "400":
+          description: VALIDATION_FAILED, REFUND_EXCEEDS_PAID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "404":
           description: ORDER_NOT_FOUND
           schema:
@@ -5135,6 +6421,66 @@ paths:
       summary: Payables
       tags:
       - Admin Purchasing
+  /v1/admin/payment-channels:
+    get:
+      description: One per gateway method, added the first time a shopper pays with
+        it.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/PaymentChannelResponse'
+                  type: array
+              type: object
+      summary: Payment channels
+      tags:
+      - Admin Finance
+  /v1/admin/payment-channels/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PaymentChannelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PaymentChannelResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Set how a payment channel pays out
+      tags:
+      - Admin Finance
   /v1/admin/products:
     get:
       parameters:

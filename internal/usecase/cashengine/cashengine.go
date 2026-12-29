@@ -9,7 +9,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -32,11 +31,7 @@ type Ref struct {
 }
 
 // Posting is one signed change to one account.
-type Posting struct {
-	AccountID string
-	Type      entity.CashEntryType
-	Amount    decimal.Decimal
-}
+type Posting = entity.CashPosting
 
 type Engine struct {
 	repo repository.CashRepository
@@ -113,7 +108,8 @@ func (e *Engine) post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Post
 }
 
 // Reverse undoes every entry of a document (refType, refID) with opposite
-// reversal entries under ref.
+// reversal entries under ref. Money already ticked in a bank reconciliation
+// stays: untick it there first (RFC 0012 §7).
 func (e *Engine) Reverse(ctx context.Context, tx *gorm.DB, ref Ref, refType, refID string) error {
 	entries, err := e.repo.EntriesByReference(ctx, tx, refType, refID)
 	if err != nil {
@@ -121,6 +117,9 @@ func (e *Engine) Reverse(ctx context.Context, tx *gorm.DB, ref Ref, refType, ref
 	}
 	postings := make([]Posting, len(entries))
 	for i, en := range entries {
+		if en.ReconciliationID != nil {
+			return apperror.New(apperror.EntryReconciled, "the money is ticked in a bank reconciliation")
+		}
 		postings[i] = Posting{AccountID: en.CashAccountID, Type: entity.CashReversal, Amount: en.Amount.Neg()}
 	}
 	_, err = e.post(ctx, tx, ref, postings, true)

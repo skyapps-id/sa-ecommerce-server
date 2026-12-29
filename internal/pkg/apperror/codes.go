@@ -117,6 +117,23 @@ const (
 	PaymentNotFound     = "PAYMENT_NOT_FOUND"
 	// PaymentExceedsDebt: more than the supplier is owed, or than an invoice still owes.
 	PaymentExceedsDebt = "PAYMENT_EXCEEDS_DEBT"
+
+	// Finance (RFC 0012 §3–7).
+	ExpenseCategoryNotFound = "EXPENSE_CATEGORY_NOT_FOUND"
+	ExpenseCategoryTaken    = "EXPENSE_CATEGORY_TAKEN"
+	PaymentChannelNotFound  = "PAYMENT_CHANNEL_NOT_FOUND"
+	// ClearingItemTaken: an item is already in another payout.
+	ClearingItemTaken = "CLEARING_ITEM_TAKEN"
+	// ClearingInvalidAmount: the payout is not above 0, or the fee is more than it.
+	ClearingInvalidAmount = "CLEARING_INVALID_AMOUNT"
+	// RefundExceedsPaid: more than the order received and still holds.
+	RefundExceedsPaid = "REFUND_EXCEEDS_PAID"
+	// ReconciliationDraftExists: an account has one open reconciliation at a time.
+	ReconciliationDraftExists = "RECONCILIATION_DRAFT_EXISTS"
+	ReconciliationUnbalanced  = "RECONCILIATION_UNBALANCED"
+	ReconciliationNotLatest   = "RECONCILIATION_NOT_LATEST"
+	// EntryReconciled: the document's money is ticked in a bank reconciliation.
+	EntryReconciled = "ENTRY_RECONCILED"
 )
 
 var codeMap = map[string]int{
@@ -208,6 +225,17 @@ var codeMap = map[string]int{
 	PurchaseHasPayments:     http.StatusConflict,
 	PaymentNotFound:         http.StatusNotFound,
 	PaymentExceedsDebt:      http.StatusBadRequest,
+
+	ExpenseCategoryNotFound:   http.StatusNotFound,
+	ExpenseCategoryTaken:      http.StatusConflict,
+	PaymentChannelNotFound:    http.StatusNotFound,
+	ClearingItemTaken:         http.StatusConflict,
+	ClearingInvalidAmount:     http.StatusBadRequest,
+	RefundExceedsPaid:         http.StatusBadRequest,
+	ReconciliationDraftExists: http.StatusConflict,
+	ReconciliationUnbalanced:  http.StatusConflict,
+	ReconciliationNotLatest:   http.StatusConflict,
+	EntryReconciled:           http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

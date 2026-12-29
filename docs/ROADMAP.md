@@ -15,7 +15,7 @@ Terakhir diperbarui: 2026-12-29
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
-| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 Stok tahap 1 selesai, pembelian server selesai |
+| MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012 | 🟡 Stok, pembelian, kas & bank selesai; tinggal laporan |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 server selesai, tinggal UI checkout |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & dashboard |
@@ -119,7 +119,8 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 2 server (RFC 0011): akun kas minimal + buku kas (RFC 0012 §1–2), supplier, pembelian + HPP & pratinjau, toggle PKP, hutang & pembayaran, void, retur pembelian
 - [x] Tahap 2 UI: menu Pembelian (pembelian, retur, hutang, supplier), akun kas, toggle PKP, harga beli terakhir di form produk
 - [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
-- [ ] Tahap 3 (RFC 0012): akun kas & bank, transaksi kas & biaya, kanal pembayaran & pencairan, refund, rekonsiliasi
+- [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
+- [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
 - [ ] Tahap 4: laporan nilai persediaan, laba kotor, pembelian, hutang, laba bersih
 
 ## ML — Multi Bahasa (RFC 0005)

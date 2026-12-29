@@ -181,7 +181,12 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 		if err := u.Payments.Update(ctx, tx, p); err != nil {
 			return err
 		}
-		return u.settle(ctx, tx, p)
+		o, err := u.settle(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		// Last: the account's balance row is shared by every order.
+		return u.Money.Received(ctx, tx, o, p)
 	case payment.StatusFailed, payment.StatusExpired:
 		if p.Status != entity.PaymentPending {
 			return nil
@@ -198,11 +203,15 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 
 // settle fills the order a paid attempt belongs to: the reservation becomes a
 // sale. Money that arrives too late, or twice, is flagged for a refund.
-func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) error {
+func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) (*entity.Order, error) {
 	o, err := u.Orders.Lock(ctx, tx, p.OrderID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return o, u.fill(ctx, tx, o, p)
+}
+
+func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) error {
 	switch o.Status {
 	case entity.OrderPendingPayment:
 		if err := u.Stock.Issue(ctx, tx, o); err != nil {

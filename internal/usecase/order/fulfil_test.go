@@ -2,6 +2,7 @@ package order
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,14 +142,17 @@ func TestAdminCancelPaidFlagsRefund(t *testing.T) {
 		t.Fatalf("movement = %+v", last)
 	}
 
-	o, err = f.uc.RefundDone(ctx, no, adminA, "Transfer BCA")
+	o, err = f.uc.RefundDone(ctx, no, adminA, entity.OrderRefundInput{Via: entity.RefundAccount, Note: "Transfer BCA"})
 	if err != nil || o.NeedsRefund {
 		t.Fatalf("refund done: %v %+v", err, o)
 	}
-	if h := lastHistory(f.w); h.Note != "refund done: Transfer BCA" {
+	if h := lastHistory(f.w); h.Note != "refund done: Rp 143.000 (Rekening BCA): Transfer BCA" {
 		t.Fatalf("history = %+v", h)
 	}
-	if _, err := f.uc.RefundDone(ctx, no, adminA, ""); codeOf(err) != apperror.OrderInvalidTransition {
+	if got := strings.Join(f.w.money, ", "); got != "received 143000, refund 143000" {
+		t.Fatalf("cash book = %q", got)
+	}
+	if _, err := f.uc.RefundDone(ctx, no, adminA, entity.OrderRefundInput{}); codeOf(err) != apperror.OrderInvalidTransition {
 		t.Fatalf("refund twice: %v", err)
 	}
 }
