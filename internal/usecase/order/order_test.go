@@ -23,12 +23,12 @@ import (
 
 // world is the in-memory database the fakes share.
 type world struct {
-	cart      *entity.Cart
-	items     []entity.CartItem
-	variants  map[string]*entity.ProductVariant
-	products  map[string]entity.Product
-	orders    map[string]*entity.Order
-	payments  map[string]*entity.Payment
+	cart     *entity.Cart
+	items    []entity.CartItem
+	variants map[string]*entity.ProductVariant
+	products map[string]entity.Product
+	orders   map[string]*entity.Order
+	payments map[string]*entity.Payment
 	// movements logs what the order did to stock: reserve, issue, release, restock.
 	movements []string
 	history   []entity.OrderStatusHistory

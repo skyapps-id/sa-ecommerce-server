@@ -44,7 +44,7 @@ func date(c echo.Context, field string) (*time.Time, error) {
 // @Param search query string false "Product name or SKU"
 // @Param warehouse_id query string false "One warehouse; empty sums all"
 // @Param category_id query string false "Category"
-// @Param level query string false "low (above 0 up to the product's minimum) or out (none available)"
+// @Param level query string false "in (something on hand), low (above 0 up to the product's minimum) or out (none available)" Enums(in,low,out)
 // @Param expiring query bool false "Only items with a batch expiring within expiry_warning_days (or expired)"
 // @Param sort query string false "name (default), available (least first) or value (most first)"
 // @Param page query int false "Page (default 1)"

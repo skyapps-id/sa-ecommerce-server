@@ -466,10 +466,12 @@ const (
 	StockLevelLow StockLevel = "low"
 	// StockLevelOut: nothing available.
 	StockLevelOut StockLevel = "out"
+	// StockLevelIn: something on hand, reserved or not.
+	StockLevelIn StockLevel = "in"
 )
 
 func (l StockLevel) Valid() bool {
-	return l == StockLevelAll || l == StockLevelLow || l == StockLevelOut
+	return l == StockLevelAll || l == StockLevelLow || l == StockLevelOut || l == StockLevelIn
 }
 
 type StockSort string
@@ -530,6 +532,7 @@ func (r StockRow) AvgCost() decimal.Decimal {
 
 type StockCounts struct {
 	All int
+	In  int
 	Low int
 	Out int
 }

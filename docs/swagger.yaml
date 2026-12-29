@@ -2320,6 +2320,9 @@ definitions:
     properties:
       all:
         type: integer
+      in:
+        description: 'In: rows with something on hand.'
+        type: integer
       low:
         type: integer
       out:
@@ -4303,7 +4306,12 @@ paths:
         in: query
         name: category_id
         type: string
-      - description: low (above 0 up to the product's minimum) or out (none available)
+      - description: in (something on hand), low (above 0 up to the product's minimum)
+          or out (none available)
+        enum:
+        - in
+        - low
+        - out
         in: query
         name: level
         type: string

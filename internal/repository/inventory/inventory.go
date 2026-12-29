@@ -99,6 +99,7 @@ type stockRow struct {
 
 type countsRow struct {
 	All   int
+	In    int
 	Low   int
 	Out   int
 	Value decimal.Decimal
@@ -131,6 +132,7 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 	var counts countsRow
 	if err := r.db.WithContext(ctx).Raw(with+`
 SELECT COUNT(*) AS all,
+       COUNT(*) FILTER (WHERE on_hand > 0) AS "in",
        COUNT(*) FILTER (WHERE available > 0 AND available <= min_stock) AS low,
        COUNT(*) FILTER (WHERE available <= 0) AS out,
        COALESCE(sum(value), 0) AS value
@@ -145,6 +147,8 @@ FROM s`, args...).Scan(&counts).Error; err != nil {
 		cond = append(cond, "available > 0 AND available <= min_stock")
 	case entity.StockLevelOut:
 		cond = append(cond, "available <= 0")
+	case entity.StockLevelIn:
+		cond = append(cond, "on_hand > 0")
 	}
 	if f.Expiring {
 		cond = append(cond, "nearest_expiry IS NOT NULL AND nearest_expiry <= (now() AT TIME ZONE 'Asia/Jakarta')::date + ?::int")
@@ -172,7 +176,7 @@ FROM s`, args...).Scan(&counts).Error; err != nil {
 	if err := r.db.WithContext(ctx).Raw(query, qargs...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := &entity.StockList{Counts: entity.StockCounts{All: counts.All, Low: counts.Low, Out: counts.Out},
+	out := &entity.StockList{Counts: entity.StockCounts{All: counts.All, In: counts.In, Low: counts.Low, Out: counts.Out},
 		TotalValue: counts.Value, HasMore: len(rows) > f.Limit}
 	if out.HasMore {
 		rows = rows[:f.Limit]

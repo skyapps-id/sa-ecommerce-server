@@ -2492,8 +2492,13 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "in",
+                            "low",
+                            "out"
+                        ],
                         "type": "string",
-                        "description": "low (above 0 up to the product's minimum) or out (none available)",
+                        "description": "in (something on hand), low (above 0 up to the product's minimum) or out (none available)",
                         "name": "level",
                         "in": "query"
                     },
@@ -9137,6 +9142,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "all": {
+                    "type": "integer"
+                },
+                "in": {
+                    "description": "In: rows with something on hand.",
                     "type": "integer"
                 },
                 "low": {

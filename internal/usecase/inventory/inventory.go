@@ -71,7 +71,7 @@ func paging(page, limit int) (int, int) {
 
 func (u *Usecase) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
 	if !f.Level.Valid() {
-		return nil, invalid("level", "must be low or out")
+		return nil, invalid("level", "must be in, low or out")
 	}
 	if f.Sort == "" {
 		f.Sort = entity.StockSortName

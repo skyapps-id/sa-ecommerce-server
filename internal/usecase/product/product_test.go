@@ -19,9 +19,9 @@ type fakeStore struct {
 	variants   map[string]entity.ProductVariant
 	categories map[string]entity.Category
 	// opening collects what PostOpening received; moved marks products with stock movements.
-	opening []entity.StockLineInput
-	moved   map[string]bool
-	units   map[string][]entity.VariantUnit
+	opening    []entity.StockLineInput
+	moved      map[string]bool
+	units      map[string][]entity.VariantUnit
 	lastFilter entity.ProductFilter
 	lastLimit  int
 }

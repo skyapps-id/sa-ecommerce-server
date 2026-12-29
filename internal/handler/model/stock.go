@@ -86,6 +86,8 @@ type StockRowResponse struct {
 
 type StockCountsResponse struct {
 	All int `json:"all"`
+	// In: rows with something on hand.
+	In  int `json:"in"`
 	Low int `json:"low"`
 	Out int `json:"out"`
 }
