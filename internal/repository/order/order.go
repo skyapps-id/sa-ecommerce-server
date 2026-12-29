@@ -298,6 +298,16 @@ func (r *Repository) AddHistory(ctx context.Context, tx *gorm.DB, h *entity.Orde
 	return nil
 }
 
+// matchCustomerQuery keeps orders whose number or a product name has query in it.
+func matchCustomerQuery(q *gorm.DB, query string) *gorm.DB {
+	if query == "" {
+		return q
+	}
+	like := "%" + escapeLike(query) + "%"
+	return q.Where(`order_no ILIKE ? OR EXISTS (
+	SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND oi.product_name ILIKE ?)`, like, like)
+}
+
 func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) ([]entity.Order, bool, error) {
 	var rows []model.Order
 	db := r.db.WithContext(ctx)
@@ -305,11 +315,7 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 	if statuses, _ := f.Tab.Statuses(); statuses != nil {
 		q = q.Where("status IN ?", statuses)
 	}
-	if f.Query != "" {
-		like := "%" + escapeLike(f.Query) + "%"
-		q = q.Where(`order_no ILIKE ? OR EXISTS (
-	SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND oi.product_name ILIKE ?)`, like, like)
-	}
+	q = matchCustomerQuery(q, f.Query)
 	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
 		Find(&rows).Error; err != nil {
 		return nil, false, err
@@ -330,13 +336,14 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 	return out, hasMore, r.loadCancelRequests(db, ptrs)
 }
 
-func (r *Repository) CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error) {
+func (r *Repository) CountByTab(ctx context.Context, customerID, query string) (map[entity.OrderTab]int, error) {
 	var rows []struct {
 		Status string
 		N      int
 	}
-	if err := r.db.WithContext(ctx).Model(&model.Order{}).Select("status, count(*) AS n").
-		Where("customer_id = ?", customerID).Group("status").Scan(&rows).Error; err != nil {
+	q := r.db.WithContext(ctx).Model(&model.Order{}).Select("status, count(*) AS n").
+		Where("customer_id = ?", customerID)
+	if err := matchCustomerQuery(q, query).Group("status").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := map[entity.OrderTab]int{}

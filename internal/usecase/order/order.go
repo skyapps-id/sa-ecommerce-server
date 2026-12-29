@@ -145,7 +145,7 @@ func (u *Usecase) ListMine(ctx context.Context, f entity.CustomerOrderFilter) ([
 	if err != nil {
 		return nil, false, nil, internal(ctx, "failed to list orders", err)
 	}
-	counts, err := u.Orders.CountByTab(ctx, f.CustomerID)
+	counts, err := u.Orders.CountByTab(ctx, f.CustomerID, f.Query)
 	if err != nil {
 		return nil, false, nil, internal(ctx, "failed to count orders", err)
 	}

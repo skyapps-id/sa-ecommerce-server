@@ -13542,7 +13542,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "counts": {
-                    "description": "Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever the filter.",
+                    "description": "Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever tab is asked for; a search narrows them too.",
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer"

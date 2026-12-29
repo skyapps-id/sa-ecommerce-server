@@ -423,7 +423,7 @@ func ToPaymentOptionsResponse(o payment.Options) PaymentOptionsResponse {
 type OrderListResponse struct {
 	List       []OrderResponse                `json:"list"`
 	Pagination response.HasMorePaginationMeta `json:"pagination"`
-	// Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever the filter.
+	// Counts has every tab (to_pay, to_ship, to_receive, completed, cancelled), whatever tab is asked for; a search narrows them too.
 	Counts map[string]int `json:"counts"`
 }
 

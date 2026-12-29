@@ -41,8 +41,9 @@ type OrderRepository interface {
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error
 	// ListByCustomer is newest first, with items; hasMore tells if a next page exists.
 	ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, err error)
-	// CountByTab counts the customer's orders under every tab of entity.OrderTabs.
-	CountByTab(ctx context.Context, customerID string) (map[entity.OrderTab]int, error)
+	// CountByTab counts the customer's orders under every tab of entity.OrderTabs;
+	// only those matching query when it is not empty, as ListByCustomer does.
+	CountByTab(ctx context.Context, customerID, query string) (map[entity.OrderTab]int, error)
 	// ListAdmin is newest first, with items; hasMore tells if a next page exists.
 	ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (orders []entity.Order, hasMore bool, err error)
 	// CountByStatus counts every order by status, and those that need a refund.

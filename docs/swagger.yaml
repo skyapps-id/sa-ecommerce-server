@@ -2070,7 +2070,7 @@ definitions:
         additionalProperties:
           type: integer
         description: Counts has every tab (to_pay, to_ship, to_receive, completed,
-          cancelled), whatever the filter.
+          cancelled), whatever tab is asked for; a search narrows them too.
         type: object
       list:
         items:
