@@ -11,16 +11,15 @@ import (
 )
 
 type ShippingHandler struct {
-	uc       usecase.ShippingUsecase
-	provider string
+	uc usecase.ShippingUsecase
 }
 
-func NewShippingHandler(uc usecase.ShippingUsecase, provider string) *ShippingHandler {
-	return &ShippingHandler{uc: uc, provider: provider}
+func NewShippingHandler(uc usecase.ShippingUsecase) *ShippingHandler {
+	return &ShippingHandler{uc: uc}
 }
 
 // @Summary Shipping settings
-// @Description Origin, provider couriers offered, the store's own courier and pick-up; also the couriers the provider can quote.
+// @Description Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.
 // @Tags Admin Settings
 // @Produce json
 // @Success 200 {object} response.SuccessResponse{data=model.ShippingSettingsResponse}
@@ -31,7 +30,7 @@ func (h *ShippingHandler) Get(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToShippingSettingsResponse(s, h.provider, h.uc.ProviderCouriers()))
+	return response.OK(c, model.ToShippingSettingsResponse(s, h.uc.ProviderCouriers()))
 }
 
 // @Summary Save shipping settings
@@ -57,5 +56,5 @@ func (h *ShippingHandler) Put(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToShippingSettingsResponse(s, h.provider, h.uc.ProviderCouriers()))
+	return response.OK(c, model.ToShippingSettingsResponse(s, h.uc.ProviderCouriers()))
 }

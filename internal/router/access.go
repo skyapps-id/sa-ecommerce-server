@@ -235,6 +235,16 @@ func adminAccess() map[string]middleware.Access {
 	t.write(put, "/settings/numbering/:doc_type", "settings.update_numbering", entity.PermSettingsManage)
 	t.write(post, "/settings/email/test", "settings.test_email", entity.PermSettingsManage)
 	t.write(post, "/emails/:id/retry", "email.retry", entity.PermSettingsManage)
+
+	// Payment gateways and carriers: whoever holds these can redirect the money.
+	t.read("/settings/providers", entity.PermIntegration)
+	t.write(put, "/settings/providers/:provider", "settings.update_provider", entity.PermIntegration)
+	t.write(del, "/settings/providers/:provider", "settings.disconnect_provider", entity.PermIntegration)
+	t.write(post, "/settings/providers/:provider/test", "settings.test_provider", entity.PermIntegration)
+	t.read("/settings/payment-routes", entity.PermIntegration)
+	t.write(put, "/settings/payment-routes", "settings.update_payment_routes", entity.PermIntegration)
+	t.read("/settings/shipping-routes", entity.PermIntegration)
+	t.write(put, "/settings/shipping-routes", "settings.update_shipping_routes", entity.PermIntegration)
 	return t
 }
 

@@ -58,9 +58,10 @@ type Deps struct {
 	Catalog  usecase.ProductUsecase
 	Accounts usecase.AccountUsecase
 	Shipping usecase.ShippingUsecase
-	Gateway  payment.Gateway
-	// Carrier reports what happened to a parcel (RFC 0004 §6).
-	Carrier shipping.Carrier
+	// Gateways take payments; Carriers quote, collect and report on parcels.
+	// Which ones are in use changes while the server runs (RFC 0022 §5).
+	Gateways payment.Providers
+	Carriers shipping.Providers
 	// Money books payments and refunds (RFC 0012 §5–6).
 	Money usecase.OrderMoney
 	// Loyalty gives points for completed orders (RFC 0015).
@@ -93,9 +94,7 @@ func NewUsecase(d Deps, cfg Config) *Usecase {
 	return &Usecase{Deps: d, cfg: cfg}
 }
 
-func (u *Usecase) PaymentProvider() string { return u.Gateway.Name() }
-
-func (u *Usecase) PaymentOptions() payment.Options { return u.Gateway.Options() }
+func (u *Usecase) PaymentOptions() payment.Options { return u.Gateways.Options() }
 
 // AccessToken is HMAC(secret, order id): nothing to store, and the same token
 // comes back when a lost response is retried.

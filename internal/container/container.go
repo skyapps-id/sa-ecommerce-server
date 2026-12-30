@@ -4,7 +4,6 @@ package container
 import (
 	"crypto/rand"
 	"fmt"
-	"strings"
 
 	"gorm.io/gorm"
 
@@ -13,15 +12,10 @@ import (
 	"sa-ecommerce/server/internal/gateway/mail/mailjet"
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	"sa-ecommerce/server/internal/gateway/mail/smtp"
-	"sa-ecommerce/server/internal/gateway/payment/doku"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
-	"sa-ecommerce/server/internal/gateway/shipping/biteship"
-	"sa-ecommerce/server/internal/gateway/shipping/kiriminaja"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/mail"
-	"sa-ecommerce/server/internal/ports/payment"
-	"sa-ecommerce/server/internal/ports/shipping"
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
@@ -107,6 +101,7 @@ type Container struct {
 	FinanceUsecase     portsusecase.FinanceUsecase
 	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
+	ProviderUsecase    portsusecase.ProviderUsecase
 	StoreUsecase       portsusecase.StoreUsecase
 	OrderUsecase       portsusecase.OrderUsecase
 	ReviewUsecase      portsusecase.ReviewUsecase
@@ -117,8 +112,8 @@ type Container struct {
 	MailUsecase        portsusecase.MailUsecase
 	// MailSandbox is set only when emails are kept instead of sent.
 	MailSandbox *mailsandbox.Mailbox
-	// PaymentSandbox is set only when the sandbox gateway is in use: its
-	// payment page signs callbacks with it.
+	// PaymentSandbox is set only in development: its payment page signs
+	// callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
 	// ShippingSandbox likewise, for the courier simulator.
 	ShippingSandbox *shippingsandbox.Carrier
@@ -127,7 +122,7 @@ type Container struct {
 }
 
 // New wires everything; it fails on an unknown provider name, and outside
-// local development (COOKIE_SECURE=true) on sandbox providers or a missing
+// local development (COOKIE_SECURE=true) on the mail sandbox or a missing
 // order token secret.
 func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	tm := usecase.NewTransactionManager(db)
@@ -162,11 +157,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Settings: settingsRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, TM: tm,
 	})
 
-	gateway, sandboxGW, err := paymentGateway(cfg)
-	if err != nil {
-		return nil, err
-	}
-	carrier, sandboxCarrier, err := shippingCarrier(cfg)
+	providerUC, sandboxGW, sandboxCarrier, err := providers(cfg, settingsRepo)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +176,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
 		repobankaccount.NewRepository(db), tm)
-	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
+	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, providerUC.Carriers())
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
 	promotionUC := usecasepromotion.NewUsecase(repopromotion.NewRepository(db), loyaltyUC, tm)
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
@@ -203,8 +194,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Catalog:    productUC,
 		Accounts:   accountUC,
 		Shipping:   shippingUC,
-		Gateway:    gateway,
-		Carrier:    carrier,
+		Gateways:   providerUC.Payments(),
+		Carriers:   providerUC.Carriers(),
 		Money:      financeUC,
 		Loyalty:    loyaltyUC,
 		Numbers:    orderNumbers,
@@ -236,6 +227,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		FinanceUsecase:     financeUC,
 		LedgerUsecase:      ledgerUC,
 		ShippingUsecase:    shippingUC,
+		ProviderUsecase:    providerUC,
 		StoreUsecase:       storeUC,
 		OrderUsecase:       orderUC,
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
@@ -252,56 +244,6 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		ShippingSandbox: sandboxCarrier,
 		OrderEvents:     events,
 	}, nil
-}
-
-func paymentGateway(cfg *config.Config) (payment.Gateway, *paymentsandbox.Gateway, error) {
-	switch cfg.Payment.Provider {
-	case "sandbox":
-		if cfg.CookieSecure {
-			return nil, nil, fmt.Errorf("PAYMENT_PROVIDER=sandbox is for development only")
-		}
-		g := paymentsandbox.New(cfg.Payment.SandboxSecret, cfg.PublicURL)
-		return g, g, nil
-	case "doku":
-		d := cfg.Payment.DOKU
-		g, err := doku.New(doku.Config{ClientID: d.ClientID, SecretKey: d.SecretKey, Production: d.Production,
-			Methods: d.Methods, NotifyURL: strings.TrimRight(cfg.PublicURL, "/") + "/v1/webhooks/payments/doku"})
-		if err != nil {
-			return nil, nil, err
-		}
-		return g, nil, nil
-	}
-	return nil, nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", cfg.Payment.Provider)
-}
-
-func shippingCarrier(cfg *config.Config) (shipping.Carrier, *shippingsandbox.Carrier, error) {
-	switch cfg.Shipping.Provider {
-	case "sandbox":
-		if cfg.CookieSecure {
-			return nil, nil, fmt.Errorf("SHIPPING_PROVIDER=sandbox is for development only")
-		}
-		c := shippingsandbox.New(cfg.Shipping.SandboxSecret, cfg.PublicURL)
-		return c, c, nil
-	case "biteship":
-		b := cfg.Shipping.Biteship
-		if b.Collection != "pickup" && b.Collection != "drop_off" {
-			return nil, nil, fmt.Errorf("BITESHIP_COLLECTION must be pickup or drop_off")
-		}
-		c, err := biteship.New(biteship.Config{APIKey: b.APIKey, WebhookSecret: b.WebhookSecret,
-			WebhookHeader: b.WebhookHeader, DropOff: b.Collection == "drop_off"})
-		if err != nil {
-			return nil, nil, err
-		}
-		return c, nil, nil
-	case "kiriminaja":
-		k := cfg.Shipping.KiriminAja
-		c, err := kiriminaja.New(kiriminaja.Config{APIKey: k.APIKey, Production: k.Production, Payment: k.Payment, PIN: k.PIN})
-		if err != nil {
-			return nil, nil, err
-		}
-		return c, nil, nil
-	}
-	return nil, nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
 }
 
 func mailSender(cfg *config.Config) (mail.Sender, *mailsandbox.Mailbox, error) {

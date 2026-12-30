@@ -61,19 +61,23 @@ func (c *checkTimes) due(list []entity.Payment, now time.Time, limit int) []enti
 }
 
 func (u *Usecase) CheckPayments(ctx context.Context) (int, error) {
-	asker, ok := u.Gateway.(payment.StatusChecker)
-	if !ok {
-		return 0, nil
-	}
 	now := clock.Now()
-	list, err := u.Payments.Unsettled(ctx, u.Gateway.Name(), now.Add(-payCheckFor), now.Add(-payCheckFrom),
-		now.Add(-payCheckAfterExpiry), payCheckBatch)
-	if err != nil {
-		return 0, internal(ctx, "failed to list open payments", err)
+	askers, list := map[string]payment.StatusChecker{}, []entity.Payment{}
+	for _, g := range u.Gateways.All() {
+		asker, ok := g.(payment.StatusChecker)
+		if !ok {
+			continue
+		}
+		open, err := u.Payments.Unsettled(ctx, g.Name(), now.Add(-payCheckFor), now.Add(-payCheckFrom),
+			now.Add(-payCheckAfterExpiry), payCheckBatch)
+		if err != nil {
+			return 0, internal(ctx, "failed to list open payments", err)
+		}
+		askers[g.Name()], list = asker, append(list, open...)
 	}
 	due := u.checks.due(list, now, payCheckPerRound)
 	for _, p := range due {
-		ev, err := asker.CheckStatus(ctx, p.InvoiceNo)
+		ev, err := askers[p.Provider].CheckStatus(ctx, p.InvoiceNo)
 		if errors.Is(err, payment.ErrUnknownInvoice) {
 			continue // The shopper has not chosen a channel on the gateway's page.
 		}
@@ -84,23 +88,23 @@ func (u *Usecase) CheckPayments(ctx context.Context) (int, error) {
 		if ev.Status == payment.StatusPending || ev.Status == payment.StatusExpired && p.Status == entity.PaymentExpired {
 			continue
 		}
-		u.applyAnswer(ctx, ev)
+		u.applyAnswer(ctx, p.Provider, ev)
 	}
 	return len(due), nil
 }
 
 // applyAnswer keeps the answer beside the callbacks, then applies it like one.
-func (u *Usecase) applyAnswer(ctx context.Context, ev *payment.Event) {
+func (u *Usecase) applyAnswer(ctx context.Context, provider string, ev *payment.Event) {
 	raw, _ := json.Marshal(map[string]string{"source": "status_check", "invoice_no": ev.InvoiceNo, "status": ev.Status,
 		"amount": ev.Amount.String(), "method": ev.Method})
 	// It came over our own connection to the gateway: as good as signed.
-	note := &entity.PaymentNotification{Provider: u.Gateway.Name(), InvoiceNo: ev.InvoiceNo, Payload: raw, SignatureValid: true}
+	note := &entity.PaymentNotification{Provider: provider, InvoiceNo: ev.InvoiceNo, Payload: raw, SignatureValid: true}
 	if err := u.Payments.RecordNotification(ctx, note); err != nil {
 		logger.ErrorCtx(ctx, "failed to record payment answer", "error", err)
 		return
 	}
 	msg := ""
-	if err := u.inTx(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, ev) }); err != nil {
+	if err := u.inTx(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, provider, ev) }); err != nil {
 		msg = err.Error()
 		logger.ErrorCtx(ctx, "failed to apply payment answer", "invoice", ev.InvoiceNo, "error", err)
 	}

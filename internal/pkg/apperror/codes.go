@@ -101,7 +101,11 @@ const (
 	// CourierBooked: a courier is on its way for the order: cancel it first.
 	CourierBooked = "COURIER_BOOKED"
 	// CourierNotBookable: this courier cannot be called from here.
-	CourierNotBookable    = "COURIER_NOT_BOOKABLE"
+	CourierNotBookable = "COURIER_NOT_BOOKABLE"
+	// SettingsSecretMissing: the server cannot encrypt keys yet.
+	SettingsSecretMissing = "SETTINGS_SECRET_MISSING"
+	// ProviderInUse: payments or parcels still go to this provider.
+	ProviderInUse         = "PROVIDER_IN_USE"
 	PaymentAmountMismatch = "PAYMENT_AMOUNT_MISMATCH"
 
 	// Flash sales (RFC 0009)
@@ -289,6 +293,8 @@ var codeMap = map[string]int{
 	CourierRefused:           http.StatusConflict,
 	CourierBooked:            http.StatusConflict,
 	CourierNotBookable:       http.StatusConflict,
+	SettingsSecretMissing:    http.StatusConflict,
+	ProviderInUse:            http.StatusConflict,
 	PaymentAmountMismatch:    http.StatusBadRequest,
 
 	FlashSaleNotFound:      http.StatusNotFound,

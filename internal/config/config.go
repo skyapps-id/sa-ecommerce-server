@@ -34,8 +34,12 @@ type Config struct {
 	PublicURL string
 	FrontURL  string
 
-	// Payment and shipping providers are adapters picked by name; "sandbox"
-	// is built in for development and tests.
+	// SettingsSecret encrypts the provider keys saved from the dashboard
+	// (RFC 0022 §5); keep it stable, or they must be filled in again.
+	SettingsSecret string
+
+	// Payment and shipping providers named here are used until the dashboard
+	// saves its own; "sandbox" is built in for development and tests.
 	Payment struct {
 		Provider      string
 		SandboxSecret string
@@ -119,6 +123,7 @@ func Load() *Config {
 
 	cfg.PublicURL = getEnv("PUBLIC_API_URL", "http://localhost:8080")
 	cfg.FrontURL = getEnv("FRONT_URL", "http://localhost:5173")
+	cfg.SettingsSecret = getEnv("SETTINGS_SECRET", "")
 	cfg.Payment.Provider = getEnv("PAYMENT_PROVIDER", "sandbox")
 	cfg.Payment.SandboxSecret = getEnv("PAYMENT_SANDBOX_SECRET", "")
 	cfg.Payment.DOKU.ClientID = getEnv("DOKU_CLIENT_ID", "")

@@ -73,13 +73,13 @@ type Carrier struct {
 
 func New(cfg Config) (*Carrier, error) {
 	if cfg.APIKey == "" {
-		return nil, fmt.Errorf("kiriminaja needs KIRIMINAJA_API_KEY")
+		return nil, fmt.Errorf("kiriminaja needs an API key")
 	}
 	if cfg.Payment == "" {
 		cfg.Payment = PayCredit
 	}
 	if cfg.Payment != PayCredit && cfg.Payment != PayCash {
-		return nil, fmt.Errorf("KIRIMINAJA_PAYMENT must be %s or %s", PayCredit, PayCash)
+		return nil, fmt.Errorf("the KiriminAja payment must be %s or %s", PayCredit, PayCash)
 	}
 	c := &Carrier{key: cfg.APIKey, payment: cfg.Payment, pin: cfg.PIN, url: sandboxURL, http: httpjson.NewClient(20 * time.Second)}
 	if cfg.Production {
@@ -122,6 +122,7 @@ type quote struct {
 	ForceInsurance bool   `json:"force_insurance"`
 	Insurance      num    `json:"insurance"`
 	Drop           bool   `json:"drop"`
+	Group          string `json:"group"`
 }
 
 func (q quote) insurance() decimal.Decimal {
@@ -129,6 +130,18 @@ func (q quote) insurance() decimal.Decimal {
 		return q.Insurance.Decimal
 	}
 	return decimal.Zero
+}
+
+func (q quote) group() string {
+	switch q.Group {
+	case "same_day":
+		return entity.ServiceSameDay
+	case "one_day", "next_day":
+		return entity.ServiceNextDay
+	case "cargo", "trucking":
+		return entity.ServiceCargo
+	}
+	return entity.ServiceRegular // regular, economy
 }
 
 func (q quote) price() decimal.Decimal { return q.Cost.Add(q.insurance()) }
@@ -170,7 +183,7 @@ func (c *Carrier) Rates(ctx context.Context, req shipping.RateRequest) ([]entity
 			continue
 		}
 		out = append(out, entity.ShippingRate{CourierCode: q.Service, CourierName: name, ServiceCode: q.ServiceType,
-			ServiceName: q.ServiceName, Price: q.price().Ceil(), Etd: strings.ReplaceAll(q.Etd, " ", "")})
+			ServiceName: q.ServiceName, Price: q.price().Ceil(), Etd: strings.ReplaceAll(q.Etd, " ", ""), Group: q.group()})
 	}
 	return out, nil
 }
@@ -443,6 +456,13 @@ type refused struct {
 	status int
 	text   string
 }
+
+// Ping asks for the courier list, which only a valid key gets.
+func (c *Carrier) Ping(ctx context.Context) error {
+	return c.call(ctx, http.MethodPost, "/api/mitra/couriers", map[string]any{}, nil)
+}
+
+func (r *refused) KeysRefused() string { return r.text }
 
 func (r *refused) Error() string { return fmt.Sprintf("kiriminaja %d: %s", r.status, r.text) }
 

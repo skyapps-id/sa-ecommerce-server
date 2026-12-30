@@ -9629,6 +9629,318 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/settings/payment-routes": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Who takes each kind of payment",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PaymentRoutesResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Applies at once. Payments already started stay with their provider.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Choose who takes each kind of payment, and the methods on offer",
+                "parameters": [
+                    {
+                        "description": "Routes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PaymentRoutesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PaymentRoutesResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/providers": {
+            "get": {
+                "description": "What each needs, whether it is connected and what goes to it. Secrets are never returned, only a hint of them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Payment and shipping providers",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProviderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/providers/{provider}": {
+            "put": {
+                "description": "Applies at once. A secret left out is kept, unless a field that rebinds changes. Errors are keyed like secrets.api_key.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Connect a provider or change its keys",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProviderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "SETTINGS_SECRET_MISSING",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Forgets its keys. Refused while a payment kind or service group goes to it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Disconnect a provider",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProviderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "PROVIDER_IN_USE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/providers/{provider}/test": {
+            "post": {
+                "description": "Asks the provider with the fields sent, on top of the saved ones. Saves nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Test a provider's keys",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ProviderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProviderTestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/reviews": {
             "get": {
                 "produces": [
@@ -9798,7 +10110,7 @@ const docTemplate = `{
         },
         "/v1/admin/settings/shipping": {
             "get": {
-                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers the provider can quote.",
+                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.",
                 "produces": [
                     "application/json"
                 ],
@@ -9883,6 +10195,93 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/shipping-routes": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Who carries each group of services",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingRoutes"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Applies at once. Orders already placed stay with the provider that quoted them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Choose who carries each group of services",
+                "parameters": [
+                    {
+                        "description": "Routes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ShippingRoutes"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingRoutes"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -17913,6 +18312,11 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "provider": {
+                    "description": "Provider and Code together, \"provider:code\", are what enabled_couriers holds.",
+                    "type": "string",
+                    "example": "biteship"
                 }
             }
         },
@@ -20357,6 +20761,32 @@ const docTemplate = `{
                 }
             }
         },
+        "PaymentMethodChoiceResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "VIRTUAL_ACCOUNT_BCA"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "qris",
+                        "va",
+                        "ewallet",
+                        "card",
+                        "store"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "doku"
+                }
+            }
+        },
         "PaymentMethodResponse": {
             "type": "object",
             "properties": {
@@ -20433,6 +20863,57 @@ const docTemplate = `{
                         "failed",
                         "expired"
                     ]
+                }
+            }
+        },
+        "PaymentRoutesRequest": {
+            "type": "object",
+            "properties": {
+                "hosted": {
+                    "description": "Hosted names the provider whose own page asks how to pay; routes and methods are then unused.",
+                    "type": "string"
+                },
+                "methods": {
+                    "description": "Methods on offer, \"provider:code\".",
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "routes": {
+                    "description": "Routes maps a payment kind to a provider; one left out is off.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "PaymentRoutesResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available are all methods of every provider.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PaymentMethodChoiceResponse"
+                    }
+                },
+                "hosted": {
+                    "type": "string"
+                },
+                "methods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "routes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -21617,6 +22098,160 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "maxLength": 100
+                }
+            }
+        },
+        "ProviderFieldResponse": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "example": "api_key"
+                },
+                "options": {
+                    "description": "Options are the values allowed; empty for free text.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "rebinds": {
+                    "description": "Rebinds: another value belongs to another account, so the secrets must be sent again.",
+                    "type": "boolean"
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "secret": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "ProviderListResponse": {
+            "type": "object",
+            "properties": {
+                "can_store_keys": {
+                    "description": "CanStoreKeys is false while SETTINGS_SECRET is missing on the server.",
+                    "type": "boolean"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ProviderResponse"
+                    }
+                }
+            }
+        },
+        "ProviderRequest": {
+            "type": "object",
+            "properties": {
+                "secrets": {
+                    "description": "Secrets: one left out keeps what is saved, an empty one removes it.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "ProviderResponse": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "description": "Configured: everything needed is filled in.",
+                    "type": "boolean"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ProviderFieldResponse"
+                    }
+                },
+                "groups": {
+                    "description": "Groups are the payment kinds or service groups it can be chosen for; UsedFor those that go to it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hosted": {
+                    "description": "Hosted: its own page can ask how to pay.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "doku"
+                },
+                "keys_updated_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "payment",
+                        "shipping"
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "DOKU"
+                },
+                "sandbox": {
+                    "description": "Sandbox is built in, for development.",
+                    "type": "boolean"
+                },
+                "secrets": {
+                    "description": "Secrets are hints of the ones that are set, never the secrets.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "description": "Source of the keys: the server's environment, the dashboard, or empty.",
+                    "type": "string",
+                    "enum": [
+                        "env",
+                        "dashboard",
+                        ""
+                    ]
+                },
+                "unreadable": {
+                    "description": "Unreadable: the saved keys were encrypted with another SETTINGS_SECRET and must be filled in again.",
+                    "type": "boolean"
+                },
+                "used_for": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "webhook_url": {
+                    "type": "string"
+                }
+            }
+        },
+        "ProviderTestResponse": {
+            "type": "object",
+            "properties": {
+                "ok": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "description": "Reason is the provider's own text when it refused the keys; empty when it could not be reached.",
+                    "type": "string"
                 }
             }
         },
@@ -23829,13 +24464,25 @@ const docTemplate = `{
                 }
             }
         },
+        "ShippingRoutes": {
+            "type": "object",
+            "properties": {
+                "routes": {
+                    "description": "Routes maps a service group (instant, same_day, next_day, regular, cargo) to a provider; one left out is off.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "ShippingSettingsRequest": {
             "type": "object",
             "properties": {
                 "enabled_couriers": {
-                    "description": "EnabledCouriers are provider courier codes to offer; empty offers all.",
+                    "description": "EnabledCouriers are \"provider:code\" to offer; a provider with none offers all of its couriers.",
                     "type": "array",
-                    "maxItems": 50,
+                    "maxItems": 200,
                     "items": {
                         "type": "string"
                     }
@@ -23855,6 +24502,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "couriers": {
+                    "description": "Couriers are those of the providers in use.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/CourierResponse"
@@ -23871,11 +24519,6 @@ const docTemplate = `{
                 },
                 "pickup": {
                     "$ref": "#/definitions/StorePickupResponse"
-                },
-                "provider": {
-                    "description": "Provider is the courier rate adapter in use; Couriers what it can quote.",
-                    "type": "string",
-                    "example": "sandbox"
                 },
                 "store_courier": {
                     "$ref": "#/definitions/StoreCourierResponse"

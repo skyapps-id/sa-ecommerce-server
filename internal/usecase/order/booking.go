@@ -35,26 +35,42 @@ const (
 )
 
 func (u *Usecase) CourierBookable(o *entity.Order) bool {
-	_, ok := u.Carrier.(shipping.Booker)
-	return ok && o.Bookable() && u.carrierKnows(o.CourierCode)
+	_, booker := u.carrierOf(o)
+	return booker != nil && o.Bookable()
 }
 
-// carrierKnows is false for a courier of a provider used before.
-func (u *Usecase) carrierKnows(code string) bool {
-	return slices.ContainsFunc(u.Carrier.Couriers(), func(c entity.Courier) bool { return c.Code == code })
+// carrierOf is the carrier that brings the order: the one its price came
+// from. An order older than that record goes to a carrier that has its
+// courier. Both are nil when there is none, or it is not connected any more.
+func (u *Usecase) carrierOf(o *entity.Order) (shipping.Carrier, shipping.Booker) {
+	list := u.Carriers.All()
+	if o.ShippingProvider != "" {
+		c, ok := u.Carriers.Named(o.ShippingProvider)
+		if !ok {
+			return nil, nil
+		}
+		list = []shipping.Carrier{c}
+	}
+	for _, c := range list {
+		if slices.ContainsFunc(c.Couriers(), func(k entity.Courier) bool { return k.Code == o.CourierCode }) {
+			b, _ := c.(shipping.Booker)
+			return c, b
+		}
+	}
+	return nil, nil
 }
 
 func (u *Usecase) BookCourier(ctx context.Context, orderNo, adminID string) (*entity.Order, error) {
-	booker, ok := u.Carrier.(shipping.Booker)
-	if !ok {
-		return nil, errNotBookable("the shipping provider takes no bookings")
-	}
 	o, err := u.AdminGet(ctx, orderNo)
 	if err != nil {
 		return nil, err
 	}
-	if !u.carrierKnows(o.CourierCode) && !o.IsPickup() && o.CourierCode != entity.CourierStore {
-		return nil, errNotBookable("this courier is not known to the shipping provider in use; ship it by hand")
+	carrier, booker := u.carrierOf(o)
+	if booker == nil {
+		if o.IsPickup() || o.CourierCode == entity.CourierStore {
+			return nil, apperror.New(apperror.OrderInvalidTransition, "this order is not brought by a provider's courier")
+		}
+		return nil, errNotBookable("the shipping provider of this courier is not connected; ship it by hand")
 	}
 	s, err := u.Shipping.Settings(ctx)
 	if err != nil {
@@ -78,7 +94,7 @@ func (u *Usecase) BookCourier(ctx context.Context, orderNo, adminID string) (*en
 		}
 		if cur.Booking.Waiting() {
 			b = cur.Booking
-			if b.Provider != u.Carrier.Name() {
+			if b.Provider != carrier.Name() {
 				return errNotBookable("this order was booked with another shipping provider")
 			}
 			if clock.Now().Sub(b.UpdatedAt) < bookAgainAfter {
@@ -90,7 +106,7 @@ func (u *Usecase) BookCourier(ctx context.Context, orderNo, adminID string) (*en
 		if err != nil {
 			return err
 		}
-		b = &entity.ShipmentBooking{OrderID: cur.ID, Provider: u.Carrier.Name(), Status: entity.BookingRequested,
+		b = &entity.ShipmentBooking{OrderID: cur.ID, Provider: carrier.Name(), Status: entity.BookingRequested,
 			Reference: bookingReference(cur.OrderNo, n+1), CreatedBy: &adminID}
 		return u.Bookings.Create(ctx, tx, b)
 	})
@@ -245,7 +261,7 @@ func (u *Usecase) RefreshCourier(ctx context.Context, orderNo string) (*entity.O
 	return u.AdminGet(ctx, o.OrderNo)
 }
 
-// booked loads an order whose latest booking is with the provider in use.
+// booked loads an order and the carrier that has its latest booking.
 func (u *Usecase) booked(ctx context.Context, orderNo string) (*entity.Order, shipping.Booker, error) {
 	o, err := u.AdminGet(ctx, orderNo)
 	if err != nil {
@@ -254,9 +270,10 @@ func (u *Usecase) booked(ctx context.Context, orderNo string) (*entity.Order, sh
 	if o.Booking == nil {
 		return nil, nil, apperror.New(apperror.OrderInvalidTransition, "no courier was booked for this order")
 	}
-	booker, ok := u.Carrier.(shipping.Booker)
-	if !ok || o.Booking.Provider != u.Carrier.Name() {
-		return nil, nil, errNotBookable("this order was booked with another shipping provider")
+	c, _ := u.Carriers.Named(o.Booking.Provider)
+	booker, ok := c.(shipping.Booker)
+	if !ok {
+		return nil, nil, errNotBookable("the shipping provider of this booking is not connected any more")
 	}
 	return o, booker, nil
 }
@@ -293,20 +310,24 @@ const (
 )
 
 func (u *Usecase) CheckCouriers(ctx context.Context) (int, error) {
-	booker, ok := u.Carrier.(shipping.Booker)
-	if !ok {
-		return 0, nil
+	asked := 0
+	for _, c := range u.Carriers.All() {
+		booker, ok := c.(shipping.Booker)
+		if !ok {
+			continue
+		}
+		now := clock.Now()
+		list, err := u.Bookings.ClaimOpen(ctx, c.Name(), now.Add(-courierCheckEvery), now.Add(-courierCheckFor), courierCheckBatch)
+		if err != nil {
+			return asked, internal(ctx, "failed to list open bookings", err)
+		}
+		for i := range list {
+			// Logged where it fails; the next round tries again.
+			_ = u.askCourier(ctx, booker, &list[i])
+		}
+		asked += len(list)
 	}
-	now := clock.Now()
-	list, err := u.Bookings.ClaimOpen(ctx, u.Carrier.Name(), now.Add(-courierCheckEvery), now.Add(-courierCheckFor), courierCheckBatch)
-	if err != nil {
-		return 0, internal(ctx, "failed to list open bookings", err)
-	}
-	for i := range list {
-		// Logged where it fails; the next round tries again.
-		_ = u.askCourier(ctx, booker, &list[i])
-	}
-	return len(list), nil
+	return asked, nil
 }
 
 // bookingEvents applies what the provider said about a booked parcel, in

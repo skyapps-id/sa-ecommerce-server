@@ -63,7 +63,7 @@ type Carrier struct {
 
 func New(cfg Config) (*Carrier, error) {
 	if cfg.APIKey == "" || cfg.WebhookSecret == "" {
-		return nil, fmt.Errorf("biteship needs BITESHIP_API_KEY and BITESHIP_WEBHOOK_SECRET")
+		return nil, fmt.Errorf("biteship needs an API key and a webhook secret")
 	}
 	c := &Carrier{key: cfg.APIKey, secret: cfg.WebhookSecret, header: cfg.WebhookHeader, collection: "pickup",
 		url: baseURL, http: httpjson.NewClient(20 * time.Second)}
@@ -121,6 +121,8 @@ func (c *Carrier) Rates(ctx context.Context, req shipping.RateRequest) ([]entity
 			Range       string          `json:"shipment_duration_range"`
 			Unit        string          `json:"shipment_duration_unit"`
 			Collection  []string        `json:"available_collection_method"`
+			ServiceType string          `json:"service_type"`
+			ShipType    string          `json:"shipping_type"`
 		} `json:"pricing"`
 	}
 	if err := c.call(ctx, http.MethodPost, "/v1/rates/couriers", body, &a); err != nil {
@@ -137,9 +139,39 @@ func (c *Carrier) Rates(ctx context.Context, req shipping.RateRequest) ([]entity
 			etd += " jam"
 		}
 		out = append(out, entity.ShippingRate{CourierCode: p.Courier, CourierName: p.CourierName,
-			ServiceCode: p.Service, ServiceName: p.ServiceName, Price: p.Price.Ceil(), Etd: etd})
+			ServiceCode: p.Service, ServiceName: p.ServiceName, Price: p.Price.Ceil(), Etd: etd,
+			Group: groupOf(p.Courier, p.Service, p.ServiceType, p.ShipType)})
 	}
 	return out, nil
+}
+
+// cargoServices are heavy-goods services Biteship files under "standard".
+var cargoServices = map[string]bool{"jne/jtr": true, "lion/big_pack": true, "sicepat/gokil": true, "idexpress/idtruck": true,
+	"rpx/hwp": true, "rpx/ecp": true, "sap/cargo": true, "pos/jumbo_ekonomi": true, "paxel/paxel_big": true}
+
+// groupOf sorts a service. Biteship calls instant deliveries "same_day" too,
+// so those are told apart by courier and service.
+func groupOf(courier, service, serviceType, shippingType string) string {
+	switch {
+	case courier == "jntcargo" || courier == "sentralcargo" || courier == "deliveree" ||
+		courier == "lalamove" && service != "motorcycle" && service != "mpv" || cargoServices[courier+"/"+service]:
+		return entity.ServiceCargo
+	case strings.HasPrefix(service, "instant") || courier == "lalamove" || courier == "borzo":
+		return entity.ServiceInstant
+	case serviceType == "same_day":
+		return entity.ServiceSameDay
+	case serviceType == "overnight" || serviceType == "next_day":
+		return entity.ServiceNextDay
+	case shippingType == "freight":
+		return entity.ServiceCargo
+	}
+	return entity.ServiceRegular
+}
+
+// Ping asks for the courier list, which only a valid key gets.
+func (c *Carrier) Ping(ctx context.Context) error {
+	var a struct{}
+	return c.call(ctx, http.MethodGet, "/v1/couriers", nil, &a)
 }
 
 // place writes one end of a quote: regular couriers go by postal code, instant
@@ -329,6 +361,14 @@ type problem struct {
 
 func (p *problem) Error() string {
 	return fmt.Sprintf("biteship %d (%d): %s", p.Status, p.Code, p.Reason)
+}
+
+// KeysRefused is Biteship's reason; empty when it may be an outage.
+func (p *problem) KeysRefused() string {
+	if p.Status >= 500 {
+		return ""
+	}
+	return p.Reason
 }
 
 // refusal keeps "no" apart from "do not know": a refused request made nothing,

@@ -416,9 +416,9 @@ func (f fakePayments) Create(_ context.Context, _ *gorm.DB, p *entity.Payment) e
 	f.w.payments[p.InvoiceNo] = &cp
 	return nil
 }
-func (f fakePayments) FindByInvoice(_ context.Context, _ *gorm.DB, _, invoice string) (*entity.Payment, error) {
+func (f fakePayments) FindByInvoice(_ context.Context, _ *gorm.DB, provider, invoice string) (*entity.Payment, error) {
 	p, ok := f.w.payments[invoice]
-	if !ok {
+	if !ok || p.Provider != "" && p.Provider != provider {
 		return nil, gorm.ErrRecordNotFound
 	}
 	cp := *p
@@ -446,10 +446,10 @@ func (f fakePayments) Update(_ context.Context, _ *gorm.DB, p *entity.Payment) e
 	f.w.payments[p.InvoiceNo] = &cp
 	return nil
 }
-func (f fakePayments) Unsettled(_ context.Context, _ string, after, before, expired time.Time, _ int) ([]entity.Payment, error) {
+func (f fakePayments) Unsettled(_ context.Context, provider string, after, before, expired time.Time, _ int) ([]entity.Payment, error) {
 	out := []entity.Payment{}
 	for _, p := range f.w.payments {
-		if (p.Status == entity.PaymentPending || p.Status == entity.PaymentExpired) &&
+		if p.Provider == provider && (p.Status == entity.PaymentPending || p.Status == entity.PaymentExpired) &&
 			p.CreatedAt.After(after) && p.CreatedAt.Before(before) && p.ExpiresAt.After(expired) {
 			out = append(out, *p)
 		}
@@ -520,7 +520,7 @@ func (fakeShipping) Options(_ context.Context, dest *shipping.Location, _ int, _
 	out := []entity.ShippingRate{}
 	if dest != nil {
 		out = append(out, entity.ShippingRate{CourierCode: "kilat", CourierName: "Kilat", ServiceCode: "REG",
-			ServiceName: "Reguler", Price: rp(18000), Etd: "2-3"})
+			ServiceName: "Reguler", Price: rp(18000), Etd: "2-3", Provider: "sandbox", Group: entity.ServiceRegular})
 	}
 	return append(out, entity.ShippingRate{CourierCode: entity.CourierPickup, CourierName: "Ambil di toko",
 		ServiceCode: "PICKUP", Price: decimal.Zero}), nil
@@ -626,7 +626,7 @@ func newFixture(t *testing.T) *fixture {
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},
-		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
+		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateways: payment.Only(f.gw), Carriers: shipping.Only(f.courier), TM: fakeTM{},
 		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w}, Mail: fakeMail{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
@@ -741,10 +741,10 @@ func TestPaymentCodes(t *testing.T) {
 
 	// The simulator takes a number as printed, in groups of four.
 	grouped := va.Code[:4] + " " + va.Code[4:]
-	if _, p, err := f.uc.FindPaymentByCode(context.Background(), grouped); err != nil || p.InvoiceNo != va.InvoiceNo {
+	if _, p, err := f.uc.FindPaymentByCode(context.Background(), "sandbox", grouped); err != nil || p.InvoiceNo != va.InvoiceNo {
 		t.Fatalf("by code = %+v, %v", p, err)
 	}
-	if _, _, err := f.uc.FindPaymentByCode(context.Background(), "9901"); codeOf(err) != apperror.OrderNotFound {
+	if _, _, err := f.uc.FindPaymentByCode(context.Background(), "sandbox", "9901"); codeOf(err) != apperror.OrderNotFound {
 		t.Fatalf("unknown code: %v", err)
 	}
 
@@ -996,7 +996,7 @@ func TestPlaceTriesAnotherNumber(t *testing.T) {
 		t.Fatalf("placed %+v %v after %v", placed, err, numbers.days)
 	}
 	// "-P" inside the order number does not confuse the payment page.
-	o, _, err := f.uc.FindPayment(context.Background(), "A-P2-P1")
+	o, _, err := f.uc.FindPayment(context.Background(), "sandbox", "A-P2-P1")
 	if err != nil || o.OrderNo != "A-P2" {
 		t.Fatalf("payment of %v %v", o, err)
 	}

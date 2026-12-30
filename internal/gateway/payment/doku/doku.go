@@ -8,9 +8,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -67,16 +69,12 @@ type Config struct {
 	ClientID   string
 	SecretKey  string
 	Production bool
-	// Methods are offered in the store, in this order; empty leaves the choice
-	// to DOKU's page, which shows every channel the account has.
-	Methods []string
 	// NotifyURL is what the DOKU dashboard calls: its path is part of the signature.
 	NotifyURL string
 }
 
 type Gateway struct {
 	clientID, secret string
-	methods          []payment.Method
 	notifyPath       string
 	url              string
 	http             *http.Client
@@ -84,7 +82,7 @@ type Gateway struct {
 
 func New(cfg Config) (*Gateway, error) {
 	if cfg.ClientID == "" || cfg.SecretKey == "" {
-		return nil, fmt.Errorf("doku needs DOKU_CLIENT_ID and DOKU_SECRET_KEY")
+		return nil, fmt.Errorf("doku needs a client id and a secret key")
 	}
 	n, err := url.Parse(cfg.NotifyURL)
 	if err != nil || n.Path == "" {
@@ -95,20 +93,15 @@ func New(cfg Config) (*Gateway, error) {
 	if cfg.Production {
 		g.url = productionURL
 	}
-	all := payment.Options{Methods: methods}
-	for _, code := range cfg.Methods {
-		m, ok := all.Find(code)
-		if !ok {
-			return nil, fmt.Errorf("unknown DOKU_METHODS entry %q", code)
-		}
-		g.methods = append(g.methods, m)
-	}
 	return g, nil
 }
 
 func (*Gateway) Name() string { return "doku" }
 
-func (g *Gateway) Options() payment.Options { return payment.Options{Methods: g.methods} }
+// Methods are every channel the store can offer; the account must have them on.
+func Methods() []payment.Method { return slices.Clone(methods) }
+
+func (*Gateway) Options() payment.Options { return payment.Options{Methods: Methods()} }
 
 type lineItem struct {
 	Name     string `json:"name"`
@@ -312,6 +305,24 @@ func (g *Gateway) CheckStatus(ctx context.Context, invoiceNo string) (*payment.E
 	return ev, err
 }
 
+// Ping asks about a payment that cannot exist: "unknown" means the keys work.
+func (g *Gateway) Ping(ctx context.Context) error {
+	_, err := g.CheckStatus(ctx, "PING-"+uuid.NewString())
+	if errors.Is(err, payment.ErrUnknownInvoice) {
+		return nil
+	}
+	return err
+}
+
+// refused is a clear no from DOKU.
+type refused struct {
+	status int
+	text   string
+}
+
+func (r *refused) Error() string       { return fmt.Sprintf("doku %d: %s", r.status, r.text) }
+func (r *refused) KeysRefused() string { return r.text }
+
 func (g *Gateway) call(ctx context.Context, method, path string, body []byte, dst any) error {
 	id, at := uuid.NewString(), clock.Now().UTC().Format("2006-01-02T15:04:05Z")
 	h := http.Header{}
@@ -326,6 +337,9 @@ func (g *Gateway) call(ctx context.Context, method, path string, body []byte, ds
 	if status == http.StatusNotFound {
 		return fmt.Errorf("doku: %w", payment.ErrUnknownInvoice)
 	}
+	if status >= 400 && status < 500 {
+		return &refused{status: status, text: problem(raw)}
+	}
 	if status >= 300 {
 		return fmt.Errorf("doku %d: %s", status, problem(raw))
 	}
@@ -336,14 +350,34 @@ func (g *Gateway) call(ctx context.Context, method, path string, body []byte, ds
 }
 
 // problem reads the reason of a refusal: {"message": [...]} from Checkout,
-// {"error": {"message": ...}} from the rest.
+// {"error": {"message": ...}} or {"message": ...} from the rest.
 func problem(raw []byte) string {
 	var a struct {
 		Message json.RawMessage `json:"message"`
 		Error   json.RawMessage `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &a)
-	s := string(a.Message) + string(a.Error)
+	var in struct {
+		Message json.RawMessage `json:"message"`
+	}
+	if json.Unmarshal(a.Error, &in) == nil && len(in.Message) > 0 {
+		a.Error = in.Message
+	}
+	var parts []string
+	for _, m := range []json.RawMessage{a.Message, a.Error} {
+		var one string
+		var many []string
+		switch {
+		case len(m) == 0:
+		case json.Unmarshal(m, &one) == nil:
+			parts = append(parts, one)
+		case json.Unmarshal(m, &many) == nil:
+			parts = append(parts, many...)
+		default:
+			parts = append(parts, string(m))
+		}
+	}
+	s := strings.Join(parts, ", ")
 	if s == "" {
 		s = "no reason given"
 	}

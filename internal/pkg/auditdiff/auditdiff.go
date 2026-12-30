@@ -161,8 +161,8 @@ func clean(key string, v any) any {
 		return v
 	}
 	k := strings.ToLower(key)
-	for _, secret := range []string{"password", "token", "secret"} {
-		if strings.Contains(k, secret) {
+	for _, secret := range []string{"password", "token", "secret", "api_key"} {
+		if strings.Contains(k, secret) || k == "pin" {
 			if _, flag := v.(bool); flag {
 				return v
 			}

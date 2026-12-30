@@ -108,6 +108,8 @@ func runProviderWorker(ctx context.Context, ctn *container.Container) {
 			return
 		case <-t.C:
 			// Errors are logged where they happen; the next minute tries again.
+			// Another server may have changed the providers.
+			_ = ctn.ProviderUsecase.Load(ctx)
 			_, _ = ctn.OrderUsecase.CheckPayments(ctx)
 			_, _ = ctn.OrderUsecase.CheckCouriers(ctx)
 		}

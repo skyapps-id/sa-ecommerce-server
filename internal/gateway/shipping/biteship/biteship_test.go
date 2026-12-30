@@ -145,3 +145,41 @@ func TestNotification(t *testing.T) {
 		}
 	}
 }
+
+func TestGroups(t *testing.T) {
+	for in, want := range map[[4]string]string{
+		{"gojek", "instant", "same_day", "parcel"}:       entity.ServiceInstant,
+		{"gojek", "same_day", "same_day", "parcel"}:      entity.ServiceSameDay,
+		{"jne", "yes", "overnight", "parcel"}:            entity.ServiceNextDay,
+		{"jne", "reg", "standard", "parcel"}:             entity.ServiceRegular,
+		{"jne", "jtr", "standard", "freight"}:            entity.ServiceCargo,
+		{"lalamove", "motorcycle", "same_day", "parcel"}: entity.ServiceInstant,
+		{"lalamove", "truck", "same_day", "freight"}:     entity.ServiceCargo,
+		{"someone", "new", "", ""}:                       entity.ServiceRegular,
+	} {
+		if got := groupOf(in[0], in[1], in[2], in[3]); got != want {
+			t.Errorf("%v is %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestPing(t *testing.T) {
+	status, body := http.StatusOK, `{"success":true,"couriers":[]}`
+	c := carrier(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	})
+	if err := c.Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	status, body = http.StatusUnauthorized, `{"success":false,"error":"Authorization failed","code":40101001}`
+	var no interface{ KeysRefused() string }
+	if err := c.Ping(context.Background()); !errors.As(err, &no) || no.KeysRefused() == "" {
+		t.Fatalf("wrong key: %v", err)
+	}
+	status = http.StatusBadGateway
+	no = nil
+	if err := c.Ping(context.Background()); err == nil || errors.As(err, &no) && no.KeysRefused() != "" {
+		t.Fatalf("an outage is not a refusal: %v", err)
+	}
+}

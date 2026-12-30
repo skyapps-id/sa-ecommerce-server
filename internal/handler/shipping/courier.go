@@ -34,7 +34,7 @@ type CourierHandler struct {
 	frontURL string
 }
 
-// NewCourierHandler: sandbox is nil unless the sandbox carrier is in use.
+// NewCourierHandler: sandbox is nil outside development.
 func NewCourierHandler(uc usecase.OrderUsecase, sandbox *shippingsandbox.Carrier, frontURL string) *CourierHandler {
 	return &CourierHandler{uc: uc, sandbox: sandbox, frontURL: strings.TrimRight(frontURL, "/")}
 }
@@ -92,7 +92,7 @@ var stepLabels = map[string]string{
 func (h *CourierHandler) Simulator(c echo.Context) error {
 	v := courierView{TrackingNo: strings.TrimSpace(c.QueryParam("tracking_no"))}
 	if v.TrackingNo != "" {
-		o, err := h.uc.FindByTracking(c.Request().Context(), v.TrackingNo)
+		o, err := h.uc.FindByTracking(c.Request().Context(), h.sandbox.Name(), v.TrackingNo)
 		var app *apperror.AppError
 		switch {
 		case err == nil:
@@ -127,7 +127,7 @@ func (h *CourierHandler) Act(c echo.Context) error {
 	if action != portshipping.StatusDelivered && action != portshipping.StatusCancelled && !entity.ValidShipmentStep(action) {
 		return apperror.New(apperror.InvalidRequest, "unknown action")
 	}
-	o, err := h.uc.FindByTracking(ctx, c.FormValue("tracking_no"))
+	o, err := h.uc.FindByTracking(ctx, h.sandbox.Name(), c.FormValue("tracking_no"))
 	if err != nil {
 		return err
 	}

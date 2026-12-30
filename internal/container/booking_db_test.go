@@ -19,6 +19,7 @@ func TestCourierBookingEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := placed.Order
+	s.exec("INSERT INTO order_shipping_providers (order_id, provider, service_group) VALUES (?, 'sandbox', 'regular')", o.ID)
 	pays := repopayment.NewRepository(s.db)
 	now := clock.Now()
 	open := func() int {
@@ -49,7 +50,7 @@ func TestCourierBookingEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := uc.BookCourier(ctx, o.OrderNo, s.admin)
-	if err != nil || got.Booking == nil || got.Booking.Status != entity.BookingBooked || !got.Booking.Price.IsPositive() {
+	if err != nil || got.ShippingProvider != "sandbox" || got.ServiceGroup != "regular" || got.Booking == nil || got.Booking.Status != entity.BookingBooked || !got.Booking.Price.IsPositive() {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if _, err := uc.BookCourier(ctx, o.OrderNo, s.admin); bizCode(err) != apperror.CourierBooked {

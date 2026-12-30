@@ -18,7 +18,7 @@ import (
 // AdminOrderHandler is the admin's side of orders (RFC 0004 §4, M5).
 type AdminOrderHandler struct {
 	h *OrderHandler
-	// courier is nil unless the sandbox carrier is in use.
+	// courier is nil outside development.
 	courier *shippingsandbox.Carrier
 }
 
@@ -60,7 +60,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 	if o.Booking.Open() {
 		out.NextActions = append(out.NextActions, model.ActionRefreshCourier)
 	}
-	if s := o.Shipment; a.courier != nil && o.Status == entity.OrderShipped && s != nil &&
+	if s := o.Shipment; a.courier != nil && (o.ShippingProvider == "" || o.ShippingProvider == a.courier.Name()) && o.Status == entity.OrderShipped && s != nil &&
 		s.TrackingNo != "" && s.CourierCode != entity.CourierStore {
 		out.CourierSimulatorURL = a.courier.SimulatorURL(s.TrackingNo)
 	} else if b := o.Booking; a.courier != nil && b != nil && b.Status == entity.BookingBooked && b.Provider == a.courier.Name() {

@@ -176,3 +176,31 @@ func TestPlain(t *testing.T) {
 		}
 	}
 }
+
+func TestGroups(t *testing.T) {
+	for in, want := range map[string]string{"same_day": entity.ServiceSameDay, "one_day": entity.ServiceNextDay,
+		"trucking": entity.ServiceCargo, "economy": entity.ServiceRegular, "": entity.ServiceRegular} {
+		if got := (quote{Group: in}).group(); got != want {
+			t.Errorf("%q is %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestPing(t *testing.T) {
+	c, s := carrier(t)
+	const path = "/api/mitra/couriers"
+	s.answers[path] = `{"status":true,"datas":[]}`
+	if err := c.Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.answers[path], s.status[path] = `{"status":false,"text":"Unauthenticated"}`, http.StatusUnauthorized
+	var no interface{ KeysRefused() string }
+	if err := c.Ping(context.Background()); !errors.As(err, &no) || no.KeysRefused() != "Unauthenticated" {
+		t.Fatalf("wrong key: %v", err)
+	}
+	s.status[path] = http.StatusBadGateway
+	no = nil
+	if err := c.Ping(context.Background()); err == nil || errors.As(err, &no) {
+		t.Fatalf("an outage is not a refusal: %v", err)
+	}
+}

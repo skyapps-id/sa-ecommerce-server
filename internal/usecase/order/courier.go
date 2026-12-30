@@ -26,10 +26,11 @@ const (
 )
 
 func (u *Usecase) HandleShippingNotification(ctx context.Context, provider string, n shipping.Notification) error {
-	if provider != u.Carrier.Name() {
+	carrier, ok := u.Carriers.Named(provider)
+	if !ok {
 		return apperror.New(apperror.NotFound, "unknown shipping provider")
 	}
-	events, err := u.Carrier.ParseNotification(ctx, n)
+	events, err := carrier.ParseNotification(ctx, n)
 	if errors.Is(err, shipping.ErrInvalidSignature) {
 		logger.WarnCtx(ctx, "shipping notification with a bad signature", "provider", provider)
 		return apperror.New(apperror.ShippingSignatureInvalid, "invalid signature")
@@ -41,7 +42,7 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 	// One bad parcel must not hold up the others.
 	var failed error
 	for i := range events {
-		if err := u.courierEvent(ctx, &events[i]); err != nil && failed == nil {
+		if err := u.courierEvent(ctx, provider, &events[i]); err != nil && failed == nil {
 			failed = err
 		}
 	}
@@ -50,7 +51,7 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 
 // courierEvent applies one report to the parcel booked through the provider,
 // or else to one shipped by hand under that number.
-func (u *Usecase) courierEvent(ctx context.Context, ev *shipping.Event) error {
+func (u *Usecase) courierEvent(ctx context.Context, provider string, ev *shipping.Event) error {
 	if ev.Status == shipping.StatusOther {
 		return nil
 	}
@@ -58,10 +59,10 @@ func (u *Usecase) courierEvent(ctx context.Context, ev *shipping.Event) error {
 	if t, err := cleanTracking(ev.TrackingNo); err == nil {
 		ev.TrackingNo = t
 	} else {
-		logger.WarnCtx(ctx, "courier sent an unusable tracking number", "provider", u.Carrier.Name())
+		logger.WarnCtx(ctx, "courier sent an unusable tracking number", "provider", provider)
 		ev.TrackingNo = ""
 	}
-	b, err := u.Bookings.Find(ctx, u.Carrier.Name(), ev.Ref, ev.Reference, ev.TrackingNo)
+	b, err := u.Bookings.Find(ctx, provider, ev.Ref, ev.Reference, ev.TrackingNo)
 	if err == nil {
 		return u.bookingEvents(ctx, b, []shipping.Event{*ev}, nil)
 	}
@@ -165,10 +166,10 @@ func clip(s string, n int) string {
 	return s
 }
 
-func (u *Usecase) FindByTracking(ctx context.Context, trackingNo string) (*entity.Order, error) {
+func (u *Usecase) FindByTracking(ctx context.Context, provider, trackingNo string) (*entity.Order, error) {
 	if t, err := cleanTracking(trackingNo); err == nil && t != "" {
 		// Booked and not collected yet: no shipment carries the number so far.
-		b, err := u.Bookings.Find(ctx, u.Carrier.Name(), "", "", t)
+		b, err := u.Bookings.Find(ctx, provider, "", "", t)
 		if err == nil {
 			o, err := u.Orders.Head(ctx, b.OrderID)
 			if err != nil {

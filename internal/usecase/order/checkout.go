@@ -203,6 +203,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 	o.CourierCode, o.CourierName = rate.CourierCode, rate.CourierName
 	o.CourierService, o.ServiceName, o.ShippingEtd = rate.ServiceCode, rate.ServiceName, rate.Etd
+	o.ShippingProvider, o.ServiceGroup = rate.Provider, rate.Group
 	o.IdempotencyKey = in.IdempotencyKey
 
 	place := func(tx *gorm.DB) error {

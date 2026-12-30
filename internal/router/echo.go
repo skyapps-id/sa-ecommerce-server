@@ -31,6 +31,7 @@ import (
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
 	handlerpromotion "sa-ecommerce/server/internal/handler/promotion"
+	handlerprovider "sa-ecommerce/server/internal/handler/provider"
 	handlerpurchasing "sa-ecommerce/server/internal/handler/purchasing"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
 	handlerreport "sa-ecommerce/server/internal/handler/report"
@@ -81,7 +82,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
-	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
+	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)
+	providerH := handlerprovider.NewProviderHandler(ctn.ProviderUsecase)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -332,6 +334,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.POST("/emails/:id/retry", mailH.Retry, signedIn)
 	admin.GET("/settings/shipping", shippingH.Get, signedIn)
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
+	admin.GET("/settings/providers", providerH.List, signedIn)
+	admin.PUT("/settings/providers/:provider", providerH.Save, signedIn)
+	admin.DELETE("/settings/providers/:provider", providerH.Disconnect, signedIn)
+	admin.POST("/settings/providers/:provider/test", providerH.Test, signedIn)
+	admin.GET("/settings/payment-routes", providerH.PaymentRoutes, signedIn)
+	admin.PUT("/settings/payment-routes", providerH.SavePaymentRoutes, signedIn)
+	admin.GET("/settings/shipping-routes", providerH.ShippingRoutes, signedIn)
+	admin.PUT("/settings/shipping-routes", providerH.SaveShippingRoutes, signedIn)
 
 	// Stock (RFC 0010 §12).
 	admin.GET("/stock", inventoryH.Stock, signedIn)

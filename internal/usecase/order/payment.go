@@ -47,9 +47,12 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 }
 
 // checkMethod accepts no method (chosen later, or on the gateway's page) or
-// one the gateway offers.
+// one the gateway offers. With nothing connected no order is taken at all.
 func (u *Usecase) checkMethod(code string) error {
 	if code == "" {
+		if _, err := u.Gateways.For(""); err != nil && len(u.PaymentOptions().Methods) == 0 {
+			return errNoPayment()
+		}
 		return nil
 	}
 	if _, ok := u.PaymentOptions().Find(code); !ok {
@@ -63,13 +66,18 @@ func (u *Usecase) checkMethod(code string) error {
 // is closed: the shopper sees one code at a time. Money sent to an old code
 // anyway is still accepted, or flagged for a refund (see fill).
 func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, locale string) (*entity.Payment, error) {
+	gateway, err := u.Gateways.For(method)
+	if err != nil {
+		logger.ErrorCtx(ctx, "no gateway takes this payment", "order", o.OrderNo, "method", method)
+		return nil, errNoPayment()
+	}
 	n, err := u.Payments.CountForOrder(ctx, nil, o.ID)
 	if err != nil {
 		return nil, internal(ctx, "failed to count payments", err)
 	}
 	p := &entity.Payment{
 		OrderID:   o.ID,
-		Provider:  u.Gateway.Name(),
+		Provider:  gateway.Name(),
 		InvoiceNo: fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
 		Amount:    o.Total,
 		Status:    entity.PaymentPending,
@@ -93,7 +101,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		// Gateways want the items to add up to the amount.
 		items = append(items, payment.Item{Name: "Potongan", Price: o.Discount.Neg(), Quantity: 1})
 	}
-	co, err := u.Gateway.CreateCheckout(ctx, payment.CheckoutRequest{
+	co, err := gateway.CreateCheckout(ctx, payment.CheckoutRequest{
 		Method:    method,
 		InvoiceNo: p.InvoiceNo,
 		Amount:    o.Total,
@@ -104,8 +112,8 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		Locale:    locale,
 	})
 	if err != nil {
-		logger.ErrorCtx(ctx, "payment gateway failed", "provider", u.Gateway.Name(), "order", o.OrderNo, "error", err)
-		return nil, apperror.New(apperror.PaymentUnavailable, "payment is unavailable right now; try again shortly")
+		logger.ErrorCtx(ctx, "payment gateway failed", "provider", gateway.Name(), "order", o.OrderNo, "error", err)
+		return nil, errNoPayment()
 	}
 	p.RedirectURL, p.CodeKind, p.Code = co.RedirectURL, co.CodeKind, co.Code
 	if co.ProviderRef != "" {
@@ -134,6 +142,10 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 	return p, nil
 }
 
+func errNoPayment() error {
+	return apperror.New(apperror.PaymentUnavailable, "payment is unavailable right now; try again shortly")
+}
+
 // ReturnURL is the store's order page in the shopper's language.
 func (u *Usecase) returnURL(o *entity.Order, locale string) string {
 	prefix := ""
@@ -143,8 +155,8 @@ func (u *Usecase) returnURL(o *entity.Order, locale string) string {
 	return strings.TrimRight(u.cfg.FrontURL, "/") + prefix + "/orders/" + o.OrderNo
 }
 
-func (u *Usecase) FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error) {
-	p, err := u.Payments.FindByInvoice(ctx, nil, u.Gateway.Name(), invoiceNo)
+func (u *Usecase) FindPayment(ctx context.Context, provider, invoiceNo string) (*entity.Order, *entity.Payment, error) {
+	p, err := u.Payments.FindByInvoice(ctx, nil, provider, invoiceNo)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, errOrderNotFound()
 	}
@@ -159,25 +171,26 @@ func (u *Usecase) FindPayment(ctx context.Context, invoiceNo string) (*entity.Or
 	return o, p, nil
 }
 
-func (u *Usecase) FindPaymentByCode(ctx context.Context, code string) (*entity.Order, *entity.Payment, error) {
+func (u *Usecase) FindPaymentByCode(ctx context.Context, provider, code string) (*entity.Order, *entity.Payment, error) {
 	// As copied or typed: a virtual account number may be grouped with spaces.
 	code = strings.ToUpper(strings.Join(strings.Fields(code), ""))
-	inv, err := u.Payments.InvoiceByCode(ctx, u.Gateway.Name(), code)
+	inv, err := u.Payments.InvoiceByCode(ctx, provider, code)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil, errOrderNotFound()
 	}
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to find payment code", err)
 	}
-	return u.FindPayment(ctx, inv)
+	return u.FindPayment(ctx, provider, inv)
 }
 
 func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error {
-	if provider != u.Gateway.Name() {
+	gateway, ok := u.Gateways.Named(provider)
+	if !ok {
 		return apperror.New(apperror.NotFound, "unknown payment provider")
 	}
 	note := &entity.PaymentNotification{Provider: provider, Payload: jsonPayload(n.Body)}
-	ev, perr := u.Gateway.ParseNotification(ctx, n)
+	ev, perr := gateway.ParseNotification(ctx, n)
 	note.SignatureValid = !errors.Is(perr, payment.ErrInvalidSignature)
 	if ev != nil {
 		note.InvoiceNo = ev.InvoiceNo
@@ -196,7 +209,7 @@ func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string
 		return apperror.New(apperror.InvalidRequest, "unreadable notification")
 	}
 
-	applyErr := u.inTx(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, ev) })
+	applyErr := u.inTx(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, provider, ev) })
 	msg := ""
 	if applyErr != nil {
 		msg = applyErr.Error()
@@ -209,8 +222,8 @@ func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string
 
 // apply moves the payment and its order to what the event says. Seen events
 // change nothing, so a provider may resend freely.
-func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) error {
-	seen, err := u.Payments.FindByInvoice(ctx, nil, u.Gateway.Name(), ev.InvoiceNo)
+func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, provider string, ev *payment.Event) error {
+	seen, err := u.Payments.FindByInvoice(ctx, nil, provider, ev.InvoiceNo)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperror.New(apperror.NotFound, "unknown invoice")
 	}
@@ -223,7 +236,7 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 	if err != nil {
 		return err
 	}
-	p, err := u.Payments.FindByInvoice(ctx, tx, u.Gateway.Name(), ev.InvoiceNo)
+	p, err := u.Payments.FindByInvoice(ctx, tx, provider, ev.InvoiceNo)
 	if err != nil {
 		return err
 	}

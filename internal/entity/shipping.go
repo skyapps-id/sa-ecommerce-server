@@ -16,15 +16,17 @@ const (
 
 // Courier is one courier the shipping provider can quote, for the admin to offer or not.
 type Courier struct {
-	Code string
-	Name string
+	// Provider is the carrier that has it; adapters leave it to the caller.
+	Provider string
+	Code     string
+	Name     string
 }
 
 // ShippingSettings is what the admin sets up for delivery (one document).
 type ShippingSettings struct {
 	Origin ShippingOrigin `json:"origin"`
-	// EnabledCouriers are the provider's courier codes offered to shoppers;
-	// empty offers every courier the provider quotes.
+	// EnabledCouriers are the couriers offered to shoppers, "provider:code"; a
+	// provider with none here offers every courier it quotes.
 	EnabledCouriers []string     `json:"enabled_couriers"`
 	StoreCourier    StoreCourier `json:"store_courier"`
 	Pickup          StorePickup  `json:"pickup"`

@@ -215,6 +215,7 @@ Terakhir diperbarui: 2026-12-30
 - [ ] Hapus keranjang guest yang kedaluwarsa (worker, bersama M4)
 - [x] Port `shipping.Carrier` + adapter sandbox (kurir fiktif, tarif per zona & berat)
 - [x] Adapter ongkir Biteship & KiriminAja (RFC 0022)
+- [x] Beberapa provider pengiriman sekaligus, dibagi per jenis layanan (RFC 0022 §3)
 - [x] Pengaturan pengiriman: alamat asal, kurir provider yang ditawarkan, kurir toko per area, ambil di toko
 - [x] `POST /v1/checkout/quote` & `POST /v1/checkout/orders`: hitung ulang harga, reservasi stok, idempotency key, guest token HMAC
 - [x] Aturan transisi status sebagai fungsi murni + test
@@ -232,6 +233,8 @@ Terakhir diperbarui: 2026-12-30
 - [x] Port `payment.Gateway` + adapter sandbox dengan halaman bayar tiruan
 - [x] Pilih metode bayar di checkout; nomor VA / QRIS tampil di halaman pesanan, dibayar lewat simulator sandbox
 - [x] Adapter DOKU Checkout + cek status berkala (RFC 0022)
+- [x] Provider, key terenkripsi, metode & pembagian per jenis pembayaran diatur dari dashboard (RFC 0022 §5)
+- [ ] Gateway pembayaran kedua (adapter baru; pembagiannya sudah siap)
 - [ ] Uji DOKU dengan key sandbox asli (webhook butuh URL publik)
 - [ ] Kode VA/QRIS DOKU tampil di toko (API langsung, RFC 0022 §2)
 - [x] Webhook generik `/v1/webhooks/payments/:provider`: verifikasi signature, catat mentah, idempoten, cek nominal

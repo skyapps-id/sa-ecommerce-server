@@ -41,6 +41,11 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) e
 		return err
 	}
 	o.CreatedAt, o.UpdatedAt = m.CreatedAt, m.UpdatedAt
+	if o.ShippingProvider != "" {
+		if err := db.Create(&model.OrderShippingProvider{OrderID: o.ID, Provider: o.ShippingProvider, ServiceGroup: o.ServiceGroup}).Error; err != nil {
+			return err
+		}
+	}
 	items := make([]*model.OrderItem, len(o.Items))
 	for i := range o.Items {
 		o.Items[i].ID = utils.NewID()
@@ -119,6 +124,13 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	}
 	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
 		return nil, err
+	}
+	var sp []model.OrderShippingProvider
+	if err := db.Where("order_id = ?", o.ID).Limit(1).Find(&sp).Error; err != nil {
+		return nil, err
+	}
+	if len(sp) > 0 {
+		o.ShippingProvider, o.ServiceGroup = sp[0].Provider, sp[0].ServiceGroup
 	}
 	var bk []model.ShipmentBooking
 	if err := db.Where("order_id = ?", o.ID).Order("created_at DESC").Limit(1).Find(&bk).Error; err != nil {

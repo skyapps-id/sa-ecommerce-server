@@ -14,7 +14,7 @@ import (
 type ShippingUsecase interface {
 	Settings(ctx context.Context) (*entity.ShippingSettings, error)
 	SaveSettings(ctx context.Context, in entity.ShippingSettings) (*entity.ShippingSettings, error)
-	// ProviderCouriers are the couriers the configured provider can quote.
+	// ProviderCouriers are the couriers of every carrier in use.
 	ProviderCouriers() []entity.Courier
 	// Options quotes delivery to dest (nil: only pick-up applies) for a parcel
 	// of weightGram worth value. A provider outage leaves its couriers out

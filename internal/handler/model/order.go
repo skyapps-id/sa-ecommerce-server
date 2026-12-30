@@ -774,8 +774,8 @@ type StorePickupRequest struct {
 
 type ShippingSettingsRequest struct {
 	Origin ShippingOriginRequest `json:"origin"`
-	// EnabledCouriers are provider courier codes to offer; empty offers all.
-	EnabledCouriers []string            `json:"enabled_couriers" validate:"max=50"`
+	// EnabledCouriers are "provider:code" to offer; a provider with none offers all of its couriers.
+	EnabledCouriers []string            `json:"enabled_couriers" validate:"max=200"`
 	StoreCourier    StoreCourierRequest `json:"store_courier"`
 	Pickup          StorePickupRequest  `json:"pickup"`
 }
@@ -838,8 +838,10 @@ type StorePickupResponse struct {
 }
 
 type CourierResponse struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+	// Provider and Code together, "provider:code", are what enabled_couriers holds.
+	Provider string `json:"provider" example:"biteship"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
 }
 
 type ShippingSettingsResponse struct {
@@ -847,12 +849,11 @@ type ShippingSettingsResponse struct {
 	EnabledCouriers []string               `json:"enabled_couriers"`
 	StoreCourier    StoreCourierResponse   `json:"store_courier"`
 	Pickup          StorePickupResponse    `json:"pickup"`
-	// Provider is the courier rate adapter in use; Couriers what it can quote.
-	Provider string            `json:"provider" example:"sandbox"`
+	// Couriers are those of the providers in use.
 	Couriers []CourierResponse `json:"couriers"`
 }
 
-func ToShippingSettingsResponse(s *entity.ShippingSettings, provider string, couriers []entity.Courier) ShippingSettingsResponse {
+func ToShippingSettingsResponse(s *entity.ShippingSettings, couriers []entity.Courier) ShippingSettingsResponse {
 	o := s.Origin
 	out := ShippingSettingsResponse{
 		Origin: ShippingOriginResponse{ContactName: o.ContactName, Phone: o.Phone, AddressLine: o.AddressLine,
@@ -863,7 +864,6 @@ func ToShippingSettingsResponse(s *entity.ShippingSettings, provider string, cou
 			MaxWeightGram: s.StoreCourier.MaxWeightGram, Zones: make([]StoreCourierZoneResponse, len(s.StoreCourier.Zones))},
 		Pickup: StorePickupResponse{Enabled: s.Pickup.Enabled, Name: s.Pickup.Name, Address: s.Pickup.Address,
 			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions},
-		Provider: provider,
 		Couriers: make([]CourierResponse, len(couriers)),
 	}
 	for i, z := range s.StoreCourier.Zones {
@@ -871,7 +871,7 @@ func ToShippingSettingsResponse(s *entity.ShippingSettings, provider string, cou
 			Price: money.String(z.Price), Etd: z.Etd}
 	}
 	for i, c := range couriers {
-		out.Couriers[i] = CourierResponse{Code: c.Code, Name: c.Name}
+		out.Couriers[i] = CourierResponse{Provider: c.Provider, Code: c.Code, Name: c.Name}
 	}
 	return out
 }

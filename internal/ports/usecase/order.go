@@ -156,24 +156,21 @@ type OrderUsecase interface {
 	// none or the shopper picked another method (empty: keep the current one).
 	Pay(ctx context.Context, orderNo string, access OrderAccess, method, locale string) (*entity.Payment, error)
 
-	// PaymentOptions is what the configured gateway lets the shopper pick from.
+	// PaymentOptions is what the shopper picks from now.
 	PaymentOptions() payment.Options
-
-	// PaymentProvider names the configured gateway ("sandbox", "doku", ...).
-	PaymentProvider() string
 	// HandlePaymentNotification verifies and applies a gateway callback; the
 	// same callback may arrive more than once.
 	HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error
 	// FindPayment is for the sandbox payment page.
-	FindPayment(ctx context.Context, invoiceNo string) (*entity.Order, *entity.Payment, error)
+	FindPayment(ctx context.Context, provider, invoiceNo string) (*entity.Order, *entity.Payment, error)
 	// FindPaymentByCode is for the sandbox simulator: a virtual account number or QRIS text.
-	FindPaymentByCode(ctx context.Context, code string) (*entity.Order, *entity.Payment, error)
+	FindPaymentByCode(ctx context.Context, provider, code string) (*entity.Order, *entity.Payment, error)
 
 	// HandleShippingNotification verifies and applies a courier callback: a
 	// delivered parcel makes its order DELIVERED. Repeats change nothing.
 	HandleShippingNotification(ctx context.Context, provider string, n shipping.Notification) error
 	// FindByTracking is for the sandbox courier simulator.
-	FindByTracking(ctx context.Context, trackingNo string) (*entity.Order, error)
+	FindByTracking(ctx context.Context, provider, trackingNo string) (*entity.Order, error)
 
 	// Complete is the shopper confirming receipt of a shipped or delivered order.
 	Complete(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)

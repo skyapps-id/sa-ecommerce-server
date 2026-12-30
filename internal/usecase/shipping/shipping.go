@@ -45,28 +45,59 @@ var maxFee = decimal.New(1, 7)
 type Usecase struct {
 	settings repository.SettingsRepository
 	regions  repository.RegionRepository
-	carrier  portshipping.Carrier
+	carriers portshipping.Providers
 	rates    rateCache
 }
 
-func NewUsecase(settings repository.SettingsRepository, regions repository.RegionRepository, carrier portshipping.Carrier) *Usecase {
-	return &Usecase{settings: settings, regions: regions, carrier: carrier}
+func NewUsecase(settings repository.SettingsRepository, regions repository.RegionRepository, carriers portshipping.Providers) *Usecase {
+	return &Usecase{settings: settings, regions: regions, carriers: carriers}
 }
 
-func (u *Usecase) ProviderCouriers() []entity.Courier { return u.carrier.Couriers() }
+func (u *Usecase) ProviderCouriers() []entity.Courier {
+	out := []entity.Courier{}
+	for _, c := range u.carriers.All() {
+		if !serving(u.carriers, c.Name()) {
+			continue
+		}
+		for _, k := range c.Couriers() {
+			k.Provider = c.Name()
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// serving is true while any service group goes to the carrier.
+func serving(p portshipping.Providers, name string) bool {
+	return slices.ContainsFunc(entity.ServiceGroups, func(g string) bool { return p.Serving(g) == name })
+}
+
+// qualify turns courier codes into "provider:code" and drops the ones no
+// connected carrier has. A bare code, from before there could be more than
+// one carrier, counts for each that has it.
+func (u *Usecase) qualify(codes []string) []string {
+	out := []string{}
+	for _, code := range codes {
+		provider, bare := entity.CutQualified(code)
+		for _, c := range u.carriers.All() {
+			if provider != "" && provider != c.Name() ||
+				!slices.ContainsFunc(c.Couriers(), func(k entity.Courier) bool { return k.Code == bare }) {
+				continue
+			}
+			if q := entity.Qualified(c.Name(), bare); !slices.Contains(out, q) {
+				out = append(out, q)
+			}
+		}
+	}
+	return out
+}
 
 func (u *Usecase) Settings(ctx context.Context) (*entity.ShippingSettings, error) {
 	var s entity.ShippingSettings
 	if _, err := u.settings.Get(ctx, settingsKey, &s); err != nil {
 		return nil, internal(ctx, "failed to read shipping settings", err)
 	}
-	if s.EnabledCouriers == nil {
-		s.EnabledCouriers = []string{}
-	}
-	// Codes chosen under another provider mean nothing to this one.
-	s.EnabledCouriers = slices.DeleteFunc(s.EnabledCouriers, func(code string) bool {
-		return !slices.ContainsFunc(u.carrier.Couriers(), func(c entity.Courier) bool { return c.Code == code })
-	})
+	s.EnabledCouriers = u.qualify(s.EnabledCouriers)
 	if s.StoreCourier.Zones == nil {
 		s.StoreCourier.Zones = []entity.StoreCourierZone{}
 	}
@@ -100,24 +131,14 @@ func (u *Usecase) Options(ctx context.Context, dest *portshipping.Location, weig
 			}
 		}
 		if s.Origin.Configured() {
-			rates, err := u.quote(ctx, portshipping.RateRequest{
+			provider = u.quoteAll(ctx, s.EnabledCouriers, portshipping.RateRequest{
 				Origin: portshipping.Location{PostalCode: s.Origin.PostalCode, RegionCode: s.Origin.RegionCode,
 					Village: s.Origin.Village, District: s.Origin.District, City: s.Origin.City, Province: s.Origin.Province,
 					Latitude: s.Origin.Latitude, Longitude: s.Origin.Longitude},
 				Destination: *dest,
 				WeightGram:  weightGram,
 				Value:       value,
-				Couriers:    s.EnabledCouriers,
 			})
-			if err != nil {
-				// The other options still work; the shopper is not blocked.
-				logger.ErrorCtx(ctx, "shipping provider failed", "provider", u.carrier.Name(), "error", err)
-			}
-			for _, r := range rates {
-				if len(s.EnabledCouriers) == 0 || slices.Contains(s.EnabledCouriers, r.CourierCode) {
-					provider = append(provider, r)
-				}
-			}
 			sort.SliceStable(provider, func(i, j int) bool { return provider[i].Price.LessThan(provider[j].Price) })
 		}
 	}
@@ -191,22 +212,13 @@ func (u *Usecase) clean(ctx context.Context, in entity.ShippingSettings) (entity
 		return s, invalid("origin.latitude", "outside Indonesia")
 	}
 
-	// Provider couriers: only codes the provider knows, once each.
-	known := map[string]bool{}
-	for _, c := range u.carrier.Couriers() {
-		known[c.Code] = true
-	}
-	enabled := []string{}
+	// Provider couriers: only ones a connected carrier has, once each.
 	for i, code := range s.EnabledCouriers {
-		code = strings.TrimSpace(code)
-		if !known[code] {
+		if len(u.qualify([]string{code})) == 0 {
 			return s, invalid(fmt.Sprintf("enabled_couriers[%d]", i), "unknown courier")
 		}
-		if !slices.Contains(enabled, code) {
-			enabled = append(enabled, code)
-		}
 	}
-	s.EnabledCouriers = enabled
+	s.EnabledCouriers = u.qualify(s.EnabledCouriers)
 
 	if err := u.cleanStoreCourier(ctx, &s.StoreCourier); err != nil {
 		return s, err

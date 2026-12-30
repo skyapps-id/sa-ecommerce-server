@@ -51,7 +51,9 @@ var regions = fakeRegions{
 	"32.73.01.1001": {Code: "32.73.01.1001", Level: 4, Name: "Gegerkalong", PostalCode: "40153"},
 }
 
-func newUC() *Usecase { return NewUsecase(memSettings{}, regions, sandbox.New("", "http://api.test")) }
+func newUC() *Usecase {
+	return NewUsecase(memSettings{}, regions, portshipping.Only(sandbox.New("", "http://api.test")))
+}
 
 func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
 
@@ -69,7 +71,7 @@ func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	_, err := uc.SaveSettings(ctx, entity.ShippingSettings{
 		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. Contoh 1",
 			Latitude: fp(-6.87), Longitude: fp(107.59)},
-		EnabledCouriers: []string{"kilat", "kilat"},
+		EnabledCouriers: []string{"kilat", "sandbox:kilat"},
 		StoreCourier: entity.StoreCourier{Enabled: true, MaxWeightGram: 10000, Zones: []entity.StoreCourierZone{
 			{RegionCode: "32.73", Price: rp(10000), Etd: "Hari ini"},
 			{RegionCode: "32.73.01", Price: rp(5000)},
@@ -125,6 +127,7 @@ func TestSaveSettingsRejects(t *testing.T) {
 	uc := newUC()
 	cases := map[string]entity.ShippingSettings{
 		"unknown courier":     {EnabledCouriers: []string{"jne"}},
+		"unknown provider":    {EnabledCouriers: []string{"other:kilat"}},
 		"store without zones": {StoreCourier: entity.StoreCourier{Enabled: true}},
 		"unknown zone":        {StoreCourier: entity.StoreCourier{Zones: []entity.StoreCourierZone{{RegionCode: "99"}}}},
 		"twice": {StoreCourier: entity.StoreCourier{Zones: []entity.StoreCourierZone{
@@ -172,7 +175,7 @@ func (c *counting) Rates(ctx context.Context, req portshipping.RateRequest) ([]e
 
 func TestQuotesAreKeptAWhile(t *testing.T) {
 	c := &counting{Carrier: sandbox.New("", "http://api.test"), err: errors.New("down")}
-	uc := NewUsecase(memSettings{}, regions, c)
+	uc := NewUsecase(memSettings{}, regions, portshipping.Only(c))
 	ctx := context.Background()
 	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{EnabledCouriers: []string{"kilat"},
 		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. A", Latitude: fp(-6.87), Longitude: fp(107.59)}}); err != nil {
@@ -206,8 +209,88 @@ func TestQuotesAreKeptAWhile(t *testing.T) {
 func TestCouriersOfAnotherProviderAreForgotten(t *testing.T) {
 	m := memSettings{}
 	_ = m.Put(context.Background(), settingsKey, entity.ShippingSettings{EnabledCouriers: []string{"jne", "kilat"}})
-	s, err := NewUsecase(m, regions, sandbox.New("", "http://api.test")).Settings(context.Background())
-	if err != nil || len(s.EnabledCouriers) != 1 || s.EnabledCouriers[0] != "kilat" {
+	s, err := NewUsecase(m, regions, portshipping.Only(sandbox.New("", "http://api.test"))).Settings(context.Background())
+	if err != nil || len(s.EnabledCouriers) != 1 || s.EnabledCouriers[0] != "sandbox:kilat" {
 		t.Fatalf("%+v, %v", s, err)
+	}
+}
+
+// named is a carrier with fixed rates, or a failure.
+type named struct {
+	name  string
+	rates []entity.ShippingRate
+	err   error
+	asked []string
+}
+
+func (n *named) Name() string { return n.name }
+func (n *named) Couriers() []entity.Courier {
+	return []entity.Courier{{Code: "jne", Name: "JNE"}, {Code: "gosend", Name: "GoSend"}}
+}
+func (n *named) Rates(_ context.Context, r portshipping.RateRequest) ([]entity.ShippingRate, error) {
+	n.asked = r.Couriers
+	return n.rates, n.err
+}
+func (n *named) ParseNotification(context.Context, portshipping.Notification) ([]portshipping.Event, error) {
+	return nil, nil
+}
+
+type routed struct {
+	routes map[string]string
+	list   []portshipping.Carrier
+}
+
+func (r routed) Serving(g string) string                   { return r.routes[g] }
+func (r routed) All() []portshipping.Carrier               { return r.list }
+func (r routed) Named(string) (portshipping.Carrier, bool) { return nil, false }
+
+func TestServiceGroupsAreSplit(t *testing.T) {
+	rate := func(courier, service, group string, price int64) entity.ShippingRate {
+		return entity.ShippingRate{CourierCode: courier, ServiceCode: service, Group: group, Price: rp(price)}
+	}
+	all := func() []entity.ShippingRate {
+		return []entity.ShippingRate{rate("jne", "REG", entity.ServiceRegular, 10000), rate("gosend", "SAME", entity.ServiceSameDay, 20000),
+			rate("gosend", "NOW", entity.ServiceInstant, 30000)}
+	}
+	a, b := &named{name: "a", rates: all()}, &named{name: "b", rates: all()}
+	idle := &named{name: "idle", rates: all()}
+	providers := routed{map[string]string{entity.ServiceSameDay: "a", entity.ServiceRegular: "b"}, []portshipping.Carrier{a, b, idle}}
+	uc := NewUsecase(memSettings{}, regions, providers)
+	ctx := context.Background()
+	origin := entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. A", Latitude: fp(-6.87), Longitude: fp(107.59)}
+	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{Origin: origin}); err != nil {
+		t.Fatal(err)
+	}
+	gram := 100
+	ask := func() map[string]string {
+		t.Helper()
+		gram++ // past the kept quotes
+		opts, err := uc.Options(ctx, &portshipping.Location{RegionCode: "32.73.01.1001"}, gram, rp(1000))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, o := range opts {
+			out[o.ServiceCode] = o.Provider
+		}
+		return out
+	}
+	if got := ask(); len(got) != 2 || got["SAME"] != "a" || got["REG"] != "b" {
+		t.Fatalf("split = %v", got)
+	}
+	if n := len(uc.ProviderCouriers()); n != 4 {
+		t.Fatalf("%d couriers of the two in use", n)
+	}
+	b.err = errors.New("down")
+	if got := ask(); len(got) != 1 || got["SAME"] != "a" {
+		t.Fatalf("one down hides the other: %v", got)
+	}
+	b.err = nil
+	// Choosing couriers of one says nothing about the other's.
+	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{Origin: origin, EnabledCouriers: []string{"a:jne"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); len(got) != 1 || got["REG"] != "b" || len(a.asked) != 1 || len(b.asked) != 0 {
+		t.Fatalf("couriers mixed up: %v, asked %v and %v", got, a.asked, b.asked)
 	}
 }

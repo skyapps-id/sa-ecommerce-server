@@ -30,7 +30,7 @@ type PaymentHandler struct {
 	frontURL string
 }
 
-// NewPaymentHandler: sandbox is nil unless the sandbox gateway is in use.
+// NewPaymentHandler: sandbox is nil outside development.
 func NewPaymentHandler(uc usecase.OrderUsecase, sandbox *paymentsandbox.Gateway, frontURL string) *PaymentHandler {
 	return &PaymentHandler{uc: uc, sandbox: sandbox, frontURL: strings.TrimRight(frontURL, "/")}
 }
@@ -79,7 +79,7 @@ type sandboxView struct {
 func (h *PaymentHandler) SandboxSimulator(c echo.Context) error {
 	v := sandboxView{Simulator: true, Code: strings.TrimSpace(c.QueryParam("code"))}
 	if v.Code != "" {
-		o, p, err := h.uc.FindPaymentByCode(c.Request().Context(), v.Code)
+		o, p, err := h.uc.FindPaymentByCode(c.Request().Context(), h.sandbox.Name(), v.Code)
 		var app *apperror.AppError
 		switch {
 		case err == nil:
@@ -95,7 +95,7 @@ func (h *PaymentHandler) SandboxSimulator(c echo.Context) error {
 
 // SandboxPage is where an e-wallet or card is paid (development only).
 func (h *PaymentHandler) SandboxPage(c echo.Context) error {
-	o, p, err := h.uc.FindPayment(c.Request().Context(), c.Param("invoice"))
+	o, p, err := h.uc.FindPayment(c.Request().Context(), h.sandbox.Name(), c.Param("invoice"))
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (h *PaymentHandler) fill(v *sandboxView, o *entity.Order, p *entity.Payment
 // simulator, as a banking app would; the others return to the store.
 func (h *PaymentHandler) SandboxAct(c echo.Context) error {
 	ctx := c.Request().Context()
-	o, p, err := h.uc.FindPayment(ctx, c.Param("invoice"))
+	o, p, err := h.uc.FindPayment(ctx, h.sandbox.Name(), c.Param("invoice"))
 	if err != nil {
 		return err
 	}

@@ -37,4 +37,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(reportIndexesMigration())
 	m.Register(rolesAuditMigration())
 	m.Register(shipmentBookingsMigration())
+	m.Register(orderShippingProvidersMigration())
 }

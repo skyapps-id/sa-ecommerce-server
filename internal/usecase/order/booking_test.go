@@ -47,7 +47,7 @@ func packed(t *testing.T, key string) (*fixture, *flaky, string) {
 	t.Helper()
 	f := newFixture(t)
 	c := &flaky{Carrier: f.courier}
-	f.uc.Carrier = c
+	f.uc.Carriers = shipping.Only(c)
 	no := f.paidOrder(key, false).Order.OrderNo
 	if _, err := f.uc.Process(context.Background(), no, adminA); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func (f *fixture) order(no string) *entity.Order {
 func (f *fixture) say(ev ...shipping.Event) {
 	f.t.Helper()
 	for i := range ev {
-		if err := f.uc.courierEvent(context.Background(), &ev[i]); err != nil {
+		if err := f.uc.courierEvent(context.Background(), "sandbox", &ev[i]); err != nil {
 			f.t.Fatalf("%+v: %v", ev[i], err)
 		}
 	}
@@ -83,7 +83,7 @@ func TestBookedCourierShipsAndDelivers(t *testing.T) {
 	if _, err := f.uc.BookCourier(ctx, no, adminA); codeOf(err) != apperror.CourierBooked {
 		t.Fatalf("second booking: %v", err)
 	}
-	if got, err := f.uc.FindByTracking(ctx, o.Booking.TrackingNo); err != nil || got.OrderNo != no {
+	if got, err := f.uc.FindByTracking(ctx, "sandbox", o.Booking.TrackingNo); err != nil || got.OrderNo != no {
 		t.Fatalf("find booked parcel: %v", err)
 	}
 	_, err = f.uc.AdminCancel(ctx, no, adminA, usecase.AdminCancelInput{Reason: "Habis"})
@@ -299,7 +299,7 @@ func TestLostPaymentCallback(t *testing.T) {
 	placed := f.place("key-paycheck-000001")
 	p := f.w.payments[placed.Order.OrderNo+"-P1"]
 	g := &asker{Gateway: f.gw, answers: map[string]*payment.Event{}}
-	f.uc.Gateway = g
+	f.uc.Gateways = payment.Only(g)
 
 	p.CreatedAt = clock.Now()
 	if n, err := f.uc.CheckPayments(ctx); err != nil || n != 0 {

@@ -48,6 +48,7 @@ const (
 	PermReportStock     = "report.stock"
 	PermReportPurchase  = "report.purchase"
 	PermSettingsManage  = "settings.manage"
+	PermIntegration     = "integration.manage"
 	PermUserManage      = "user.manage"
 	PermRoleManage      = "role.manage"
 	PermAuditView       = "audit.view"
@@ -89,6 +90,7 @@ var Permissions = []Permission{
 	{PermReportStock, "reports", nil},
 	{PermReportPurchase, "reports", nil},
 	{PermSettingsManage, "administration", nil},
+	{PermIntegration, "administration", []string{PermSettingsManage}},
 	{PermUserManage, "administration", nil},
 	{PermRoleManage, "administration", nil},
 	{PermAuditView, "administration", nil},

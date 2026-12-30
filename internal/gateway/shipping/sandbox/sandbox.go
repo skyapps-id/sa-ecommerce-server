@@ -144,7 +144,7 @@ var couriers = []entity.Courier{
 func (*Carrier) Couriers() []entity.Courier { return append([]entity.Courier{}, couriers...) }
 
 type service struct {
-	courier, code, name string
+	courier, code, name, group string
 	// perKg by zone: same province, same island, elsewhere.
 	perKg [3]int64
 	etd   [3]string
@@ -153,10 +153,13 @@ type service struct {
 }
 
 var services = []service{
-	{"kilat", "REG", "Reguler", [3]int64{9000, 16000, 34000}, [3]string{"1-2", "2-3", "3-6"}, 1},
-	{"kilat", "YES", "Yakin Esok Sampai", [3]int64{15000, 26000, 52000}, [3]string{"1", "1", "1-2"}, 1},
-	{"sigap", "STD", "Standar", [3]int64{8000, 15000, 31000}, [3]string{"2-3", "2-4", "4-7"}, 1},
-	{"hemat", "CARGO", "Kargo", [3]int64{25000, 35000, 60000}, [3]string{"2-4", "3-6", "5-10"}, 5},
+	{"kilat", "REG", "Reguler", entity.ServiceRegular, [3]int64{9000, 16000, 34000}, [3]string{"1-2", "2-3", "3-6"}, 1},
+	{"kilat", "YES", "Yakin Esok Sampai", entity.ServiceNextDay, [3]int64{15000, 26000, 52000}, [3]string{"1", "1", "1-2"}, 1},
+	{"sigap", "STD", "Standar", entity.ServiceRegular, [3]int64{8000, 15000, 31000}, [3]string{"2-3", "2-4", "4-7"}, 1},
+	{"hemat", "CARGO", "Kargo", entity.ServiceCargo, [3]int64{25000, 35000, 60000}, [3]string{"2-4", "3-6", "5-10"}, 5},
+	// Within the province only.
+	{"sigap", "SDS", "Same Day", entity.ServiceSameDay, [3]int64{22000}, [3]string{"6-8 jam"}, 1},
+	{"kilat", "INST", "Instan", entity.ServiceInstant, [3]int64{40000}, [3]string{"1-3 jam"}, 1},
 }
 
 func (c *Carrier) Rates(_ context.Context, req shipping.RateRequest) ([]entity.ShippingRate, error) {
@@ -168,6 +171,9 @@ func (c *Carrier) Rates(_ context.Context, req shipping.RateRequest) ([]entity.S
 	}
 	out := make([]entity.ShippingRate, 0, len(services))
 	for _, s := range services {
+		if s.perKg[z] == 0 {
+			continue
+		}
 		out = append(out, entity.ShippingRate{
 			CourierCode: s.courier,
 			CourierName: names[s.courier],
@@ -175,6 +181,7 @@ func (c *Carrier) Rates(_ context.Context, req shipping.RateRequest) ([]entity.S
 			ServiceName: s.name,
 			Price:       decimal.NewFromInt(s.perKg[z] * int64(max(kg, s.minKg))),
 			Etd:         s.etd[z],
+			Group:       s.group,
 		})
 	}
 	return out, nil

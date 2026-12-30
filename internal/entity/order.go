@@ -163,6 +163,11 @@ type Order struct {
 	Items []OrderItem
 	// Shipment is set once the order is handed to the courier.
 	Shipment *Shipment
+	// ShippingProvider is the carrier the delivery was quoted by; empty for the
+	// store's own courier, pick-up and orders older than this. Not loaded in lists.
+	ShippingProvider string
+	// ServiceGroup is one of ServiceGroups, likewise.
+	ServiceGroup string
 	// Booking is the latest courier asked for through the provider; not loaded in lists.
 	Booking *ShipmentBooking
 	// Payment is the latest payment attempt, when loaded.
@@ -379,6 +384,10 @@ type ShippingRate struct {
 	Price       decimal.Decimal
 	// Etd is the delivery estimate as the courier gives it, e.g. "2-3" (days).
 	Etd string
+	// Group is one of ServiceGroups and Provider the carrier it came from; both
+	// are empty for the store's own courier and pick-up.
+	Group    string
+	Provider string
 }
 
 // OrderTab groups statuses the way a shopper thinks of them: what they must

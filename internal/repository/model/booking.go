@@ -31,3 +31,12 @@ func (m *ShipmentBooking) ToEntity() *entity.ShipmentBooking {
 		ProviderRef: m.ProviderRef, Status: m.Status, TrackingNo: m.TrackingNo, Price: m.Price, PickupAt: m.PickupAt,
 		TrackURL: m.TrackURL, Error: m.Error, CreatedBy: m.CreatedBy, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
+
+// OrderShippingProvider is the carrier an order's delivery was quoted by.
+type OrderShippingProvider struct {
+	OrderID      string `gorm:"primaryKey"`
+	Provider     string
+	ServiceGroup string
+}
+
+func (OrderShippingProvider) TableName() string { return "order_shipping_providers" }

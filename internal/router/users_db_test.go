@@ -78,6 +78,7 @@ func openSite(t *testing.T) *site {
 	cfg.Payment.Provider, cfg.Shipping.Provider, cfg.Mail.Provider = "sandbox", "sandbox", "sandbox"
 	cfg.Payment.SandboxSecret, cfg.Shipping.SandboxSecret = "test", "test"
 	cfg.Order.TokenSecret = strings.Repeat("x", 32)
+	cfg.SettingsSecret = strings.Repeat("s", 32)
 	cfg.Session.AdminTTL, cfg.Session.CustomerTTL = time.Hour, time.Hour
 	c, err := container.New(cfg, db)
 	if err != nil {

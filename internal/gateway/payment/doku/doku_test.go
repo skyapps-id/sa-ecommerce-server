@@ -16,9 +16,9 @@ import (
 	"sa-ecommerce/server/internal/ports/payment"
 )
 
-func gateway(t *testing.T, h http.HandlerFunc, methods ...string) *Gateway {
+func gateway(t *testing.T, h http.HandlerFunc) *Gateway {
 	t.Helper()
-	g, err := New(Config{ClientID: "MCH-1", SecretKey: "SK-1", Methods: methods,
+	g, err := New(Config{ClientID: "MCH-1", SecretKey: "SK-1",
 		NotifyURL: "https://api.shop.test/v1/webhooks/payments/doku"})
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestCheckout(t *testing.T) {
 			t.Error(err)
 		}
 		_, _ = io.WriteString(w, `{"message":["SUCCESS"],"response":{"order":{"session_id":"S1"},"payment":{"url":"https://sandbox.doku.com/checkout/x"}}}`)
-	}, "QRIS")
+	})
 	co, err := g.CreateCheckout(context.Background(), request())
 	if err != nil {
 		t.Fatal(err)
@@ -154,8 +154,37 @@ func TestCheckStatus(t *testing.T) {
 	}
 }
 
-func TestUnknownMethod(t *testing.T) {
-	if _, err := New(Config{ClientID: "a", SecretKey: "b", Methods: []string{"BCA"}, NotifyURL: "https://x/y"}); err == nil {
-		t.Fatal("accepted")
+func TestPing(t *testing.T) {
+	status := http.StatusNotFound
+	g := gateway(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"error":{"message":"Invalid Client ID"}}`)
+	})
+	ctx := context.Background()
+	if err := g.Ping(ctx); err != nil {
+		t.Fatalf("an unknown invoice means the keys work: %v", err)
+	}
+	var no interface{ KeysRefused() string }
+	status = http.StatusUnauthorized
+	if err := g.Ping(ctx); !errors.As(err, &no) || no.KeysRefused() != "Invalid Client ID" {
+		t.Fatalf("wrong keys: %v", err)
+	}
+	status = http.StatusBadGateway
+	no = nil
+	if err := g.Ping(ctx); err == nil || errors.As(err, &no) {
+		t.Fatalf("an outage is not a refusal: %v", err)
+	}
+}
+
+func TestProblem(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"message":["A","B"]}`:                    "A, B",
+		`{"error":{"code":"x","message":"Wrong"}}`: "Wrong",
+		`{"error":{"code":"x"}}`:                   `{"code":"x"}`,
+		`<html>`:                                   "no reason given",
+	} {
+		if got := problem([]byte(raw)); got != want {
+			t.Errorf("%s: %q, want %q", raw, got, want)
+		}
 	}
 }
