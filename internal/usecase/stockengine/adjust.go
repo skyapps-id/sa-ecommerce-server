@@ -53,5 +53,5 @@ func (e *Engine) Adjust(ctx context.Context, tx *gorm.DB, ref Ref, lines []Adjus
 	for j, p := range inPosted {
 		result[inIdx[j]] = p
 	}
-	return result, nil
+	return result, s.flush()
 }

@@ -305,11 +305,22 @@ func (r *Repository) Warehouses(ctx context.Context) ([]entity.Warehouse, error)
 }
 
 func (r *Repository) Warehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error) {
+	return r.warehouse(ctx, tx, id, "UPDATE")
+}
+
+// UseWarehouse only shares the row: with FOR UPDATE two documents, or a
+// document and an order whose stock rows refer to the warehouse, could wait
+// for each other.
+func (r *Repository) UseWarehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error) {
+	return r.warehouse(ctx, tx, id, "SHARE")
+}
+
+func (r *Repository) warehouse(ctx context.Context, tx *gorm.DB, id, lock string) (*entity.Warehouse, error) {
 	db := r.conn(ctx, tx)
 	if tx != nil {
 		// Lock the row first; the read below adds the derived flags.
 		var locked model.Warehouse
-		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).Take(&locked).Error; err != nil {
+		if err := db.Clauses(clause.Locking{Strength: lock}).Where("id = ?", id).Take(&locked).Error; err != nil {
 			return nil, err
 		}
 	}

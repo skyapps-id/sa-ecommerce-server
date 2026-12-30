@@ -313,7 +313,7 @@ func verificationToken(s string) (string, bool) {
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func invalid(field, reason string) error {

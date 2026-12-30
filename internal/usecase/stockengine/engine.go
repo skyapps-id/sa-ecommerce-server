@@ -5,7 +5,9 @@
 //     locked first, in (variant, warehouse) order, so concurrent postings
 //     can never deadlock;
 //  2. quantities and costs are computed in Go with exact decimals;
-//  3. balances, FIFO layers, consumptions and the ledger are written.
+//  3. FIFO layers, consumptions and the ledger are written, and the balances
+//     last, each once and in the same order: totals per variant are shared by
+//     all warehouses.
 //
 // Stock never goes below zero: online orders cannot sell what is not there,
 // and stock documents never make a cell negative.
@@ -99,6 +101,9 @@ type session struct {
 	ref   Ref
 	info  map[string]repository.VariantStockInfo
 	cells map[pair][]*entity.Balance
+	// order is how the pairs were locked; dirty are the cells flush must save.
+	order []pair
+	dirty map[*entity.Balance]bool
 }
 
 func (e *Engine) begin(ctx context.Context, tx *gorm.DB, ref Ref, lines []Line, extra ...pair) (*session, error) {
@@ -107,7 +112,8 @@ func (e *Engine) begin(ctx context.Context, tx *gorm.DB, ref Ref, lines []Line, 
 			return nil, err
 		}
 	}
-	s := &session{Engine: e, ctx: ctx, tx: tx, ref: ref, cells: map[pair][]*entity.Balance{}}
+	s := &session{Engine: e, ctx: ctx, tx: tx, ref: ref, cells: map[pair][]*entity.Balance{},
+		dirty: map[*entity.Balance]bool{}}
 	ids := map[string]bool{}
 	pairs := map[pair]bool{}
 	ensure := map[pair][]*string{}
@@ -145,9 +151,15 @@ func (e *Engine) begin(ctx context.Context, tx *gorm.DB, ref Ref, lines []Line, 
 		}
 		return sorted[i].warehouse < sorted[j].warehouse
 	})
+	s.order = sorted
 	for _, p := range sorted {
 		// Cells are created before locking so they are locked with the rest.
-		if !s.info[p.variant].LotTracked {
+		if s.info[p.variant].LotTracked {
+			// A batch may be new here, with no cell to wait at.
+			if err := e.repo.LockPair(ctx, tx, p.variant, p.warehouse); err != nil {
+				return nil, internal(ctx, "failed to lock stock", err)
+			}
+		} else {
 			if err := e.repo.EnsureCell(ctx, tx, p.variant, p.warehouse, nil); err != nil {
 				return nil, internal(ctx, "failed to create stock cell", err)
 			}
@@ -174,6 +186,10 @@ func (s *session) lock(p pair) error {
 	list := make([]*entity.Balance, len(cells))
 	for i := range cells {
 		list[i] = &cells[i]
+		// Locked again: what changed since and is not saved yet stays.
+		if old := s.cell(p.variant, p.warehouse, cells[i].BatchID); old != nil {
+			list[i] = old
+		}
 	}
 	s.cells[p] = list
 	return nil
@@ -213,11 +229,25 @@ func (s *session) movement(t entity.MovementType, l *Line, c *entity.Balance, qt
 
 func (s *session) save(c *entity.Balance, m *entity.Movement) error {
 	m.BalanceAfter = c.OnHand
-	if err := s.repo.SaveCell(s.ctx, s.tx, c, s.ref.OccurredAt); err != nil {
-		return internal(s.ctx, "failed to save stock", err)
-	}
+	s.dirty[c] = true
 	if err := s.repo.CreateMovement(s.ctx, s.tx, m); err != nil {
 		return internal(s.ctx, "failed to write stock movement", err)
+	}
+	return nil
+}
+
+// flush saves the changed cells. Every operation ends with it.
+func (s *session) flush() error {
+	for _, p := range s.order {
+		for _, c := range s.cells[p] {
+			if !s.dirty[c] {
+				continue
+			}
+			if err := s.repo.SaveCell(s.ctx, s.tx, c, s.ref.OccurredAt); err != nil {
+				return internal(s.ctx, "failed to save stock", err)
+			}
+			delete(s.dirty, c)
+		}
 	}
 	return nil
 }
@@ -226,7 +256,7 @@ func (s *session) save(c *entity.Balance, m *entity.Movement) error {
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func validLine(l *Line) error {

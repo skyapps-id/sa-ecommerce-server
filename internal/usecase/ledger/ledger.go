@@ -49,7 +49,7 @@ func NewUsecase(repo repository.LedgerRepository, settings repository.SettingsRe
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 // wrap keeps business errors and hides the rest behind msg.

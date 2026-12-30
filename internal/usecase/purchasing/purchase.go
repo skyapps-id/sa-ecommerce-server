@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -414,6 +415,14 @@ func (u *Usecase) lastPurchase(ctx context.Context, tx *gorm.DB, p *entity.Purch
 			order = append(order, l.VariantID)
 		}
 		costs[l.VariantID] = l.UnitCostBase
+	}
+	// Variants are shared by every purchase: update them in one order for all.
+	lines := make([]*entity.PurchaseLine, len(p.Lines))
+	for i := range p.Lines {
+		lines[i] = &p.Lines[i]
+	}
+	slices.SortStableFunc(lines, func(a, b *entity.PurchaseLine) int { return strings.Compare(a.VariantID, b.VariantID) })
+	for _, l := range lines {
 		price := netUnitPrice(p, l)
 		prev, err := u.Repo.SetLastPurchase(ctx, tx, l.VariantID, price, p.BusinessDate)
 		if err != nil {

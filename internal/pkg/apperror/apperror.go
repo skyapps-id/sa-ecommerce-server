@@ -10,6 +10,24 @@ type AppError struct {
 	BizCode  string            `json:"code"`
 	Message  string            `json:"message"`
 	Details  map[string]string `json:"details,omitempty"`
+
+	cause error
+}
+
+// WithCause keeps what went wrong for Cause. It is not unwrapped, so callers
+// never mistake a hidden database error for an answer of their own.
+func (e *AppError) WithCause(err error) *AppError {
+	e.cause = err
+	return e
+}
+
+// Cause is the error behind an AppError, or err itself.
+func Cause(err error) error {
+	var appErr *AppError
+	for errors.As(err, &appErr) && appErr.cause != nil {
+		err = appErr.cause
+	}
+	return err
 }
 
 func (e *AppError) Error() string {

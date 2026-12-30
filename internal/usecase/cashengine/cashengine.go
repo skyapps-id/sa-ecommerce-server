@@ -44,7 +44,7 @@ func New(repo repository.CashRepository) *Engine { return &Engine{repo: repo} }
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 // Post applies postings. A cash account (physical money) never goes below

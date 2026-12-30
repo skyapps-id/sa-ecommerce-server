@@ -75,6 +75,10 @@ func (r *Repository) EnsureCell(ctx context.Context, tx *gorm.DB, variantID, war
 	return tx.WithContext(ctx).Exec(ensureSQL, variantID, warehouseID, batchID).Error
 }
 
+func (r *Repository) LockPair(ctx context.Context, tx *gorm.DB, variantID, warehouseID string) error {
+	return tx.WithContext(ctx).Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", variantID+warehouseID).Error
+}
+
 // LockCells locks every cell (all batches) of variant × warehouse, in batch
 // order so two postings on the same pair cannot deadlock.
 func (r *Repository) LockCells(ctx context.Context, tx *gorm.DB, variantID, warehouseID string) ([]entity.Balance, error) {

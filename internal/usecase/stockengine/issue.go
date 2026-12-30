@@ -24,11 +24,12 @@ func (e *Engine) Issue(ctx context.Context, tx *gorm.DB, ref Ref, t entity.Movem
 	if err != nil {
 		return nil, err
 	}
-	if err := s.unreserve(release); err != nil {
+	s.unreserve(release)
+	out, _, err := s.issueAll(t, lines)
+	if err != nil {
 		return nil, err
 	}
-	out, _, err := s.issueAll(t, lines)
-	return out, err
+	return out, s.flush()
 }
 
 // issued keeps what an outgoing movement used, for transfers.

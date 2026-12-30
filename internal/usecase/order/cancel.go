@@ -28,7 +28,7 @@ func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.Ord
 	if access.CustomerID != "" {
 		actorID = &access.CustomerID
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err
@@ -147,13 +147,14 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 	if err := u.setStatus(ctx, tx, o, entity.OrderCancelled); err != nil {
 		return err
 	}
-	if err := u.releaseFlash(ctx, tx, o); err != nil {
-		return err
-	}
+	// Stock before the flash quota, as checkout takes them.
 	if restock {
 		if err := u.Stock.Restock(ctx, tx, o); err != nil {
 			return err
 		}
+	}
+	if err := u.releaseFlash(ctx, tx, o); err != nil {
+		return err
 	}
 	// A free order received no money.
 	if o.Total.IsPositive() {
@@ -173,7 +174,7 @@ func (u *Usecase) adminChange(ctx context.Context, orderNo, failure string, chan
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err

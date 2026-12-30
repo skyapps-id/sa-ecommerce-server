@@ -17,6 +17,9 @@ type InventoryRepository interface {
 	Warehouses(ctx context.Context) ([]entity.Warehouse, error)
 	// Warehouse reads one; with tx it is locked FOR UPDATE.
 	Warehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error)
+	// UseWarehouse reads one for a document: it cannot be switched off until tx
+	// ends, and any number of documents may use it at once.
+	UseWarehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error)
 	WarehouseCodeTaken(ctx context.Context, tx *gorm.DB, code, exceptID string) (bool, error)
 	CreateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error
 	UpdateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error

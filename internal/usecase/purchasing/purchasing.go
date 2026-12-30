@@ -56,7 +56,7 @@ const (
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func invalid(field, reason string) error {
@@ -329,7 +329,7 @@ func (u *Usecase) checkWarehouse(ctx context.Context, tx *gorm.DB, id string) er
 	if !validID(id) {
 		return invalid("warehouse_id", "required")
 	}
-	w, err := u.Inventory.Warehouse(ctx, tx, id)
+	w, err := u.Inventory.UseWarehouse(ctx, tx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return invalid("warehouse_id", "not found")
 	}

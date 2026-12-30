@@ -290,7 +290,7 @@ func expiry(c *entity.Cart) *time.Time {
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func invalid(field, reason string) error {

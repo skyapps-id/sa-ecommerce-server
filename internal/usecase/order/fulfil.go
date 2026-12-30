@@ -103,7 +103,7 @@ func (u *Usecase) UpdateTracking(ctx context.Context, orderNo, adminID, tracking
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err
@@ -145,7 +145,7 @@ func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID string, in en
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err
@@ -190,7 +190,7 @@ func (u *Usecase) Complete(ctx context.Context, orderNo string, access usecase.O
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err
@@ -218,14 +218,16 @@ func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	n := 0
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		ids, err := u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), completeBatch)
-		if err != nil {
-			return err
-		}
-		done := make([]*entity.Order, 0, len(ids))
-		for _, id := range ids {
-			o, err := u.Orders.Lock(ctx, tx, id)
+	for n < completeBatch {
+		done := false
+		// One order per transaction, as in ExpireDue.
+		err := u.inTx(ctx, func(tx *gorm.DB) error {
+			done = false
+			ids, err := u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), 1)
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			o, err := u.Orders.Lock(ctx, tx, ids[0])
 			if err != nil {
 				return err
 			}
@@ -236,13 +238,16 @@ func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
 				"completed automatically"); err != nil {
 				return err
 			}
-			done = append(done, o)
+			done = true
+			return u.Loyalty.Award(ctx, tx, loyalty, []*entity.Order{o})
+		})
+		if err != nil {
+			return n, internal(ctx, "failed to complete orders", err)
 		}
-		n = len(done)
-		return u.Loyalty.Award(ctx, tx, loyalty, done)
-	})
-	if err != nil {
-		return 0, internal(ctx, "failed to complete orders", err)
+		if !done {
+			break
+		}
+		n++
 	}
 	return n, nil
 }
@@ -259,7 +264,7 @@ func (u *Usecase) adminMove(ctx context.Context, orderNo, adminID string, to ent
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err

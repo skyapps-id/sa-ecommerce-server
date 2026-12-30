@@ -43,8 +43,8 @@ func (e *Engine) Transfer(ctx context.Context, tx *gorm.DB, ref Ref, lines []Tra
 				if err := e.repo.EnsureCell(ctx, tx, in.VariantID, in.WarehouseID, in.BatchID); err != nil {
 					return nil, internal(ctx, "failed to create stock cell", err)
 				}
-				// A batch new to the destination: relock the pair (already
-				// locked by begin, so this cannot block) to load its cell.
+				// A batch new to the destination: relock the pair (begin holds it,
+				// so this cannot block) to load its cell.
 				if s.cell(in.VariantID, in.WarehouseID, in.BatchID) == nil {
 					if err := s.lock(pair{in.VariantID, in.WarehouseID}); err != nil {
 						return nil, err
@@ -79,5 +79,5 @@ func (e *Engine) Transfer(ctx context.Context, tx *gorm.DB, ref Ref, lines []Tra
 			}
 		}
 	}
-	return out, nil
+	return out, s.flush()
 }

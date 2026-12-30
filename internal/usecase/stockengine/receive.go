@@ -23,7 +23,11 @@ func (e *Engine) Receive(ctx context.Context, tx *gorm.DB, ref Ref, t entity.Mov
 	if err != nil {
 		return nil, err
 	}
-	return s.receiveAll(t, lines)
+	out, err := s.receiveAll(t, lines)
+	if err != nil {
+		return nil, err
+	}
+	return out, s.flush()
 }
 
 func (s *session) receiveAll(t entity.MovementType, lines []Line) ([]Posted, error) {

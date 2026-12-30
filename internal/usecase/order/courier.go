@@ -35,7 +35,7 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 	if err != nil {
 		return err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err

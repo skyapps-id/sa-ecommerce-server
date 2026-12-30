@@ -122,5 +122,5 @@ func view(c entity.NumberConfig, last *int, day time.Time) entity.NumberConfigVi
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }

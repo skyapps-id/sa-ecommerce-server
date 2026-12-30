@@ -51,7 +51,7 @@ func (e *Engine) Reverse(ctx context.Context, tx *gorm.DB, ref Ref, movementIDs 
 		}
 		out = append(out, *m)
 	}
-	return out, nil
+	return out, s.flush()
 }
 
 // reverseIssue brings issued stock back and restores the layers it was taken from.

@@ -37,20 +37,14 @@ func (e *Engine) Reserve(ctx context.Context, tx *gorm.DB, ref Ref, lines []Line
 		for j, c := range cells {
 			// Hold in memory first, so a later line of the same cell sees it.
 			c.Reserved = c.Reserved.Add(qtys[j])
+			s.dirty[c] = true
 			out = append(out, Allocation{Line: i, VariantID: l.VariantID, WarehouseID: l.WarehouseID, BatchID: c.BatchID, QtyBase: qtys[j]})
 		}
 	}
 	if len(short) > 0 {
 		return nil, insufficient(short)
 	}
-	for _, cells := range s.cells {
-		for _, c := range cells {
-			if err := e.repo.SaveCell(ctx, tx, c, ref.OccurredAt); err != nil {
-				return nil, internal(ctx, "failed to save reservation", err)
-			}
-		}
-	}
-	return out, nil
+	return out, s.flush()
 }
 
 // Unreserve releases reserved stock (order cancelled or expired unpaid).
@@ -62,22 +56,20 @@ func (e *Engine) Unreserve(ctx context.Context, tx *gorm.DB, ref Ref, allocation
 	if err != nil {
 		return err
 	}
-	return s.unreserve(allocations)
+	s.unreserve(allocations)
+	return s.flush()
 }
 
 // unreserve gives back what allocations held; their cells are locked already.
-func (s *session) unreserve(allocations []Allocation) error {
+func (s *session) unreserve(allocations []Allocation) {
 	for _, a := range allocations {
 		c := s.cell(a.VariantID, a.WarehouseID, a.BatchID)
 		if c == nil {
 			continue
 		}
 		c.Reserved = decimal.Max(decimal.Zero, c.Reserved.Sub(a.QtyBase))
-		if err := s.repo.SaveCell(s.ctx, s.tx, c, s.ref.OccurredAt); err != nil {
-			return internal(s.ctx, "failed to release reservation", err)
-		}
+		s.dirty[c] = true
 	}
-	return nil
 }
 
 func pairsOf(allocations []Allocation) []pair {

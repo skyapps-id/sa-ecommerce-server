@@ -256,5 +256,5 @@ Terakhir diperbarui: 2026-12-29
 - [ ] Backup database
 - [ ] Deploy server, front, admin
 - [ ] Uji beban checkout
-- [ ] Perbaiki deadlock stok saat checkout & kedaluwarsa bersamaan, plus test konkurensinya (RFC 0010 §4)
+- [x] Perbaiki deadlock stok saat checkout & kedaluwarsa bersamaan, plus test konkurensinya (RFC 0010 §4)
 - [ ] Audit SEO front (Core Web Vitals, structured data)

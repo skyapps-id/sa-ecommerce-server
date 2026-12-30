@@ -64,7 +64,7 @@ func errNotDraft() error {
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func invalid(field, reason string) error {
@@ -128,7 +128,7 @@ func (u *Usecase) checkWarehouse(ctx context.Context, tx *gorm.DB, id, field str
 	if !validID(id) {
 		return nil, invalid(field, "required")
 	}
-	w, err := u.inventory.Warehouse(ctx, tx, id)
+	w, err := u.inventory.UseWarehouse(ctx, tx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, invalid(field, "not found")
 	}

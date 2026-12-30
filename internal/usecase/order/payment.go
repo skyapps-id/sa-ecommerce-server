@@ -113,17 +113,17 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 	if !co.ExpiresAt.IsZero() && co.ExpiresAt.Before(p.ExpiresAt) {
 		p.ExpiresAt = co.ExpiresAt
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		// Payments before the order, as apply locks them.
-		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
-			return err
-		}
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
+		// The order before its payments, everywhere.
 		cur, err := u.Orders.Lock(ctx, tx, o.ID)
 		if err != nil {
 			return err
 		}
 		if cur.Status != entity.OrderPendingPayment {
 			return apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
+		}
+		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
+			return err
 		}
 		return u.Payments.Create(ctx, tx, p)
 	})
@@ -195,7 +195,7 @@ func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string
 		return apperror.New(apperror.InvalidRequest, "unreadable notification")
 	}
 
-	applyErr := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, ev) })
+	applyErr := u.inTx(ctx, func(tx *gorm.DB) error { return u.apply(ctx, tx, ev) })
 	msg := ""
 	if applyErr != nil {
 		msg = applyErr.Error()
@@ -209,10 +209,20 @@ func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string
 // apply moves the payment and its order to what the event says. Seen events
 // change nothing, so a provider may resend freely.
 func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) error {
-	p, err := u.Payments.FindByInvoice(ctx, tx, u.Gateway.Name(), ev.InvoiceNo)
+	seen, err := u.Payments.FindByInvoice(ctx, nil, u.Gateway.Name(), ev.InvoiceNo)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperror.New(apperror.NotFound, "unknown invoice")
 	}
+	if err != nil {
+		return err
+	}
+	// The order before its payments: expiring and cancelling hold the order
+	// when they close them.
+	o, err := u.Orders.Lock(ctx, tx, seen.OrderID)
+	if err != nil {
+		return err
+	}
+	p, err := u.Payments.FindByInvoice(ctx, tx, u.Gateway.Name(), ev.InvoiceNo)
 	if err != nil {
 		return err
 	}
@@ -238,7 +248,7 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 		if err := u.Payments.Update(ctx, tx, p); err != nil {
 			return err
 		}
-		o, filled, err := u.settle(ctx, tx, p)
+		filled, err := u.fill(ctx, tx, o, p)
 		if err != nil {
 			return err
 		}
@@ -265,17 +275,8 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, ev *payment.Event) err
 	return nil
 }
 
-// settle fills the order a paid attempt belongs to: the reservation becomes a
-// sale (filled). Money that arrives too late, or twice, is flagged for a refund.
-func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, p *entity.Payment) (o *entity.Order, filled bool, err error) {
-	o, err = u.Orders.Lock(ctx, tx, p.OrderID)
-	if err != nil {
-		return nil, false, err
-	}
-	filled, err = u.fill(ctx, tx, o, p)
-	return o, filled, err
-}
-
+// fill completes the order a paid attempt belongs to: the reservation becomes
+// a sale (filled). Money that arrives too late, or twice, is flagged for a refund.
 func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) (filled bool, err error) {
 	switch o.Status {
 	case entity.OrderPendingPayment:
@@ -344,10 +345,11 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {
 	n := 0
 	for n < expireBatch {
-		done := 0
+		done := 0 // set again by every try
 		// One order per transaction: each gives back promotions that every
 		// checkout wants, so they are held for as short as possible.
-		err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+		err := u.inTx(ctx, func(tx *gorm.DB) error {
+			done = 0
 			ids, err := u.Orders.DueForExpiry(ctx, tx, clock.Now(), 1)
 			if err != nil {
 				return err

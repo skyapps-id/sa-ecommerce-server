@@ -271,6 +271,13 @@ WHERE fi.id = ? AND fs.id = fi.flash_sale_id
 }
 
 func (r *Repository) Release(ctx context.Context, tx *gorm.DB, orderID string) error {
+	// Locked in the order checkout claims them: by variant.
+	if err := tx.WithContext(ctx).Exec(`
+SELECT 1 FROM flash_sale_items
+WHERE id IN (SELECT flash_sale_item_id FROM order_items WHERE order_id = ?)
+ORDER BY variant_id, id FOR NO KEY UPDATE`, orderID).Error; err != nil {
+		return err
+	}
 	return tx.WithContext(ctx).Exec(`
 UPDATE flash_sale_items fi
 SET sold = GREATEST(fi.sold - x.qty, 0), updated_at = now()

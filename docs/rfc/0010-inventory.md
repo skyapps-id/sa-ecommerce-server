@@ -130,7 +130,17 @@ Penguncian:
 - Sel yang belum ada dibuat dengan `INSERT … ON CONFLICT DO NOTHING`.
 - Semua sel yang disentuh dikunci dengan `SELECT … FOR UPDATE`, **berurutan menurut (varian, gudang)**, supaya dua transaksi tidak saling menunggu di sel yang sama.
 - `CHECK` di database menolak stok negatif, jadi stok tidak bisa terjual melebihi yang ada.
-- **Batasan yang diketahui:** deadlock masih bisa terjadi saat sangat ramai. Stok tetap benar karena transaksinya dibatalkan utuh, tetapi checkout itu gagal dan pembeli harus mengulang. Penyebabnya: `ExpireDue` memproses sampai 100 pesanan dalam satu transaksi, dan baris `stock_variant_totals` diperbarui tanpa urutan tetap. Usulan perbaikan (belum dikerjakan): satu transaksi per pesanan kedaluwarsa, urutan simpan yang tetap, dan coba ulang otomatis saat deadlock.
+- **Satu urutan kunci untuk semua**, supaya tidak ada transaksi yang saling menunggu:
+  1. gudang (dokumen stok cukup `FOR SHARE`; hanya pengaturan gudang yang `FOR UPDATE`);
+  2. pesanan, lalu pembayarannya;
+  3. pasangan varian × gudang (produk ber-batch juga memakai advisory lock per pasangan, karena batch baru belum punya sel untuk dikunci), lalu sel stok;
+  4. kuota flash sale menurut varian;
+  5. promosi, akun kas, nomor invoice: dipakai bersama semua pesanan, jadi paling akhir.
+- Mesin stok menyimpan sel di akhir posting, sekali per sel dan berurutan, karena `stock_variant_totals` dipakai bersama semua gudang.
+- `order_status_counts` baru diperbarui saat commit (`DEFERRABLE INITIALLY DEFERRED`), status lama sebelum status baru.
+- Pesanan kedaluwarsa dan pesanan yang selesai otomatis diproses satu transaksi per pesanan.
+- Transaksi pesanan diulang sampai 3 kali bila PostgreSQL tetap memutus deadlock. Ini hanya pengaman.
+- **Tes:** `internal/container/busy_db_test.go` menjalankan checkout, pembayaran, kedaluwarsa, pembatalan, penyesuaian, dan transfer bersamaan, lalu menuntut `pg_stat_database.deadlocks = 0` dan stok, total, serta penghitung yang cocok. Sebelum perbaikan ada 31 deadlock dalam satu putaran.
 - Hitungan memakai `decimal` di Go.
 
 ### 5. HPP (SA-POS §50)

@@ -205,6 +205,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	o.IdempotencyKey = in.IdempotencyKey
 
 	place := func(tx *gorm.DB) error {
+		o.Status, o.ExpiresAt = entity.OrderPendingPayment, now.Add(u.cfg.PaymentTTL)
 		// Read again under the cart's lock: what is reserved is what was priced.
 		locked, err := u.loadCart(ctx, tx, in.Owner)
 		if err != nil {
@@ -269,11 +270,10 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		return u.invoice(ctx, tx, o, clock.Now())
 	}
 	for range maxNumberTries {
-		o.Status, o.ExpiresAt = entity.OrderPendingPayment, now.Add(u.cfg.PaymentTTL)
 		if o.OrderNo, err = u.Numbers.NextOrder(ctx, now.In(jakarta)); err != nil {
 			return nil, wrap(ctx, "failed to number order", err)
 		}
-		if err = u.TM.WithTransaction(ctx, place); !isNumberTaken(err) {
+		if err = u.inTx(ctx, place); !isNumberTaken(err) {
 			break
 		}
 	}

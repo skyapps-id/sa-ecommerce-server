@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -163,6 +164,24 @@ func (u *Usecase) Watch(ctx context.Context, orderNo string, access usecase.Orde
 	return changes, stop, nil
 }
 
+// maxTries bounds how often a transaction the database gave up on is run.
+const maxTries = 3
+
+// inTx runs fn in a transaction, again when PostgreSQL broke a deadlock with
+// it: nothing of it was kept, and the shopper or gateway should not have to
+// ask twice. Every lock is taken in one order (RFC 0010 §4), so this is only
+// a safety net. fn must start afresh each time.
+func (u *Usecase) inTx(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	for try := 1; ; try++ {
+		err := u.TM.WithTransaction(ctx, fn)
+		var pg *pgconn.PgError
+		if try == maxTries || !errors.As(apperror.Cause(err), &pg) || pg.Code != "40P01" && pg.Code != "40001" {
+			return err
+		}
+		logger.WarnCtx(ctx, "transaction repeated", "try", try, "error", pg.Message)
+	}
+}
+
 // close ends an unpaid order (EXPIRED or CANCELLED): the reservation goes
 // back, pending payment attempts expire. o must be locked.
 func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus, actor string, actorID *string, note string) error {
@@ -230,7 +249,7 @@ var jakarta = func() *time.Location {
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
-	return apperror.New(apperror.InternalError, msg)
+	return apperror.New(apperror.InternalError, msg).WithCause(err)
 }
 
 func invalid(field, reason string) error {

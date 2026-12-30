@@ -34,6 +34,9 @@ type StockRepository interface {
 
 	// EnsureCell creates an empty cell if missing.
 	EnsureCell(ctx context.Context, tx *gorm.DB, variantID, warehouseID string, batchID *string) error
+	// LockPair makes postings of one lot-tracked variant × warehouse wait for each
+	// other even while the pair has no cells to lock yet.
+	LockPair(ctx context.Context, tx *gorm.DB, variantID, warehouseID string) error
 	// LockCells locks every cell of variant × warehouse (all batches) FOR UPDATE.
 	LockCells(ctx context.Context, tx *gorm.DB, variantID, warehouseID string) ([]entity.Balance, error)
 	SaveCell(ctx context.Context, tx *gorm.DB, b *entity.Balance, at time.Time) error
