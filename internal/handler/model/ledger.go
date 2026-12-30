@@ -52,13 +52,15 @@ type LedgerStateResponse struct {
 	StartedAt *time.Time `json:"started_at"`
 	// ClosedThrough: nothing may be booked up to and on this day.
 	ClosedThrough *string `json:"closed_through"`
+	// FiscalStartMonth (1-12) is the month the books' year starts in.
+	FiscalStartMonth int `json:"fiscal_start_month"`
 	// Failures are documents whose journal could not be written yet; the server keeps trying.
 	Failures []LedgerFailureResponse `json:"failures"`
 }
 
 func ToLedgerStateResponse(s *entity.LedgerState) LedgerStateResponse {
 	return LedgerStateResponse{StartDate: ledgerDate(s.StartDate), StartedAt: s.StartedAt,
-		ClosedThrough: ledgerDate(s.ClosedThrough), Failures: Each(s.Failures, func(f *entity.LedgerFailure) LedgerFailureResponse {
+		ClosedThrough: ledgerDate(s.ClosedThrough), FiscalStartMonth: s.FiscalMonth, Failures: Each(s.Failures, func(f *entity.LedgerFailure) LedgerFailureResponse {
 			return LedgerFailureResponse{Source: f.Source, SourceID: f.SourceID, Error: f.Error, Since: f.Since}
 		})}
 }
@@ -349,6 +351,22 @@ func ToIncomeStatementResponse(s *entity.IncomeStatement) IncomeStatementRespons
 		NetProfit: s.NetProfit.String()}
 }
 
+type LedgerMonthResponse struct {
+	// Month is yyyy-mm.
+	Month  string `json:"month"`
+	Income string `json:"income"`
+	// Cost is everything subtracted from income.
+	Cost   string `json:"cost"`
+	Profit string `json:"profit"`
+}
+
+func ToLedgerMonths(ms []entity.LedgerMonth) []LedgerMonthResponse {
+	return Each(ms, func(m *entity.LedgerMonth) LedgerMonthResponse {
+		return LedgerMonthResponse{Month: m.Month.Format("2006-01"), Income: m.Income.String(), Cost: m.Cost.String(),
+			Profit: m.Income.Sub(m.Cost).String()}
+	})
+}
+
 type BalanceSheetResponse struct {
 	Date        string                   `json:"date"`
 	Assets      []StatementGroupResponse `json:"assets"`
@@ -394,8 +412,15 @@ func ToLedgerCashFlowResponse(c *entity.CashFlow) LedgerCashFlowResponse {
 		Investing: group(&c.Investing), Financing: group(&c.Financing), Net: c.Net.String(), Closing: c.Closing.String()}
 }
 
+type LedgerFiscalYearRequest struct {
+	StartMonth int `json:"start_month" validate:"required"`
+}
+
 type LedgerYearResponse struct {
-	Year int `json:"year"`
+	// Year is the one it starts in.
+	Year  int    `json:"year"`
+	Start string `json:"start"`
+	End   string `json:"end"`
 	// Profit is before closing: it stays after the closing has moved it.
 	Profit       string     `json:"profit"`
 	ClosedAt     *time.Time `json:"closed_at"`
@@ -408,6 +433,6 @@ type LedgerYearResponse struct {
 }
 
 func ToLedgerYearResponse(y *entity.LedgerYear) LedgerYearResponse {
-	return LedgerYearResponse{Year: y.Year, Profit: y.Profit.String(), ClosedAt: y.ClosedAt, ClosedByName: y.ClosedByName,
+	return LedgerYearResponse{Year: y.Year, Start: y.Start.Format(dateLayout), End: y.End.Format(dateLayout), Profit: y.Profit.String(), ClosedAt: y.ClosedAt, ClosedByName: y.ClosedByName,
 		JournalID: y.JournalID, JournalNumber: y.JournalNumber, Ready: y.Ready}
 }

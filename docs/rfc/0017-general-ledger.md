@@ -18,7 +18,7 @@ Toko punya bagan akun (COA), jurnal, buku besar, neraca saldo, laba rugi, neraca
 | A4 | Jurnal tidak bisa diubah atau dihapus. Koreksi = jurnal kebalikan. | Jejaknya utuh. |
 | A5 | Akun yang nilainya dijaga buku lain (kas & bank, dana gateway, persediaan, barang dalam proses, hutang usaha, uang muka) menolak jurnal manual. | Buku besar selalu sama dengan buku kas, stok, dan hutang. |
 | A6 | Laporan membaca **total per akun per hari** (`ledger_daily`), dijaga trigger. | Tidak menjumlah seluruh baris jurnal. |
-| A7 | Tahun ditutup dengan **jurnal penutup** ke Laba Ditahan. Selama belum ditutup, akun laba rugi tetap dihitung dari 1 Januari dan laba tahun lalu tampil di baris sendiri. | Laporan tetap benar walau tutup tahun terlambat. |
+| A7 | Tahun ditutup dengan **jurnal penutup** ke Laba Ditahan. Selama belum ditutup, akun laba rugi tetap dihitung dari awal tahun buku dan laba tahun lalu tampil di baris sendiri. | Laporan tetap benar walau tutup tahun terlambat. |
 
 **Tidak dikerjakan:** cabang, pusat biaya, anggaran, giro, aset tetap dengan penyusutan otomatis, dan ekspor.
 
@@ -74,7 +74,9 @@ Bulan ditutup berurutan, setelah bulannya lewat, bila semua dokumen sudah dijurn
 
 ## 7. Tutup tahun
 
-Tahun ditutup berurutan, setelah Desember ditutup. Jurnal penutup bertanggal 31 Desember menolkan semua akun pendapatan, HPP, dan beban; selisihnya masuk **Laba Ditahan** (`3-1002`). Laporan laba rugi mengabaikan jurnal penutup, jadi laba tahun itu tetap tampil. Tahun terakhir bisa dibuka lagi: jurnal penutupnya dibalik. Desember tidak bisa dibuka selama tahunnya tertutup.
+Tahun buku boleh mulai di bulan apa pun (Pengaturan → Akuntansi, bawaan Januari) dan dinamai menurut tahun mulainya: April 2026–Maret 2027 adalah tahun 2026. Bulannya bisa diganti selama belum ada tahun yang ditutup. SQL memakai satu definisi, `ledger_year_start(date)`.
+
+Tahun ditutup berurutan, setelah bulan terakhirnya ditutup. Jurnal penutup bertanggal hari terakhir tahun itu menolkan semua akun pendapatan, HPP, dan beban; selisihnya masuk **Laba Ditahan** (`3-1002`). Laporan laba rugi mengabaikan jurnal penutup, jadi laba tahun itu tetap tampil. Tahun terakhir bisa dibuka lagi: jurnal penutupnya dibalik. Bulan terakhirnya tidak bisa dibuka selama tahunnya tertutup.
 
 ## API
 
@@ -83,11 +85,13 @@ Semua di `/v1/admin/ledger`:
 | Endpoint | Untuk |
 |---|---|
 | `GET /state`, `PUT /start`, `GET /close-check`, `POST /close`, `POST /reopen` | Mulai pembukuan, tutup/buka bulan |
+| `PUT /fiscal-year` | Bulan awal tahun buku |
 | `GET /years`, `POST /years/:year/close`, `POST /years/:year/reopen` | Tutup/buka tahun |
 | `GET`/`POST /accounts`, `PUT`/`DELETE /accounts/:id`, `GET /accounts/:id/entries` | Bagan akun, buku besar satu akun |
 | `GET`/`PUT /links` | Akun tiap kategori biaya |
 | `GET`/`POST /journals`, `GET /journals/:id`, `POST /journals/:id/reverse` | Jurnal |
 | `GET /trial-balance`, `/income-statement`, `/cash-flow` (`from`, `to`), `/balance-sheet` (`date`) | Laporan |
+| `GET /months` | Pendapatan dan biaya per bulan, 12 bulan terakhir (grafik di Ringkasan) |
 
 ## Alternatif
 

@@ -1,6 +1,8 @@
 package entity
 
 import (
+	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -61,7 +63,7 @@ func (t LedgerType) CreditNormal() bool {
 	return false
 }
 
-// ProfitLoss: the account starts every year at 0; the rest carry on.
+// ProfitLoss: the account starts every fiscal year at 0; the rest carry on.
 func (t LedgerType) ProfitLoss() bool {
 	switch t {
 	case LedgerIncome, LedgerCOGS, LedgerExpense, LedgerOtherIncome, LedgerOtherExpense:
@@ -338,8 +340,32 @@ type LedgerState struct {
 	StartedAt *time.Time
 	// ClosedThrough: nothing may be booked up to and on this day.
 	ClosedThrough *time.Time
+	// FiscalMonth is the month (1-12) the books' year starts in.
+	FiscalMonth int
 	// Failures are documents whose journal could not be written, capped.
 	Failures []LedgerFailure `gorm:"-"`
+}
+
+// YearOf is the fiscal year a day falls in, named after the year it starts in.
+func (s *LedgerState) YearOf(d time.Time) int {
+	if int(d.Month()) < s.FiscalMonth {
+		return d.Year() - 1
+	}
+	return d.Year()
+}
+
+func (s *LedgerState) YearStart(year int) time.Time {
+	return time.Date(year, time.Month(s.FiscalMonth), 1, 0, 0, 0, 0, time.UTC)
+}
+
+func (s *LedgerState) YearEnd(year int) time.Time { return s.YearStart(year+1).AddDate(0, 0, -1) }
+
+// YearName is "2026", or "2026/2027" when it spans two calendar years.
+func (s *LedgerState) YearName(year int) string {
+	if s.FiscalMonth == 1 {
+		return strconv.Itoa(year)
+	}
+	return fmt.Sprintf("%d/%d", year, year+1)
 }
 
 type LedgerFailure struct {
@@ -407,6 +433,14 @@ type IncomeStatement struct {
 	NetProfit   decimal.Decimal
 }
 
+// LedgerMonth is what one month earned and cost, before any yearly closing.
+type LedgerMonth struct {
+	// Month is its first day.
+	Month  time.Time
+	Income decimal.Decimal
+	Cost   decimal.Decimal
+}
+
 type BalanceSheet struct {
 	Date        time.Time
 	Assets      []StatementGroup
@@ -459,7 +493,10 @@ func (c *CloseCheck) Ready() bool {
 // LedgerYear is one year of the books. A closed year's profit has been moved to
 // retained earnings by its closing journal.
 type LedgerYear struct {
+	// Year is the one it starts in.
 	Year          int
+	Start         time.Time
+	End           time.Time
 	Profit        decimal.Decimal
 	ClosedAt      *time.Time
 	ClosedByName  string

@@ -230,15 +230,14 @@ func (u *Usecase) Reopen(ctx context.Context) (*entity.LedgerState, error) {
 			return invalid("month", "no month is closed")
 		}
 		before := monthStart(*s.ClosedThrough).AddDate(0, 0, -1)
-		if s.ClosedThrough.Month() == time.December {
-			years, err := u.repo.Years(ctx, tx, s.ClosedThrough.Year(), s.ClosedThrough.Year())
-			if err != nil {
-				return err
-			}
-			if years[0].ClosedAt != nil {
-				return apperror.New(apperror.LedgerYearClosed, "reopen the year first").
-					WithDetails(map[string]string{"year": fmt.Sprint(years[0].Year)})
-			}
+		year := s.YearOf(*s.ClosedThrough)
+		years, err := u.repo.Years(ctx, tx, year, year)
+		if err != nil {
+			return err
+		}
+		if years[0].ClosedAt != nil {
+			return apperror.New(apperror.LedgerYearClosed, "reopen the year first").
+				WithDetails(map[string]string{"year": s.YearName(year)})
 		}
 		if before.Before(monthStart(*s.StartDate)) {
 			return u.repo.SetClosedThrough(ctx, tx, nil)

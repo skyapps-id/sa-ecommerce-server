@@ -3762,6 +3762,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/ledger/fiscal-year": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Choose the month the books' year starts in",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerFiscalYearRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerStateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/ledger/income-statement": {
             "get": {
                 "produces": [
@@ -4156,6 +4213,41 @@ const docTemplate = `{
                         "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/months": {
+            "get": {
+                "description": "The last twelve months, or those since the books began; oldest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Income and cost by month",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerMonthResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -15282,6 +15374,17 @@ const docTemplate = `{
                 }
             }
         },
+        "LedgerFiscalYearRequest": {
+            "type": "object",
+            "required": [
+                "start_month"
+            ],
+            "properties": {
+                "start_month": {
+                    "type": "integer"
+                }
+            }
+        },
         "LedgerLinkRequest": {
             "type": "object",
             "required": [
@@ -15325,6 +15428,25 @@ const docTemplate = `{
                 },
                 "system_key": {
                     "description": "SystemKey is set on built-in expense categories.",
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerMonthResponse": {
+            "type": "object",
+            "properties": {
+                "cost": {
+                    "description": "Cost is everything subtracted from income.",
+                    "type": "string"
+                },
+                "income": {
+                    "type": "string"
+                },
+                "month": {
+                    "description": "Month is yyyy-mm.",
+                    "type": "string"
+                },
+                "profit": {
                     "type": "string"
                 }
             }
@@ -15465,6 +15587,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/LedgerFailureResponse"
                     }
                 },
+                "fiscal_start_month": {
+                    "description": "FiscalStartMonth (1-12) is the month the books' year starts in.",
+                    "type": "integer"
+                },
                 "start_date": {
                     "type": "string"
                 },
@@ -15482,6 +15608,9 @@ const docTemplate = `{
                 "closed_by_name": {
                     "type": "string"
                 },
+                "end": {
+                    "type": "string"
+                },
                 "journal_id": {
                     "description": "JournalID is null when a closed year had nothing to move.",
                     "type": "string"
@@ -15497,7 +15626,11 @@ const docTemplate = `{
                     "description": "Ready to close: its months and the years before are closed.",
                     "type": "boolean"
                 },
+                "start": {
+                    "type": "string"
+                },
                 "year": {
+                    "description": "Year is the one it starts in.",
                     "type": "integer"
                 }
             }

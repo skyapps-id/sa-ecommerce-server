@@ -29,7 +29,14 @@ func period(from, to *time.Time) (entity.Period, error) {
 	return p, nil
 }
 
-func yearStart(d time.Time) time.Time { return time.Date(d.Year(), 1, 1, 0, 0, 0, 0, time.UTC) }
+// yearStart is the first day of the fiscal year d falls in.
+func (u *Usecase) yearStart(ctx context.Context, d time.Time) (time.Time, error) {
+	s, err := u.repo.State(ctx, nil)
+	if err != nil {
+		return d, internal(ctx, "failed to read ledger state", err)
+	}
+	return s.YearStart(s.YearOf(d)), nil
+}
 
 func (u *Usecase) AccountLedger(ctx context.Context, id string, from, to *time.Time, page, limit int) (*entity.AccountLedger, error) {
 	p, err := period(from, to)
@@ -78,7 +85,11 @@ func (u *Usecase) TrialBalance(ctx context.Context, from, to *time.Time) (*entit
 		return nil, internal(ctx, "failed to build trial balance", err)
 	}
 	// Profit accounts count from their year's start; earlier years are retained.
-	earlier, err := u.repo.ProfitBefore(ctx, yearStart(p.From))
+	year, err := u.yearStart(ctx, p.From)
+	if err != nil {
+		return nil, err
+	}
+	earlier, err := u.repo.ProfitBefore(ctx, year)
 	if err != nil {
 		return nil, internal(ctx, "failed to build trial balance", err)
 	}
@@ -161,16 +172,40 @@ func (u *Usecase) IncomeStatement(ctx context.Context, from, to *time.Time) (*en
 	return out, nil
 }
 
+func (u *Usecase) Months(ctx context.Context) ([]entity.LedgerMonth, error) {
+	s, err := u.repo.State(ctx, nil)
+	if err != nil {
+		return nil, internal(ctx, "failed to read ledger state", err)
+	}
+	if s.StartedAt == nil {
+		return []entity.LedgerMonth{}, nil
+	}
+	p := entity.Period{To: monthStart(clock.Today())}
+	p.From = p.To.AddDate(0, -11, 0)
+	if first := monthStart(*s.StartDate); first.After(p.From) {
+		p.From = first
+	}
+	out, err := u.repo.Months(ctx, p)
+	if err != nil {
+		return nil, internal(ctx, "failed to sum months", err)
+	}
+	return out, nil
+}
+
 func (u *Usecase) BalanceSheet(ctx context.Context, day *time.Time) (*entity.BalanceSheet, error) {
 	d := clock.Today()
 	if day != nil {
 		d = *day
 	}
-	sums, err := u.repo.Sums(ctx, entity.Period{From: yearStart(d), To: d})
+	year, err := u.yearStart(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	sums, err := u.repo.Sums(ctx, entity.Period{From: year, To: d})
 	if err != nil {
 		return nil, internal(ctx, "failed to build balance sheet", err)
 	}
-	earlier, err := u.repo.ProfitBefore(ctx, yearStart(d))
+	earlier, err := u.repo.ProfitBefore(ctx, year)
 	if err != nil {
 		return nil, internal(ctx, "failed to build balance sheet", err)
 	}

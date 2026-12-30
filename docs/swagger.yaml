@@ -2113,6 +2113,13 @@ definitions:
       source_id:
         type: string
     type: object
+  LedgerFiscalYearRequest:
+    properties:
+      start_month:
+        type: integer
+    required:
+    - start_month
+    type: object
   LedgerLinkRequest:
     properties:
       account_id:
@@ -2143,6 +2150,19 @@ definitions:
         type: string
       system_key:
         description: SystemKey is set on built-in expense categories.
+        type: string
+    type: object
+  LedgerMonthResponse:
+    properties:
+      cost:
+        description: Cost is everything subtracted from income.
+        type: string
+      income:
+        type: string
+      month:
+        description: Month is yyyy-mm.
+        type: string
+      profit:
         type: string
     type: object
   LedgerResponse:
@@ -2245,6 +2265,9 @@ definitions:
         items:
           $ref: '#/definitions/LedgerFailureResponse'
         type: array
+      fiscal_start_month:
+        description: FiscalStartMonth (1-12) is the month the books' year starts in.
+        type: integer
       start_date:
         type: string
       started_at:
@@ -2255,6 +2278,8 @@ definitions:
       closed_at:
         type: string
       closed_by_name:
+        type: string
+      end:
         type: string
       journal_id:
         description: JournalID is null when a closed year had nothing to move.
@@ -2268,7 +2293,10 @@ definitions:
       ready:
         description: 'Ready to close: its months and the years before are closed.'
         type: boolean
+      start:
+        type: string
       year:
+        description: Year is the one it starts in.
         type: integer
     type: object
   LiveProductResponse:
@@ -8162,6 +8190,40 @@ paths:
       summary: What stands between the next month and its closing
       tags:
       - Admin Accounting
+  /v1/admin/ledger/fiscal-year:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerFiscalYearRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerStateResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Choose the month the books' year starts in
+      tags:
+      - Admin Accounting
   /v1/admin/ledger/income-statement:
     get:
       parameters:
@@ -8400,6 +8462,27 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Move an expense category to another account
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/months:
+    get:
+      description: The last twelve months, or those since the books began; oldest
+        first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerMonthResponse'
+                  type: array
+              type: object
+      summary: Income and cost by month
       tags:
       - Admin Accounting
   /v1/admin/ledger/reopen:

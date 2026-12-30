@@ -20,7 +20,9 @@ type LedgerUsecase interface {
 	Close(ctx context.Context, day time.Time) (*entity.LedgerState, error)
 	// Reopen opens the last closed month again.
 	Reopen(ctx context.Context) (*entity.LedgerState, error)
-	// Years are the years of the books, newest first.
+	// SetFiscalMonth chooses the month a year starts in, while no year is closed.
+	SetFiscalMonth(ctx context.Context, month int) (*entity.LedgerState, error)
+	// Years are the fiscal years of the books, newest first.
 	Years(ctx context.Context) ([]entity.LedgerYear, error)
 	// CloseYear moves the year's profit to retained earnings.
 	CloseYear(ctx context.Context, actor string, year int) ([]entity.LedgerYear, error)
@@ -44,6 +46,8 @@ type LedgerUsecase interface {
 	AccountLedger(ctx context.Context, id string, from, to *time.Time, page, limit int) (*entity.AccountLedger, error)
 	TrialBalance(ctx context.Context, from, to *time.Time) (*entity.TrialBalance, error)
 	IncomeStatement(ctx context.Context, from, to *time.Time) (*entity.IncomeStatement, error)
+	// Months are the last twelve, or those since the books began; oldest first.
+	Months(ctx context.Context) ([]entity.LedgerMonth, error)
 	CashFlow(ctx context.Context, from, to *time.Time) (*entity.CashFlow, error)
 	BalanceSheet(ctx context.Context, day *time.Time) (*entity.BalanceSheet, error)
 

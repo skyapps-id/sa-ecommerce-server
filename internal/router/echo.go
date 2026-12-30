@@ -345,6 +345,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	led.GET("/close-check", ledgerH.CloseCheck)
 	led.POST("/close", ledgerH.Close)
 	led.POST("/reopen", ledgerH.Reopen)
+	led.PUT("/fiscal-year", ledgerH.SetFiscalYear)
 	led.GET("/years", ledgerH.Years)
 	led.POST("/years/:year/close", ledgerH.CloseYear)
 	led.POST("/years/:year/reopen", ledgerH.ReopenYear)
@@ -361,6 +362,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	led.POST("/journals/:id/reverse", ledgerH.ReverseJournal)
 	led.GET("/trial-balance", ledgerH.TrialBalance)
 	led.GET("/income-statement", ledgerH.IncomeStatement)
+	led.GET("/months", ledgerH.Months)
 	led.GET("/balance-sheet", ledgerH.BalanceSheet)
 	led.GET("/cash-flow", ledgerH.CashFlow)
 

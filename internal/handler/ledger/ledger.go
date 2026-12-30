@@ -117,6 +117,24 @@ func (h *LedgerHandler) Reopen(c echo.Context) error {
 	return reply(c, http.StatusOK, out, err, model.ToLedgerStateResponse)
 }
 
+// @Summary Choose the month the books' year starts in
+// @Tags Admin Accounting
+// @Accept json
+// @Produce json
+// @Param body body model.LedgerFiscalYearRequest true "Body"
+// @Success 200 {object} response.SuccessResponse{data=model.LedgerStateResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Router /v1/admin/ledger/fiscal-year [put]
+func (h *LedgerHandler) SetFiscalYear(c echo.Context) error {
+	var req model.LedgerFiscalYearRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	out, err := h.uc.SetFiscalMonth(c.Request().Context(), req.StartMonth)
+	return reply(c, http.StatusOK, out, err, model.ToLedgerStateResponse)
+}
+
 func years(c echo.Context, out []entity.LedgerYear, err error) error {
 	if err != nil {
 		return err
@@ -403,6 +421,19 @@ func (h *LedgerHandler) IncomeStatement(c echo.Context) error {
 	}
 	out, err := h.uc.IncomeStatement(c.Request().Context(), from, to)
 	return reply(c, http.StatusOK, out, err, model.ToIncomeStatementResponse)
+}
+
+// @Summary Income and cost by month
+// @Description The last twelve months, or those since the books began; oldest first.
+// @Tags Admin Accounting
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=[]model.LedgerMonthResponse}
+// @Router /v1/admin/ledger/months [get]
+func (h *LedgerHandler) Months(c echo.Context) error {
+	out, err := h.uc.Months(c.Request().Context())
+	return reply(c, http.StatusOK, &out, err, func(ms *[]entity.LedgerMonth) []model.LedgerMonthResponse {
+		return model.ToLedgerMonths(*ms)
+	})
 }
 
 // @Summary Cash flow statement

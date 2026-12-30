@@ -21,6 +21,7 @@ type LedgerRepository interface {
 	SetStartDate(ctx context.Context, tx *gorm.DB, day *time.Time) error
 	SetStarted(ctx context.Context, tx *gorm.DB, at time.Time) error
 	SetClosedThrough(ctx context.Context, tx *gorm.DB, day *time.Time) error
+	SetFiscalMonth(ctx context.Context, tx *gorm.DB, month int) error
 	Failures(ctx context.Context, limit int) ([]entity.LedgerFailure, error)
 
 	Accounts(ctx context.Context, tx *gorm.DB) ([]entity.LedgerAccount, error)
@@ -57,10 +58,12 @@ type LedgerRepository interface {
 	Sums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
 	// ClosingSums is what yearly closings booked in the period, by account.
 	ClosingSums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
-	// Years are the years from..to with their profit before closing.
+	// Years are the fiscal years from..to with their profit before closing.
 	Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error)
 	AddYear(ctx context.Context, tx *gorm.DB, y entity.LedgerYear, by *string) error
 	DeleteYear(ctx context.Context, tx *gorm.DB, year int) error
+	// Months is income and cost of each month from..to, first days, also the empty ones.
+	Months(ctx context.Context, p entity.Period) ([]entity.LedgerMonth, error)
 	// ProfitBefore is all profit up to day (excluded), credits less debits.
 	ProfitBefore(ctx context.Context, day time.Time) (entity.LedgerSum, error)
 	// CashCounterparts is what was on the other side of cash & bank lines, by

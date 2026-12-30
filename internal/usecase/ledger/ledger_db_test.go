@@ -915,3 +915,73 @@ func TestYearClosing(t *testing.T) {
 	}
 	f.checkBooks()
 }
+
+// A year from April to March: 2027 opens in the year that began in 2026.
+func TestFiscalYear(t *testing.T) {
+	f := setup(t)
+	f.start()
+	_, err := f.uc.SetFiscalMonth(ctx, 13)
+	wantCode(t, err, apperror.ValidationFailed)
+	s, err := f.uc.SetFiscalMonth(ctx, 4)
+	if f.must(err); s.FiscalMonth != 4 {
+		t.Fatalf("state = %+v", s)
+	}
+	income := func(day string, amount int64) {
+		setClock(t, day)
+		f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(amount)})
+		f.sync()
+	}
+	income("2027-03-31", 7000)
+	income("2027-04-01", 300)
+	setClock(t, "2028-02-10") // still the year that began in April 2027
+
+	check := func(retained, account int64) {
+		t.Helper()
+		bs, err := f.uc.BalanceSheet(ctx, nil)
+		f.must(err)
+		if !bs.Retained.Equal(rp(retained)) || !bs.CurrentEarnings.Equal(rp(300)) {
+			t.Errorf("retained %s, current %s", bs.Retained, bs.CurrentEarnings)
+		}
+		f.want(map[string]int64{"other_income": 300, "retained_earnings": account})
+	}
+	check(7000, 0)
+	years, err := f.uc.Years(ctx)
+	f.must(err)
+	if len(years) != 2 || years[1].Year != 2026 || !years[1].Start.Equal(*date("2026-04-01")) || !years[1].End.Equal(*date("2027-03-31")) ||
+		!years[1].Profit.Equal(rp(7000)) || !years[0].Profit.Equal(rp(300)) {
+		t.Fatalf("years = %+v", years)
+	}
+
+	f.exec("UPDATE ledger_state SET closed_through = '2027-02-28'")
+	_, err = f.uc.CloseYear(ctx, "", 2026)
+	wantCode(t, err, apperror.LedgerYearBlocked)
+	f.exec("UPDATE ledger_state SET closed_through = '2027-03-31'")
+	years, err = f.uc.CloseYear(ctx, "", 2026)
+	f.must(err)
+	check(0, 7000)
+	months, err := f.uc.Months(ctx) // the closing leaves March's income as earned
+	f.must(err)
+	if n := len(months); n != 12 || months[0].Month.Format("2006-01") != "2027-03" || !months[0].Income.Equal(rp(7000)) ||
+		!months[0].Cost.IsZero() || !months[1].Income.Equal(rp(300)) || !months[2].Income.IsZero() {
+		t.Errorf("months = %+v", months)
+	}
+	j, err := f.uc.Journal(ctx, *years[1].JournalID)
+	f.must(err)
+	if !j.EntryDate.Equal(*date("2027-03-31")) || j.SourceNumber != "2026/2027" {
+		t.Errorf("closing journal %s %s", j.EntryDate, j.SourceNumber)
+	}
+	_, err = f.uc.Reopen(ctx)
+	wantCode(t, err, apperror.LedgerYearClosed)
+	_, err = f.uc.SetFiscalMonth(ctx, 1)
+	wantCode(t, err, apperror.LedgerYearClosed)
+	_, err = f.uc.ReopenYear(ctx, "", 2026)
+	f.must(err)
+	_, err = f.uc.SetFiscalMonth(ctx, 1)
+	f.must(err)
+	// By calendar year both fall in 2027.
+	bs, err := f.uc.BalanceSheet(ctx, date("2027-12-31"))
+	f.must(err)
+	if !bs.CurrentEarnings.Equal(rp(7300)) || !bs.Retained.IsZero() {
+		t.Errorf("calendar year: %s, retained %s", bs.CurrentEarnings, bs.Retained)
+	}
+}

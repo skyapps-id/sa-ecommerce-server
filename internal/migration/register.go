@@ -28,4 +28,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(productsCategoryIndexMigration())
 	m.Register(ledgerMigration())
 	m.Register(ledgerYearsMigration())
+	m.Register(ledgerFiscalYearMigration())
 }

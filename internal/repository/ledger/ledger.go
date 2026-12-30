@@ -52,7 +52,8 @@ func day(d *time.Time) any {
 
 // --- State ------------------------------------------------------------------------
 
-const stateColumns = "SELECT start_date, started_at, closed_through FROM ledger_state"
+const stateColumns = `SELECT start_date, started_at, closed_through,
+       (SELECT start_month FROM ledger_fiscal_year) AS fiscal_month FROM ledger_state`
 
 func (r *Repository) State(ctx context.Context, tx *gorm.DB) (*entity.LedgerState, error) {
 	return one[entity.LedgerState](r.conn(ctx, tx).Raw(stateColumns))
@@ -66,6 +67,10 @@ func (r *Repository) LockState(ctx context.Context, tx *gorm.DB, skip bool) (*en
 	s, err := one[entity.LedgerState](tx.WithContext(ctx).Raw(q))
 	if skip && err == gorm.ErrRecordNotFound {
 		return nil, false, nil
+	}
+	if err == nil && !skip {
+		// Read again now that the lock is held: the row may have waited for it.
+		s, err = r.State(ctx, tx)
 	}
 	return s, err == nil, err
 }
@@ -86,6 +91,10 @@ func (r *Repository) SetClosedThrough(ctx context.Context, tx *gorm.DB, d *time.
 	return tx.WithContext(ctx).Exec("UPDATE ledger_state SET closed_through = ?", day(d)).Error
 }
 
+func (r *Repository) SetFiscalMonth(ctx context.Context, tx *gorm.DB, month int) error {
+	return tx.WithContext(ctx).Exec("UPDATE ledger_fiscal_year SET start_month = ?", month).Error
+}
+
 func (r *Repository) Failures(ctx context.Context, limit int) ([]entity.LedgerFailure, error) {
 	out := []entity.LedgerFailure{}
 	return out, r.db.WithContext(ctx).Raw(`
@@ -96,7 +105,7 @@ SELECT source, source_id, error, created_at AS since FROM ledger_queue WHERE att
 // --- Accounts ---------------------------------------------------------------------
 
 // Balances come from the daily totals: one row per account and day. Income and
-// expenses count from this year's start, as in the statements. Argument: today.
+// expenses count from this fiscal year's start, as in the statements. Argument: today.
 const accounts = `
 SELECT a.id, a.code, a.name, a.name_en, a.type, a.system_key, a.is_active,
        EXISTS (SELECT 1 FROM ledger_links l WHERE l.account_id = a.id AND l.kind = 'cash_account') AS cash_linked,
@@ -104,7 +113,7 @@ SELECT a.id, a.code, a.name, a.name_en, a.type, a.system_key, a.is_active,
        COALESCE(s.debit, 0) AS debit, COALESCE(s.credit, 0) AS credit
 FROM ledger_accounts a
 LEFT JOIN LATERAL (SELECT sum(debit) AS debit, sum(credit) AS credit FROM ledger_daily
- WHERE account_id = a.id AND (a.type NOT IN ` + profitTypes + ` OR day >= date_trunc('year', CAST(? AS date)))) s ON true`
+ WHERE account_id = a.id AND (a.type NOT IN ` + profitTypes + ` OR day >= (SELECT ledger_year_start(CAST(? AS date))))) s ON true`
 
 func today() string { return clock.Today().Format(dateLayout) }
 
@@ -255,7 +264,7 @@ SELECT a.id AS account_id, a.code, a.name, a.name_en, a.type,
        COALESCE(sum(d.credit) FILTER (WHERE d.day >= CAST(@from AS date)), 0) AS credit
 FROM ledger_accounts a
 JOIN ledger_daily d ON d.account_id = a.id AND d.day <= CAST(@to AS date)
- AND (a.type NOT IN `+profitTypes+` OR d.day >= date_trunc('year', CAST(@from AS date)))
+ AND (a.type NOT IN `+profitTypes+` OR d.day >= (SELECT ledger_year_start(CAST(@from AS date))))
 GROUP BY a.id
 ORDER BY a.code`, map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout)}).Scan(&out).Error
 }
@@ -269,14 +278,38 @@ WHERE j.source = ? AND j.entry_date BETWEEN CAST(? AS date) AND CAST(? AS date)
 GROUP BY l.account_id`, entity.LedgerYearClosing, day(&p.From), day(&p.To)).Scan(&out).Error
 }
 
+func (r *Repository) Months(ctx context.Context, p entity.Period) ([]entity.LedgerMonth, error) {
+	out := []entity.LedgerMonth{}
+	return out, r.db.WithContext(ctx).Raw(`
+SELECT m.month, COALESCE(s.income, 0) AS income, COALESCE(s.cost, 0) AS cost
+FROM generate_series(CAST(@from AS timestamp), CAST(@to AS timestamp), interval '1 month') AS m(month)
+LEFT JOIN (
+  SELECT date_trunc('month', CAST(x.day AS timestamp)) AS month,
+         sum(x.credit - x.debit) FILTER (WHERE a.type IN ('income', 'other_income'))      AS income,
+         sum(x.debit - x.credit) FILTER (WHERE a.type NOT IN ('income', 'other_income')) AS cost
+  FROM (
+    SELECT account_id, day, debit, credit FROM ledger_daily WHERE day BETWEEN CAST(@from AS date) AND CAST(@end AS date)
+    UNION ALL
+    SELECT l.account_id, j.entry_date, -l.debit, -l.credit
+    FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id
+    WHERE j.source = @closing AND j.entry_date BETWEEN CAST(@from AS date) AND CAST(@end AS date)
+  ) x JOIN ledger_accounts a ON a.id = x.account_id AND a.type IN `+profitTypes+`
+  GROUP BY 1
+) s ON s.month = m.month
+ORDER BY m.month`, map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout),
+		"end": p.To.AddDate(0, 1, -1).Format(dateLayout), "closing": entity.LedgerYearClosing}).Scan(&out).Error
+}
+
 func (r *Repository) Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error) {
 	out := []entity.LedgerYear{}
 	return out, r.conn(ctx, tx).Raw(`
-SELECT y.year, y.closed_at, y.journal_id, COALESCE(j.number, '') AS journal_number, COALESCE(u.name, '') AS closed_by_name,
+SELECT y.year, y.start, y."end", y.closed_at, y.journal_id, COALESCE(j.number, '') AS journal_number, COALESCE(u.name, '') AS closed_by_name,
        COALESCE(y.profit, (SELECT sum(d.credit - d.debit) FROM ledger_accounts a JOIN ledger_daily d ON d.account_id = a.id
-        WHERE a.type IN `+profitTypes+` AND d.day BETWEEN make_date(y.year, 1, 1) AND make_date(y.year, 12, 31)), 0) AS profit
-FROM (SELECT g.year, c.closed_at, c.journal_id, c.closed_by, c.profit
-      FROM generate_series(CAST(? AS integer), CAST(? AS integer)) AS g(year) LEFT JOIN ledger_years c ON c.year = g.year) y
+        WHERE a.type IN `+profitTypes+` AND d.day BETWEEN y.start AND y."end"), 0) AS profit
+FROM (SELECT g.year, make_date(g.year, f.start_month, 1) AS start,
+             CAST(make_date(g.year, f.start_month, 1) + interval '1 year - 1 day' AS date) AS "end", c.closed_at, c.journal_id, c.closed_by, c.profit
+      FROM generate_series(CAST(? AS integer), CAST(? AS integer)) AS g(year) CROSS JOIN ledger_fiscal_year f
+      LEFT JOIN ledger_years c ON c.year = g.year) y
 LEFT JOIN ledger_journals j ON j.id = y.journal_id
 LEFT JOIN admins u ON u.id = y.closed_by
 ORDER BY y.year DESC`, from, to).Scan(&out).Error

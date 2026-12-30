@@ -3,7 +3,6 @@ package ledger
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -14,7 +13,32 @@ import (
 	"sa-ecommerce/server/internal/utils"
 )
 
-func yearEnd(year int) time.Time { return time.Date(year, time.December, 31, 0, 0, 0, 0, time.UTC) }
+func (u *Usecase) SetFiscalMonth(ctx context.Context, month int) (*entity.LedgerState, error) {
+	if month < 1 || month > 12 {
+		return nil, invalid("start_month", "1 to 12")
+	}
+	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
+		s, _, err := u.repo.LockState(ctx, tx, false)
+		if err != nil {
+			return err
+		}
+		years, err := u.years(ctx, tx, s)
+		if err != nil {
+			return err
+		}
+		// A closed year fixes where the next one starts.
+		for _, y := range years {
+			if y.ClosedAt != nil {
+				return apperror.New(apperror.LedgerYearClosed, "reopen the closed years first")
+			}
+		}
+		return u.repo.SetFiscalMonth(ctx, tx, month)
+	})
+	if err != nil {
+		return nil, wrap(ctx, "failed to save the fiscal year", err)
+	}
+	return u.State(ctx)
+}
 
 func (u *Usecase) Years(ctx context.Context) ([]entity.LedgerYear, error) {
 	s, err := u.repo.State(ctx, nil)
@@ -33,20 +57,20 @@ func (u *Usecase) years(ctx context.Context, tx *gorm.DB, s *entity.LedgerState)
 	if s.StartedAt == nil {
 		return []entity.LedgerYear{}, nil
 	}
-	out, err := u.repo.Years(ctx, tx, s.StartDate.Year(), clock.Today().Year())
+	out, err := u.repo.Years(ctx, tx, s.YearOf(*s.StartDate), s.YearOf(clock.Today()))
 	if err != nil {
 		return nil, err
 	}
 	for i := len(out) - 1; i >= 0; i-- {
 		if out[i].ClosedAt == nil {
-			out[i].Ready = closed(s, yearEnd(out[i].Year))
+			out[i].Ready = closed(s, out[i].End)
 			break
 		}
 	}
 	return out, nil
 }
 
-// CloseYear books the closing journal on 31 December: every income and expense
+// CloseYear books the closing journal on the year's last day: every income and expense
 // account goes to 0, the difference to retained earnings.
 func (u *Usecase) CloseYear(ctx context.Context, actor string, year int) ([]entity.LedgerYear, error) {
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
@@ -70,11 +94,11 @@ func (u *Usecase) CloseYear(ctx context.Context, actor string, year int) ([]enti
 		if year != next {
 			return invalid("year", fmt.Sprintf("years close in order; next is %d", next))
 		}
-		if !closed(s, yearEnd(year)) {
+		if !closed(s, s.YearEnd(year)) {
 			return apperror.New(apperror.LedgerYearBlocked, "close every month of the year first")
 		}
 		// The lock keeps every other journal out, so this reads the final sums.
-		sums, err := u.repo.Sums(ctx, entity.Period{From: yearStart(yearEnd(year)), To: yearEnd(year)})
+		sums, err := u.repo.Sums(ctx, entity.Period{From: s.YearStart(year), To: s.YearEnd(year)})
 		if err != nil {
 			return err
 		}
@@ -102,8 +126,8 @@ func (u *Usecase) CloseYear(ctx context.Context, actor string, year int) ([]enti
 				return err
 			}
 			add(b.keys[entity.LedgerKeyRetained], y.Profit.Neg())
-			j := &entity.Journal{ID: utils.NewID(), EntryDate: yearEnd(year), Source: entity.LedgerYearClosing,
-				SourceNumber: fmt.Sprint(year), CreatedBy: actorPtr(actor), Lines: lines}
+			j := &entity.Journal{ID: utils.NewID(), EntryDate: s.YearEnd(year), Source: entity.LedgerYearClosing,
+				SourceNumber: s.YearName(year), CreatedBy: actorPtr(actor), Lines: lines}
 			if err := u.write(ctx, tx, j); err != nil {
 				return err
 			}
