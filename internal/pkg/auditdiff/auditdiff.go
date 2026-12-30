@@ -62,7 +62,7 @@ func Changes(before, after, sent any) []entity.AuditChange {
 	}
 	for _, l := range flatten(sent) {
 		_, known := index[l.field]
-		if !known && !had[l.field] && !seen[last(l.field)] && !empty(l.value) {
+		if !known && !had[l.field] && !seen[last(l.field)] && !empty(l.value) && l.value != "0" {
 			out = append(out, entity.AuditChange{Field: l.field, New: l.value})
 		}
 	}
