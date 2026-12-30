@@ -125,8 +125,6 @@ type PlaceOrderRequest struct {
 	// ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.
 	ExpectedTotal string `json:"expected_total" validate:"required" example:"168000"`
 	Note          string `json:"note" validate:"max=300"`
-	// ItemNotes by variant id, as last typed; they win over the notes in the cart.
-	ItemNotes map[string]string `json:"item_notes" validate:"max=50,dive,max=200"`
 	// PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.
 	PaymentMethod string `json:"payment_method" validate:"max=50" example:"SANDBOX_QRIS"`
 	// VoucherCodes as sent to the quote. One that no longer applies is left out: expected_total guards the price.
@@ -137,7 +135,7 @@ func (r PlaceOrderRequest) Input() (usecase.CheckoutInput, error) {
 	var dec DecimalFields
 	in := usecase.CheckoutInput{ContactName: r.ContactName, Email: r.Email, Phone: r.Phone,
 		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note, PaymentMethod: r.PaymentMethod,
-		VoucherCodes: r.VoucherCodes, ItemNotes: r.ItemNotes,
+		VoucherCodes:  r.VoucherCodes,
 		ExpectedTotal: dec.Parse("expected_total", r.ExpectedTotal)}
 	if d := r.Destination(); d != nil {
 		in.Destination = *d
@@ -170,8 +168,6 @@ type OrderItemResponse struct {
 	Price        string  `json:"price" example:"75000"`
 	Quantity     int     `json:"quantity"`
 	LineTotal    string  `json:"line_total" example:"150000"`
-	// Note is what the shopper asked of this product.
-	Note string `json:"note" example:"Warna hitam"`
 	// Review is what the shopper wrote about the item, while reviews are on.
 	Review *OrderReviewResponse `json:"review"`
 }
@@ -327,7 +323,7 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 	for i, it := range o.Items {
 		out.Items[i] = OrderItemResponse{ProductID: it.ProductID, VariantID: it.VariantID, ProductName: it.ProductName,
 			ProductSlug: it.ProductSlug, VariantLabel: it.VariantLabel, SKU: it.SKU, ImageURL: it.ImageURL,
-			Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal), Note: it.Note}
+			Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
 	}
 	if p := o.Payment; p != nil {
 		pr := &PaymentResponse{Status: p.Status, Method: p.Method, ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt}

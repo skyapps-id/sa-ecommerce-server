@@ -225,7 +225,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		o.Total = discounted(locked.subtotal, rate.Price, &final)
 		o.Promotions = promotionsFrom(&final)
 		o.TotalWeightGram = locked.weight
-		o.Items = itemsFrom(locked.lines, in.ItemNotes)
+		o.Items = itemsFrom(locked.lines)
 		if o.HasFlashItems() {
 			o.ExpiresAt = now.Add(u.cfg.FlashPaymentTTL)
 		}
@@ -363,11 +363,6 @@ func (u *Usecase) checkContact(in usecase.CheckoutInput) (*entity.Order, error) 
 	if utf8.RuneCountInString(o.Note) > maxNoteLen {
 		return nil, invalid("note", "at most 300 characters")
 	}
-	for _, n := range in.ItemNotes {
-		if utf8.RuneCountInString(strings.TrimSpace(n)) > entity.ItemNoteMaxLen {
-			return nil, invalid("item_notes", "at most 200 characters each")
-		}
-	}
 	o.Email, o.Phone = email, phone
 	return o, nil
 }
@@ -405,7 +400,7 @@ func guestMayBuy(lines []entity.CartLine) error {
 }
 
 // itemsFrom copies the lines as sold, in the store's default language.
-func itemsFrom(lines []entity.CartLine, notes map[string]string) []entity.OrderItem {
+func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
 	out := make([]entity.OrderItem, len(lines))
 	for i, l := range lines {
 		out[i] = entity.OrderItem{
@@ -420,12 +415,8 @@ func itemsFrom(lines []entity.CartLine, notes map[string]string) []entity.OrderI
 			Quantity:       l.Item.Quantity,
 			WeightGram:     l.Variant.WeightGram,
 			LineTotal:      l.Total(),
-			Note:           l.Item.Note,
 			Options:        l.Variant.Options,
 			CompareAtPrice: l.CompareAt(),
-		}
-		if n, ok := notes[l.Variant.ID]; ok {
-			out[i].Note = strings.TrimSpace(n)
 		}
 		if f := l.Flash(); f != nil {
 			id := f.ItemID

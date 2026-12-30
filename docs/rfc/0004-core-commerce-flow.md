@@ -151,14 +151,12 @@ Varian diproses berurutan menurut `id` untuk menghindari deadlock antar checkout
 carts       id, token text UNIQUE, customer_id NULL, expires_at, created_at, updated_at
 cart_items  id, cart_id FK (CASCADE), variant_id FK, quantity int (1..99), created_at, updated_at
             UNIQUE (cart_id, variant_id)
-cart_item_notes  cart_item_id PK FK (CASCADE), note text (1..200)
 ```
 
 - Keranjang disimpan di server. Guest diidentifikasi dengan `token` acak (32 byte).
 - Front menyimpan token di cookie `httpOnly` miliknya sendiri, lalu meneruskannya ke API lewat header `X-Cart-Token` dari `+page.server.ts`/form action. Token tidak pernah dibaca JavaScript di browser.
-- Keranjang hanya menyimpan `variant_id`, jumlah, dan catatan. Harga dan stok selalu dibaca ulang dari katalog saat keranjang ditampilkan, dan item yang bermasalah (habis, nonaktif, stok kurang) ditandai.
+- Keranjang hanya menyimpan `variant_id` dan jumlah. Harga dan stok selalu dibaca ulang dari katalog saat keranjang ditampilkan, dan item yang bermasalah (habis, nonaktif, stok kurang) ditandai.
 - Masa berlaku 30 hari sejak update terakhir. Saat customer login, keranjang guest digabung ke keranjang akunnya (jumlah dijumlahkan, dibatasi stok).
-- **Catatan per produk** (2026-12-30): maksimal 200 karakter, diisi di keranjang atau checkout, misalnya warna atau tulisan yang diminta. Mengubah jumlah tidak menghapusnya; saat keranjang digabung, catatan guest yang dipakai. Catatan untuk seluruh pesanan tetap ada di `orders.note`.
 
 ## 4. Checkout & Pesanan
 
@@ -197,9 +195,6 @@ order_items
   id, order_id FK (CASCADE), product_id, variant_id,
   product_name, variant_label, sku, image_url,   -- snapshot
   price numeric(18,2), quantity int, weight_gram int, line_total numeric(18,2)
-
-order_item_notes
-  order_item_id PK FK (CASCADE), note text (1..200)   -- disalin dari keranjang; `item_notes` dari checkout menang
 
 order_status_histories
   id, order_id FK, from_status, to_status, actor text (system|admin|customer), actor_id NULL, note, created_at
@@ -343,7 +338,6 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 | POST | `/v1/carts` | Buat keranjang, mengembalikan token |
 | GET | `/v1/carts/current` | Header `X-Cart-Token` |
 | PUT | `/v1/carts/current/items/:variant_id` | Set jumlah (0 berarti hapus) |
-| PUT | `/v1/carts/current/items/:variant_id/note` | Set catatan produk (kosong berarti hapus) |
 | GET | `/v1/shipping/areas?q=` | Cari area tujuan |
 | POST | `/v1/checkout/shipping-rates` | Tarif untuk keranjang + area tujuan |
 | POST | `/v1/checkout/orders` | Buat pesanan, header `Idempotency-Key` |

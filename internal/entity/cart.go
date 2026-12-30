@@ -10,8 +10,6 @@ import (
 const (
 	CartMaxQuantity = 99
 	CartMaxLines    = 50
-	// ItemNoteMaxLen is in characters.
-	ItemNoteMaxLen = 200
 	// CartGuestTTL slides on every change; a customer's cart does not expire.
 	CartGuestTTL = 30 * 24 * time.Hour
 )
@@ -31,8 +29,6 @@ type CartItem struct {
 	CartID    string
 	VariantID string
 	Quantity  int
-	// Note is what the shopper asks of this product; copied to the order.
-	Note      string
 	CreatedAt time.Time
 }
 
@@ -50,7 +46,7 @@ const (
 )
 
 // CartLine is a cart item with its catalog data, read fresh every time: the
-// cart keeps only the variant, the quantity and the shopper's note.
+// cart keeps only the variant and the quantity.
 type CartLine struct {
 	Item    CartItem
 	Variant ProductVariant

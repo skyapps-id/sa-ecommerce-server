@@ -227,8 +227,6 @@ type OrderItem struct {
 	Quantity     int
 	WeightGram   int
 	LineTotal    decimal.Decimal
-	// Note is what the shopper asked of this product.
-	Note string
 	// FlashSaleItemID is the flash offer the item was sold under (RFC 0009 §3).
 	FlashSaleItemID *string
 	// CogsAmount is the cost of goods, set when the order is paid (RFC 0010 §7).

@@ -33,7 +33,5 @@ type CartRepository interface {
 	CatalogLine(ctx context.Context, tx *gorm.DB, variantID, customerID string) (*entity.CartLine, error)
 	// SetQuantity creates or updates the item (quantity 1..99).
 	SetQuantity(ctx context.Context, tx *gorm.DB, cartID, variantID string, quantity int) error
-	// SetNote replaces the item's note; empty removes it. No item, no note.
-	SetNote(ctx context.Context, tx *gorm.DB, cartID, variantID, note string) error
 	RemoveItem(ctx context.Context, tx *gorm.DB, cartID, variantID string) error
 }

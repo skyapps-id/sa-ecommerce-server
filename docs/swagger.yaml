@@ -964,10 +964,6 @@ definitions:
         description: MaxQuantity is the most this line may hold now (stock, at most
           99); 0 when it cannot be bought.
         type: integer
-      note:
-        description: Note is what the shopper asks of this product.
-        example: Warna hitam
-        type: string
       options:
         additionalProperties:
           type: string
@@ -1000,14 +996,6 @@ definitions:
         type: string
       variant_label:
         example: M / Merah
-        type: string
-    type: object
-  CartNoteRequest:
-    properties:
-      note:
-        description: Note empty removes it.
-        example: Warna hitam
-        maxLength: 200
         type: string
     type: object
   CartPromotionsResponse:
@@ -2848,10 +2836,6 @@ definitions:
       line_total:
         example: "150000"
         type: string
-      note:
-        description: Note is what the shopper asked of this product.
-        example: Warna hitam
-        type: string
       price:
         example: "75000"
         type: string
@@ -3360,12 +3344,6 @@ definitions:
           when it differs.
         example: "168000"
         type: string
-      item_notes:
-        additionalProperties:
-          type: string
-        description: ItemNotes by variant id, as last typed; they win over the notes
-          in the cart.
-        type: object
       note:
         maxLength: 300
         type: string
@@ -13894,60 +13872,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Set a cart item's quantity
-      tags:
-      - Cart
-  /v1/carts/current/items/{variant_id}/note:
-    put:
-      consumes:
-      - application/json
-      description: What the shopper asks of the product; copied to the order. Empty
-        removes it.
-      parameters:
-      - description: Guest cart token
-        in: header
-        name: X-Cart-Token
-        type: string
-      - description: Variant ID
-        in: path
-        name: variant_id
-        required: true
-        type: string
-      - description: id (default) or en
-        enum:
-        - id
-        - en
-        in: query
-        name: locale
-        type: string
-      - description: Note
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CartNoteRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/CartResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "404":
-          description: 'VARIANT_NOT_FOUND: not in the cart'
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Set a cart item's note
       tags:
       - Cart
   /v1/categories:

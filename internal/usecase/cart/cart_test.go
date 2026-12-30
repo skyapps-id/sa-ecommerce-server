@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -109,13 +108,6 @@ func (f *fakeRepo) SetQuantity(_ context.Context, _ *gorm.DB, cartID, vid string
 	}
 	f.seq++
 	f.items[cartID][vid] = &entity.CartItem{ID: string(rune('A' + f.seq)), CartID: cartID, VariantID: vid, Quantity: qty}
-	return nil
-}
-
-func (f *fakeRepo) SetNote(_ context.Context, _ *gorm.DB, cartID, vid, note string) error {
-	if it, ok := f.items[cartID][vid]; ok {
-		it.Note = note
-	}
 	return nil
 }
 
@@ -318,39 +310,6 @@ func TestSignInMergesGuestCart(t *testing.T) {
 	// The guest token is spent.
 	if gv, _ := uc.Get(ctx, usecase.CartOwner{Token: g.Token}); len(gv.Lines) != 0 {
 		t.Fatal("guest cart still there")
-	}
-}
-
-func TestItemNote(t *testing.T) {
-	uc, f := setup()
-	kaos := f.variant(4, 75000)
-	customer := usecase.CartOwner{CustomerID: utils.NewID()}
-	if _, err := uc.AddItem(ctx, customer, kaos, 4); err != nil {
-		t.Fatal(err)
-	}
-	g, _ := uc.AddItem(ctx, usecase.CartOwner{}, kaos, 1)
-	guest := usecase.CartOwner{Token: g.Token}
-
-	v, err := uc.SetNote(ctx, guest, kaos, "  Warna hitam ")
-	if err != nil || v.Lines[0].Item.Note != "Warna hitam" {
-		t.Fatalf("note: %v %+v", err, v)
-	}
-	// A new quantity keeps it.
-	if v, _ = uc.SetItem(ctx, guest, kaos, 2); v.Lines[0].Item.Note != "Warna hitam" {
-		t.Fatal("note lost with the quantity")
-	}
-	_, err = uc.SetNote(ctx, guest, kaos, strings.Repeat("é", 201))
-	wantCode(t, err, apperror.ValidationFailed)
-	_, err = uc.SetNote(ctx, guest, utils.NewID(), "x")
-	wantCode(t, err, apperror.VariantNotFound)
-
-	// Signing in brings it along, even when the quantity cannot grow.
-	customer.Token = g.Token
-	if v, err = uc.Get(ctx, customer); err != nil || v.Lines[0].Item.Quantity != 4 || v.Lines[0].Item.Note != "Warna hitam" {
-		t.Fatalf("merged: %v %+v", err, v)
-	}
-	if v, _ = uc.SetNote(ctx, customer, kaos, " "); v.Lines[0].Item.Note != "" {
-		t.Fatal("note not removed")
 	}
 }
 

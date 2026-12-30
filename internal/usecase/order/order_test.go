@@ -132,7 +132,6 @@ func (f fakeCarts) Delete(context.Context, *gorm.DB, string) error {
 	return nil
 }
 func (f fakeCarts) SetQuantity(context.Context, *gorm.DB, string, string, int) error { return nil }
-func (f fakeCarts) SetNote(context.Context, *gorm.DB, string, string, string) error  { return nil }
 func (f fakeCarts) RemoveItem(context.Context, *gorm.DB, string, string) error       { return nil }
 func (f fakeCarts) CatalogLine(context.Context, *gorm.DB, string, string) (*entity.CartLine, error) {
 	return nil, gorm.ErrRecordNotFound
@@ -681,37 +680,6 @@ func TestAccountOrderUsesTheAccountsContact(t *testing.T) {
 		if o := placed.Order; o.ContactName != "Siti" || o.Email != "siti@example.com" || o.Phone != phone {
 			t.Errorf("%s: contact %q %q %q", id, o.ContactName, o.Email, o.Phone)
 		}
-	}
-}
-
-// What was typed at checkout wins over the cart's note, also when it was cleared.
-func TestPlaceCopiesItemNotes(t *testing.T) {
-	f := newFixture(t)
-	for i := range f.w.items {
-		f.w.items[i].Note = "from cart"
-	}
-	in := f.input("key-item-notes-0001")
-	in.ItemNotes = map[string]string{f.v2: " typed ", "other": "x"}
-	placed, err := f.uc.Place(context.Background(), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, it := range placed.Order.Items {
-		want := "from cart"
-		if it.VariantID == f.v2 {
-			want = "typed"
-		}
-		if it.Note != want {
-			t.Errorf("%s: note %q, want %q", it.VariantID, it.Note, want)
-		}
-	}
-
-	f = newFixture(t)
-	f.w.items[0].Note = "from cart"
-	in = f.input("key-item-notes-0002")
-	in.ItemNotes = map[string]string{f.w.items[0].VariantID: ""}
-	if placed, err = f.uc.Place(context.Background(), in); err != nil || placed.Order.Items[0].Note != "" {
-		t.Fatalf("cleared note: %v %+v", err, placed)
 	}
 }
 

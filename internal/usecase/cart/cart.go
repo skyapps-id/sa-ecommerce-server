@@ -5,11 +5,8 @@ package cart
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -73,39 +70,6 @@ func (u *Usecase) SetItem(ctx context.Context, owner usecase.CartOwner, variantI
 		return nil, invalid("quantity", "must be 0 to "+strconv.Itoa(entity.CartMaxQuantity))
 	}
 	return u.change(ctx, owner, variantID, func(int) int { return quantity })
-}
-
-// SetNote needs the item to be in the cart: a note alone makes no cart.
-func (u *Usecase) SetNote(ctx context.Context, owner usecase.CartOwner, variantID, note string) (*entity.CartView, error) {
-	note = strings.TrimSpace(note)
-	if utf8.RuneCountInString(note) > entity.ItemNoteMaxLen {
-		return nil, invalid("note", "at most "+strconv.Itoa(entity.ItemNoteMaxLen)+" characters")
-	}
-	var cart *entity.Cart
-	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		var err error
-		if cart, _, err = u.writable(ctx, tx, owner); err != nil {
-			return err
-		}
-		lines, err := u.carts.Lines(ctx, tx, cart.ID)
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(lines, func(l entity.CartLine) bool { return l.Item.VariantID == variantID }) {
-			return apperror.New(apperror.VariantNotFound, "not in the cart")
-		}
-		if err := u.carts.SetNote(ctx, tx, cart.ID, variantID, note); err != nil {
-			return err
-		}
-		return u.carts.Touch(ctx, tx, cart.ID, expiry(cart))
-	})
-	if err != nil {
-		if apperror.Unexpected(err) {
-			return nil, internal(ctx, "failed to save note", err)
-		}
-		return nil, err
-	}
-	return u.view(ctx, cart, "")
 }
 
 // change applies next to the variant's quantity in the owner's cart, creating
@@ -283,18 +247,13 @@ func (u *Usecase) merge(ctx context.Context, tx *gorm.DB, cart *entity.Cart, raw
 		if available := l.Variant.Available(); l.Buyable() && available > 0 && qty > available {
 			qty = max(available, current)
 		}
-		if qty != current {
-			if err := u.carts.SetQuantity(ctx, tx, cart.ID, l.Item.VariantID, qty); err != nil {
-				return err
-			}
-			held[l.Item.VariantID] = qty
+		if qty == current {
+			continue
 		}
-		// The guest's note was written last.
-		if l.Item.Note != "" {
-			if err := u.carts.SetNote(ctx, tx, cart.ID, l.Item.VariantID, l.Item.Note); err != nil {
-				return err
-			}
+		if err := u.carts.SetQuantity(ctx, tx, cart.ID, l.Item.VariantID, qty); err != nil {
+			return err
 		}
+		held[l.Item.VariantID] = qty
 	}
 	if err := u.carts.Delete(ctx, tx, guest.ID); err != nil {
 		return err
