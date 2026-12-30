@@ -55,6 +55,7 @@ worker (tiap 5 detik) ──► pending ──► sent
 | E12 | Domain cadangan (`.test`, `example.com`, …) tidak pernah dikirim ke provider. Pengecualian: SMTP di komputer sendiri (Mailpit). | Data contoh hanya akan memantul dan merusak reputasi pengirim. |
 | E13 | SMTP di luar komputer sendiri wajib terenkripsi (TLS langsung di port 465, atau STARTTLS). | Email berisi tautan yang membuka pesanan dan akun. |
 | E14 | Belum terverifikasi tetap boleh belanja. | Memblokir checkout merugikan toko, dan tamu pun boleh memesan. |
+| E15 | Akun tidak bisa didaftarkan dengan **email sekali pakai** (YOPmail, Mailinator, temp-mail, …), termasuk subdomainnya. Daftarnya konstanta Go (`internal/pkg/disposable/domains.go`, 12 ribu domain), jadi tidak ada file tambahan saat deploy, dan diperbarui dengan `make disposable-domains`. | Kotak masuknya bisa dibuka siapa saja tanpa login. Domain yang baru muncul bisa lolos sampai daftarnya diperbarui. |
 
 ## Skema
 

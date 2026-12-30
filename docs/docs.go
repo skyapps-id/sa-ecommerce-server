@@ -12187,7 +12187,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "VALIDATION_FAILED; details.email is 'disposable' for a throwaway email service",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

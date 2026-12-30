@@ -231,6 +231,7 @@ func TestCustomerRegisterValidation(t *testing.T) {
 	}{
 		{"name", entity.Customer{Name: "  ", Email: "a@b.id"}, pw, "name"},
 		{"email", entity.Customer{Name: "A", Email: "a@b"}, pw, "email"},
+		{"disposable email", entity.Customer{Name: "A", Email: "Budi@YOPmail.com"}, pw, "email"},
 		{"phone", entity.Customer{Name: "A", Email: "a@b.id", Phone: strp("123")}, pw, "phone"},
 		{"short password", entity.Customer{Name: "A", Email: "a@b.id"}, "1234567", "password"},
 		{"long password", entity.Customer{Name: "A", Email: "a@b.id"}, string(make([]byte, 73)), "password"},

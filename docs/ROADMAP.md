@@ -184,6 +184,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Test usecase auth & akun, middleware
 - [ ] ❓ Login/daftar dengan Google (RFC sendiri; aturan menautkan akun)
 - [x] Verifikasi email & lupa password (RFC 0020)
+- [x] Tolak email sekali pakai saat mendaftar (RFC 0020 E15)
 - [ ] Rate limit di Redis saat server lebih dari satu instance
 
 ### UI

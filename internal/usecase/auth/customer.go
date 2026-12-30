@@ -7,6 +7,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/contact"
+	"sa-ecommerce/server/internal/pkg/disposable"
 	"sa-ecommerce/server/internal/pkg/password"
 )
 
@@ -24,6 +25,9 @@ func (u *Usecase) CustomerRegister(ctx context.Context, in entity.Customer, pw s
 	email, ok := contact.NormalizeEmail(in.Email)
 	if !ok {
 		return nil, nil, invalid("email", "must be an email address")
+	}
+	if disposable.Email(email) {
+		return nil, nil, invalid("email", "disposable")
 	}
 	phone, err := CleanPhone("phone", in.Phone)
 	if err != nil {

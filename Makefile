@@ -3,7 +3,7 @@ BUILD_DIR := bin
 MAIN := ./cmd/rest/
 MIGRATE_MAIN := ./cmd/migrate/
 
-.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed
+.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed disposable-domains
 
 build:
 	go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
@@ -55,3 +55,8 @@ admin-create:
 # Sample catalog for development (safe to run again).
 seed:
 	go run ./cmd/seed
+
+# Refresh the throwaway email domains refused at registration.
+disposable-domains:
+	go run ./internal/pkg/disposable/gen
+	go test ./internal/pkg/disposable

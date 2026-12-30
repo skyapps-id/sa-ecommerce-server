@@ -19,7 +19,7 @@ import (
 // @Param locale query string false "Language of the verification email: id (default) or en" Enums(id, en)
 // @Param body body model.RegisterRequest true "Account"
 // @Success 201 {object} response.SuccessResponse{data=model.CustomerSessionResponse}
-// @Failure 400 {object} response.ErrorResponse
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED; details.email is 'disposable' for a throwaway email service"
 // @Failure 409 {object} response.ErrorResponse "EMAIL_TAKEN"
 // @Failure 429 {object} response.ErrorResponse "TOO_MANY_ATTEMPTS, see Retry-After"
 // @Router /v1/auth/register [post]
