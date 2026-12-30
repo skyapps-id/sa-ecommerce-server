@@ -266,6 +266,90 @@ func TestSameClientIDPostsOnce(t *testing.T) {
 	f.wantBalance(f.bank, 1005000)
 }
 
+// busy runs each job n times at once; a deadlock shows up as a failed job.
+func busy(t *testing.T, n int, jobs ...func(i int) error) {
+	t.Helper()
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for _, job := range jobs {
+		for i := range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				if err := job(i); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+	}
+	close(start)
+	wg.Wait()
+}
+
+// Refunds of different orders share nothing but the account they are paid from.
+func TestRefundsFromOneAccountAtOnce(t *testing.T) {
+	f := setup(t)
+	const n = 30
+	orders := make([]*entity.Order, n)
+	for i := range orders {
+		orders[i] = f.order(entity.OrderCancelled, 1000)
+		f.pay(orders[i], "QRIS", 1000)
+	}
+	busy(t, n, func(i int) error {
+		_, err := f.refund(orders[i], entity.OrderRefundInput{Via: entity.RefundAccount, CashAccountID: f.bank})
+		return err
+	})
+	f.wantBalance(f.bank, 1000000-n*1000)
+}
+
+// A count takes the balance as it stands while other documents move it.
+func TestOneAccountBusyWithEveryDocument(t *testing.T) {
+	f := setup(t)
+	const n = 20
+	record := func(in entity.CashTransactionInput) error {
+		in.ClientID = utils.NewID()
+		_, err := f.uc.CreateTransaction(ctx, "", in)
+		return err
+	}
+	busy(t, n,
+		func(int) error {
+			return record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(700)})
+		},
+		func(int) error {
+			return record(entity.CashTransactionInput{Type: entity.CashTxTransfer, CashAccountID: f.bank, ToCashAccountID: &f.till, Amount: rp(300)})
+		},
+		func(int) error {
+			return record(entity.CashTransactionInput{Type: entity.CashTxTransfer, CashAccountID: f.till, ToCashAccountID: &f.bank, Amount: rp(300)})
+		},
+		func(i int) error {
+			counted := rp(int64(2000001 + i))
+			return record(entity.CashTransactionInput{Type: entity.CashTxAdjustment, CashAccountID: f.bank, CountedBalance: &counted, Description: "Hitung"})
+		})
+	f.wantBalance(f.till, 100000)
+	// Every entry carries on from the one before it.
+	var broken int64
+	if err := f.db.Raw(`SELECT count(*) FROM (
+		SELECT balance_after - amount AS before, a.id, a.balance_after,
+		       EXISTS (SELECT 1 FROM cash_account_entries b WHERE b.cash_account_id = a.cash_account_id
+		               AND b.id <> a.id AND b.balance_after = a.balance_after - a.amount) AS follows
+		FROM cash_account_entries a WHERE cash_account_id = ? AND entry_type <> 'opening') e WHERE NOT follows`,
+		f.bank).Scan(&broken).Error; err != nil {
+		t.Fatal(err)
+	}
+	if broken != 0 {
+		t.Errorf("%d entries do not follow another", broken)
+	}
+	var balance, sum decimal.Decimal
+	if err := f.db.Raw(`SELECT balance, (SELECT sum(amount) FROM cash_account_entries WHERE cash_account_id = a.id)
+		FROM cash_accounts a WHERE id = ?`, f.bank).Row().Scan(&balance, &sum); err != nil {
+		t.Fatal(err)
+	}
+	if !balance.Equal(sum) {
+		t.Errorf("balance %s, ledger %s", balance, sum)
+	}
+}
+
 func TestPayout(t *testing.T) {
 	f := setup(t)
 	a, b := f.order(entity.OrderPaid, 100000), f.order(entity.OrderCancelled, 50000)

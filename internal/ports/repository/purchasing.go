@@ -17,7 +17,8 @@ type CashRepository interface {
 	CreateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error
 	UpdateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error
 	SetAccountActive(ctx context.Context, tx *gorm.DB, id string, active bool) error
-	// LockAccounts locks accounts FOR UPDATE in id order.
+	// LockAccounts locks accounts FOR NO KEY UPDATE in id order. Take document
+	// numbers first: the account is the last thing a document waits for.
 	LockAccounts(ctx context.Context, tx *gorm.DB, ids []string) (map[string]*entity.CashAccount, error)
 	SetBalance(ctx context.Context, tx *gorm.DB, id string, balance decimal.Decimal) error
 	CreateEntry(ctx context.Context, tx *gorm.DB, e *entity.CashEntry) error

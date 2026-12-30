@@ -92,7 +92,10 @@ func (r *Repository) SetAccountActive(ctx context.Context, tx *gorm.DB, id strin
 
 func (r *Repository) LockAccounts(ctx context.Context, tx *gorm.DB, ids []string) (map[string]*entity.CashAccount, error) {
 	var rows []model.CashAccount
-	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", ids).
+	// NO KEY: a document pointing at the account already holds a key share on it
+	// through its foreign key. FOR UPDATE would wait for every other document's
+	// share, and two documents would wait for each other.
+	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Where("id IN ?", ids).
 		Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}

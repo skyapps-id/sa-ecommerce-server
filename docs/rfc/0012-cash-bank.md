@@ -86,7 +86,8 @@ Setiap perubahan saldo adalah satu baris `cash_account_entries`. Baris tidak per
 
 **Posting** sama dengan stok:
 - Berjalan di dalam transaksi database dokumen sumbernya.
-- Akun dikunci `SELECT … FOR UPDATE`, berurutan menurut `id` (penting untuk mutasi antar dua akun). Saldo diperbarui, lalu entri ditulis.
+- Akun dikunci `SELECT … FOR NO KEY UPDATE`, berurutan menurut `id` (penting untuk mutasi antar dua akun). Entri ditulis, lalu saldo diperbarui. Bukan `FOR UPDATE`: dokumen yang menunjuk akun sudah memegang `KEY SHARE` lewat foreign key, sehingga dua dokumen akan saling menunggu (deadlock).
+- Akun dikunci **paling akhir**, setelah stok, hutang, dan nomor dokumen, supaya kuncinya hanya dipegang sebentar sampai commit. Tidak ada panggilan ke luar (gateway, kurir) selama akun terkunci.
 - Paket `internal/usecase/cashengine` diport dari `cash_engine` SA-POS.
 - Test memeriksa bahwa saldo sama dengan Σ entri.
 

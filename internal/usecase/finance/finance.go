@@ -311,6 +311,10 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity
 		if t.Description == "" {
 			return nil, invalid("description", "required")
 		}
+		// The number comes before the account, as for every other document.
+		if t.Number, err = u.Numbers.Next(ctx, tx, entity.DocCashTx, day); err != nil {
+			return nil, internal(ctx, "failed to take document number", err)
+		}
 		// The difference is taken from the locked balance, so nothing posted at
 		// the same moment slips in between.
 		locked, err := u.Cash.LockAccounts(ctx, tx, []string{in.CashAccountID})
@@ -330,8 +334,10 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity
 		return nil, invalid("amount", "whole rupiah above 0")
 	}
 
-	if t.Number, err = u.Numbers.Next(ctx, tx, entity.DocCashTx, day); err != nil {
-		return nil, internal(ctx, "failed to take document number", err)
+	if t.Number == "" {
+		if t.Number, err = u.Numbers.Next(ctx, tx, entity.DocCashTx, day); err != nil {
+			return nil, internal(ctx, "failed to take document number", err)
+		}
 	}
 	if err := u.Repo.CreateTransaction(ctx, tx, t); err != nil {
 		if isUnique(err) {
