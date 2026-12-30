@@ -239,6 +239,9 @@ Terakhir diperbarui: 2026-12-29
 - [x] Webhook kurir `/v1/webhooks/shipping/:provider` + simulator kurir sandbox (`/v1/sandbox/shipments`)
 - [x] Pembeli: "Sudah saya terima" (`POST /v1/orders/:order_no/complete`)
 - [x] Admin UI: daftar pesanan (filter status + jumlah, cari, tanggal; kartu di HP), detail, aksi status, daftar "perlu refund"
+- [x] Refund ke rekening pembeli (RFC 0019): rekening tersimpan di akun, wajib saat batal setelah dibayar, status refund di halaman pesanan, daftar refund & tolak rekening di admin
+- [x] Admin: pesanan masuk dan berubah langsung tanpa refresh (`GET /v1/admin/orders/events`), notifikasi pesanan baru dibayar
+- [x] Admin: cetak invoice (A4) & label pengiriman 100 × 150 mm dengan barcode resi
 - [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
 - [x] Front: riwayat pesanan customer
 - [x] Front: detail pesanan dengan tampilan sendiri: kartu status, progres berikon, riwayat, ringkasan di kolom samping

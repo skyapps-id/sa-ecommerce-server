@@ -158,6 +158,8 @@ Kategori bisa ditambah, diganti nama, atau dinonaktifkan, tapi tidak dihapus. Ka
 
 ### 6. Refund pesanan
 
+Rekening tujuan pembeli dan status refund diatur di [RFC 0019](0019-refunds.md).
+
 Saat admin menandai refund selesai (`POST /admin/orders/{no}/refund-done`), admin memilih cara refund:
 
 | Cara | Efek |

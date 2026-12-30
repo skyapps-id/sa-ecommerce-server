@@ -235,7 +235,7 @@ PENDING_PAYMENT ──► PAID ──► PROCESSING ──► SHIPPED ──► 
 | PENDING_PAYMENT | EXPIRED | sistem (worker/webhook) | Reservasi dilepas |
 | PENDING_PAYMENT | CANCELLED | customer/admin | Reservasi dilepas, transaksi Midtrans dibatalkan |
 | PAID | PROCESSING | admin | — |
-| PAID | CANCELLED | customer | Alasan wajib, `needs_refund`, stok selalu dikembalikan (belum dikemas) |
+| PAID | CANCELLED | customer | Alasan dan rekening refund (RFC 0019) wajib, `needs_refund`, stok selalu dikembalikan (belum dikemas) |
 | PAID, PROCESSING | CANCELLED | admin | Refund manual, stok dikembalikan opsional |
 | PROCESSING | *(tetap)* | customer | Hanya **mengajukan** batal; penjual menyetujui (→ CANCELLED) atau menolak |
 | PROCESSING | SHIPPED | admin (input resi) | Buat `shipments`, `shipped_at` |
@@ -259,7 +259,7 @@ Begitu pesanan diproses (PROCESSING, mulai dikemas), pembeli tidak bisa membatal
 
 Halaman pesanan mendengarkan `GET /v1/orders/:order_no/events` (server-sent events), menggantikan pengecekan tiap 5 detik (2026-12-29):
 
-- **Sumber:** trigger di `orders` (status, `needs_refund`), `payments`, `shipments`, dan `order_cancel_requests` memanggil `pg_notify('order_events', order_id)`. PostgreSQL mengirimnya saat transaksi commit, jadi semua jalur kode tercakup dan perubahan yang di-rollback tidak pernah terkirim.
+- **Sumber:** trigger di `orders` (status, `needs_refund`), `payments`, `shipments`, `order_cancel_requests`, dan `order_refund_accounts` (termasuk pesanan baru) memanggil `pg_notify('order_events', order_id)`. PostgreSQL mengirimnya saat transaksi commit, jadi semua jalur kode tercakup dan perubahan yang di-rollback tidak pernah terkirim.
 - **Server:** satu koneksi `LISTEN` per proses (`driver.OrderEvents`), di luar pool, melayani semua halaman yang terbuka. Aman untuk beberapa instance tanpa Redis. Kalau koneksinya putus, server menyambung lagi dan menyuruh semua halaman membaca ulang.
 - **Isi:** event `change` tanpa data. Halaman membaca ulang pesanan lewat jalur biasa, jadi aturan akses hanya ada di satu tempat. Ada ping tiap 25 detik, dan stream ditutup setelah 30 menit supaya akses diperiksa lagi saat browser menyambung ulang.
 - **Front:** `/api/orders/[no]/events` meneruskan stream, karena hanya server front yang memegang sesi dan token pesanan guest. Halaman membaca ulang setiap kali stream terbuka, untuk perubahan yang terjadi sebelum tersambung.
@@ -346,6 +346,7 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 | POST | `/v1/orders/:order_no/cancel` | `{reason}`; langsung batal sebelum PROCESSING, saat PROCESSING menjadi pengajuan |
 | GET | `/v1/orders/:order_no/items/:variant_id` | Produk seperti saat dipesan + harga sekarang (`live`) |
 | GET | `/v1/orders/:order_no/events` | Stream perubahan pesanan (SSE) |
+| GET | `/v1/admin/orders/events` | Stream semua pesanan untuk admin (SSE): event `order` berisi ringkasan pesanan, `resync` bila ada yang terlewat |
 | POST | `/v1/payments/midtrans/notifications` | Webhook, tanpa auth, diverifikasi signature |
 
 ### Admin
