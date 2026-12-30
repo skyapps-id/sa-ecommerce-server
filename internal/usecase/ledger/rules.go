@@ -1,0 +1,191 @@
+package ledger
+
+import (
+	"fmt"
+
+	"github.com/shopspring/decimal"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+// parts is RFC 0017 §4: what each document does to the ledger. Amounts above
+// 0 are debits; zero ones are left out. No parts means there is nothing to book.
+func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
+	var b builder
+	switch source {
+	case entity.LedgerOrderPayment:
+		// The money is a debt to the shopper until the order is completed.
+		if f.CashAccountID != nil {
+			b.cash(f.CashAccountID, f.Amount)
+		} else {
+			b.key(entity.LedgerKeyClearing, f.Amount)
+		}
+		b.key(entity.LedgerKeyDeposits, f.Amount.Neg())
+
+	case entity.LedgerOrderRefund:
+		b.key(entity.LedgerKeyDeposits, f.Amount)
+		if entity.RefundVia(f.Kind) == entity.RefundAccount {
+			b.cash(f.CashAccountID, f.Amount.Neg())
+		} else {
+			b.key(entity.LedgerKeyClearing, f.Amount.Neg())
+		}
+
+	case entity.LedgerOrderStock:
+		// Goods leave the shelf when the order is paid (Cost below 0), and come
+		// back when it is cancelled with restock.
+		b.key(entity.LedgerKeyGoodsInProgress, f.Cost.Neg())
+		b.key(entity.LedgerKeyInventory, f.Cost)
+
+	case entity.LedgerOrderCompleted:
+		b.key(entity.LedgerKeyDeposits, f.Amount)
+		b.key(entity.LedgerKeyDiscount, f.Discount)
+		b.key(entity.LedgerKeySales, f.Goods.Sub(f.Tax).Neg())
+		b.key(entity.LedgerKeyShipping, f.Shipping.Neg())
+		b.key(entity.LedgerKeyOutputVAT, f.Tax.Neg())
+		b.key(entity.LedgerKeyCOGS, f.Cost.Neg())
+		b.key(entity.LedgerKeyGoodsInProgress, f.Cost)
+
+	case entity.LedgerOrderCancelled:
+		b.key(entity.LedgerKeyWriteOff, f.Cost.Neg())
+		b.key(entity.LedgerKeyGoodsInProgress, f.Cost)
+
+	case entity.LedgerStockAdjustment, entity.LedgerStockOpname:
+		b.key(entity.LedgerKeyInventory, f.Cost)
+		b.key(entity.LedgerKeyOpening, f.OpeningCost.Neg())
+		b.key(entity.LedgerKeyInventoryGain, f.Found.Neg())
+		b.key(entity.LedgerKeyInventoryLoss, f.Loss.Neg())
+		b.key(entity.LedgerKeyWriteOff, f.WriteOff.Neg())
+
+	case entity.LedgerPurchase:
+		b.key(entity.LedgerKeyInventory, f.Cost)
+		b.key(entity.LedgerKeyInputVAT, f.Tax)
+		b.key(entity.LedgerKeyPayable, f.Amount.Neg())
+		// Unit costs are rounded, so the stock's value may be off by a little.
+		b.key(entity.LedgerKeyPurchaseDifference, f.Amount.Sub(f.Cost).Sub(f.Tax))
+
+	case entity.LedgerPurchaseReturn:
+		value := f.Amount
+		switch f.Kind {
+		case string(entity.SettleReduceDebt):
+			b.key(entity.LedgerKeyPayable, value)
+		case string(entity.SettleCashRefund):
+			b.cash(f.CashAccountID, value)
+		default:
+			// A replacement comes in later at no cost.
+			value = decimal.Zero
+		}
+		b.key(entity.LedgerKeyInventory, f.Cost)
+		b.key(entity.LedgerKeyPurchaseDifference, value.Add(f.Cost).Neg())
+
+	case entity.LedgerSupplierPayment:
+		b.key(entity.LedgerKeyPayable, f.Amount)
+		b.cash(f.CashAccountID, f.Amount.Neg())
+
+	case entity.LedgerCashOpening:
+		b.cash(f.CashAccountID, f.Amount)
+		b.key(entity.LedgerKeyOpening, f.Amount.Neg())
+
+	case entity.LedgerSettlement:
+		b.cash(f.CashAccountID, f.Amount.Sub(f.Fee))
+		b.category(f.CategoryID, f.Fee)
+		b.key(entity.LedgerKeyClearing, f.Amount.Neg())
+
+	case entity.LedgerCashTransaction:
+		switch entity.CashTxType(f.Kind) {
+		case entity.CashTxExpense:
+			b.category(f.CategoryID, f.Amount)
+			b.cash(f.CashAccountID, f.Amount.Neg())
+		case entity.CashTxOtherIncome:
+			b.cash(f.CashAccountID, f.Amount)
+			b.key(entity.LedgerKeyOtherIncome, f.Amount.Neg())
+		case entity.CashTxCapitalIn:
+			b.cash(f.CashAccountID, f.Amount)
+			b.key(entity.LedgerKeyCapital, f.Amount.Neg())
+		case entity.CashTxOwnerDraw:
+			b.key(entity.LedgerKeyDraw, f.Amount)
+			b.cash(f.CashAccountID, f.Amount.Neg())
+		case entity.CashTxAdjustment:
+			b.cash(f.CashAccountID, f.Amount)
+			b.key(entity.LedgerKeyCashDifference, f.Amount.Neg())
+		case entity.CashTxTransfer:
+			b.cash(f.ToCashAccountID, f.Amount)
+			b.cash(f.CashAccountID, f.Amount.Neg())
+		default:
+			return nil, fmt.Errorf("unknown cash transaction type %q", f.Kind)
+		}
+
+	default:
+		return nil, fmt.Errorf("unknown source %q", source)
+	}
+	return b.done()
+}
+
+// openingParts is the opening balance: every other book's state, with the
+// difference as opening equity.
+func openingParts(o *entity.LedgerOpening) ([]entity.LedgerPart, error) {
+	var b builder
+	for _, c := range o.Cash {
+		id := c.CashAccountID
+		b.cash(&id, c.Amount)
+	}
+	b.key(entity.LedgerKeyClearing, o.Clearing)
+	b.key(entity.LedgerKeyInventory, o.Inventory)
+	b.key(entity.LedgerKeyGoodsInProgress, o.GoodsInProgress)
+	b.key(entity.LedgerKeyPayable, o.Payable.Neg())
+	b.key(entity.LedgerKeyDeposits, o.Deposits.Neg())
+	b.key(entity.LedgerKeyOpening, b.sum.Neg())
+	return b.done()
+}
+
+type builder struct {
+	parts []entity.LedgerPart
+	sum   decimal.Decimal
+	err   error
+}
+
+func (b *builder) add(p entity.LedgerPart) {
+	if p.Amount.IsZero() {
+		return
+	}
+	b.parts = append(b.parts, p)
+	b.sum = b.sum.Add(p.Amount)
+}
+
+func (b *builder) key(key string, amount decimal.Decimal) {
+	b.add(entity.LedgerPart{Key: key, Amount: amount})
+}
+
+func (b *builder) cash(id *string, amount decimal.Decimal) {
+	if id == nil {
+		if !amount.IsZero() {
+			b.err = fmt.Errorf("the document has no cash account")
+		}
+		return
+	}
+	b.add(entity.LedgerPart{CashAccountID: *id, Amount: amount})
+}
+
+func (b *builder) category(id *string, amount decimal.Decimal) {
+	if id == nil {
+		if !amount.IsZero() {
+			b.err = fmt.Errorf("the document has no expense category")
+		}
+		return
+	}
+	b.add(entity.LedgerPart{CategoryID: *id, Amount: amount})
+}
+
+func (b *builder) done() ([]entity.LedgerPart, error) {
+	if b.err != nil {
+		return nil, b.err
+	}
+	if !b.sum.IsZero() {
+		return nil, fmt.Errorf("debits and credits differ by %s", b.sum)
+	}
+	return b.parts, nil
+}
+
+// taxInside is the VAT in a price that includes it (as in reports, RFC 0014).
+func taxInside(amount, rate decimal.Decimal) decimal.Decimal {
+	return amount.Mul(rate).Div(rate.Add(decimal.NewFromInt(100))).Round(0)
+}

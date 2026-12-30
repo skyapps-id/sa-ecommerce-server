@@ -3305,6 +3305,1038 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/ledger/accounts": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Chart of accounts with balances",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerAccountResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Add an account",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerAccountResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/accounts/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Edit an account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerAccountResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Delete an unused account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/accounts/{id}/entries": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "General ledger of one account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd), default the first of the month",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd), default today",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AccountLedgerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/balance-sheet": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Balance sheet",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "As of (yyyy-mm-dd), default today",
+                        "name": "date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BalanceSheetResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/cash-flow": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Cash flow statement",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd), default the first of the month",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd), default today",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerCashFlowResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/close": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Close a month",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerCloseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerStateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/close-check": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "What stands between the next month and its closing",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerCloseCheckResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/income-statement": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Income statement",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd), default the first of the month",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd), default today",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/IncomeStatementResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/journals": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Journal entries, newest first",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Journal or document number, or description",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/JournalListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Post a manual journal",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/JournalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/JournalResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/journals/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "A journal entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/JournalResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/journals/{id}/reverse": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Undo a manual journal with an opposite one dated today",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/JournalReverseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/JournalResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/links": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Accounts of the cash accounts and expense categories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerLinkResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Move an expense category to another account",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerLinkResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/reopen": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Reopen the last closed month",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerStateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/start": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Choose the day bookkeeping starts",
+                "parameters": [
+                    {
+                        "description": "Body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/LedgerStartRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerStateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/state": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Bookkeeping: start date, closed months and failures",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/LedgerStateResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/trial-balance": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Trial balance",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "From date (yyyy-mm-dd), default the first of the month",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To date (yyyy-mm-dd), default today",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TrialBalanceResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders": {
             "get": {
                 "produces": [
@@ -11113,6 +12145,41 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "AccountLedgerResponse": {
+            "type": "object",
+            "properties": {
+                "account": {
+                    "$ref": "#/definitions/LedgerAccountResponse"
+                },
+                "closing": {
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string"
+                },
+                "debit": {
+                    "type": "string"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LedgerEntryResponse"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "opening": {
+                    "type": "string"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                }
+            }
+        },
         "ActiveRequest": {
             "type": "object",
             "properties": {
@@ -11800,6 +12867,48 @@ const docTemplate = `{
                 }
             }
         },
+        "BalanceSheetResponse": {
+            "type": "object",
+            "properties": {
+                "assets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatementGroupResponse"
+                    }
+                },
+                "balanced": {
+                    "type": "boolean"
+                },
+                "current_earnings": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "equity": {
+                    "$ref": "#/definitions/StatementGroupResponse"
+                },
+                "liabilities": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatementGroupResponse"
+                    }
+                },
+                "retained": {
+                    "description": "Retained is the profit of earlier years, CurrentEarnings this year's.",
+                    "type": "string"
+                },
+                "total_assets": {
+                    "type": "string"
+                },
+                "total_equity": {
+                    "type": "string"
+                },
+                "total_liabilities": {
+                    "type": "string"
+                }
+            }
+        },
         "BankReconciliationListResponse": {
             "type": "object",
             "properties": {
@@ -12394,6 +13503,20 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "user_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "CashFlowGroupResponse": {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatementRowResponse"
+                    }
+                },
+                "total": {
                     "type": "string"
                 }
             }
@@ -13560,6 +14683,34 @@ const docTemplate = `{
                 }
             }
         },
+        "IncomeStatementResponse": {
+            "type": "object",
+            "properties": {
+                "gross_profit": {
+                    "type": "string"
+                },
+                "groups": {
+                    "description": "Groups are income, cogs, expense, other_income and other_expense, in that order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatementGroupResponse"
+                    }
+                },
+                "net_profit": {
+                    "type": "string"
+                },
+                "net_sales": {
+                    "type": "string"
+                },
+                "operating_profit": {
+                    "description": "OperatingProfit is before other income and expenses.",
+                    "type": "string"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                }
+            }
+        },
         "InvoiceResponse": {
             "type": "object",
             "properties": {
@@ -13569,6 +14720,473 @@ const docTemplate = `{
                 "number": {
                     "type": "string",
                     "example": "INV-2026-00001"
+                }
+            }
+        },
+        "JournalLineRequest": {
+            "type": "object",
+            "required": [
+                "account_id"
+            ],
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string",
+                    "example": ""
+                },
+                "debit": {
+                    "description": "Exactly one of Debit and Credit is above 0; \"\" counts as 0.",
+                    "type": "string",
+                    "example": "150000"
+                },
+                "memo": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "JournalLineResponse": {
+            "type": "object",
+            "properties": {
+                "account_code": {
+                    "type": "string"
+                },
+                "account_id": {
+                    "type": "string"
+                },
+                "account_name": {
+                    "type": "string"
+                },
+                "account_name_en": {
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string"
+                },
+                "debit": {
+                    "type": "string"
+                },
+                "memo": {
+                    "type": "string"
+                }
+            }
+        },
+        "JournalListResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/JournalResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                }
+            }
+        },
+        "JournalRequest": {
+            "type": "object",
+            "required": [
+                "client_id",
+                "description",
+                "lines"
+            ],
+            "properties": {
+                "client_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "entry_date": {
+                    "type": "string",
+                    "example": "2027-01-31"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/JournalLineRequest"
+                    }
+                }
+            }
+        },
+        "JournalResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "entry_date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_void": {
+                    "description": "IsVoid: it undoes an earlier journal of the same document.",
+                    "type": "boolean"
+                },
+                "lines": {
+                    "description": "Lines are empty in the list.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/JournalLineResponse"
+                    }
+                },
+                "number": {
+                    "type": "string"
+                },
+                "reversed_by_id": {
+                    "type": "string"
+                },
+                "reversed_by_number": {
+                    "type": "string"
+                },
+                "reverses_id": {
+                    "type": "string"
+                },
+                "reverses_number": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "manual",
+                        "opening_balance",
+                        "order_payment",
+                        "order_stock",
+                        "order_completed",
+                        "order_cancelled",
+                        "order_refund",
+                        "clearing_settlement",
+                        "purchase",
+                        "purchase_return",
+                        "supplier_payment",
+                        "cash_transaction",
+                        "cash_opening",
+                        "stock_adjustment",
+                        "stock_opname"
+                    ]
+                },
+                "source_id": {
+                    "description": "SourceID and SourceNumber are the document's.",
+                    "type": "string"
+                },
+                "source_number": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "JournalReverseRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                }
+            }
+        },
+        "LedgerAccountRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "name",
+                "type"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "name_en": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "receivable",
+                        "inventory",
+                        "other_asset",
+                        "fixed_asset",
+                        "payable",
+                        "other_liability",
+                        "long_term_liability",
+                        "equity",
+                        "income",
+                        "cogs",
+                        "expense",
+                        "other_income",
+                        "other_expense"
+                    ]
+                }
+            }
+        },
+        "LedgerAccountResponse": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "has_entries": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_controlled": {
+                    "description": "IsControlled: only documents post to it.",
+                    "type": "boolean"
+                },
+                "is_system": {
+                    "description": "IsSystem: the automatic journals need it, so it stays on and keeps its type.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "name_en": {
+                    "type": "string"
+                },
+                "normal_balance": {
+                    "description": "NormalBalance is the side Balance is on when it is above 0.",
+                    "type": "string",
+                    "enum": [
+                        "debit",
+                        "credit"
+                    ]
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "cash_bank",
+                        "receivable",
+                        "inventory",
+                        "other_asset",
+                        "fixed_asset",
+                        "payable",
+                        "other_liability",
+                        "long_term_liability",
+                        "equity",
+                        "income",
+                        "cogs",
+                        "expense",
+                        "other_income",
+                        "other_expense"
+                    ]
+                }
+            }
+        },
+        "LedgerCashFlowResponse": {
+            "type": "object",
+            "properties": {
+                "closing": {
+                    "type": "string"
+                },
+                "financing": {
+                    "$ref": "#/definitions/CashFlowGroupResponse"
+                },
+                "investing": {
+                    "$ref": "#/definitions/CashFlowGroupResponse"
+                },
+                "net": {
+                    "type": "string"
+                },
+                "opening": {
+                    "type": "string"
+                },
+                "operating": {
+                    "$ref": "#/definitions/CashFlowGroupResponse"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                }
+            }
+        },
+        "LedgerCloseCheckResponse": {
+            "type": "object",
+            "properties": {
+                "banks": {
+                    "description": "Banks have money moved that no completed bank reconciliation has ticked.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "clearing_amount": {
+                    "type": "string"
+                },
+                "clearing_count": {
+                    "description": "Payments still waiting for a payout: a warning, not a blocker.",
+                    "type": "integer"
+                },
+                "ended": {
+                    "type": "boolean"
+                },
+                "month": {
+                    "description": "Month that closes next (yyyy-mm), null before bookkeeping starts.",
+                    "type": "string"
+                },
+                "ready": {
+                    "type": "boolean"
+                },
+                "waiting": {
+                    "description": "Waiting: a document still has no journal.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "LedgerCloseRequest": {
+            "type": "object",
+            "required": [
+                "month"
+            ],
+            "properties": {
+                "month": {
+                    "description": "Month to close, yyyy-mm; months close in order.",
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerEntryResponse": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "description": "Balance after the line, on the account's normal side.",
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string"
+                },
+                "debit": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "entry_date": {
+                    "type": "string"
+                },
+                "is_void": {
+                    "type": "boolean"
+                },
+                "journal_id": {
+                    "type": "string"
+                },
+                "journal_number": {
+                    "type": "string"
+                },
+                "memo": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_id": {
+                    "type": "string"
+                },
+                "source_number": {
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerFailureResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "since": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerLinkRequest": {
+            "type": "object",
+            "required": [
+                "account_id",
+                "kind",
+                "ref_id"
+            ],
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "expense_category"
+                    ]
+                },
+                "ref_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerLinkResponse": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "cash_account",
+                        "expense_category"
+                    ]
+                },
+                "ref_id": {
+                    "type": "string"
+                },
+                "ref_name": {
+                    "type": "string"
+                },
+                "system_key": {
+                    "description": "SystemKey is set on built-in expense categories.",
+                    "type": "string"
                 }
             }
         },
@@ -13681,6 +15299,37 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "warehouse_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerStartRequest": {
+            "type": "object",
+            "properties": {
+                "start_date": {
+                    "description": "StartDate is the day bookkeeping starts (yyyy-mm-dd), today or later; null turns it off.",
+                    "type": "string"
+                }
+            }
+        },
+        "LedgerStateResponse": {
+            "type": "object",
+            "properties": {
+                "closed_through": {
+                    "description": "ClosedThrough: nothing may be booked up to and on this day.",
+                    "type": "string"
+                },
+                "failures": {
+                    "description": "Failures are documents whose journal could not be written yet; the server keeps trying.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LedgerFailureResponse"
+                    }
+                },
+                "start_date": {
+                    "type": "string"
+                },
+                "started_at": {
                     "type": "string"
                 }
             }
@@ -17406,6 +19055,43 @@ const docTemplate = `{
                 }
             }
         },
+        "StatementGroupResponse": {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StatementRowResponse"
+                    }
+                },
+                "total": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "StatementRowResponse": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "name_en": {
+                    "type": "string"
+                }
+            }
+        },
         "StockDocListResponse": {
             "type": "object",
             "properties": {
@@ -18477,6 +20163,75 @@ const docTemplate = `{
                         "posted",
                         "cancelled"
                     ]
+                }
+            }
+        },
+        "TrialBalanceResponse": {
+            "type": "object",
+            "properties": {
+                "closing_credit": {
+                    "type": "string"
+                },
+                "closing_debit": {
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string"
+                },
+                "debit": {
+                    "type": "string"
+                },
+                "opening_credit": {
+                    "type": "string"
+                },
+                "opening_debit": {
+                    "type": "string"
+                },
+                "period": {
+                    "$ref": "#/definitions/PeriodResponse"
+                },
+                "retained": {
+                    "description": "Retained is the profit of earlier years, debits less credits.",
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TrialBalanceRowResponse"
+                    }
+                }
+            }
+        },
+        "TrialBalanceRowResponse": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "closing": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "credit": {
+                    "type": "string"
+                },
+                "debit": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "name_en": {
+                    "type": "string"
+                },
+                "opening": {
+                    "description": "Opening and Closing are debits less credits: below 0 is a credit balance.",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },

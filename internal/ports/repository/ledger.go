@@ -1,0 +1,69 @@
+package repository
+
+import (
+	"context"
+	"time"
+
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+// LedgerRepository is RFC 0017. Reads take a nil tx outside a transaction.
+type LedgerRepository interface {
+	State(ctx context.Context, tx *gorm.DB) (*entity.LedgerState, error)
+	// LockState puts writers in line; ok is false when skip is set and another
+	// writer holds it.
+	LockState(ctx context.Context, tx *gorm.DB, skip bool) (s *entity.LedgerState, ok bool, err error)
+	// Freeze makes every later read of tx see one moment; it must come first.
+	Freeze(ctx context.Context, tx *gorm.DB) error
+	SetStartDate(ctx context.Context, tx *gorm.DB, day *time.Time) error
+	SetStarted(ctx context.Context, tx *gorm.DB, at time.Time) error
+	SetClosedThrough(ctx context.Context, tx *gorm.DB, day *time.Time) error
+	Failures(ctx context.Context, limit int) ([]entity.LedgerFailure, error)
+
+	Accounts(ctx context.Context, tx *gorm.DB) ([]entity.LedgerAccount, error)
+	Account(ctx context.Context, tx *gorm.DB, id string) (*entity.LedgerAccount, error)
+	SaveAccount(ctx context.Context, tx *gorm.DB, a *entity.LedgerAccount, create bool) error
+	DeleteAccount(ctx context.Context, tx *gorm.DB, id string) error
+	Links(ctx context.Context, tx *gorm.DB) ([]entity.LedgerLink, error)
+	// Unlinked are the cash accounts and expense categories without an account yet.
+	Unlinked(ctx context.Context, tx *gorm.DB) ([]entity.LedgerLink, error)
+	SaveLink(ctx context.Context, tx *gorm.DB, l entity.LedgerLink) error
+
+	// Due takes waiting documents, oldest first; more is set when some were left.
+	Due(ctx context.Context, tx *gorm.DB, now time.Time, limit int) (events []entity.LedgerEvent, more bool, err error)
+	// Waiting reports whether a document still has no journal.
+	Waiting(ctx context.Context, tx *gorm.DB) (bool, error)
+	Done(ctx context.Context, tx *gorm.DB, ids []int64) error
+	Fail(ctx context.Context, tx *gorm.DB, ids []int64, reason string, now time.Time) error
+	ClearQueue(ctx context.Context, tx *gorm.DB) error
+
+	Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (*entity.LedgerFacts, error)
+	Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOpening, error)
+
+	CreateJournal(ctx context.Context, tx *gorm.DB, j *entity.Journal) error
+	Journal(ctx context.Context, tx *gorm.DB, id string) (*entity.Journal, error)
+	JournalByClientID(ctx context.Context, clientID string) (*entity.Journal, error)
+	// JournalOf is a document's own journal, not its void.
+	JournalOf(ctx context.Context, tx *gorm.DB, source, sourceID string) (*entity.Journal, error)
+	Journals(ctx context.Context, f entity.JournalFilter) (*entity.JournalList, error)
+
+	// Sums is every account's movement before from (P&L accounts since the
+	// year of from began) and from there to to.
+	Sums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
+	// ProfitBefore is all profit up to day (excluded), credits less debits.
+	ProfitBefore(ctx context.Context, day time.Time) (entity.LedgerSum, error)
+	// CashCounterparts is what was on the other side of cash & bank lines, by
+	// account; Debit and Credit are the other side's.
+	CashCounterparts(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
+	// UnreconciledBanks are bank accounts with money moved in the period that no
+	// completed reconciliation has ticked.
+	UnreconciledBanks(ctx context.Context, p entity.Period) ([]string, error)
+	// ClearingUpTo is what gateways still owed for payments up to day.
+	ClearingUpTo(ctx context.Context, day time.Time) (count int, amount decimal.Decimal, err error)
+	// Entries is one page of an account's lines, with skipped the sum of the
+	// lines on the pages before.
+	Entries(ctx context.Context, accountID string, p entity.Period, page, limit int) (rows []entity.LedgerEntry, skipped entity.LedgerSum, more bool, err error)
+}

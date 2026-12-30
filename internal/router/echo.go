@@ -21,6 +21,7 @@ import (
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
 	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
+	handlerledger "sa-ecommerce/server/internal/handler/ledger"
 	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlernumbering "sa-ecommerce/server/internal/handler/numbering"
@@ -62,6 +63,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
+	ledgerH := handlerledger.NewLedgerHandler(ctn.LedgerUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase, ctn.ReviewUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
@@ -335,6 +337,29 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	rec.POST("/:id/adjust", financeH.Adjust)
 	rec.POST("/:id/complete", financeH.Complete)
 	rec.POST("/:id/reopen", financeH.Reopen)
+
+	// Accounting (RFC 0017).
+	led := admin.Group("/ledger", signedIn)
+	led.GET("/state", ledgerH.State)
+	led.PUT("/start", ledgerH.SetStart)
+	led.GET("/close-check", ledgerH.CloseCheck)
+	led.POST("/close", ledgerH.Close)
+	led.POST("/reopen", ledgerH.Reopen)
+	led.GET("/accounts", ledgerH.Accounts)
+	led.POST("/accounts", ledgerH.CreateAccount)
+	led.PUT("/accounts/:id", ledgerH.UpdateAccount)
+	led.DELETE("/accounts/:id", ledgerH.DeleteAccount)
+	led.GET("/accounts/:id/entries", ledgerH.AccountEntries)
+	led.GET("/links", ledgerH.Links)
+	led.PUT("/links", ledgerH.SaveLink)
+	led.GET("/journals", ledgerH.Journals)
+	led.POST("/journals", ledgerH.CreateJournal)
+	led.GET("/journals/:id", ledgerH.Journal)
+	led.POST("/journals/:id/reverse", ledgerH.ReverseJournal)
+	led.GET("/trial-balance", ledgerH.TrialBalance)
+	led.GET("/income-statement", ledgerH.IncomeStatement)
+	led.GET("/balance-sheet", ledgerH.BalanceSheet)
+	led.GET("/cash-flow", ledgerH.CashFlow)
 
 	// Purchasing (RFC 0011).
 	admin.GET("/settings/tax", purchH.GetTax, signedIn)

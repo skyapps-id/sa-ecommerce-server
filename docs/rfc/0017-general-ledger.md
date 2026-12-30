@@ -1,0 +1,93 @@
+# RFC 0017: Akuntansi (Bagan Akun & Buku Besar)
+
+- **Status:** Implemented
+- **Tanggal:** 2026-12-30
+- **Terkait:** [RFC 0010](0010-inventory.md), [RFC 0011](0011-purchasing.md), [RFC 0012](0012-cash-bank.md), [RFC 0014](0014-reports.md); kode dan nama akun mengikuti SA-ERP
+
+## Ringkasan
+
+Toko punya bagan akun (COA), jurnal, buku besar, neraca saldo, laba rugi, neraca, dan arus kas. Jurnal untuk pesanan, pembelian, kas, dan stok dibuat **otomatis** dari dokumennya. Admin hanya menulis jurnal manual untuk hal yang tidak punya dokumen, misalnya penyusutan.
+
+## Keputusan
+
+| # | Keputusan | Alasan |
+|---|---|---|
+| A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (hari ini atau nanti). Hari itu saldo kas, dana gateway, stok, hutang, dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen lama tidak perlu dijurnal ulang. |
+| A2 | Penjualan diakui saat pesanan **selesai**, bukan saat dibayar. Sebelum itu uangnya adalah uang muka pelanggan. | Uang pesanan yang batal bukan pendapatan. |
+| A3 | Jurnal ditulis worker dari **antrean**, bukan di transaksi dokumennya. | Pembayaran pembeli tidak pernah menunggu atau gagal karena pembukuan. |
+| A4 | Jurnal tidak bisa diubah atau dihapus. Koreksi = jurnal kebalikan. | Jejaknya utuh. |
+| A5 | Akun yang nilainya dijaga buku lain (kas & bank, dana gateway, persediaan, barang dalam proses, hutang usaha, uang muka) menolak jurnal manual. | Buku besar selalu sama dengan buku kas, stok, dan hutang. |
+| A6 | Laporan membaca **total per akun per hari** (`ledger_daily`), dijaga trigger. | Tidak menjumlah seluruh baris jurnal. |
+| A7 | Tidak ada jurnal penutup tahunan. Akun laba rugi dihitung dari 1 Januari; laba tahun sebelumnya tampil sebagai laba ditahan. | Tidak ada langkah akhir tahun yang bisa lupa. |
+
+**Tidak dikerjakan:** cabang, pusat biaya, anggaran, giro, aset tetap dengan penyusutan otomatis, dan ekspor.
+
+## 1. Bagan akun
+
+Kode `1-xxxx` aset, `2-` kewajiban, `3-` ekuitas, `4-` pendapatan, `5-` HPP, `6-` beban, `7-` pendapatan lain, `8-` beban lain. Akun bawaan diisi migrasi. Akun yang dipakai jurnal otomatis punya `system_key`: nama dan kodenya boleh diubah, jenisnya tidak, dan tidak bisa dimatikan.
+
+- Setiap akun kas & bank otomatis mendapat akun `1-11xx` sendiri; akun jenis kas & bank hanya dibuat lewat menu Kas & Bank.
+- Setiap kategori biaya otomatis mendapat akun `6-20xx`, dan bisa dipindah ke akun lain (Pengaturan → Akuntansi). Kategori yang dipindah hanya mengubah jurnal berikutnya.
+- Akun yang sudah punya jurnal tidak bisa dihapus atau diganti jenisnya.
+
+## 2. Jurnal
+
+`ledger_journals` + `ledger_lines`. Total debit = kredit diperiksa database per perintah. Nomor `JU-…` bisa diatur di Pengaturan → Penomoran. Nilai boleh bersen karena HPP rata-rata.
+
+## 3. Antrean & worker
+
+Trigger di tabel dokumen memasukkan baris ke `ledger_queue` **dalam transaksi dokumen itu**, jadi tidak ada dokumen yang terlewat. Worker berjalan tiap 5 detik. Dokumen yang gagal dicoba lagi dengan jeda makin panjang dan tampil di Pengaturan → Akuntansi; dokumen lain tetap jalan. Satu baris `ledger_state` dikunci selama menulis, sehingga dua server tidak menjurnal dokumen yang sama.
+
+Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snapshot masuk saldo awal, sesudahnya mendapat jurnal sendiri.
+
+## 4. Aturan jurnal
+
+| Dokumen | Debit | Kredit |
+|---|---|---|
+| Pesanan dibayar | Dana gateway belum cair (atau kas) | Uang muka pelanggan |
+| Stok keluar untuk pesanan | Barang dalam proses | Persediaan |
+| Pesanan selesai | Uang muka pelanggan, Diskon penjualan, HPP | Penjualan, Pendapatan ongkir, PPN keluaran (PKP), Barang dalam proses |
+| Pesanan batal, stok tidak kembali | Penghapusan persediaan | Barang dalam proses |
+| Refund | Uang muka pelanggan | Kas, atau dana gateway |
+| Pencairan | Kas (neto), Biaya gateway | Dana gateway (bruto) |
+| Pembelian | Persediaan, PPN masukan (PKP) | Hutang usaha |
+| Retur pembelian | Hutang usaha, atau kas | Persediaan |
+| Bayar supplier | Hutang usaha | Kas |
+| Biaya / pendapatan lain / modal / prive / mutasi | sesuai jenisnya | |
+| Penyesuaian saldo kas | Selisih kas ↔ kas | |
+| Penyesuaian stok & opname | Persediaan ↔ surplus, selisih kurang, penghapusan, atau Ekuitas Saldo Awal (stok awal) | |
+
+- Selisih pembulatan harga beli masuk **Selisih Pembelian**.
+- Transfer antar gudang dan hutang yang lunas oleh retur tidak membuat jurnal, karena nilainya tidak berubah.
+- **Void** membalik jurnal aslinya, bertanggal hari void.
+- Tanggal sebelum pembukuan dimulai atau di bulan tertutup dipindah ke hari terbuka pertama.
+
+## 5. Laporan
+
+Neraca saldo, laba rugi, neraca, dan arus kas (metode langsung, menurut akun lawan kas). **Laba rugi di sini bisa berbeda dari laporan Laba (RFC 0014)**: laporan itu menghitung penjualan pada tanggal bayar, laba rugi pada tanggal selesai.
+
+## 6. Tutup bulan
+
+Bulan ditutup berurutan, setelah bulannya lewat, bila semua dokumen sudah dijurnal dan setiap rekening bank sudah direkonsiliasi sampai akhir bulan. Dana gateway yang belum cair hanya peringatan. Setelah tutup, kas, pembelian, stok, dan jurnal bertanggal di bulan itu ditolak (`LEDGER_PERIOD_CLOSED`). Bulan terakhir bisa dibuka lagi.
+
+## API
+
+Semua di `/v1/admin/ledger`:
+
+| Endpoint | Untuk |
+|---|---|
+| `GET /state`, `PUT /start`, `GET /close-check`, `POST /close`, `POST /reopen` | Mulai pembukuan, tutup/buka bulan |
+| `GET`/`POST /accounts`, `PUT`/`DELETE /accounts/:id`, `GET /accounts/:id/entries` | Bagan akun, buku besar satu akun |
+| `GET`/`PUT /links` | Akun tiap kategori biaya |
+| `GET`/`POST /journals`, `GET /journals/:id`, `POST /journals/:id/reverse` | Jurnal |
+| `GET /trial-balance`, `/income-statement`, `/cash-flow` (`from`, `to`), `/balance-sheet` (`date`) | Laporan |
+
+## Alternatif
+
+- **Jurnal di dalam transaksi dokumen.** Ditolak: semua pembayaran akan antre di kunci yang sama, dan satu akun yang salah diatur bisa menggagalkan checkout.
+- **Laporan dihitung langsung dari dokumen, tanpa jurnal.** Ditolak: tidak bisa mencatat penyusutan atau koreksi, dan angka bulan lalu bisa berubah.
+
+## Batasan
+
+- Status PKP dibaca saat jurnal ditulis, bukan disimpan per pesanan (sama dengan RFC 0014).
+- Barang tanpa HPP dijurnal bernilai 0, sehingga laba tampak terlalu besar.

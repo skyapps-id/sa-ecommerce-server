@@ -1,5 +1,28 @@
 basePath: /
 definitions:
+  AccountLedgerResponse:
+    properties:
+      account:
+        $ref: '#/definitions/LedgerAccountResponse'
+      closing:
+        type: string
+      credit:
+        type: string
+      debit:
+        type: string
+      entries:
+        items:
+          $ref: '#/definitions/LedgerEntryResponse'
+        type: array
+      has_more:
+        type: boolean
+      opening:
+        type: string
+      page:
+        type: integer
+      period:
+        $ref: '#/definitions/PeriodResponse'
+    type: object
   ActiveRequest:
     properties:
       is_active:
@@ -479,6 +502,35 @@ definitions:
         description: Restock puts the items back on hand.
         type: boolean
     type: object
+  BalanceSheetResponse:
+    properties:
+      assets:
+        items:
+          $ref: '#/definitions/StatementGroupResponse'
+        type: array
+      balanced:
+        type: boolean
+      current_earnings:
+        type: string
+      date:
+        type: string
+      equity:
+        $ref: '#/definitions/StatementGroupResponse'
+      liabilities:
+        items:
+          $ref: '#/definitions/StatementGroupResponse'
+        type: array
+      retained:
+        description: Retained is the profit of earlier years, CurrentEarnings this
+          year's.
+        type: string
+      total_assets:
+        type: string
+      total_equity:
+        type: string
+      total_liabilities:
+        type: string
+    type: object
   BankReconciliationListResponse:
     properties:
       list:
@@ -904,6 +956,15 @@ definitions:
         description: 'Ticked in a bank reconciliation: its document cannot be voided.'
         type: boolean
       user_name:
+        type: string
+    type: object
+  CashFlowGroupResponse:
+    properties:
+      rows:
+        items:
+          $ref: '#/definitions/StatementRowResponse'
+        type: array
+      total:
         type: string
     type: object
   CashTransactionListResponse:
@@ -1723,12 +1784,364 @@ definitions:
       url:
         type: string
     type: object
+  IncomeStatementResponse:
+    properties:
+      gross_profit:
+        type: string
+      groups:
+        description: Groups are income, cogs, expense, other_income and other_expense,
+          in that order.
+        items:
+          $ref: '#/definitions/StatementGroupResponse'
+        type: array
+      net_profit:
+        type: string
+      net_sales:
+        type: string
+      operating_profit:
+        description: OperatingProfit is before other income and expenses.
+        type: string
+      period:
+        $ref: '#/definitions/PeriodResponse'
+    type: object
   InvoiceResponse:
     properties:
       issued_at:
         type: string
       number:
         example: INV-2026-00001
+        type: string
+    type: object
+  JournalLineRequest:
+    properties:
+      account_id:
+        type: string
+      credit:
+        example: ""
+        type: string
+      debit:
+        description: Exactly one of Debit and Credit is above 0; "" counts as 0.
+        example: "150000"
+        type: string
+      memo:
+        maxLength: 200
+        type: string
+    required:
+    - account_id
+    type: object
+  JournalLineResponse:
+    properties:
+      account_code:
+        type: string
+      account_id:
+        type: string
+      account_name:
+        type: string
+      account_name_en:
+        type: string
+      credit:
+        type: string
+      debit:
+        type: string
+      memo:
+        type: string
+    type: object
+  JournalListResponse:
+    properties:
+      has_more:
+        type: boolean
+      limit:
+        type: integer
+      list:
+        items:
+          $ref: '#/definitions/JournalResponse'
+        type: array
+      page:
+        type: integer
+    type: object
+  JournalRequest:
+    properties:
+      client_id:
+        maxLength: 64
+        type: string
+      description:
+        maxLength: 300
+        type: string
+      entry_date:
+        example: "2027-01-31"
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/JournalLineRequest'
+        type: array
+    required:
+    - client_id
+    - description
+    - lines
+    type: object
+  JournalResponse:
+    properties:
+      created_at:
+        type: string
+      created_by_name:
+        type: string
+      description:
+        type: string
+      entry_date:
+        type: string
+      id:
+        type: string
+      is_void:
+        description: 'IsVoid: it undoes an earlier journal of the same document.'
+        type: boolean
+      lines:
+        description: Lines are empty in the list.
+        items:
+          $ref: '#/definitions/JournalLineResponse'
+        type: array
+      number:
+        type: string
+      reversed_by_id:
+        type: string
+      reversed_by_number:
+        type: string
+      reverses_id:
+        type: string
+      reverses_number:
+        type: string
+      source:
+        enum:
+        - manual
+        - opening_balance
+        - order_payment
+        - order_stock
+        - order_completed
+        - order_cancelled
+        - order_refund
+        - clearing_settlement
+        - purchase
+        - purchase_return
+        - supplier_payment
+        - cash_transaction
+        - cash_opening
+        - stock_adjustment
+        - stock_opname
+        type: string
+      source_id:
+        description: SourceID and SourceNumber are the document's.
+        type: string
+      source_number:
+        type: string
+      total:
+        type: string
+    type: object
+  JournalReverseRequest:
+    properties:
+      reason:
+        maxLength: 300
+        type: string
+    required:
+    - reason
+    type: object
+  LedgerAccountRequest:
+    properties:
+      code:
+        maxLength: 20
+        type: string
+      is_active:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      name_en:
+        maxLength: 100
+        type: string
+      type:
+        enum:
+        - receivable
+        - inventory
+        - other_asset
+        - fixed_asset
+        - payable
+        - other_liability
+        - long_term_liability
+        - equity
+        - income
+        - cogs
+        - expense
+        - other_income
+        - other_expense
+        type: string
+    required:
+    - code
+    - name
+    - type
+    type: object
+  LedgerAccountResponse:
+    properties:
+      balance:
+        type: string
+      code:
+        type: string
+      has_entries:
+        type: boolean
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_controlled:
+        description: 'IsControlled: only documents post to it.'
+        type: boolean
+      is_system:
+        description: 'IsSystem: the automatic journals need it, so it stays on and
+          keeps its type.'
+        type: boolean
+      name:
+        type: string
+      name_en:
+        type: string
+      normal_balance:
+        description: NormalBalance is the side Balance is on when it is above 0.
+        enum:
+        - debit
+        - credit
+        type: string
+      type:
+        enum:
+        - cash_bank
+        - receivable
+        - inventory
+        - other_asset
+        - fixed_asset
+        - payable
+        - other_liability
+        - long_term_liability
+        - equity
+        - income
+        - cogs
+        - expense
+        - other_income
+        - other_expense
+        type: string
+    type: object
+  LedgerCashFlowResponse:
+    properties:
+      closing:
+        type: string
+      financing:
+        $ref: '#/definitions/CashFlowGroupResponse'
+      investing:
+        $ref: '#/definitions/CashFlowGroupResponse'
+      net:
+        type: string
+      opening:
+        type: string
+      operating:
+        $ref: '#/definitions/CashFlowGroupResponse'
+      period:
+        $ref: '#/definitions/PeriodResponse'
+    type: object
+  LedgerCloseCheckResponse:
+    properties:
+      banks:
+        description: Banks have money moved that no completed bank reconciliation
+          has ticked.
+        items:
+          type: string
+        type: array
+      clearing_amount:
+        type: string
+      clearing_count:
+        description: 'Payments still waiting for a payout: a warning, not a blocker.'
+        type: integer
+      ended:
+        type: boolean
+      month:
+        description: Month that closes next (yyyy-mm), null before bookkeeping starts.
+        type: string
+      ready:
+        type: boolean
+      waiting:
+        description: 'Waiting: a document still has no journal.'
+        type: boolean
+    type: object
+  LedgerCloseRequest:
+    properties:
+      month:
+        description: Month to close, yyyy-mm; months close in order.
+        type: string
+    required:
+    - month
+    type: object
+  LedgerEntryResponse:
+    properties:
+      balance:
+        description: Balance after the line, on the account's normal side.
+        type: string
+      credit:
+        type: string
+      debit:
+        type: string
+      description:
+        type: string
+      entry_date:
+        type: string
+      is_void:
+        type: boolean
+      journal_id:
+        type: string
+      journal_number:
+        type: string
+      memo:
+        type: string
+      source:
+        type: string
+      source_id:
+        type: string
+      source_number:
+        type: string
+    type: object
+  LedgerFailureResponse:
+    properties:
+      error:
+        type: string
+      since:
+        type: string
+      source:
+        type: string
+      source_id:
+        type: string
+    type: object
+  LedgerLinkRequest:
+    properties:
+      account_id:
+        type: string
+      kind:
+        enum:
+        - expense_category
+        type: string
+      ref_id:
+        type: string
+    required:
+    - account_id
+    - kind
+    - ref_id
+    type: object
+  LedgerLinkResponse:
+    properties:
+      account_id:
+        type: string
+      kind:
+        enum:
+        - cash_account
+        - expense_category
+        type: string
+      ref_id:
+        type: string
+      ref_name:
+        type: string
+      system_key:
+        description: SystemKey is set on built-in expense categories.
         type: string
     type: object
   LedgerResponse:
@@ -1811,6 +2224,29 @@ definitions:
       warehouse_id:
         type: string
       warehouse_name:
+        type: string
+    type: object
+  LedgerStartRequest:
+    properties:
+      start_date:
+        description: StartDate is the day bookkeeping starts (yyyy-mm-dd), today or
+          later; null turns it off.
+        type: string
+    type: object
+  LedgerStateResponse:
+    properties:
+      closed_through:
+        description: 'ClosedThrough: nothing may be booked up to and on this day.'
+        type: string
+      failures:
+        description: Failures are documents whose journal could not be written yet;
+          the server keeps trying.
+        items:
+          $ref: '#/definitions/LedgerFailureResponse'
+        type: array
+      start_date:
+        type: string
+      started_at:
         type: string
     type: object
   LiveProductResponse:
@@ -4461,6 +4897,30 @@ definitions:
       value:
         type: string
     type: object
+  StatementGroupResponse:
+    properties:
+      rows:
+        items:
+          $ref: '#/definitions/StatementRowResponse'
+        type: array
+      total:
+        type: string
+      type:
+        type: string
+    type: object
+  StatementRowResponse:
+    properties:
+      account_id:
+        type: string
+      amount:
+        type: string
+      code:
+        type: string
+      name:
+        type: string
+      name_en:
+        type: string
+    type: object
   StockDocListResponse:
     properties:
       list:
@@ -5224,6 +5684,53 @@ definitions:
         - draft
         - posted
         - cancelled
+        type: string
+    type: object
+  TrialBalanceResponse:
+    properties:
+      closing_credit:
+        type: string
+      closing_debit:
+        type: string
+      credit:
+        type: string
+      debit:
+        type: string
+      opening_credit:
+        type: string
+      opening_debit:
+        type: string
+      period:
+        $ref: '#/definitions/PeriodResponse'
+      retained:
+        description: Retained is the profit of earlier years, debits less credits.
+        type: string
+      rows:
+        items:
+          $ref: '#/definitions/TrialBalanceRowResponse'
+        type: array
+    type: object
+  TrialBalanceRowResponse:
+    properties:
+      account_id:
+        type: string
+      closing:
+        type: string
+      code:
+        type: string
+      credit:
+        type: string
+      debit:
+        type: string
+      name:
+        type: string
+      name_en:
+        type: string
+      opening:
+        description: 'Opening and Closing are debits less credits: below 0 is a credit
+          balance.'
+        type: string
+      type:
         type: string
     type: object
   UnitRequest:
@@ -7359,6 +7866,622 @@ paths:
       summary: Update flash sale
       tags:
       - Admin Flash Sales
+  /v1/admin/ledger/accounts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerAccountResponse'
+                  type: array
+              type: object
+      summary: Chart of accounts with balances
+      tags:
+      - Admin Accounting
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerAccountResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add an account
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/accounts/{id}:
+    delete:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete an unused account
+      tags:
+      - Admin Accounting
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerAccountResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Edit an account
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/accounts/{id}/entries:
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: From date (yyyy-mm-dd), default the first of the month
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd), default today
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AccountLedgerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: General ledger of one account
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/balance-sheet:
+    get:
+      parameters:
+      - description: As of (yyyy-mm-dd), default today
+        in: query
+        name: date
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BalanceSheetResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Balance sheet
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/cash-flow:
+    get:
+      parameters:
+      - description: From date (yyyy-mm-dd), default the first of the month
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd), default today
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerCashFlowResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cash flow statement
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/close:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerCloseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerStateResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Close a month
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/close-check:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerCloseCheckResponse'
+              type: object
+      summary: What stands between the next month and its closing
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/income-statement:
+    get:
+      parameters:
+      - description: From date (yyyy-mm-dd), default the first of the month
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd), default today
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/IncomeStatementResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Income statement
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/journals:
+    get:
+      parameters:
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          type: string
+        name: source
+        type: array
+      - description: Journal or document number, or description
+        in: query
+        name: search
+        type: string
+      - description: From date (yyyy-mm-dd)
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/JournalListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Journal entries, newest first
+      tags:
+      - Admin Accounting
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/JournalRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/JournalResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a manual journal
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/journals/{id}:
+    get:
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/JournalResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A journal entry
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/journals/{id}/reverse:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/JournalReverseRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/JournalResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Undo a manual journal with an opposite one dated today
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/links:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerLinkResponse'
+                  type: array
+              type: object
+      summary: Accounts of the cash accounts and expense categories
+      tags:
+      - Admin Accounting
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerLinkResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Move an expense category to another account
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/reopen:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerStateResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reopen the last closed month
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/start:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LedgerStartRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerStateResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Choose the day bookkeeping starts
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/state:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/LedgerStateResponse'
+              type: object
+      summary: 'Bookkeeping: start date, closed months and failures'
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/trial-balance:
+    get:
+      parameters:
+      - description: From date (yyyy-mm-dd), default the first of the month
+        in: query
+        name: from
+        type: string
+      - description: To date (yyyy-mm-dd), default today
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TrialBalanceResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Trial balance
+      tags:
+      - Admin Accounting
   /v1/admin/orders:
     get:
       parameters:

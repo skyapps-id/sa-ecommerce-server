@@ -1,0 +1,219 @@
+package ledger
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
+)
+
+func (r *Repository) Due(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]entity.LedgerEvent, bool, error) {
+	var rows []struct {
+		ID         int64
+		Source     string
+		SourceID   string
+		IsVoid     bool
+		MovementID *string
+		TxID       int64
+		CreatedAt  time.Time
+	}
+	// Whole transactions only: one's movements share a journal.
+	if err := tx.WithContext(ctx).Raw(`
+WITH due AS (SELECT id, tx_id FROM ledger_queue WHERE retry_at <= @now ORDER BY id LIMIT @limit)
+SELECT id, source, source_id, is_void, movement_id, tx_id, created_at FROM ledger_queue
+WHERE retry_at <= @now AND tx_id IN (SELECT tx_id FROM due) ORDER BY id`,
+		map[string]any{"now": now, "limit": limit}).Scan(&rows).Error; err != nil {
+		return nil, false, err
+	}
+	var out []entity.LedgerEvent
+	index := map[string]int{}
+	for _, q := range rows {
+		key := fmt.Sprintf("%d/%s/%s/%t", q.TxID, q.Source, q.SourceID, q.IsVoid)
+		i, ok := index[key]
+		if !ok {
+			i = len(out)
+			index[key] = i
+			out = append(out, entity.LedgerEvent{Source: q.Source, SourceID: q.SourceID, IsVoid: q.IsVoid,
+				Date: clock.BusinessDate(q.CreatedAt)})
+		}
+		out[i].QueueIDs = append(out[i].QueueIDs, q.ID)
+		if q.MovementID != nil {
+			out[i].Movements = append(out[i].Movements, *q.MovementID)
+		}
+	}
+	return out, len(rows) >= limit, nil
+}
+
+func (r *Repository) Waiting(ctx context.Context, tx *gorm.DB) (bool, error) {
+	var yes bool
+	err := r.conn(ctx, tx).Raw("SELECT EXISTS (SELECT 1 FROM ledger_queue)").Scan(&yes).Error
+	return yes, err
+}
+
+func (r *Repository) Done(ctx context.Context, tx *gorm.DB, ids []int64) error {
+	return tx.WithContext(ctx).Exec("DELETE FROM ledger_queue WHERE id IN ?", ids).Error
+}
+
+// Fail tries again after a minute, then two, up to an hour.
+func (r *Repository) Fail(ctx context.Context, tx *gorm.DB, ids []int64, reason string, now time.Time) error {
+	return tx.WithContext(ctx).Exec(`
+UPDATE ledger_queue SET attempts = attempts + 1, error = ?,
+       retry_at = CAST(? AS timestamptz) + least(attempts + 1, 60) * interval '1 minute' WHERE id IN ?`, reason, now, ids).Error
+}
+
+func (r *Repository) ClearQueue(ctx context.Context, tx *gorm.DB) error {
+	return tx.WithContext(ctx).Exec("DELETE FROM ledger_queue").Error
+}
+
+// facts are the queries behind each source; @id is the document, @moves its
+// stock movements.
+var facts = map[string]string{
+	entity.LedgerOrderPayment: `
+SELECT o.order_no AS number, p.paid_date AS date, p.amount, COALESCE(c.label, p.provider) AS note,
+       (SELECT cash_account_id FROM cash_account_entries
+        WHERE reference_type = 'order_payment' AND reference_id = p.id LIMIT 1) AS cash_account_id
+FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN payment_channels c ON c.id = p.channel_id WHERE p.id = @id`,
+	entity.LedgerOrderRefund: `
+SELECT o.order_no AS number, f.refund_date AS date, f.amount, f.note, f.via AS kind, f.cash_account_id, f.created_by AS user_id
+FROM order_refunds f JOIN orders o ON o.id = f.order_id WHERE f.id = @id`,
+	entity.LedgerOrderCompleted: `
+SELECT o.order_no AS number, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
+       o.total AS amount, o.subtotal AS goods, o.discount, o.shipping_cost AS shipping,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements WHERE reference_type = 'order' AND reference_id = o.id) AS cost
+FROM orders o WHERE o.id = @id`,
+	// What did not come back to the shelf when the order was cancelled.
+	entity.LedgerOrderCancelled: `
+SELECT o.order_no AS number, CAST(o.cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date,
+       COALESCE(o.cancel_reason, '') AS note,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements WHERE reference_type = 'order' AND reference_id = o.id) AS cost
+FROM orders o WHERE o.id = @id`,
+	entity.LedgerOrderStock: `
+SELECT min(reference_number) AS number, min(business_date) AS date, sum(total_cost) AS cost
+FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
+	entity.LedgerStockAdjustment: `
+SELECT min(m.reference_number) AS number, min(m.business_date) AS date, min(m.notes) AS note,
+       CAST(min(CAST(m.user_id AS text)) AS uuid) AS user_id, sum(m.total_cost) AS cost,
+       COALESCE(sum(m.total_cost) FILTER (WHERE l.reason = 'opening'), 0) AS opening_cost,
+       COALESCE(sum(m.total_cost) FILTER (WHERE l.reason = 'found'), 0) AS found,
+       COALESCE(sum(m.total_cost) FILTER (WHERE l.reason = 'loss'), 0) AS loss,
+       COALESCE(sum(m.total_cost) FILTER (WHERE l.reason IN ('damage', 'scrap', 'expiry')), 0) AS write_off
+FROM stock_movements m JOIN stock_adjustment_lines l ON l.id = m.reference_line_id
+WHERE m.reference_id = @id AND m.id IN @moves HAVING count(*) > 0`,
+	entity.LedgerStockOpname: `
+SELECT min(reference_number) AS number, min(business_date) AS date, min(notes) AS note,
+       CAST(min(CAST(user_id AS text)) AS uuid) AS user_id, sum(total_cost) AS cost,
+       COALESCE(sum(total_cost) FILTER (WHERE total_cost > 0), 0) AS found,
+       COALESCE(sum(total_cost) FILTER (WHERE total_cost < 0), 0) AS loss
+FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
+	// Input VAT is credited only while the store is PKP; otherwise it is in the cost.
+	entity.LedgerPurchase: `
+SELECT p.number, p.business_date AS date, COALESCE(s.name, '') AS note, p.posted_by AS user_id, p.total_amount AS amount,
+       CASE WHEN p.tax_enabled THEN p.tax_amount ELSE 0 END AS tax,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
+        WHERE reference_type = 'purchase' AND reference_id = p.id AND movement_type = 'receipt') AS cost
+FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = @id`,
+	entity.LedgerPurchaseReturn: `
+SELECT r.number, r.business_date AS date, COALESCE(s.name, '') AS note, r.posted_by AS user_id, r.total_amount AS amount,
+       r.settlement AS kind, r.refund_cash_account_id AS cash_account_id,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
+        WHERE reference_type = 'purchase_return' AND reference_id = r.id) AS cost
+FROM purchase_returns r LEFT JOIN suppliers s ON s.id = r.supplier_id WHERE r.id = @id`,
+	entity.LedgerSupplierPayment: `
+SELECT p.number, p.business_date AS date, COALESCE(s.name, '') AS note, p.created_by AS user_id, p.amount, p.cash_account_id
+FROM supplier_payments p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = @id`,
+	entity.LedgerCashTransaction: `
+SELECT number, business_date AS date, COALESCE(NULLIF(description, ''), payee) AS note, created_by AS user_id, type AS kind,
+       amount, cash_account_id, to_cash_account_id, expense_category_id AS category_id
+FROM cash_transactions WHERE id = @id`,
+	entity.LedgerCashOpening: `
+SELECT a.name AS number, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
+FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
+	entity.LedgerSettlement: `
+SELECT s.number, s.received_date AS date, INITCAP(s.provider) AS note, s.created_by AS user_id, s.gross_amount AS amount,
+       s.fee_amount AS fee, s.cash_account_id,
+       (SELECT id FROM expense_categories WHERE system_key = 'gateway_fee') AS category_id
+FROM clearing_settlements s WHERE s.id = @id`,
+}
+
+func (r *Repository) Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (*entity.LedgerFacts, error) {
+	q, ok := facts[ev.Source]
+	if !ok {
+		return nil, fmt.Errorf("unknown ledger source %q", ev.Source)
+	}
+	return one[entity.LedgerFacts](tx.WithContext(ctx).Raw(q, map[string]any{"id": ev.SourceID, "moves": ev.Movements}))
+}
+
+// Opening reads whole books once, when bookkeeping starts.
+func (r *Repository) Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOpening, error) {
+	db := tx.WithContext(ctx)
+	out := &entity.LedgerOpening{}
+	if err := db.Raw("SELECT id AS cash_account_id, balance AS amount FROM cash_accounts WHERE balance <> 0 ORDER BY code").
+		Scan(&out.Cash).Error; err != nil {
+		return nil, err
+	}
+	// Deposits: what shoppers paid, less what went back and what completed
+	// orders earned.
+	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, Deposits decimal.Decimal }
+	if err := db.Raw(`
+SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AND clearing_settlement_id IS NULL)
+     - (SELECT COALESCE(sum(amount), 0) FROM order_refunds WHERE via = 'gateway' AND clearing_settlement_id IS NULL) AS clearing,
+       (SELECT COALESCE(round(sum(value), 2), 0) FROM stock_variant_totals
+        WHERE scope_id = '00000000-0000-0000-0000-000000000000') AS inventory,
+       (SELECT COALESCE(-sum(m.total_cost), 0) FROM orders o
+        JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
+        WHERE o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')) AS goods_in_progress,
+       (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
+       (SELECT COALESCE(sum(amount), 0) FROM payments WHERE status = 'paid')
+     - (SELECT COALESCE(sum(amount), 0) FROM order_refunds)
+     - (SELECT COALESCE(sum(total), 0) FROM orders WHERE status = 'COMPLETED') AS deposits`).Scan(&sums).Error; err != nil {
+		return nil, err
+	}
+	out.Clearing, out.Inventory, out.GoodsInProgress = sums.Clearing, sums.Inventory, sums.GoodsInProgress
+	out.Payable, out.Deposits = sums.Payable, sums.Deposits
+	return out, nil
+}
+
+// --- Cash flow and closing --------------------------------------------------------------
+
+func (r *Repository) CashCounterparts(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error) {
+	out := []entity.LedgerSum{}
+	return out, r.db.WithContext(ctx).Raw(`
+WITH cash AS (SELECT id FROM ledger_accounts WHERE type = 'cash_bank'),
+     moved AS (SELECT DISTINCT l.journal_id FROM ledger_lines l
+               WHERE l.account_id IN (SELECT id FROM cash)
+                 AND l.entry_date BETWEEN CAST(? AS date) AND CAST(? AS date))
+SELECT a.id AS account_id, a.code, a.name, a.name_en, a.type, sum(l.debit) AS debit, sum(l.credit) AS credit
+FROM moved JOIN ledger_journals j ON j.id = moved.journal_id AND j.source <> 'opening_balance'
+JOIN ledger_lines l ON l.journal_id = j.id
+JOIN ledger_accounts a ON a.id = l.account_id AND a.type <> 'cash_bank'
+GROUP BY a.id HAVING sum(l.debit) <> sum(l.credit) ORDER BY a.code`, p.From.Format(dateLayout), p.To.Format(dateLayout)).
+		Scan(&out).Error
+}
+
+func (r *Repository) UnreconciledBanks(ctx context.Context, p entity.Period) ([]string, error) {
+	out := []string{}
+	return out, r.db.WithContext(ctx).Raw(`
+SELECT a.name FROM cash_accounts a
+WHERE a.type = 'bank' AND EXISTS (
+    SELECT 1 FROM cash_account_entries e LEFT JOIN bank_reconciliations b ON b.id = e.reconciliation_id
+    WHERE e.cash_account_id = a.id AND e.business_date BETWEEN CAST(? AS date) AND CAST(? AS date)
+      AND b.status IS DISTINCT FROM 'completed')
+ORDER BY a.code`, p.From.Format(dateLayout), p.To.Format(dateLayout)).Scan(&out).Error
+}
+
+func (r *Repository) ClearingUpTo(ctx context.Context, d time.Time) (int, decimal.Decimal, error) {
+	var s struct {
+		Count  int
+		Amount decimal.Decimal
+	}
+	err := r.db.WithContext(ctx).Raw(`
+SELECT count(*) AS count, COALESCE(sum(amount), 0) AS amount
+FROM payments WHERE requires_clearing AND clearing_settlement_id IS NULL AND paid_date <= CAST(? AS date)`,
+		d.Format(dateLayout)).Scan(&s).Error
+	return s.Count, s.Amount, err
+}

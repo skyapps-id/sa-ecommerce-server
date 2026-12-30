@@ -36,6 +36,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	go runOrderWorker(workerCtx, ctn)
+	go runLedgerWorker(workerCtx, ctn)
 	// Ends with ctx, before Shutdown waits for open requests: that closes the
 	// order pages' event streams.
 	go ctn.OrderEvents.Run(workerCtx)
@@ -88,6 +89,29 @@ func runOrderWorker(ctx context.Context, ctn *container.Container) {
 					break
 				}
 				logger.Info("orders completed", "count", n)
+			}
+		}
+	}
+}
+
+// ledgerInterval is how soon a document's journal follows it (RFC 0017 §3).
+const ledgerInterval = 5 * time.Second
+
+// runLedgerWorker writes the journals of new documents until ctx ends; with
+// several instances, one works at a time.
+func runLedgerWorker(ctx context.Context, ctn *container.Container) {
+	t := time.NewTicker(ledgerInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			for {
+				_, more, err := ctn.LedgerUsecase.Sync(ctx)
+				if err != nil || !more || ctx.Err() != nil {
+					break
+				}
 			}
 		}
 	}

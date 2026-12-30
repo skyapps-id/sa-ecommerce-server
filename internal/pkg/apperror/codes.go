@@ -144,6 +144,23 @@ const (
 	EntryReconciled = "ENTRY_RECONCILED"
 	// StartNumberUsed: a number format would give out a used number.
 	StartNumberUsed = "START_NUMBER_USED"
+
+	// General ledger (RFC 0017).
+	LedgerAccountNotFound = "LEDGER_ACCOUNT_NOT_FOUND"
+	LedgerCodeTaken       = "LEDGER_CODE_TAKEN"
+	// LedgerAccountInUse: it has entries or links, so it cannot be deleted or change type.
+	LedgerAccountInUse = "LEDGER_ACCOUNT_IN_USE"
+	// LedgerAccountControlled: only documents post to it.
+	LedgerAccountControlled = "LEDGER_ACCOUNT_CONTROLLED"
+	LedgerNotStarted        = "LEDGER_NOT_STARTED"
+	LedgerStarted           = "LEDGER_STARTED"
+	LedgerUnbalanced        = "LEDGER_UNBALANCED"
+	// LedgerPeriodClosed: the date is in a closed month.
+	LedgerPeriodClosed = "LEDGER_PERIOD_CLOSED"
+	// LedgerCloseBlocked: see the closing check.
+	LedgerCloseBlocked     = "LEDGER_CLOSE_BLOCKED"
+	LedgerAlreadyReversed  = "LEDGER_ALREADY_REVERSED"
+	LedgerJournalAutomatic = "LEDGER_JOURNAL_AUTOMATIC"
 )
 
 var codeMap = map[string]int{
@@ -254,6 +271,17 @@ var codeMap = map[string]int{
 	ReconciliationNotLatest:   http.StatusConflict,
 	EntryReconciled:           http.StatusConflict,
 	StartNumberUsed:           http.StatusConflict,
+	LedgerAccountNotFound:     http.StatusNotFound,
+	LedgerCodeTaken:           http.StatusConflict,
+	LedgerAccountInUse:        http.StatusConflict,
+	LedgerAccountControlled:   http.StatusConflict,
+	LedgerNotStarted:          http.StatusConflict,
+	LedgerStarted:             http.StatusConflict,
+	LedgerUnbalanced:          http.StatusBadRequest,
+	LedgerPeriodClosed:        http.StatusConflict,
+	LedgerCloseBlocked:        http.StatusConflict,
+	LedgerAlreadyReversed:     http.StatusConflict,
+	LedgerJournalAutomatic:    http.StatusConflict,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

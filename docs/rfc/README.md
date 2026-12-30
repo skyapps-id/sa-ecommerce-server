@@ -39,3 +39,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0014](0014-reports.md) | Laporan | Implemented |
 | [0015](0015-customers-loyalty.md) | Pelanggan & Loyalty | Implemented |
 | [0016](0016-product-reviews.md) | Ulasan Produk | Implemented |
+| [0017](0017-general-ledger.md) | Akuntansi (Bagan Akun & Buku Besar) | Implemented |

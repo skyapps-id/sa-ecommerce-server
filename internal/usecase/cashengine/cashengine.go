@@ -35,6 +35,9 @@ type Posting = entity.CashPosting
 
 type Engine struct {
 	repo repository.CashRepository
+	// CheckOpen refuses business dates in a closed accounting period (RFC 0017
+	// §6); nil accepts every date.
+	CheckOpen func(ctx context.Context, tx *gorm.DB, day time.Time) error
 }
 
 func New(repo repository.CashRepository) *Engine { return &Engine{repo: repo} }
@@ -53,6 +56,11 @@ func (e *Engine) Post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Post
 func (e *Engine) post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Posting, reversal bool) ([]entity.CashEntry, error) {
 	if len(postings) == 0 {
 		return nil, nil
+	}
+	if e.CheckOpen != nil {
+		if err := e.CheckOpen(ctx, tx, ref.BusinessDate); err != nil {
+			return nil, err
+		}
 	}
 	ids := make([]string, 0, len(postings))
 	seen := map[string]bool{}

@@ -1,0 +1,773 @@
+package ledger_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/driver"
+	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/migration"
+	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
+	repocash "sa-ecommerce/server/internal/repository/cash"
+	repofinance "sa-ecommerce/server/internal/repository/finance"
+	repoledger "sa-ecommerce/server/internal/repository/ledger"
+	reposettings "sa-ecommerce/server/internal/repository/settings"
+	repostock "sa-ecommerce/server/internal/repository/stock"
+	"sa-ecommerce/server/internal/usecase"
+	"sa-ecommerce/server/internal/usecase/cash"
+	"sa-ecommerce/server/internal/usecase/cashengine"
+	"sa-ecommerce/server/internal/usecase/finance"
+	"sa-ecommerce/server/internal/usecase/ledger"
+	"sa-ecommerce/server/internal/usecase/numbering"
+	"sa-ecommerce/server/internal/utils"
+)
+
+// Triggers and SQL do half of the work, so these run on a real, throwaway
+// database (see usecase/finance): TEST_DATABASE_URL=postgres://...
+
+var ctx = context.Background()
+
+type fixture struct {
+	t                       *testing.T
+	db                      *gorm.DB
+	uc                      *ledger.Usecase
+	cash                    *cash.Usecase
+	fin                     *finance.Usecase
+	settings                *reposettings.Repository
+	variant, unit, store    string
+	bank, till, channel, sp string
+}
+
+func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
+
+func setClock(t *testing.T, day string) {
+	t.Helper()
+	at, err := time.Parse("2006-01-02 15:04 -07", day+" 10:00 +07")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Set(func() time.Time { return at })
+}
+
+func date(s string) *time.Time {
+	d, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		panic(err)
+	}
+	return &d
+}
+
+var template string // a migrated database every test copies
+
+func TestMain(m *testing.M) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		os.Exit(m.Run())
+	}
+	template = "ledger_test_" + strings.ReplaceAll(utils.NewID(), "-", "")
+	code, err := func() (int, error) {
+		root, err := sql.Open("pgx", dsn)
+		if err != nil {
+			return 1, err
+		}
+		defer root.Close()
+		if _, err := root.Exec("CREATE DATABASE " + template); err != nil {
+			return 1, err
+		}
+		defer func() { _, _ = root.Exec("DROP DATABASE " + template + " WITH (FORCE)") }()
+		db, err := sql.Open("pgx", database(dsn, template))
+		if err != nil {
+			return 1, err
+		}
+		mig := migration.NewMigrator(db)
+		migration.RegisterAll(mig)
+		err = mig.Up()
+		_ = db.Close()
+		if err != nil {
+			return 1, err
+		}
+		return m.Run(), nil
+	}()
+	if err != nil {
+		panic(err)
+	}
+	os.Exit(code)
+}
+
+func database(dsn, name string) string {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		panic(err)
+	}
+	u.Path = "/" + name
+	return u.String()
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	root, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "ledger_test_" + strings.ReplaceAll(utils.NewID(), "-", "")
+	if _, err := root.Exec("CREATE DATABASE " + name + " TEMPLATE " + template); err != nil {
+		t.Fatal(err)
+	}
+	db, err := driver.NewPostgresDB(database(dsn, name), "silent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	t.Cleanup(func() {
+		_ = sqlDB.Close()
+		if _, err := root.Exec("DROP DATABASE " + name + " WITH (FORCE)"); err != nil {
+			t.Log(err)
+		}
+		_ = root.Close()
+	})
+	setClock(t, "2027-01-05")
+	t.Cleanup(func() { clock.Set(nil) })
+
+	tm, numbers := usecase.NewTransactionManager(db), numbering.New(repostock.NewNumbering())
+	cashRepo, settings := repocash.NewRepository(db), reposettings.NewRepository(db)
+	engine := cashengine.New(cashRepo)
+	f := &fixture{t: t, db: db, settings: settings, cash: cash.NewUsecase(cashRepo, engine, tm),
+		uc:      ledger.NewUsecase(repoledger.NewRepository(db), settings, numbers, tm),
+		fin:     finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: engine, Numbers: numbers, TM: tm}),
+		variant: utils.NewID(), channel: utils.NewID(), sp: utils.NewID()}
+	engine.CheckOpen = f.uc.CheckOpen
+	f.get(&f.unit, "SELECT id FROM units_of_measure WHERE code = 'PCS'")
+	f.get(&f.store, "SELECT id FROM warehouses WHERE is_online")
+	category, product := utils.NewID(), utils.NewID()
+	f.exec("INSERT INTO categories (id, name, slug) VALUES (?, 'Dapur', 'dapur')", category)
+	f.exec("INSERT INTO products (id, name, slug, category_id) VALUES (?, 'Panci', 'panci', ?)", product, category)
+	f.exec(`INSERT INTO product_variants (id, product_id, sku, options, price, weight_gram, uom_id)
+		VALUES (?, ?, 'A', '{}', 50000, 1, ?)`, f.variant, product, f.unit)
+	f.exec("INSERT INTO suppliers (id, code, name) VALUES (?, 'S1', 'Pemasok')", f.sp)
+	f.exec("INSERT INTO payment_channels (id, provider, method, label) VALUES (?, 'doku', 'VA', 'VA (Doku)')", f.channel)
+	f.till, f.bank = f.account("LACI", entity.CashTypeCash, 100000), f.account("BCA", entity.CashTypeBank, 1000000)
+	return f
+}
+
+func (f *fixture) account(code string, kind entity.CashAccountType, opening int64) string {
+	f.t.Helper()
+	a, err := f.cash.SaveAccount(ctx, "", "", entity.CashAccountInput{Code: code, Name: code, Type: kind, Opening: rp(opening)})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return a.ID
+}
+
+func (f *fixture) exec(q string, args ...any) {
+	f.t.Helper()
+	if err := f.db.Exec(q, args...).Error; err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) get(dst any, q string, args ...any) {
+	f.t.Helper()
+	if err := f.db.Raw(q, args...).Row().Scan(dst); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) must(err error) {
+	f.t.Helper()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func wantCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var ae *apperror.AppError
+	if !errors.As(err, &ae) || ae.BizCode != code {
+		t.Fatalf("err = %v, want %s", err, code)
+	}
+}
+
+// sync runs the worker until nothing waits and nothing failed.
+func (f *fixture) sync() {
+	f.t.Helper()
+	for {
+		_, more, err := f.uc.Sync(ctx)
+		f.must(err)
+		if !more {
+			break
+		}
+	}
+	s, err := f.uc.State(ctx)
+	f.must(err)
+	if len(s.Failures) > 0 {
+		f.t.Fatalf("failures: %+v", s.Failures)
+	}
+}
+
+func (f *fixture) start() {
+	f.t.Helper()
+	today := clock.Today()
+	_, err := f.uc.SetStart(ctx, &today)
+	f.must(err)
+}
+
+// balances are every account's balance by system key, code or cash account name.
+func (f *fixture) balances() map[string]decimal.Decimal {
+	f.t.Helper()
+	list, err := f.uc.Accounts(ctx)
+	f.must(err)
+	out := map[string]decimal.Decimal{}
+	for _, a := range list {
+		if a.SystemKey != nil {
+			out[*a.SystemKey] = a.Balance()
+		}
+		out[a.Code], out[a.Name] = a.Balance(), a.Balance()
+	}
+	return out
+}
+
+func (f *fixture) want(want map[string]int64) {
+	f.t.Helper()
+	got := f.balances()
+	for k, v := range want {
+		if b, ok := got[k]; !ok || !b.Equal(rp(v)) {
+			f.t.Errorf("%s = %s, want %d", k, b, v)
+		}
+	}
+	f.checkBooks()
+}
+
+// checkBooks: the ledger equals the books it summarises, and the statements add up.
+func (f *fixture) checkBooks() {
+	f.t.Helper()
+	var bad int
+	f.get(&bad, `SELECT count(*) FROM cash_accounts a JOIN ledger_links l ON l.kind = 'cash_account' AND l.ref_id = a.id
+		WHERE a.balance <> (SELECT COALESCE(sum(debit - credit), 0) FROM ledger_daily WHERE account_id = l.account_id)`)
+	if bad > 0 {
+		f.t.Errorf("%d cash accounts differ from the ledger", bad)
+	}
+	f.get(&bad, `SELECT count(*) FROM (SELECT account_id, entry_date, sum(debit) AS d, sum(credit) AS c FROM ledger_lines GROUP BY 1, 2) l
+		FULL JOIN ledger_daily t ON t.account_id = l.account_id AND t.day = l.entry_date WHERE (l.d, l.c) IS DISTINCT FROM (t.debit, t.credit)`)
+	if bad > 0 {
+		f.t.Errorf("%d daily totals differ from their lines", bad)
+	}
+	bs, err := f.uc.BalanceSheet(ctx, nil)
+	f.must(err)
+	if !bs.TotalAssets.Equal(bs.TotalLiabilities.Add(bs.TotalEquity)) {
+		f.t.Errorf("balance sheet: %s <> %s + %s", bs.TotalAssets, bs.TotalLiabilities, bs.TotalEquity)
+	}
+	tb, err := f.uc.TrialBalance(ctx, nil, nil)
+	f.must(err)
+	if !tb.OpeningDebit.Equal(tb.OpeningCredit) || !tb.Debit.Equal(tb.Credit) || !tb.ClosingDebit.Equal(tb.ClosingCredit) {
+		f.t.Errorf("trial balance: %+v", tb)
+	}
+	cf, err := f.uc.CashFlow(ctx, nil, nil)
+	f.must(err)
+	var cash decimal.Decimal
+	f.get(&cash, "SELECT sum(balance) FROM cash_accounts")
+	if !cf.Closing.Equal(cash) || !cf.Opening.Add(cf.Net).Equal(cf.Closing) {
+		f.t.Errorf("cash flow: %s + %s = %s, cash %s", cf.Opening, cf.Net, cf.Closing, cash)
+	}
+}
+
+// --- documents ------------------------------------------------------------------------
+
+func (f *fixture) move(db *gorm.DB, kind, ref, refID string, line any, qty, cost int64) {
+	f.t.Helper()
+	f.must(db.Exec(`INSERT INTO stock_movements (id, occurred_at, business_date, movement_type, reference_type, reference_id,
+		reference_number, reference_line_id, variant_id, warehouse_id, qty, uom_id, factor, qty_base, total_cost, balance_after)
+		VALUES (?, now(), ?, ?, ?, ?, 'DOC', ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
+		utils.NewID(), clock.Today(), kind, ref, refID, line, f.variant, f.store, qty, f.unit, qty, cost).Error)
+}
+
+type order struct{ id, payment string }
+
+func (f *fixture) order(goods, discount, shipping int64) order {
+	f.t.Helper()
+	o := order{id: utils.NewID(), payment: utils.NewID()}
+	total := goods - discount + shipping
+	f.exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+		service_name, subtotal, discount, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
+		VALUES (?, ?, 'PENDING_PAYMENT', 'Siti', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, ?, ?, ?, 1, ?, now())`,
+		o.id, "SA-"+o.id[24:], goods, discount, shipping, total, o.id)
+	f.exec(`INSERT INTO payments (id, order_id, provider, invoice_no, amount, status, expires_at)
+		VALUES (?, ?, 'doku', ?, ?, 'pending', now())`, o.payment, o.id, o.id, total)
+	return o
+}
+
+// pay is the payment, the stock issue and the channel in one transaction.
+func (f *fixture) pay(o order, cost int64) {
+	f.t.Helper()
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		f.must(tx.Exec("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?", clock.Now(), o.payment).Error)
+		// Two batches: two movements, one journal.
+		f.move(tx, "issue", "order", o.id, nil, -1, -cost/2)
+		f.move(tx, "issue", "order", o.id, nil, -1, -(cost - cost/2))
+		f.must(tx.Exec("UPDATE orders SET status = 'PAID', paid_at = ? WHERE id = ?", clock.Now(), o.id).Error)
+		return tx.Exec("UPDATE payments SET channel_id = ?, requires_clearing = true, paid_date = ? WHERE id = ?",
+			f.channel, clock.Today(), o.payment).Error
+	}))
+}
+
+func (f *fixture) complete(o order) {
+	f.exec("UPDATE orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", clock.Now(), o.id)
+}
+
+func (f *fixture) record(in entity.CashTransactionInput) *entity.CashTransaction {
+	f.t.Helper()
+	in.ClientID = utils.NewID()
+	tx, err := f.fin.CreateTransaction(ctx, "", in)
+	f.must(err)
+	return tx
+}
+
+func (f *fixture) category(key string) *string {
+	var id string
+	f.get(&id, "SELECT id FROM expense_categories WHERE system_key = ?", key)
+	return &id
+}
+
+// --- tests --------------------------------------------------------------------------------
+
+func TestOpeningBalanceCoversEarlierDocuments(t *testing.T) {
+	f := setup(t)
+	done, open := f.order(50000, 0, 10000), f.order(30000, 0, 0)
+	f.pay(done, 20000)
+	f.complete(done)
+	f.pay(open, 12000)
+	f.exec(`INSERT INTO stock_balances (id, variant_id, warehouse_id, qty_on_hand, avg_cost) VALUES (?, ?, ?, 10, 2500)`, utils.NewID(), f.variant, f.store)
+	f.exec(`INSERT INTO purchases (id, supplier_id, warehouse_id, business_date, status, payment_type, due_date, subtotal_amount,
+		total_amount, paid_amount) VALUES (?, ?, ?, '2027-01-02', 'posted', 'credit', '2027-02-02', 80000, 80000, 30000)`, utils.NewID(), f.sp, f.store)
+
+	// Off or not there yet: the queue is only emptied.
+	f.sync()
+	_, err := f.uc.SetStart(ctx, date("2027-01-04"))
+	wantCode(t, err, apperror.ValidationFailed)
+	_, err = f.uc.SetStart(ctx, date("2027-01-06"))
+	f.must(err)
+	f.sync()
+	_, err = f.uc.CreateJournal(ctx, "", entity.JournalInput{ClientID: "x", Description: "x", Lines: make([]entity.JournalLine, 0)})
+	wantCode(t, err, apperror.ValidationFailed)
+	var n int
+	if f.get(&n, "SELECT count(*) FROM ledger_journals"); n != 0 {
+		t.Fatalf("%d journals before the start", n)
+	}
+
+	setClock(t, "2027-01-06")
+	f.sync()
+	f.want(map[string]int64{"LACI": 100000, "BCA": 1000000, "clearing": 90000, "inventory": 25000, "goods_in_progress": 12000,
+		"payable": 50000, "customer_deposits": 30000, "opening_equity": 1147000, "sales": 0})
+	_, err = f.uc.SetStart(ctx, nil)
+	wantCode(t, err, apperror.LedgerStarted)
+
+	// What comes after carries on from it.
+	f.complete(open)
+	f.sync()
+	f.want(map[string]int64{"goods_in_progress": 0, "customer_deposits": 0, "sales": 30000, "cogs": 12000, "clearing": 90000})
+}
+
+func TestOrders(t *testing.T) {
+	f := setup(t)
+	f.start()
+	a, b, c := f.order(100000, 10000, 15000), f.order(40000, 0, 0), f.order(20000, 0, 0)
+	f.pay(a, 60001)
+	f.pay(b, 20000)
+	f.pay(c, 8000)
+	f.sync()
+	f.want(map[string]int64{"clearing": 165000, "customer_deposits": 165000, "goods_in_progress": 88001, "inventory": -88001, "sales": 0})
+	var n int
+	if f.get(&n, "SELECT count(*) FROM ledger_journals WHERE source = 'order_stock'"); n != 3 {
+		t.Errorf("%d stock journals, want one per order", n)
+	}
+
+	f.complete(a)
+	// b goes back on the shelf, c does not; both are refunded, b at the gateway.
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		f.must(tx.Exec("UPDATE orders SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?", clock.Now(), b.id).Error)
+		f.move(tx, "reversal", "order", b.id, nil, 2, 20000)
+		return nil
+	}))
+	f.exec("UPDATE orders SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?", clock.Now(), c.id)
+	f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, via, amount, refund_date) VALUES (?, ?, ?, ?, 'gateway', 40000, ?)`,
+		utils.NewID(), b.id, b.payment, f.channel, clock.Today())
+	o := &entity.Order{ID: c.id, OrderNo: "SA-C", Status: entity.OrderCancelled, Total: rp(20000)}
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		_, err := f.fin.Refund(ctx, tx, "", o, entity.OrderRefundInput{Via: entity.RefundAccount, CashAccountID: f.bank})
+		return err
+	}))
+	f.sync()
+	f.want(map[string]int64{"clearing": 125000, "customer_deposits": 0, "goods_in_progress": 0, "inventory": -68001,
+		"sales": 100000, "sales_discount": -10000, "shipping_income": 15000, "cogs": 60001, "inventory_write_off": 8000, "BCA": 980000})
+
+	// The payout keeps its fee; cancelling it brings the debt back.
+	s, err := f.fin.CreateSettlement(ctx, "", entity.ClearingSettlementInput{ClientID: "p1", CashAccountID: f.bank, Fee: rp(4000),
+		PaymentIDs: []string{a.payment}})
+	f.must(err)
+	f.sync()
+	f.want(map[string]int64{"clearing": 20000, "BCA": 1081000, "Biaya Payment Gateway (MDR)": 4000})
+	_, err = f.fin.CancelSettlement(ctx, "", s.ID, "salah")
+	f.must(err)
+	f.sync()
+	f.want(map[string]int64{"clearing": 125000, "BCA": 980000, "Biaya Payment Gateway (MDR)": 0})
+
+	is, err := f.uc.IncomeStatement(ctx, nil, nil)
+	f.must(err)
+	if !is.NetSales.Equal(rp(105000)) || !is.GrossProfit.Equal(rp(44999)) || !is.NetProfit.Equal(rp(36999)) {
+		t.Errorf("income statement: %+v", is)
+	}
+}
+
+func TestVATStore(t *testing.T) {
+	f := setup(t)
+	tax := entity.DefaultTaxSettings()
+	tax.TaxEnabled, tax.PurchaseTaxRate = true, rp(11)
+	f.must(f.settings.Put(ctx, entity.SettingTax, tax))
+	f.start()
+	o := f.order(111000, 0, 5000)
+	f.pay(o, 50000)
+	f.complete(o)
+	f.sync()
+	f.want(map[string]int64{"sales": 100000, "output_vat": 11000, "shipping_income": 5000, "cogs": 50000})
+}
+
+func TestPurchasesAndStock(t *testing.T) {
+	f := setup(t)
+	f.start()
+	id := utils.NewID()
+	f.exec(`INSERT INTO purchases (id, supplier_id, warehouse_id, business_date, status, payment_type, due_date, subtotal_amount,
+		total_amount, tax_amount, tax_enabled, tax_mode) VALUES (?, ?, ?, '2027-01-05', 'draft', 'credit', '2027-02-02', 100000, 111000, 11000, true, 'excluded')`,
+		id, f.sp, f.store)
+	f.sync()
+	f.want(map[string]int64{"payable": 0})
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		f.move(tx, "receipt", "purchase", id, nil, 3, 99999)
+		return tx.Exec("UPDATE purchases SET status = 'posted', number = 'PB-1' WHERE id = ?", id).Error
+	}))
+	f.sync()
+	f.want(map[string]int64{"payable": 111000, "input_vat": 11000, "inventory": 99999, "purchase_difference": 1})
+
+	ret := func(settlement string, total, cost int64, account any) {
+		r := utils.NewID()
+		f.must(f.db.Transaction(func(tx *gorm.DB) error {
+			f.move(tx, "return_out", "purchase_return", r, nil, -1, -cost)
+			return tx.Exec(`INSERT INTO purchase_returns (id, number, supplier_id, warehouse_id, business_date, settlement,
+				refund_cash_account_id, total_amount, cogs_amount, status) VALUES (?, ?, ?, ?, '2027-01-05', ?, ?, ?, ?, 'posted')`,
+				r, r, f.sp, f.store, settlement, account, total, cost).Error
+		}))
+	}
+	ret("reduce_debt", 11000, 10000, nil)
+	ret("replacement", 5000, 4000, nil)
+	// The debt a return pays has no money and no journal of its own.
+	f.exec(`INSERT INTO supplier_payments (id, client_id, number, supplier_id, business_date, method, amount, status)
+		VALUES (?, 'r', 'R', ?, '2027-01-05', 'return', 11000, 'posted')`, utils.NewID(), f.sp)
+	f.sync()
+	f.want(map[string]int64{"payable": 100000, "inventory": 85999, "purchase_difference": 3001})
+
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		f.move(tx, "reversal", "purchase", id, nil, -3, -99999)
+		return tx.Exec("UPDATE purchases SET status = 'voided', voided_at = now() WHERE id = ?", id).Error
+	}))
+	f.sync()
+	f.want(map[string]int64{"payable": -11000, "input_vat": 0, "inventory": -14000, "purchase_difference": 3000})
+
+	adj := utils.NewID()
+	f.exec("INSERT INTO stock_adjustments (id, warehouse_id, business_date, status) VALUES (?, ?, '2027-01-05', 'posted')", adj, f.store)
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		for i, l := range []struct {
+			reason    string
+			qty, cost int64
+		}{{"opening", 5, 50000}, {"found", 1, 7000}, {"loss", -1, -3000}, {"damage", -1, -2000}, {"expiry", -1, -1000}} {
+			line := utils.NewID()
+			f.must(tx.Exec(`INSERT INTO stock_adjustment_lines (id, stock_adjustment_id, line_number, variant_id, uom_id, factor, reason, qty)
+				VALUES (?, ?, ?, ?, ?, 1, ?, ?)`, line, adj, i+1, f.variant, f.unit, l.reason, max(l.qty, -l.qty)).Error)
+			f.move(tx, "adjustment", "stock_adjustment", adj, line, l.qty, l.cost)
+		}
+		op := utils.NewID()
+		f.move(tx, "adjustment", "stock_opname", op, nil, 1, 500)
+		f.move(tx, "adjustment", "stock_opname", op, nil, -1, -800)
+		return nil
+	}))
+	f.sync()
+	f.want(map[string]int64{"inventory": 36700, "opening_equity": 1150000, "inventory_gain": 7500, "inventory_loss": 3800, "inventory_write_off": 3000})
+}
+
+func TestCashTransactions(t *testing.T) {
+	f := setup(t)
+	f.start()
+	rent := f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(200000), ExpenseCategoryID: f.category("rent")})
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(5000)})
+	f.record(entity.CashTransactionInput{Type: entity.CashTxCapitalIn, CashAccountID: f.bank, Amount: rp(500000)})
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOwnerDraw, CashAccountID: f.bank, Amount: rp(50000)})
+	f.record(entity.CashTransactionInput{Type: entity.CashTxTransfer, CashAccountID: f.bank, ToCashAccountID: &f.till, Amount: rp(10000)})
+	counted := rp(112000)
+	f.record(entity.CashTransactionInput{Type: entity.CashTxAdjustment, CashAccountID: f.till, CountedBalance: &counted, Description: "hitung"})
+	f.account("DANA", entity.CashTypeEwallet, 25000)
+	f.sync()
+	f.want(map[string]int64{"BCA": 1240000, "LACI": 112000, "DANA": 25000, "Sewa": 200000, "other_income": 5000, "capital": 500000,
+		"owner_draw": -50000, "cash_difference": 3000, "opening_equity": 1125000})
+
+	// The category moves to an asset account; the void still undoes the first booking.
+	var equipment string
+	f.get(&equipment, "SELECT id FROM ledger_accounts WHERE code = '1-1501'")
+	_, err := f.uc.SaveLink(ctx, entity.LedgerLink{Kind: entity.LinkExpenseCategory, RefID: *f.category("rent"), AccountID: equipment})
+	f.must(err)
+	f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(70000), ExpenseCategoryID: f.category("rent")})
+	_, err = f.fin.VoidTransaction(ctx, "", rent.ID, "salah")
+	f.must(err)
+	f.sync()
+	f.want(map[string]int64{"Sewa": 0, "1-1501": 70000, "BCA": 1370000})
+	cf, err := f.uc.CashFlow(ctx, nil, nil)
+	f.must(err)
+	if !cf.Investing.Total.Equal(rp(-70000)) || !cf.Financing.Total.Equal(rp(475000)) || !cf.Opening.Equal(rp(1100000)) {
+		t.Errorf("cash flow: %+v", cf)
+	}
+}
+
+func (f *fixture) id(code string) string {
+	var id string
+	f.get(&id, "SELECT id FROM ledger_accounts WHERE code = ? OR system_key = ?", code, code)
+	return id
+}
+
+func (f *fixture) manual(day string, debit, credit string, amount int64) (*entity.Journal, error) {
+	return f.uc.CreateJournal(ctx, "", entity.JournalInput{ClientID: utils.NewID(), EntryDate: date(day), Description: "uji",
+		Lines: []entity.JournalLine{{AccountID: f.id(debit), Debit: rp(amount)}, {AccountID: f.id(credit), Credit: rp(amount)}}})
+}
+
+func TestManualJournals(t *testing.T) {
+	f := setup(t)
+	_, err := f.manual("2027-01-05", "6-1006", "1-1509", 1000)
+	wantCode(t, err, apperror.LedgerNotStarted)
+	f.start()
+	setClock(t, "2027-01-20")
+
+	j, err := f.manual("2027-01-10", "6-1006", "1-1509", 1000)
+	f.must(err)
+	if j.Number != "JU-2027-00002" || len(j.Lines) != 2 || !j.Total.Equal(rp(1000)) {
+		t.Errorf("journal = %+v", j)
+	}
+	again, err := f.uc.CreateJournal(ctx, "", entity.JournalInput{ClientID: *j.ClientID})
+	if f.must(err); again.ID != j.ID {
+		t.Error("a resend posted twice")
+	}
+	for name, c := range map[string]struct {
+		day, debit, credit, code string
+	}{
+		"before the start": {"2027-01-04", "6-1006", "1-1509", apperror.ValidationFailed},
+		"in the future":    {"2027-01-21", "6-1006", "1-1509", apperror.ValidationFailed},
+		"inventory":        {"2027-01-10", "inventory", "1-1509", apperror.LedgerAccountControlled},
+		"a cash account":   {"2027-01-10", "1-1101", "1-1509", apperror.LedgerAccountControlled},
+	} {
+		t.Log(name)
+		_, err := f.manual(c.day, c.debit, c.credit, 5)
+		wantCode(t, err, c.code)
+	}
+	_, err = f.uc.CreateJournal(ctx, "", entity.JournalInput{ClientID: "u", Description: "u", Lines: []entity.JournalLine{
+		{AccountID: f.id("6-1006"), Debit: rp(5)}, {AccountID: f.id("1-1509"), Credit: rp(4)}}})
+	wantCode(t, err, apperror.LedgerUnbalanced)
+
+	back, err := f.uc.ReverseJournal(ctx, "", j.ID, "salah")
+	f.must(err)
+	if back.ReversesNumber != j.Number || !back.EntryDate.Equal(clock.Today()) {
+		t.Errorf("reversal = %+v", back)
+	}
+	_, err = f.uc.ReverseJournal(ctx, "", j.ID, "lagi")
+	wantCode(t, err, apperror.LedgerAlreadyReversed)
+	_, err = f.uc.ReverseJournal(ctx, "", back.ID, "lagi")
+	wantCode(t, err, apperror.LedgerJournalAutomatic)
+	f.want(map[string]int64{"6-1006": 0, "1-1509": 0})
+
+	// The database keeps the rules on its own too.
+	for _, q := range []string{"DELETE FROM ledger_lines", "UPDATE ledger_journals SET description = 'x'",
+		"INSERT INTO ledger_lines (journal_id, account_id, entry_date, debit) SELECT id, '" + f.id("6-1006") + "', entry_date, 5 FROM ledger_journals LIMIT 1"} {
+		if f.db.Exec(q).Error == nil {
+			t.Errorf("allowed: %s", q)
+		}
+	}
+}
+
+func TestAccountLedgerPages(t *testing.T) {
+	f := setup(t)
+	f.start()
+	setClock(t, "2027-01-20")
+	for i := int64(1); i <= 5; i++ {
+		_, err := f.manual("2027-01-1"+string(rune('0'+i)), "6-1006", "1-1509", i)
+		f.must(err)
+	}
+	var got []string
+	for page := 1; page <= 3; page++ {
+		l, err := f.uc.AccountLedger(ctx, f.id("6-1006"), date("2027-01-12"), date("2027-01-20"), page, 2)
+		f.must(err)
+		if !l.Opening.Equal(rp(1)) || !l.Closing.Equal(rp(15)) || l.HasMore != (page == 1) {
+			t.Errorf("page %d = %+v", page, l)
+		}
+		for _, e := range l.Entries {
+			got = append(got, e.Balance.String())
+		}
+	}
+	if strings.Join(got, ",") != "3,6,10,15" {
+		t.Errorf("balances = %v", got)
+	}
+}
+
+func TestAccounts(t *testing.T) {
+	f := setup(t)
+	f.start()
+	save := func(id string, in entity.LedgerAccountInput) (*entity.LedgerAccount, error) {
+		return f.uc.SaveAccount(ctx, id, in)
+	}
+	a, err := save("", entity.LedgerAccountInput{Code: "6-1020", Name: "Pelatihan", Type: entity.LedgerExpense, IsActive: true})
+	f.must(err)
+	_, err = save("", entity.LedgerAccountInput{Code: "6-1020", Name: "Lain", Type: entity.LedgerExpense, IsActive: true})
+	wantCode(t, err, apperror.LedgerCodeTaken)
+	_, err = save("", entity.LedgerAccountInput{Code: "1-9", Name: "Kas", Type: entity.LedgerCashBank, IsActive: true})
+	wantCode(t, err, apperror.ValidationFailed)
+	_, err = save(f.id("sales"), entity.LedgerAccountInput{Code: "4-1001", Name: "Jual", Type: entity.LedgerIncome})
+	wantCode(t, err, apperror.LedgerAccountInUse)
+	_, err = save(f.id("sales"), entity.LedgerAccountInput{Code: "4-1009", Name: "Jual", Type: entity.LedgerIncome, IsActive: true})
+	f.must(err)
+	_, err = f.manual("2027-01-05", "6-1020", "1-1509", 9)
+	f.must(err)
+	_, err = save(a.ID, entity.LedgerAccountInput{Code: "6-1020", Name: "Pelatihan", Type: entity.LedgerEquity, IsActive: true})
+	wantCode(t, err, apperror.LedgerAccountInUse)
+	wantCode(t, f.uc.DeleteAccount(ctx, a.ID), apperror.LedgerAccountInUse)
+	f.must(f.uc.DeleteAccount(ctx, f.id("1-1502")))
+}
+
+func TestClosing(t *testing.T) {
+	f := setup(t)
+	f.start()
+	rent := f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.till, Amount: rp(1000), ExpenseCategoryID: f.category("rent")})
+	jan := *date("2027-01-01")
+	_, err := f.uc.Close(ctx, jan)
+	wantCode(t, err, apperror.ValidationFailed) // not over
+
+	setClock(t, "2027-02-10")
+	_, err = f.uc.Close(ctx, jan)
+	wantCode(t, err, apperror.LedgerCloseBlocked) // the rent has no journal yet
+	f.sync()
+	_, err = f.uc.Close(ctx, *date("2027-02-01"))
+	wantCode(t, err, apperror.ValidationFailed)
+	// The bank's opening was before the books... on the start day, so it wants ticking.
+	c, err := f.uc.CheckClose(ctx)
+	f.must(err)
+	if len(c.Banks) != 1 || c.Ready() {
+		t.Fatalf("check = %+v", c)
+	}
+	r, err := f.fin.CreateReconciliation(ctx, "", entity.BankReconciliationInput{CashAccountID: f.bank, StatementDate: date("2027-01-31"), StatementBalance: rp(1000000)})
+	f.must(err)
+	_, err = f.fin.Tick(ctx, r.ID, entity.ReconciliationTickInput{All: true, Ticked: true})
+	f.must(err)
+	_, err = f.fin.Complete(ctx, "", r.ID)
+	f.must(err)
+	s, err := f.uc.Close(ctx, jan)
+	f.must(err)
+	if !s.ClosedThrough.Equal(*date("2027-01-31")) {
+		t.Errorf("closed through %s", s.ClosedThrough)
+	}
+
+	// Nothing dated January goes in any more; a void today does.
+	_, err = f.fin.CreateTransaction(ctx, "", entity.CashTransactionInput{ClientID: "z", Type: entity.CashTxOtherIncome,
+		CashAccountID: f.till, Amount: rp(5), BusinessDate: date("2027-01-31")})
+	wantCode(t, err, apperror.LedgerPeriodClosed)
+	_, err = f.manual("2027-01-31", "6-1006", "1-1509", 5)
+	wantCode(t, err, apperror.LedgerPeriodClosed)
+	_, err = f.fin.VoidTransaction(ctx, "", rent.ID, "salah")
+	f.must(err)
+	f.exec("UPDATE ledger_queue SET created_at = ?", clock.Now()) // the database has the real clock
+	f.sync()
+	f.want(map[string]int64{"Sewa": 0})
+	var day time.Time
+	f.get(&day, "SELECT entry_date FROM ledger_journals WHERE is_void")
+	if !day.Equal(*date("2027-02-10")) {
+		t.Errorf("void booked on %s", day)
+	}
+
+	s, err = f.uc.Reopen(ctx)
+	if f.must(err); s.ClosedThrough != nil {
+		t.Errorf("still closed through %s", s.ClosedThrough)
+	}
+}
+
+func TestNewYearRetainsProfit(t *testing.T) {
+	f := setup(t)
+	f.start()
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(7000)})
+	f.sync()
+	setClock(t, "2028-01-15")
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(300)})
+	f.sync()
+	f.checkBooks()
+	bs, err := f.uc.BalanceSheet(ctx, nil)
+	f.must(err)
+	if !bs.Retained.Equal(rp(7000)) || !bs.CurrentEarnings.Equal(rp(300)) {
+		t.Errorf("retained %s, current %s", bs.Retained, bs.CurrentEarnings)
+	}
+	l, err := f.uc.AccountLedger(ctx, f.id("other_income"), nil, nil, 1, 10)
+	f.must(err)
+	if !l.Opening.IsZero() || !l.Closing.Equal(rp(300)) {
+		t.Errorf("income starts the year at %s", l.Opening)
+	}
+	if !l.Account.Balance().Equal(rp(300)) {
+		t.Errorf("chart shows %s for this year's income", l.Account.Balance())
+	}
+}
+
+// A document that cannot be booked is kept and retried; the others go on.
+func TestFailureDoesNotBlock(t *testing.T) {
+	f := setup(t)
+	f.start()
+	f.exec("INSERT INTO ledger_queue (source, source_id) VALUES ('nonsense', ?)", utils.NewID())
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(10)})
+	n, _, err := f.uc.Sync(ctx)
+	f.must(err)
+	s, err := f.uc.State(ctx)
+	f.must(err)
+	if n != 1 || len(s.Failures) != 1 || s.Failures[0].Source != "nonsense" {
+		t.Fatalf("posted %d, failures %+v", n, s.Failures)
+	}
+}
+
+// Starting while documents pour in loses and doubles nothing.
+func TestStartWhileBusy(t *testing.T) {
+	f := setup(t)
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 25; i++ {
+				if _, err := f.fin.CreateTransaction(ctx, "", entity.CashTransactionInput{ClientID: utils.NewID(),
+					Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(100)}); err != nil {
+					t.Error(err)
+				}
+				_, _, _ = f.uc.Sync(ctx)
+			}
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+	today := clock.Today()
+	_, err := f.uc.SetStart(ctx, &today)
+	f.must(err)
+	wg.Wait()
+	f.sync()
+	f.want(map[string]int64{"BCA": 1010000})
+	if b := f.balances(); !b["opening_equity"].Add(b["other_income"]).Equal(rp(1110000)) {
+		t.Errorf("opening %s + income %s", b["opening_equity"], b["other_income"])
+	}
+}

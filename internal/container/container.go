@@ -25,6 +25,7 @@ import (
 	repofinance "sa-ecommerce/server/internal/repository/finance"
 	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
 	repoinventory "sa-ecommerce/server/internal/repository/inventory"
+	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	repoloyalty "sa-ecommerce/server/internal/repository/loyalty"
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
@@ -50,6 +51,7 @@ import (
 	usecasefinance "sa-ecommerce/server/internal/usecase/finance"
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
+	usecaseledger "sa-ecommerce/server/internal/usecase/ledger"
 	usecaseloyalty "sa-ecommerce/server/internal/usecase/loyalty"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
@@ -82,6 +84,7 @@ type Container struct {
 	CashUsecase        portsusecase.CashUsecase
 	PurchasingUsecase  portsusecase.PurchasingUsecase
 	FinanceUsecase     portsusecase.FinanceUsecase
+	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
 	StoreUsecase       portsusecase.StoreUsecase
 	OrderUsecase       portsusecase.OrderUsecase
@@ -127,6 +130,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: cashBook, Numbers: numbers, TM: tm,
 	})
 	settingsRepo := reposettings.NewRepository(db)
+	ledgerUC := usecaseledger.NewUsecase(repoledger.NewRepository(db), settingsRepo, numbers, tm)
+	engine.CheckOpen, cashBook.CheckOpen = ledgerUC.CheckOpen, ledgerUC.CheckOpen
 	purchasingUC := usecasepurchasing.NewUsecase(usecasepurchasing.Deps{
 		Repo: repopurchasing.NewRepository(db), Cash: cashRepo, Stock: stockRepo, Inventory: inventoryRepo,
 		Settings: settingsRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, TM: tm,
@@ -187,6 +192,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
 		PurchasingUsecase:  purchasingUC,
 		FinanceUsecase:     financeUC,
+		LedgerUsecase:      ledgerUC,
 		ShippingUsecase:    shippingUC,
 		StoreUsecase:       usecasestore.NewUsecase(settingsRepo),
 		OrderUsecase:       orderUC,

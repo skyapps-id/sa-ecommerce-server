@@ -16,6 +16,7 @@ Terakhir diperbarui: 2026-12-29
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
 | MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
+| MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
 | MC | Pelanggan & loyalty | 0015 | 🟡 inti selesai, tinggal voucher per golongan |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal adapter Biteship & hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
@@ -125,6 +126,13 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
 - [x] Tahap 4 (RFC 0014): menu Laporan: 27 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
+
+## MA — Akuntansi (RFC 0017, konsep SA-ERP)
+
+- [x] Server: bagan akun, jurnal otomatis dari dokumen & jurnal manual, buku besar, tutup bulan
+- [x] Admin: menu Akuntansi: bagan akun, jurnal, buku besar, neraca saldo, laba rugi, neraca, arus kas; Pengaturan → Akuntansi
+- [ ] Aset tetap dengan penyusutan otomatis
+- [ ] Ekspor laporan
 
 ## MC — Pelanggan & Loyalty (RFC 0015)
 

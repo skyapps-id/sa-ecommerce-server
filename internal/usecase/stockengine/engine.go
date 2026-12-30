@@ -79,6 +79,9 @@ type Allocation struct {
 
 type Engine struct {
 	repo repository.StockRepository
+	// CheckOpen refuses business dates in a closed accounting period (RFC 0017
+	// §6); nil accepts every date.
+	CheckOpen func(ctx context.Context, tx *gorm.DB, day time.Time) error
 }
 
 func New(repo repository.StockRepository) *Engine { return &Engine{repo: repo} }
@@ -99,6 +102,11 @@ type session struct {
 }
 
 func (e *Engine) begin(ctx context.Context, tx *gorm.DB, ref Ref, lines []Line, extra ...pair) (*session, error) {
+	if e.CheckOpen != nil {
+		if err := e.CheckOpen(ctx, tx, ref.BusinessDate); err != nil {
+			return nil, err
+		}
+	}
 	s := &session{Engine: e, ctx: ctx, tx: tx, ref: ref, cells: map[pair][]*entity.Balance{}}
 	ids := map[string]bool{}
 	pairs := map[pair]bool{}

@@ -23,6 +23,7 @@ var DocTypes = []DocType{
 	DocStockAdjustment, DocStockOpname, DocStockTransfer,
 	DocPurchase, DocPurchaseReturn, DocSupplierPayment, DocSupplier,
 	DocCashTx, DocClearingSettlement, DocBankReconciliation,
+	DocJournal,
 }
 
 // Reset periods: when a counter starts over.

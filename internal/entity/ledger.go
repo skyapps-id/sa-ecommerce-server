@@ -1,0 +1,452 @@
+package entity
+
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+// General ledger (RFC 0017).
+
+const DocJournal DocType = "JOURNAL"
+
+// MaxJournalLines bounds a manual journal.
+const MaxJournalLines = 100
+
+// --- Chart of accounts -----------------------------------------------------------
+
+type LedgerType string
+
+const (
+	LedgerCashBank          LedgerType = "cash_bank"
+	LedgerReceivable        LedgerType = "receivable"
+	LedgerInventory         LedgerType = "inventory"
+	LedgerOtherAsset        LedgerType = "other_asset"
+	LedgerFixedAsset        LedgerType = "fixed_asset"
+	LedgerPayable           LedgerType = "payable"
+	LedgerOtherLiability    LedgerType = "other_liability"
+	LedgerLongTermLiability LedgerType = "long_term_liability"
+	LedgerEquity            LedgerType = "equity"
+	LedgerIncome            LedgerType = "income"
+	LedgerCOGS              LedgerType = "cogs"
+	LedgerExpense           LedgerType = "expense"
+	LedgerOtherIncome       LedgerType = "other_income"
+	LedgerOtherExpense      LedgerType = "other_expense"
+)
+
+// LedgerTypes is every type, in the order statements show them.
+var LedgerTypes = []LedgerType{LedgerCashBank, LedgerReceivable, LedgerInventory, LedgerOtherAsset, LedgerFixedAsset,
+	LedgerPayable, LedgerOtherLiability, LedgerLongTermLiability, LedgerEquity,
+	LedgerIncome, LedgerCOGS, LedgerExpense, LedgerOtherIncome, LedgerOtherExpense}
+
+func (t LedgerType) Valid() bool {
+	for _, x := range LedgerTypes {
+		if x == t {
+			return true
+		}
+	}
+	return false
+}
+
+// CreditNormal: the balance is normally on the credit side, so reports show it
+// as credit less debit.
+func (t LedgerType) CreditNormal() bool {
+	switch t {
+	case LedgerPayable, LedgerOtherLiability, LedgerLongTermLiability, LedgerEquity, LedgerIncome, LedgerOtherIncome:
+		return true
+	}
+	return false
+}
+
+// ProfitLoss: the account starts every year at 0; the rest carry on.
+func (t LedgerType) ProfitLoss() bool {
+	switch t {
+	case LedgerIncome, LedgerCOGS, LedgerExpense, LedgerOtherIncome, LedgerOtherExpense:
+		return true
+	}
+	return false
+}
+
+// Balance is debits less credits, seen from the type's normal side.
+func (t LedgerType) Balance(debit, credit decimal.Decimal) decimal.Decimal {
+	if t.CreditNormal() {
+		return credit.Sub(debit)
+	}
+	return debit.Sub(credit)
+}
+
+// System keys the automatic journals look accounts up by.
+const (
+	LedgerKeyClearing           = "clearing"
+	LedgerKeyInventory          = "inventory"
+	LedgerKeyGoodsInProgress    = "goods_in_progress"
+	LedgerKeyInputVAT           = "input_vat"
+	LedgerKeyPayable            = "payable"
+	LedgerKeyDeposits           = "customer_deposits"
+	LedgerKeyOutputVAT          = "output_vat"
+	LedgerKeyCapital            = "capital"
+	LedgerKeyDraw               = "owner_draw"
+	LedgerKeyOpening            = "opening_equity"
+	LedgerKeySales              = "sales"
+	LedgerKeyDiscount           = "sales_discount"
+	LedgerKeyShipping           = "shipping_income"
+	LedgerKeyCOGS               = "cogs"
+	LedgerKeyInventoryGain      = "inventory_gain"
+	LedgerKeyInventoryLoss      = "inventory_loss"
+	LedgerKeyWriteOff           = "inventory_write_off"
+	LedgerKeyPurchaseDifference = "purchase_difference"
+	LedgerKeyOtherIncome        = "other_income"
+	LedgerKeyCashDifference     = "cash_difference"
+)
+
+type LedgerAccount struct {
+	ID     string
+	Code   string
+	Name   string
+	NameEn string
+	Type   LedgerType
+	// SystemKey is set on the accounts the automatic journals need.
+	SystemKey *string
+	IsActive  bool
+	// CashLinked: it mirrors a cash & bank account.
+	CashLinked bool
+	HasEntries bool
+	Debit      decimal.Decimal
+	Credit     decimal.Decimal
+}
+
+// Controlled accounts equal a book kept elsewhere (cash, stock, supplier debt,
+// gateway money, orders), so only documents post to them.
+func (a *LedgerAccount) Controlled() bool {
+	if a.CashLinked {
+		return true
+	}
+	if a.SystemKey == nil {
+		return false
+	}
+	switch *a.SystemKey {
+	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyDeposits:
+		return true
+	}
+	return false
+}
+
+func (a *LedgerAccount) Balance() decimal.Decimal { return a.Type.Balance(a.Debit, a.Credit) }
+
+type LedgerAccountInput struct {
+	Code     string
+	Name     string
+	NameEn   string
+	Type     LedgerType
+	IsActive bool
+}
+
+// LedgerLinkKind is what a ledger account can stand for.
+type LedgerLinkKind string
+
+const (
+	LinkCashAccount     LedgerLinkKind = "cash_account"
+	LinkExpenseCategory LedgerLinkKind = "expense_category"
+)
+
+type LedgerLink struct {
+	Kind      LedgerLinkKind
+	RefID     string
+	RefName   string
+	SystemKey string
+	AccountID string
+}
+
+// --- Journals ----------------------------------------------------------------------
+
+// Sources of a journal: the document it was written for.
+const (
+	LedgerManual          = "manual"
+	LedgerOpeningBalance  = "opening_balance"
+	LedgerOrderPayment    = "order_payment"
+	LedgerOrderStock      = "order_stock"
+	LedgerOrderCompleted  = "order_completed"
+	LedgerOrderCancelled  = "order_cancelled"
+	LedgerOrderRefund     = "order_refund"
+	LedgerSettlement      = "clearing_settlement"
+	LedgerPurchase        = "purchase"
+	LedgerPurchaseReturn  = "purchase_return"
+	LedgerSupplierPayment = "supplier_payment"
+	LedgerCashTransaction = "cash_transaction"
+	LedgerCashOpening     = "cash_opening"
+	LedgerStockAdjustment = "stock_adjustment"
+	LedgerStockOpname     = "stock_opname"
+)
+
+var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
+	LedgerOrderCompleted, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
+	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
+	LedgerStockOpname}
+
+type Journal struct {
+	ID           string
+	ClientID     *string
+	Number       string
+	EntryDate    time.Time
+	Source       string
+	SourceID     *string
+	SourceNumber string
+	// IsVoid: it undoes the document's first journal.
+	IsVoid      bool
+	Description string
+	Total       decimal.Decimal
+	ReversesID  *string
+	// ReversesNumber and ReversedBy link a manual journal and its reversal.
+	ReversesNumber   string
+	ReversedByID     *string
+	ReversedByNumber string
+	CreatedBy        *string
+	CreatedByName    string
+	CreatedAt        time.Time
+	// Lines are loaded with a single journal, not in the list.
+	Lines []JournalLine `gorm:"-"`
+}
+
+type JournalLine struct {
+	AccountID     string
+	AccountCode   string
+	AccountName   string
+	AccountNameEn string
+	Debit         decimal.Decimal
+	Credit        decimal.Decimal
+	Memo          string
+}
+
+type JournalInput struct {
+	ClientID    string
+	EntryDate   *time.Time
+	Description string
+	Lines       []JournalLine
+}
+
+type JournalFilter struct {
+	From, To *time.Time
+	// Sources keeps journals of any of these; empty keeps all.
+	Sources []string
+	Search  string
+	Page    int
+	Limit   int
+}
+
+type JournalList struct {
+	Items   []Journal
+	HasMore bool
+}
+
+// LedgerEntry is one line of an account's ledger.
+type LedgerEntry struct {
+	JournalID     string
+	JournalNumber string
+	EntryDate     time.Time
+	Source        string
+	SourceID      *string
+	SourceNumber  string
+	IsVoid        bool
+	Description   string
+	Memo          string
+	Debit         decimal.Decimal
+	Credit        decimal.Decimal
+	// Balance is the account's balance after the line, on its normal side.
+	Balance decimal.Decimal
+}
+
+// AccountLedger is one account over a period, one page of its lines.
+type AccountLedger struct {
+	Account LedgerAccount
+	Period  Period
+	// Opening and Closing are on the account's normal side.
+	Opening decimal.Decimal
+	Debit   decimal.Decimal
+	Credit  decimal.Decimal
+	Closing decimal.Decimal
+	Entries []LedgerEntry
+	HasMore bool
+}
+
+// --- Automatic journals ----------------------------------------------------------------
+
+// LedgerEvent is one document waiting for its journal; Movements are the stock
+// movements to post, for the sources that work with them.
+type LedgerEvent struct {
+	QueueIDs  []int64
+	Source    string
+	SourceID  string
+	IsVoid    bool
+	Movements []string
+	// Date is the store's day the event happened on: a void is booked on it.
+	Date time.Time
+}
+
+// LedgerFacts is what a document says, as far as its source has it.
+type LedgerFacts struct {
+	Number string
+	Note   string
+	Date   time.Time
+	UserID *string
+	// Kind is the cash transaction's type, the refund's way or the return's settlement.
+	Kind            string
+	CashAccountID   *string
+	ToCashAccountID *string
+	CategoryID      *string
+	Amount          decimal.Decimal
+	Goods           decimal.Decimal
+	Discount        decimal.Decimal
+	Shipping        decimal.Decimal
+	Tax             decimal.Decimal
+	Fee             decimal.Decimal
+	// Cost is the stock's value, signed as the stock moved.
+	Cost decimal.Decimal
+	// Parts of Cost: starting stock, stock found and lost, and stock written off
+	// (damaged, scrapped or expired). Loss and WriteOff are below 0.
+	OpeningCost, Found, Loss, WriteOff decimal.Decimal
+}
+
+// LedgerPart is one side of an automatic journal before its account is known:
+// exactly one of Key, CashAccountID and CategoryID. Amount above 0 is a debit.
+type LedgerPart struct {
+	Key           string
+	CashAccountID string
+	CategoryID    string
+	Amount        decimal.Decimal
+}
+
+// LedgerOpening is the state of every other book when bookkeeping starts.
+type LedgerOpening struct {
+	Cash            []LedgerPart
+	Clearing        decimal.Decimal
+	Inventory       decimal.Decimal
+	GoodsInProgress decimal.Decimal
+	Payable         decimal.Decimal
+	Deposits        decimal.Decimal
+}
+
+// --- State --------------------------------------------------------------------------------
+
+type LedgerState struct {
+	// StartDate is when bookkeeping starts; nil keeps it off.
+	StartDate *time.Time
+	StartedAt *time.Time
+	// ClosedThrough: nothing may be booked up to and on this day.
+	ClosedThrough *time.Time
+	// Failures are documents whose journal could not be written, capped.
+	Failures []LedgerFailure `gorm:"-"`
+}
+
+type LedgerFailure struct {
+	Source   string
+	SourceID string
+	Error    string
+	Since    time.Time
+}
+
+// --- Statements -----------------------------------------------------------------------------
+
+// LedgerSum is one account's debits and credits before a period and in it.
+type LedgerSum struct {
+	AccountID     string
+	Code          string
+	Name          string
+	NameEn        string
+	Type          LedgerType
+	OpeningDebit  decimal.Decimal
+	OpeningCredit decimal.Decimal
+	Debit         decimal.Decimal
+	Credit        decimal.Decimal
+}
+
+type TrialBalanceRow struct {
+	LedgerSum
+	// Opening and Closing are debits less credits.
+	Opening decimal.Decimal
+	Closing decimal.Decimal
+}
+
+type TrialBalance struct {
+	Period Period
+	Rows   []TrialBalanceRow
+	// Retained is the profit of earlier years, debits less credits; it has no
+	// account of its own.
+	Retained decimal.Decimal
+	// Totals of each side; the two sides of each pair are equal.
+	OpeningDebit, OpeningCredit decimal.Decimal
+	Debit, Credit               decimal.Decimal
+	ClosingDebit, ClosingCredit decimal.Decimal
+}
+
+// StatementRow is one account on its type's normal side.
+type StatementRow struct {
+	AccountID string
+	Code      string
+	Name      string
+	NameEn    string
+	Amount    decimal.Decimal
+}
+
+type StatementGroup struct {
+	Type  LedgerType
+	Rows  []StatementRow
+	Total decimal.Decimal
+}
+
+type IncomeStatement struct {
+	Period      Period
+	Groups      []StatementGroup
+	NetSales    decimal.Decimal
+	GrossProfit decimal.Decimal
+	Operating   decimal.Decimal
+	NetProfit   decimal.Decimal
+}
+
+type BalanceSheet struct {
+	Date        time.Time
+	Assets      []StatementGroup
+	Liabilities []StatementGroup
+	Equity      StatementGroup
+	// Retained is the profit of earlier years, CurrentEarnings this year's.
+	Retained         decimal.Decimal
+	CurrentEarnings  decimal.Decimal
+	TotalAssets      decimal.Decimal
+	TotalLiabilities decimal.Decimal
+	TotalEquity      decimal.Decimal
+}
+
+// CashFlow explains the change in cash by what was on the other side of it.
+type CashFlow struct {
+	Period    Period
+	Opening   decimal.Decimal
+	Operating CashFlowGroup
+	Investing CashFlowGroup
+	Financing CashFlowGroup
+	Net       decimal.Decimal
+	Closing   decimal.Decimal
+}
+
+type CashFlowGroup struct {
+	Rows  []StatementRow
+	Total decimal.Decimal
+}
+
+// CloseCheck is what stands between a month and its closing.
+type CloseCheck struct {
+	// Month is the first day of the month that closes next, nil before the start.
+	Month *time.Time
+	// Ended: the month is over.
+	Ended bool
+	// Waiting: a document still has no journal.
+	Waiting bool
+	// Banks have money moved up to the month's end that no completed bank
+	// reconciliation has ticked.
+	Banks []string
+	// ClearingCount and ClearingAmount still wait for a payout: a warning only.
+	ClearingCount  int
+	ClearingAmount decimal.Decimal
+}
+
+func (c *CloseCheck) Ready() bool {
+	return c.Month != nil && c.Ended && !c.Waiting && len(c.Banks) == 0
+}

@@ -16,7 +16,7 @@ RFC ini mencatat uang toko di luar sistem pembayaran pesanan: rekening bank, kas
 
 Bersama HPP dari RFC 0010 dan pembelian dari RFC 0011, laporan bisa menghitung laba bersih.
 
-Seperti SA-POS, ini **buku kas sederhana, bukan akuntansi**: tidak ada jurnal, bagan akun, atau neraca. Bedanya dengan SA-POS:
+Seperti SA-POS, ini **buku kas sederhana**. Jurnal, bagan akun, dan neraca dibuat terpisah dari dokumen di sini oleh [RFC 0017](0017-general-ledger.md). Bedanya dengan SA-POS:
 - Tidak ada laci kasir dan shift.
 - Uang penjualan selalu datang lewat payment gateway. Karena itu **kliring** (dana cair belakangan, dipotong MDR) menjadi jalur utama uang masuk.
 
@@ -43,7 +43,7 @@ Saat ini pesanan berstatus "dibayar" begitu gateway mengirim notifikasi. Tetapi:
 ## Bukan Tujuan
 
 - Laci kasir, shift, modal awal shift, dan setoran (khusus SA-POS).
-- Jurnal umum, bagan akun (COA), neraca, dan laporan arus kas format akuntansi.
+- Jurnal umum, bagan akun (COA), neraca, dan laporan arus kas format akuntansi (lihat [RFC 0017](0017-general-ledger.md)).
 - Impor otomatis mutasi rekening / API bank. Rekonsiliasi dilakukan dengan mencentang secara manual, seperti SA-POS v1.
 - Tarik otomatis laporan settlement dari API gateway. Bisa menyusul per adapter (DOKU, Midtrans), karena model datanya sudah mendukung.
 
@@ -263,7 +263,7 @@ Dashboard menampilkan:
 
 - **Pembayaran pesanan langsung menambah saldo rekening saat lunas.** Ditolak: saldo di sistem akan lebih besar dari rekening sebenarnya sampai dana cair, dan MDR tidak pernah tercatat.
 - **Akun "saldo gateway" (ewallet) yang menerima bruto, lalu mutasi ke bank.** Ditolak sebagai bawaan: gateway seperti DOKU mencairkan langsung ke rekening, sehingga akun perantara hanya menambah langkah. Toko yang menahan saldo di gateway tetap bisa membuat akun `ewallet` sebagai tujuan kanal.
-- **Akuntansi penuh (jurnal & COA).** Ditolak, sama seperti SA-POS. Bila perlu, data buku kas bisa diekspor ke software akuntansi.
+- **Akuntansi penuh (jurnal & COA) sebagai pengganti buku kas.** Ditolak: buku kas tetap sumbernya. Akuntansi menyusul di atasnya lewat [RFC 0017](0017-general-ledger.md).
 
 ## Dampak
 
