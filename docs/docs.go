@@ -13309,7 +13309,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The shopper confirms a shipped or delivered order arrived; it is then completed.",
+                "description": "The shopper confirms a delivered order arrived; it is then completed.",
                 "produces": [
                     "application/json"
                 ],

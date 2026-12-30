@@ -15215,8 +15215,7 @@ paths:
       - Orders
   /v1/orders/{order_no}/complete:
     post:
-      description: The shopper confirms a shipped or delivered order arrived; it is
-        then completed.
+      description: The shopper confirms a delivered order arrived; it is then completed.
       parameters:
       - description: Order number
         in: path

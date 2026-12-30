@@ -215,11 +215,17 @@ func TestShopperConfirmsReceipt(t *testing.T) {
 	if _, err := f.uc.Complete(ctx, no, usecase.OrderAccess{Token: "nope"}); codeOf(err) != apperror.OrderNotFound {
 		t.Fatalf("complete with a wrong token: %v", err)
 	}
+	if _, err := f.uc.Complete(ctx, no, access); codeOf(err) != apperror.OrderInvalidTransition {
+		t.Fatalf("complete while the parcel is on its way: %v", err)
+	}
+	if _, err := f.uc.Deliver(ctx, no, adminA); err != nil {
+		t.Fatal(err)
+	}
 	o, err := f.uc.Complete(ctx, no, access)
 	if err != nil || o.Status != entity.OrderCompleted || o.DeliveredAt == nil || o.CompletedAt == nil {
 		t.Fatalf("complete: %v %+v", err, o)
 	}
-	if h := lastHistory(f.w); h.Actor != entity.ActorCustomer || *h.FromStatus != entity.OrderShipped {
+	if h := lastHistory(f.w); h.Actor != entity.ActorCustomer || *h.FromStatus != entity.OrderDelivered {
 		t.Fatalf("history = %+v", h)
 	}
 	if len(f.w.awarded) != 1 || f.w.awarded[0] != no {

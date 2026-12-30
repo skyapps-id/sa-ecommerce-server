@@ -48,9 +48,8 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 	},
 	OrderShipped: {
 		// The courier reports it (system); an admin may still do it by hand.
+		// The shopper can confirm receipt only after that: the parcel is still on its way.
 		OrderDelivered: {ActorSystem, ActorAdmin},
-		// The shopper confirms receipt, as on marketplaces: delivered and done at once.
-		OrderCompleted: {ActorCustomer},
 	},
 	// A payment that lands after expiry still fills the order if stock allows (RFC 0004 §5).
 	OrderExpired:   {OrderPaid: {ActorSystem}},

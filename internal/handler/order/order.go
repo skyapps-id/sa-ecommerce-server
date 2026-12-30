@@ -226,7 +226,7 @@ func (h *OrderHandler) ListMine(c echo.Context) error {
 }
 
 // @Summary Confirm an order was received
-// @Description The shopper confirms a shipped or delivered order arrived; it is then completed.
+// @Description The shopper confirms a delivered order arrived; it is then completed.
 // @Tags Orders
 // @Produce json
 // @Security BearerAuth

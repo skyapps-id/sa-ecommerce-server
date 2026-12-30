@@ -300,8 +300,6 @@ func (r *Repository) SetStatus(ctx context.Context, tx *gorm.DB, id string, from
 		updates["delivered_at"] = at
 	case entity.OrderCompleted:
 		updates["completed_at"] = at
-		// Confirmed by the shopper straight from SHIPPED: delivered now too.
-		updates["delivered_at"] = gorm.Expr("COALESCE(delivered_at, ?)", at)
 	case entity.OrderCancelled:
 		updates["cancelled_at"] = at
 	}
