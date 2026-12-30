@@ -109,7 +109,11 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	}
 
 	// Local uploads (development); object storage serves them later.
-	e.Static("/uploads", cfg.Upload.Dir)
+	// The browser must keep to the image type and never run a file as a page.
+	e.Group("/uploads", echomw.SecureWithConfig(echomw.SecureConfig{
+		ContentTypeNosniff:    "nosniff",
+		ContentSecurityPolicy: "default-src 'none'; sandbox",
+	})).Static("", cfg.Upload.Dir)
 
 	v1 := e.Group("/v1")
 

@@ -91,7 +91,7 @@ category_specs      -- baris yang ditawarkan form produk, tanpa isi
 - Produk tampil di front hanya jika `status = active`, punya minimal satu varian aktif, dan kategorinya aktif.
 - Stok tersedia dihitung sebagai `stock_on_hand - stock_reserved`. Front hanya menampilkan "tersedia/habis/sisa sedikit", bukan angka pasti.
 - Produk yang pernah dipesan tidak boleh dihapus, hanya di-`archived`. Histori pesanan memakai snapshot (lihat bagian 4).
-- Gambar disimpan di object storage S3-compatible. Server menerima upload multipart, memvalidasi tipe (JPEG/PNG/WebP) dan ukuran (maks 5 MB), lalu menyimpan `object_key`.
+- Gambar disimpan di object storage S3-compatible. Server menerima upload multipart, memvalidasi tipe (JPEG/PNG/WebP) dan ukuran (maks 5 MB), lalu menyimpan `object_key`. Tipe dibaca dari isi file, bukan dari ekstensi atau `Content-Type` kiriman klien, dan gambar didekode utuh (maks 25 megapiksel) sehingga file yang hanya berawalan seperti gambar ditolak. WebP bergerak tidak diterima. `/uploads` disajikan dengan `nosniff` dan CSP `sandbox`; driver object storage nanti harus memberi header yang sama.
 
 ### Spesifikasi produk
 
