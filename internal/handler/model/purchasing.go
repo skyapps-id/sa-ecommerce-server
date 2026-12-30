@@ -53,9 +53,10 @@ type CashAccountResponse struct {
 	BankName      string `json:"bank_name"`
 	AccountNumber string `json:"account_number"`
 	AccountHolder string `json:"account_holder"`
-	Balance       string `json:"balance"`
-	IsActive      bool   `json:"is_active"`
-	IsSystem      bool   `json:"is_system"`
+	// Balance is empty for users without cash.view.
+	Balance  string `json:"balance"`
+	IsActive bool   `json:"is_active"`
+	IsSystem bool   `json:"is_system"`
 	// HasEntries: the type can no longer change.
 	HasEntries bool `json:"has_entries"`
 }

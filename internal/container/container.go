@@ -21,6 +21,7 @@ import (
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
+	repoaudit "sa-ecommerce/server/internal/repository/audit"
 	repobankaccount "sa-ecommerce/server/internal/repository/bankaccount"
 	repobanner "sa-ecommerce/server/internal/repository/banner"
 	repocart "sa-ecommerce/server/internal/repository/cart"
@@ -41,6 +42,7 @@ import (
 	reporegion "sa-ecommerce/server/internal/repository/region"
 	reporeport "sa-ecommerce/server/internal/repository/report"
 	reporeview "sa-ecommerce/server/internal/repository/review"
+	reporole "sa-ecommerce/server/internal/repository/role"
 	reposession "sa-ecommerce/server/internal/repository/session"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
@@ -48,6 +50,7 @@ import (
 	"sa-ecommerce/server/internal/storage/local"
 	"sa-ecommerce/server/internal/usecase"
 	usecaseaccount "sa-ecommerce/server/internal/usecase/account"
+	usecaseaudit "sa-ecommerce/server/internal/usecase/audit"
 	usecaseauth "sa-ecommerce/server/internal/usecase/auth"
 	usecasebanner "sa-ecommerce/server/internal/usecase/banner"
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
@@ -74,6 +77,7 @@ import (
 	usecasestockdoc "sa-ecommerce/server/internal/usecase/stockdoc"
 	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
 	usecasestore "sa-ecommerce/server/internal/usecase/store"
+	usecaseuser "sa-ecommerce/server/internal/usecase/user"
 )
 
 // Container exposes only usecase interfaces to the router.
@@ -82,6 +86,8 @@ type Container struct {
 	ProductUsecase     portsusecase.ProductUsecase
 	MediaUsecase       portsusecase.MediaUsecase
 	AuthUsecase        portsusecase.AuthUsecase
+	UserUsecase        portsusecase.UserUsecase
+	AuditUsecase       portsusecase.AuditUsecase
 	AccountUsecase     portsusecase.AccountUsecase
 	RegionUsecase      portsusecase.RegionUsecase
 	CartUsecase        portsusecase.CartUsecase
@@ -124,6 +130,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	categoryRepo := repocategory.NewRepository(db)
 	productRepo := repoproduct.NewRepository(db)
 	stockRepo := repostock.NewRepository()
+	adminRepo := repoadmin.NewRepository(db)
 	customerRepo := repocustomer.NewRepository(db)
 	sessionRepo := reposession.NewRepository(db)
 	regionRepo := reporegion.NewRepository(db)
@@ -205,8 +212,10 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		CategoryUsecase: usecasecategory.NewUsecase(categoryRepo, tm),
 		ProductUsecase:  productUC,
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
-		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
+		AuthUsecase: usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret}),
+		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
+		AuditUsecase:       usecaseaudit.NewUsecase(repoaudit.NewRepository(db)),
 		AccountUsecase:     accountUC,
 		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
 		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),

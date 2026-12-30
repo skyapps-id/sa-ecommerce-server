@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/contact"
 	"sa-ecommerce/server/internal/pkg/password"
@@ -26,35 +28,88 @@ func (u *Usecase) AdminAuthenticate(ctx context.Context, raw string) (*entity.Au
 	return &entity.Authenticated[entity.Admin]{Subject: a, Session: s, Renewed: renewed}, nil
 }
 
-// CreateAdmin is used by cmd/admin; there is no HTTP endpoint for it.
+// CreateAdmin is used by cmd/admin; dashboard users are added by usecase/user.
 func (u *Usecase) CreateAdmin(ctx context.Context, email, name, pw string) (*entity.Admin, error) {
-	e, ok := contact.NormalizeEmail(email)
-	if !ok {
-		return nil, invalid("email", "must be an email address")
-	}
-	n, err := CleanName(name)
+	a, err := NewAdmin(email, name, pw)
 	if err != nil {
+		return nil, err
+	}
+	a.Role = &entity.Role{Code: entity.RoleOwner}
+	err = u.tm.WithTransaction(ctx, func(tx *gorm.DB) error { return u.admins.Create(ctx, tx, a) })
+	if err != nil {
+		return nil, AdminSaveError(ctx, err)
+	}
+	return a, nil
+}
+
+// NewAdmin checks and cleans a new, active admin; the caller gives the role.
+func NewAdmin(email, name, pw string) (*entity.Admin, error) {
+	a := &entity.Admin{IsActive: true}
+	if err := CleanAdmin(a, email, name); err != nil {
 		return nil, err
 	}
 	if err := CheckPassword("password", pw); err != nil {
 		return nil, err
 	}
-	if _, err := u.admins.FindByEmail(ctx, e); err == nil {
-		return nil, errEmailTaken()
-	} else if !notFound(err) {
-		return nil, internal(ctx, "failed to check email", err)
-	}
-
 	hash, err := password.Hash(pw)
 	if err != nil {
-		return nil, internal(ctx, "failed to hash password", err)
+		return nil, err
 	}
-	a := &entity.Admin{Email: e, Name: n, PasswordHash: hash, IsActive: true}
-	if err := u.admins.Create(ctx, a); err != nil {
-		if isUniqueViolation(err, "uq_admins_email") {
-			return nil, errEmailTaken()
-		}
-		return nil, internal(ctx, "failed to create admin", err)
-	}
+	a.PasswordHash = hash
 	return a, nil
+}
+
+// CleanAdmin puts a cleaned email and name on a.
+func CleanAdmin(a *entity.Admin, email, name string) error {
+	e, ok := contact.NormalizeEmail(email)
+	if !ok {
+		return invalid("email", "must be an email address")
+	}
+	n, err := CleanName(name)
+	if err != nil {
+		return err
+	}
+	a.Email, a.Name = e, n
+	return nil
+}
+
+// AdminSaveError tells a taken email from a failure.
+func AdminSaveError(ctx context.Context, err error) error {
+	if isUniqueViolation(err, "uq_admins_email") {
+		return errEmailTaken()
+	}
+	return internal(ctx, "failed to save admin", err)
+}
+
+func (u *Usecase) ChangeAdminPassword(ctx context.Context, adminID, keepSessionID, current, next string) error {
+	a, err := u.admins.FindByID(ctx, adminID)
+	if err != nil {
+		return internal(ctx, "failed to load admin", err)
+	}
+	// Guessing here counts like guessing at the sign-in page.
+	key := "admin:" + a.Email
+	if blocked, wait := u.limits.LoginPerEmail.Blocked(key); blocked {
+		return errTooMany(wait)
+	}
+	if !verify(current, a.PasswordHash) {
+		u.limits.LoginPerEmail.Hit(key)
+		return invalid("current_password", "incorrect")
+	}
+	if err := CheckPassword("new_password", next); err != nil {
+		return err
+	}
+	hash, err := password.Hash(next)
+	if err != nil {
+		return internal(ctx, "failed to hash password", err)
+	}
+	err = u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
+		if err := u.admins.UpdatePassword(ctx, tx, a.ID, hash); err != nil {
+			return err
+		}
+		return u.sessions.DeleteBySubject(ctx, tx, entity.SubjectAdmin, a.ID, keepSessionID)
+	})
+	if err != nil {
+		return internal(ctx, "failed to change password", err)
+	}
+	return nil
 }

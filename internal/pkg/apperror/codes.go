@@ -40,6 +40,18 @@ const (
 	// LinkInvalid: a link from an email was used, has expired or is not ours.
 	LinkInvalid = "LINK_INVALID"
 
+	// Users & roles (RFC 0021)
+	UserNotFound  = "USER_NOT_FOUND"
+	RoleNotFound  = "ROLE_NOT_FOUND"
+	RoleNameTaken = "ROLE_NAME_TAKEN"
+	RoleInUse     = "ROLE_IN_USE"
+	// RoleLocked: a built-in role keeps its name, and Owner its permissions.
+	RoleLocked = "ROLE_LOCKED"
+	// OwnAccount: nobody changes their own role or switches themselves off.
+	OwnAccount = "OWN_ACCOUNT"
+	// PrivilegeTooHigh: it takes a permission the user does not hold.
+	PrivilegeTooHigh = "PRIVILEGE_TOO_HIGH"
+
 	// Email (RFC 0020)
 	// MailFailed: details.reason is what the provider said.
 	MailFailed     = "MAIL_FAILED"
@@ -223,6 +235,13 @@ var codeMap = map[string]int{
 
 	InvalidCredentials:  http.StatusUnauthorized,
 	EmailTaken:          http.StatusConflict,
+	UserNotFound:        http.StatusNotFound,
+	RoleNotFound:        http.StatusNotFound,
+	RoleNameTaken:       http.StatusConflict,
+	RoleInUse:           http.StatusConflict,
+	RoleLocked:          http.StatusConflict,
+	OwnAccount:          http.StatusConflict,
+	PrivilegeTooHigh:    http.StatusForbidden,
 	TooManyAttempts:     http.StatusTooManyRequests,
 	LinkInvalid:         http.StatusUnprocessableEntity,
 	MailFailed:          http.StatusBadGateway,

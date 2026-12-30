@@ -2,16 +2,18 @@ package entity
 
 import "time"
 
-// Admin is a back-office user (RFC 0006). All admins are equal in the MVP.
+// Admin is a dashboard user (RFC 0006, 0021).
 type Admin struct {
 	ID           string
 	Email        string
 	Name         string
 	PasswordHash string
 	IsActive     bool
-	LastLoginAt  *time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Role is nil only for one that was never given a role: they may do nothing.
+	Role        *Role
+	LastLoginAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Customer is a shopper account. PasswordHash is empty for accounts that only

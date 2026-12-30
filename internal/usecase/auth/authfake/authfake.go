@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -47,7 +48,7 @@ func (TM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error {
 
 type AdminRepo struct{ *Store }
 
-func (r AdminRepo) FindByID(_ context.Context, id string) (*entity.Admin, error) {
+func (r AdminRepo) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entity.Admin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	a, ok := r.Admins[id]
@@ -68,9 +69,35 @@ func (r AdminRepo) FindByEmail(_ context.Context, email string) (*entity.Admin, 
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (r AdminRepo) Create(_ context.Context, a *entity.Admin) error {
+func (r AdminRepo) List(context.Context, entity.AdminFilter) ([]entity.Admin, bool, error) {
+	return nil, false, nil
+}
+
+func (r AdminRepo) Update(_ context.Context, _ *gorm.DB, a *entity.Admin) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.Admins[a.ID] = *a
+	return nil
+}
+
+func (r AdminRepo) UpdatePassword(_ context.Context, _ *gorm.DB, id, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a := r.Admins[id]
+	a.PasswordHash = hash
+	r.Admins[id] = a
+	return nil
+}
+
+// Create refuses a used email the way the database does.
+func (r AdminRepo) Create(_ context.Context, _ *gorm.DB, a *entity.Admin) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, x := range r.Admins {
+		if x.Email == a.Email {
+			return &pgconn.PgError{Code: "23505", ConstraintName: "uq_admins_email"}
+		}
+	}
 	a.ID = utils.NewID()
 	r.Admins[a.ID] = *a
 	return nil

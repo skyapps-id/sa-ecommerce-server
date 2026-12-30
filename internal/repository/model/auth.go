@@ -24,6 +24,39 @@ func (m *Admin) ToEntity() *entity.Admin {
 		IsActive: m.IsActive, LastLoginAt: m.LastLoginAt, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
+// AdminWithRole is an admin joined with their role; the role is null for none.
+type AdminWithRole struct {
+	Admin
+	RoleID          *string
+	RoleCode        *string
+	RoleName        *string
+	RolePermissions JSONStrings
+}
+
+func (m *AdminWithRole) ToEntity() *entity.Admin {
+	a := m.Admin.ToEntity()
+	if m.RoleID != nil {
+		a.Role = &entity.Role{ID: *m.RoleID, Code: deref(m.RoleCode), Name: deref(m.RoleName), Permissions: m.RolePermissions}
+	}
+	return a
+}
+
+type Role struct {
+	ID          string `gorm:"primaryKey"`
+	Code        *string
+	Name        string
+	Permissions JSONStrings
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (Role) TableName() string { return "roles" }
+
+func (m *Role) ToEntity() *entity.Role {
+	return &entity.Role{ID: m.ID, Code: deref(m.Code), Name: m.Name, Permissions: m.Permissions,
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+}
+
 func ToAdminModel(a *entity.Admin) *Admin {
 	return &Admin{ID: a.ID, Email: a.Email, Name: a.Name, PasswordHash: a.PasswordHash, IsActive: a.IsActive}
 }

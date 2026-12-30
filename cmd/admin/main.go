@@ -1,4 +1,5 @@
-// Command admin manages back-office accounts (RFC 0006 S9).
+// Command admin adds an Owner of the dashboard (RFC 0006 S9, 0021 P6); they add
+// the other users there.
 //
 //	go run ./cmd/admin create --email owner@toko.id --name "Owner"
 //
@@ -18,6 +19,7 @@ import (
 	"sa-ecommerce/server/internal/config"
 	"sa-ecommerce/server/internal/container"
 	"sa-ecommerce/server/internal/driver"
+	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/logger"
 )
@@ -56,6 +58,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	ctn.AuditUsecase.Record(context.Background(), entity.AuditLog{Actor: "cmd/admin", Action: "user.create", Entity: "user", EntityID: a.ID, Label: a.Email})
 	fmt.Printf("admin created: %s <%s>\n", a.Name, a.Email)
 }
 

@@ -10,6 +10,7 @@ import (
 	"sa-ecommerce/server/internal/config"
 	"sa-ecommerce/server/internal/container"
 	handleraccount "sa-ecommerce/server/internal/handler/account"
+	handleraudit "sa-ecommerce/server/internal/handler/audit"
 	handlerauth "sa-ecommerce/server/internal/handler/auth"
 	handlerbanner "sa-ecommerce/server/internal/handler/banner"
 	handlercart "sa-ecommerce/server/internal/handler/cart"
@@ -37,6 +38,7 @@ import (
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
 	handlerstore "sa-ecommerce/server/internal/handler/store"
+	handleruser "sa-ecommerce/server/internal/handler/user"
 	"sa-ecommerce/server/internal/middleware"
 )
 
@@ -53,7 +55,9 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
 	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase)
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
-	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, cfg.CookieSecure)
+	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, ctn.AuditUsecase, cfg.CookieSecure)
+	userH := handleruser.NewUserHandler(ctn.UserUsecase)
+	auditH := handleraudit.NewAuditHandler(ctn.AuditUsecase)
 	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
 	regionH := handlerregion.NewRegionHandler(ctn.RegionUsecase)
 	cartH := handlercart.NewCartHandler(ctn.CartUsecase)
@@ -204,8 +208,25 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.POST("/auth/login", authH.AdminLogin)
 	admin.POST("/auth/logout", authH.AdminLogout)
 
-	signedIn := middleware.RequireAdmin(ctn.AuthUsecase, cfg.CookieSecure)
+	// Every admin route below also needs a line in access.go (RFC 0021).
+	signedIn := middleware.Admin(adminAccess(), ctn.AuthUsecase, ctn.AuditUsecase, cfg.CookieSecure)
 	admin.GET("/auth/me", authH.AdminMe, signedIn)
+	admin.PUT("/auth/password", authH.AdminChangePassword, signedIn)
+
+	users := admin.Group("/users", signedIn)
+	users.GET("", userH.List)
+	users.POST("", userH.Create)
+	users.GET("/:id", userH.Get)
+	users.PUT("/:id", userH.Update)
+	users.PUT("/:id/password", userH.SetPassword)
+	roles := admin.Group("/roles", signedIn)
+	roles.GET("", userH.Roles)
+	roles.POST("", userH.CreateRole)
+	roles.GET("/:id", userH.Role)
+	roles.PUT("/:id", userH.UpdateRole)
+	roles.DELETE("/:id", userH.DeleteRole)
+	admin.GET("/permissions", userH.Permissions, signedIn)
+	admin.GET("/audit-logs", auditH.List, signedIn)
 
 	categories := admin.Group("/categories", signedIn)
 	categories.GET("", categoryH.List)

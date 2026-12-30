@@ -10,11 +10,12 @@ import (
 
 type AuthHandler struct {
 	uc           usecase.AuthUsecase
+	audit        usecase.AuditUsecase
 	secureCookie bool
 }
 
-func NewAuthHandler(uc usecase.AuthUsecase, secureCookie bool) *AuthHandler {
-	return &AuthHandler{uc: uc, secureCookie: secureCookie}
+func NewAuthHandler(uc usecase.AuthUsecase, audit usecase.AuditUsecase, secureCookie bool) *AuthHandler {
+	return &AuthHandler{uc: uc, audit: audit, secureCookie: secureCookie}
 }
 
 // client is who is signing in. RealIP honours X-Forwarded-For only from

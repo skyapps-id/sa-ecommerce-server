@@ -38,10 +38,18 @@ type AdminResponse struct {
 	Email       string     `json:"email"`
 	Name        string     `json:"name"`
 	LastLoginAt *time.Time `json:"last_login_at"`
+	// Role is null for a user who was never given one: they may do nothing.
+	Role *UserRoleResponse `json:"role"`
+	// Permissions are all the role gives; the server checks them on every call.
+	Permissions []string `json:"permissions"`
 }
 
 func ToAdminResponse(a *entity.Admin) AdminResponse {
-	return AdminResponse{ID: a.ID, Email: a.Email, Name: a.Name, LastLoginAt: a.LastLoginAt}
+	out := AdminResponse{ID: a.ID, Email: a.Email, Name: a.Name, LastLoginAt: a.LastLoginAt, Role: toUserRole(a.Role), Permissions: []string{}}
+	if a.Role != nil {
+		out.Permissions = append(out.Permissions, a.Role.Allowed()...)
+	}
+	return out
 }
 
 type CustomerResponse struct {

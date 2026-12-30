@@ -33,7 +33,14 @@ func (h *CashHandler) List(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToCashAccountsResponse(out))
+	list := model.ToCashAccountsResponse(out)
+	if !middleware.AdminFrom(c).Subject.Can(entity.PermCashView) {
+		// They pick an account to pay from, no more (RFC 0021 R6).
+		for i := range list {
+			list[i].Balance = ""
+		}
+	}
+	return response.OK(c, list)
 }
 
 func (h *CashHandler) save(c echo.Context, id string, status int) error {

@@ -482,6 +482,19 @@ definitions:
       total_weight_gram:
         type: integer
     type: object
+  AdminPasswordRequest:
+    properties:
+      current_password:
+        maxLength: 200
+        type: string
+      new_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
   AdminPromotionListResponse:
     properties:
       list:
@@ -620,6 +633,17 @@ definitions:
         type: string
       name:
         type: string
+      permissions:
+        description: Permissions are all the role gives; the server checks them on
+          every call.
+        items:
+          type: string
+        type: array
+      role:
+        allOf:
+        - $ref: '#/definitions/UserRoleResponse'
+        description: 'Role is null for a user who was never given one: they may do
+          nothing.'
     type: object
   AdminReviewListResponse:
     properties:
@@ -682,6 +706,56 @@ definitions:
       restock:
         description: Restock puts the items back on hand.
         type: boolean
+    type: object
+  AuditChangeResponse:
+    properties:
+      field:
+        description: 'Field is a path: "variants.SKU-1.price".'
+        type: string
+      new:
+        type: string
+      old:
+        type: string
+    type: object
+  AuditLogListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/AuditLogResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  AuditLogResponse:
+    properties:
+      action:
+        example: product.update
+        type: string
+      changes:
+        items:
+          $ref: '#/definitions/AuditChangeResponse'
+        type: array
+      entity:
+        example: product
+        type: string
+      entity_id:
+        description: 'EntityID opens the document: an order number, else its id.'
+        type: string
+      id:
+        type: string
+      ip:
+        type: string
+      label:
+        type: string
+      occurred_at:
+        type: string
+      user:
+        type: string
+      user_agent:
+        type: string
+      user_id:
+        description: UserID is empty for a failed sign-in and the command line.
+        type: string
     type: object
   BalanceSheetResponse:
     properties:
@@ -1148,6 +1222,7 @@ definitions:
       account_number:
         type: string
       balance:
+        description: Balance is empty for users without cash.view.
         type: string
       bank_name:
         type: string
@@ -1712,6 +1787,28 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  CreateUserRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      is_active:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      role_id:
+        type: string
+    required:
+    - email
+    - name
+    - password
+    - role_id
     type: object
   CustomerResponse:
     properties:
@@ -3483,6 +3580,17 @@ definitions:
       to:
         example: "2026-12-29"
         type: string
+    type: object
+  PermissionResponse:
+    properties:
+      code:
+        type: string
+      group:
+        type: string
+      needs:
+        items:
+          type: string
+        type: array
     type: object
   PickupResponse:
     properties:
@@ -5634,6 +5742,49 @@ definitions:
       hidden:
         type: boolean
     type: object
+  RoleRequest:
+    properties:
+      name:
+        maxLength: 40
+        type: string
+      permissions:
+        description: 'Permissions: what they need is added, e.g. order.view for order.process.'
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - name
+    - permissions
+    type: object
+  RoleResponse:
+    properties:
+      code:
+        description: Code is set for the built-in roles only; translate their name
+          by it.
+        enum:
+        - ""
+        - owner
+        - manager
+        - orders
+        - warehouse
+        - finance
+        - marketing
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      users:
+        type: integer
+    type: object
   SalesDayResponse:
     properties:
       date:
@@ -5726,6 +5877,15 @@ definitions:
         type: string
     required:
     - code
+    type: object
+  SetPasswordRequest:
+    properties:
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+    required:
+    - password
     type: object
   ShipOrderRequest:
     properties:
@@ -6850,6 +7010,71 @@ definitions:
       usage_limit:
         type: integer
     type: object
+  UserListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/UserResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  UserRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      is_active:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      role_id:
+        type: string
+    required:
+    - email
+    - name
+    - role_id
+    type: object
+  UserResponse:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_login_at:
+        type: string
+      name:
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/UserRoleResponse'
+        description: 'Role is null for a user who was never given one: they may do
+          nothing.'
+    type: object
+  UserRoleResponse:
+    properties:
+      code:
+        description: Code is set for the built-in roles only; translate their name
+          by it.
+        enum:
+        - ""
+        - owner
+        - manager
+        - orders
+        - warehouse
+        - finance
+        - marketing
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
   VariantUnitRequest:
     properties:
       factor:
@@ -7631,6 +7856,68 @@ paths:
       summary: Save a voucher
       tags:
       - Account
+  /v1/admin/audit-logs:
+    get:
+      description: What was changed from the dashboard, newest first.
+      parameters:
+      - description: Start of the document's number or name
+        in: query
+        name: q
+        type: string
+      - collectionFormat: csv
+        description: Any of these user ids, comma separated; empty for all
+        in: query
+        items:
+          type: string
+        name: user
+        type: array
+      - collectionFormat: csv
+        description: Any of these entities (product, order, …), comma separated; empty
+          for all
+        in: query
+        items:
+          type: string
+        name: entity
+        type: array
+      - description: First day (YYYY-MM-DD, WIB)
+        in: query
+        name: from
+        type: string
+      - description: Last day (YYYY-MM-DD, WIB)
+        in: query
+        name: to
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AuditLogListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Audit log
+      tags:
+      - Admin Users
   /v1/admin/auth/login:
     post:
       consumes:
@@ -7709,6 +7996,41 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Signed-in admin
+      tags:
+      - Admin Auth
+  /v1/admin/auth/password:
+    put:
+      consumes:
+      - application/json
+      description: Signs out every other device.
+      parameters:
+      - description: Passwords
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AdminPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED (details: current_password, new_password)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change your own password
       tags:
       - Admin Auth
   /v1/admin/bank-reconciliations:
@@ -10782,6 +11104,26 @@ paths:
       summary: Set how a payment channel pays out
       tags:
       - Admin Finance
+  /v1/admin/permissions:
+    get:
+      description: In display order. A permission is saved together with what it needs.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/PermissionResponse'
+                  type: array
+              type: object
+      summary: What a role can allow
+      tags:
+      - Admin Users
   /v1/admin/products:
     get:
       parameters:
@@ -12335,6 +12677,163 @@ paths:
       summary: Show or hide a review
       tags:
       - Admin Reviews
+  /v1/admin/roles:
+    get:
+      description: The built-in ones first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/RoleResponse'
+                  type: array
+              type: object
+      summary: List roles
+      tags:
+      - Admin Users
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RoleResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: PRIVILEGE_TOO_HIGH
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ROLE_NAME_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add a role
+      tags:
+      - Admin Users
+  /v1/admin/roles/{id}:
+    delete:
+      parameters:
+      - description: Role id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: ROLE_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ROLE_LOCKED, ROLE_IN_USE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a role
+      tags:
+      - Admin Users
+    get:
+      parameters:
+      - description: Role id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RoleResponse'
+              type: object
+        "404":
+          description: ROLE_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: One role
+      tags:
+      - Admin Users
+    put:
+      consumes:
+      - application/json
+      description: Applies at once, without signing in again.
+      parameters:
+      - description: Role id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RoleResponse'
+              type: object
+        "403":
+          description: PRIVILEGE_TOO_HIGH
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ROLE_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ROLE_LOCKED, ROLE_NAME_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a role
+      tags:
+      - Admin Users
   /v1/admin/settings/email:
     get:
       description: The provider and sender come from the server's environment; the
@@ -14171,6 +14670,211 @@ paths:
       summary: Upload product image
       tags:
       - Admin Media
+  /v1/admin/users:
+    get:
+      description: Active ones first, by name.
+      parameters:
+      - description: Name or email
+        in: query
+        name: q
+        type: string
+      - collectionFormat: csv
+        description: Any of these role ids, comma separated; empty for all
+        in: query
+        items:
+          type: string
+        name: role
+        type: array
+      - description: true or false; empty for both
+        enum:
+        - "true"
+        - "false"
+        in: query
+        name: active
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UserListResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List dashboard users
+      tags:
+      - Admin Users
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: User
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UserResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: PRIVILEGE_TOO_HIGH
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ROLE_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EMAIL_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add a dashboard user
+      tags:
+      - Admin Users
+  /v1/admin/users/{id}:
+    get:
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UserResponse'
+              type: object
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: One dashboard user
+      tags:
+      - Admin Users
+    put:
+      consumes:
+      - application/json
+      description: Switching one off signs them out everywhere. Nobody changes their
+        own role or switches themselves off.
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/UserResponse'
+              type: object
+        "403":
+          description: PRIVILEGE_TOO_HIGH
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND, ROLE_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: EMAIL_TAKEN, OWN_ACCOUNT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a dashboard user
+      tags:
+      - Admin Users
+  /v1/admin/users/{id}/password:
+    put:
+      consumes:
+      - application/json
+      description: Signs them out everywhere. Change your own at /v1/admin/auth/password.
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "403":
+          description: PRIVILEGE_TOO_HIGH
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: OWN_ACCOUNT
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Give a user a new password
+      tags:
+      - Admin Users
   /v1/admin/variants:
     get:
       description: 'Variants of products that are not archived, by product name or

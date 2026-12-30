@@ -12,11 +12,35 @@ import (
 // Emails are lowercase by the time they reach a repository.
 
 type AdminRepository interface {
-	FindByID(ctx context.Context, id string) (*entity.Admin, error)
+	// FindByID and FindByEmail load the role too.
+	FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*entity.Admin, error)
 	FindByEmail(ctx context.Context, email string) (*entity.Admin, error)
-	// Create assigns a.ID (UUIDv7).
-	Create(ctx context.Context, a *entity.Admin) error
+	List(ctx context.Context, f entity.AdminFilter) ([]entity.Admin, bool, error)
+	// Create assigns a.ID (UUIDv7) and gives a.Role, found by its id or else its code.
+	Create(ctx context.Context, tx *gorm.DB, a *entity.Admin) error
+	// Update saves the name, email, is_active and role.
+	Update(ctx context.Context, tx *gorm.DB, a *entity.Admin) error
+	UpdatePassword(ctx context.Context, tx *gorm.DB, id, hash string) error
 	TouchLogin(ctx context.Context, id string, at time.Time) error
+}
+
+type RoleRepository interface {
+	// Lock makes changes to users and roles wait for each other until tx ends.
+	Lock(ctx context.Context, tx *gorm.DB) error
+	// List has the built-in roles first, with how many users each has.
+	List(ctx context.Context) ([]entity.Role, error)
+	Find(ctx context.Context, tx *gorm.DB, id string) (*entity.Role, error)
+	// Create assigns r.ID (UUIDv7).
+	Create(ctx context.Context, tx *gorm.DB, r *entity.Role) error
+	Update(ctx context.Context, tx *gorm.DB, r *entity.Role) error
+	Delete(ctx context.Context, tx *gorm.DB, id string) error
+}
+
+type AuditRepository interface {
+	// Create assigns l.ID (UUIDv7).
+	Create(ctx context.Context, l *entity.AuditLog) error
+	// List has the newest first.
+	List(ctx context.Context, f entity.AuditFilter) ([]entity.AuditLog, bool, error)
 }
 
 type CustomerRepository interface {

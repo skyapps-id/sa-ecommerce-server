@@ -4,7 +4,7 @@ Ringkasan progres pekerjaan untuk server dan UI. Detail desain ada di RFC masing
 
 **Cara pakai:** centang `[x]` saat item selesai dan sudah diverifikasi (test lulus, dicoba end-to-end). Tambahkan item baru di milestone yang sesuai. Item yang masih menunggu keputusan diberi tanda ❓.
 
-Terakhir diperbarui: 2026-12-29
+Terakhir diperbarui: 2026-12-30
 
 ## Ringkasan
 
@@ -14,6 +14,7 @@ Terakhir diperbarui: 2026-12-29
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google |
+| MU | Pengguna, role & audit log | 0021 | 🟡 server selesai, dashboard dikerjakan |
 | MP | Promo, flash sale & voucher | 0009, 0018 | ✅ harga coret, flash sale, promosi & voucher |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
@@ -194,6 +195,15 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: halaman katalog jadi `private` saat login (`Vary: Cookie`)
 - [x] Front alamat (RFC 0007): daftar + dialog Tambah Alamat Baru, label cepat, pilih wilayah bertingkat, kode pos otomatis, peta MapLibre (OSM) dengan pin wajib; layar penuh di HP
 - [x] Uji di browser: admin & front (headless Chrome), alamat di HP 390px & desktop
+
+## MU — Pengguna, Role & Audit Log (RFC 0021)
+
+- [x] Server: 36 izin, 6 role bawaan, role buatan toko, izin diperiksa di setiap endpoint (route yang tidak terdaftar ditolak)
+- [x] Server: kelola pengguna (tambah, ubah, nonaktifkan, password baru) dan ganti password sendiri
+- [x] Server: audit log semua perubahan dari dashboard beserta nilai sebelum dan sesudahnya, tabel hanya bisa ditambah
+- [ ] Dashboard: halaman Pengguna, Role, dan Audit Log; menu, halaman, dan tombol mengikuti izin
+- [ ] 2FA dan undangan lewat email
+- [ ] ❓ Sembunyikan HPP dan laba kotor dari role tertentu
 
 ## M3 — Keranjang & Checkout
 

@@ -14,7 +14,10 @@ type AuthUsecase interface {
 	// AdminAuthenticate answers UNAUTHORIZED for a missing, expired or
 	// deactivated session.
 	AdminAuthenticate(ctx context.Context, token string) (*entity.Authenticated[entity.Admin], error)
+	// CreateAdmin makes an Owner; cmd/admin uses it for the first one.
 	CreateAdmin(ctx context.Context, email, name, password string) (*entity.Admin, error)
+	// ChangeAdminPassword signs out every other session (keepSessionID stays).
+	ChangeAdminPassword(ctx context.Context, adminID, keepSessionID, current, next string) error
 
 	CustomerRegister(ctx context.Context, in entity.Customer, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
 	CustomerLogin(ctx context.Context, email, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
@@ -33,6 +36,40 @@ type AuthUsecase interface {
 
 	// Logout ends one session of either kind; unknown tokens are not an error.
 	Logout(ctx context.Context, token string) error
+}
+
+// UserInput is a dashboard user. Password is read when adding one only.
+type UserInput struct {
+	Email    string
+	Name     string
+	RoleID   string
+	IsActive bool
+	Password string
+}
+
+// UserUsecase manages dashboard users and their roles (RFC 0021). actorID is
+// who asks: they give and change only what they may do themselves.
+type UserUsecase interface {
+	List(ctx context.Context, f entity.AdminFilter) ([]entity.Admin, bool, error)
+	Get(ctx context.Context, id string) (*entity.Admin, error)
+	Create(ctx context.Context, actorID string, in UserInput) (*entity.Admin, error)
+	// Update signs the user out when it switches them off.
+	Update(ctx context.Context, actorID, id string, in UserInput) (*entity.Admin, error)
+	// SetPassword signs the user out everywhere.
+	SetPassword(ctx context.Context, actorID, id, password string) error
+
+	Roles(ctx context.Context) ([]entity.Role, error)
+	Role(ctx context.Context, id string) (*entity.Role, error)
+	CreateRole(ctx context.Context, actorID, name string, permissions []string) (*entity.Role, error)
+	UpdateRole(ctx context.Context, actorID, id, name string, permissions []string) (*entity.Role, error)
+	DeleteRole(ctx context.Context, actorID, id string) error
+}
+
+// AuditUsecase is the log of what was changed from the dashboard (RFC 0021).
+type AuditUsecase interface {
+	// Record never fails the change it is about: an error is only logged.
+	Record(ctx context.Context, l entity.AuditLog)
+	List(ctx context.Context, f entity.AuditFilter) ([]entity.AuditLog, bool, error)
 }
 
 // AccountUsecase is the signed-in customer's own data.
