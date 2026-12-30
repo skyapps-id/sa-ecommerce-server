@@ -10,6 +10,8 @@ import (
 
 type ProductRepository interface {
 	FindAll(ctx context.Context, filter entity.ProductFilter) (*entity.ProductListResult, error)
+	// FindRelated returns storefront products to compare with this one, unsorted.
+	FindRelated(ctx context.Context, id string) ([]entity.RelatedProduct, error)
 	// FindByID and FindBySlug load the category, variants, images and specifications.
 	FindByID(ctx context.Context, id string, tx ...*gorm.DB) (*entity.Product, error)
 	FindBySlug(ctx context.Context, slug string) (*entity.Product, error)

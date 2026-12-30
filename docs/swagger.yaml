@@ -11939,6 +11939,42 @@ paths:
       summary: List products
       tags:
       - Products
+  /v1/products/{id}/related:
+    get:
+      description: 'Up to ten products like this one: same category, then sibling
+        categories, nearest price first. Fewer than five are filled up with others.'
+      parameters:
+      - description: Product ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicProductListResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List related products
+      tags:
+      - Products
   /v1/products/{id}/reviews:
     get:
       description: Visible reviews; always empty while the store has reviews switched

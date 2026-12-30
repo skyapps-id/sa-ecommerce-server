@@ -105,6 +105,15 @@ Ditambahkan 2026-12-30, untuk barang seperti handphone yang perlu data teknis se
 - Tampil di halaman produk, di JSON-LD sebagai `additionalProperty`, dan ikut disimpan di snapshot pesanan.
 - Belum ada: filter produk menurut spesifikasi dan perbandingan produk.
 
+### Produk terkait
+
+Bagian "Mungkin Kamu Juga Suka" di bawah halaman produk, dari `GET /v1/products/:id/related`.
+
+- Urutan: yang ada stoknya dulu, lalu kategori yang sama, lalu kategori lain di bawah induk teratas yang sama, lalu harga yang paling dekat (rasio, bukan selisih).
+- Maksimal 10 produk. Kalau yang terkait kurang dari 5, sisanya diisi produk dari kategori lain sampai 5, supaya barisnya penuh.
+- Kandidat dibatasi: per kategori hanya 12 produk yang dibuat tepat sebelum dan 12 tepat sesudahnya, lewat indeks `idx_products_category_created`. Biayanya tetap walau produknya jutaan, dan tiap produk mendapat daftar yang berbeda.
+- Belum ada: produk yang sering dibeli bersamaan.
+
 ## 2. Stok
 
 Setiap perubahan stok dicatat di ledger agar bisa diaudit:
@@ -325,6 +334,7 @@ Route publik dipakai front. Route admin dipindah ke prefix `/v1/admin/...` dan d
 | GET | `/v1/categories/slug/:slug` | Detail kategori untuk halaman `/categories/[slug]` |
 | GET | `/v1/products` | Filter `category`, `q`, `sort` (terbaru, termurah, termahal), pagination |
 | GET | `/v1/products/slug/:slug` | Detail produk + varian + gambar |
+| GET | `/v1/products/:id/related` | Produk terkait, maksimal 10 |
 | POST | `/v1/carts` | Buat keranjang, mengembalikan token |
 | GET | `/v1/carts/current` | Header `X-Cart-Token` |
 | PUT | `/v1/carts/current/items/:variant_id` | Set jumlah (0 berarti hapus) |

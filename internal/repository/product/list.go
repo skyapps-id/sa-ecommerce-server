@@ -60,6 +60,9 @@ LEFT JOIN LATERAL (
 ) img ON true
 LEFT JOIN product_rating_totals rt ON rt.product_id = p.id`
 
+// publicOnly keeps what the storefront may show.
+const publicOnly = "p.status = 'active' AND c.is_active AND agg.price_min IS NOT NULL"
+
 // categoryTree selects a category and every category below it.
 const categoryTree = `p.category_id IN (
     WITH RECURSIVE tree AS (
@@ -73,7 +76,7 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 	var where []string
 	var args []any
 	if f.PublicOnly {
-		where = append(where, "p.status = 'active'", "c.is_active", "agg.price_min IS NOT NULL")
+		where = append(where, publicOnly)
 	}
 	if len(f.Statuses) > 0 {
 		where = append(where, "p.status IN ?")

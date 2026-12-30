@@ -109,6 +109,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
+	v1.GET("/products/:id/related", productH.PublicRelated)
 	v1.GET("/products/:id/reviews", reviewH.PublicList)
 	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/flash-sales/current", flashH.Current)

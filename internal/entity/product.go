@@ -171,6 +171,17 @@ type ProductSummary struct {
 	UpdatedAt time.Time
 }
 
+// RelatedElsewhere is the distance of a product from an unrelated category.
+const RelatedElsewhere = 2
+
+// RelatedProduct is a candidate to show beside another product.
+type RelatedProduct struct {
+	ProductSummary
+	// Distance is 0 in the same category, 1 in another one under the same top
+	// category, RelatedElsewhere otherwise.
+	Distance int
+}
+
 type ProductListResult struct {
 	Items   []ProductSummary
 	HasMore bool

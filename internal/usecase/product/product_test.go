@@ -44,6 +44,10 @@ func (f *fakeStore) FindAll(_ context.Context, filter entity.ProductFilter) (*en
 	return &entity.ProductListResult{}, nil
 }
 
+func (f *fakeStore) FindRelated(context.Context, string) ([]entity.RelatedProduct, error) {
+	return nil, nil
+}
+
 func (f *fakeStore) FindByID(_ context.Context, id string, _ ...*gorm.DB) (*entity.Product, error) {
 	p, ok := f.products[id]
 	if !ok {

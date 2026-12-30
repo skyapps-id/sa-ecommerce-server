@@ -23,6 +23,8 @@ type ProductUsecase interface {
 	// PublicList resolves categorySlug (active categories only) and lists
 	// products the storefront may show.
 	PublicList(ctx context.Context, categorySlug string, filter entity.ProductFilter) (*entity.ProductListResult, error)
+	// PublicRelated lists products like this one, the closest first.
+	PublicRelated(ctx context.Context, id string) ([]entity.ProductSummary, error)
 	// GetPublicBySlug keeps active variants only; hidden products are not found.
 	GetPublicBySlug(ctx context.Context, slug string) (*entity.Product, error)
 	// GetPublic is GetPublicBySlug by id.

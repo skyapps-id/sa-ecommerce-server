@@ -228,6 +228,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: detail pesanan dengan tampilan sendiri: kartu status, progres berikon, riwayat, ringkasan di kolom samping
 - [x] Front: no. resi di detail pesanan + tombol "Sudah saya terima"
 - [x] Ulasan produk (RFC 0016): bintang & komentar dari pesanan selesai, balas & sembunyikan di admin, saklar tampil di Pengaturan
+- [x] Produk terkait di halaman produk (kategori, lalu harga terdekat)
 - [ ] Pelacakan kurir otomatis (webhook Biteship, menunggu key)
 - [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
 

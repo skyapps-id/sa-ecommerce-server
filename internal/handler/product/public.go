@@ -1,6 +1,8 @@
 package product
 
 import (
+	"context"
+
 	"github.com/labstack/echo/v4"
 
 	"sa-ecommerce/server/internal/entity"
@@ -36,16 +38,43 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	s, err := h.reviews.Settings(c.Request().Context())
+	if err := h.hideRatings(c.Request().Context(), out.Items); err != nil {
+		return err
+	}
+	return response.OK(c, model.ToPublicProductListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
+}
+
+// hideRatings drops the stars while the store shows no reviews.
+func (h *ProductHandler) hideRatings(ctx context.Context, items []entity.ProductSummary) error {
+	s, err := h.reviews.Settings(ctx)
+	if err != nil || s.Enabled {
+		return err
+	}
+	for i := range items {
+		items[i].Rating = nil
+	}
+	return nil
+}
+
+// @Summary List related products
+// @Description Up to ten products like this one: same category, then sibling categories, nearest price first. Fewer than five are filled up with others.
+// @Tags Products
+// @Produce json
+// @Param id path string true "Product ID"
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Success 200 {object} response.SuccessResponse{data=model.PublicProductListResponse}
+// @Failure 404 {object} response.ErrorResponse
+// @Router /v1/products/{id}/related [get]
+func (h *ProductHandler) PublicRelated(c echo.Context) error {
+	items, err := h.uc.PublicRelated(c.Request().Context(), c.Param("id"))
 	if err != nil {
 		return err
 	}
-	if !s.Enabled {
-		for i := range out.Items {
-			out.Items[i].Rating = nil
-		}
+	if err := h.hideRatings(c.Request().Context(), items); err != nil {
+		return err
 	}
-	return response.OK(c, model.ToPublicProductListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
+	out := &entity.ProductListResult{Items: items}
+	return response.OK(c, model.ToPublicProductListResponse(out, 1, max(len(items), 1), locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Get product by slug

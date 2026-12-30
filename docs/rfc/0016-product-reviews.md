@@ -16,7 +16,7 @@ Pembeli memberi bintang (1–5) dan komentar untuk barang yang dibelinya. Rata-r
 | U2 | Tamu juga bisa, lewat token pesanannya. | Aksesnya sama dengan membuka pesanan. |
 | U3 | Ulasan langsung tampil dan boleh diubah pembeli. Admin menyembunyikan yang tidak pantas. | Tidak ada antrean persetujuan. |
 | U4 | Ulasan yang disembunyikan tidak ikut dihitung di rata-rata. Pembelinya tetap melihatnya di pesanan, dengan keterangan. Mengubahnya tidak memunculkannya lagi. | Rata-rata selalu sama dengan ulasan yang terlihat. |
-| U5 | Saklar toko di `store_settings` key `reviews` (`enabled`, awalnya aktif). Saat mati, API publik tidak mengirim bintang maupun ulasan dan menolak ulasan baru (`REVIEW_NOT_ALLOWED`). Data tidak dihapus. | Server yang menyembunyikan, jadi tidak bocor lewat API atau data terstruktur. |
+| U5 | Saklar toko di `store_settings` key `reviews` (`enabled`, awalnya aktif), diatur di Pengaturan → Umum. Saat mati, API publik tidak mengirim bintang maupun ulasan dan menolak ulasan baru (`REVIEW_NOT_ALLOWED`). Data tidak dihapus. | Server yang menyembunyikan, jadi tidak bocor lewat API atau data terstruktur. |
 | U6 | Jumlah per bintang disimpan di `product_rating_totals`, dijaga trigger. | Tidak ada `count(*)` saat halaman dibuka. |
 | U7 | Nama yang tampil hanya nama depan dan inisial nama belakang. | Privasi pembeli. |
 
