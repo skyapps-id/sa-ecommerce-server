@@ -322,6 +322,7 @@ Status sampai datang dari kurir, bukan hanya dari tombol admin (2026-12-29):
 - `delivered` memindahkan pesanan SHIPPED ke DELIVERED sebagai `system` dengan catatan `delivered by courier`. Paket dicari dari kode kurir + no. resi. Callback berulang, atau yang datang setelah pembeli/admin lebih dulu, tidak mengubah apa pun.
 - **Perjalanan paket (2026-12-30):** datanya dari kurir, disimpan di `shipment_events` supaya halaman pesanan tidak memanggil API kurir dan riwayatnya tidak hilang.
   - Langkahnya sama untuk semua provider: `picked_up`, `in_transit`, `out_for_delivery`, `delivery_failed`, dengan lokasi, keterangan, dan waktu dari kurir. Adapter menerjemahkan status providernya. Status di luar itu diabaikan. "Sampai" tetap status pesanan (DELIVERED), jadi tidak dicatat dua kali.
+  - Di halaman pesanan hanya langkah terbaru yang tampil. Seluruh perjalanan ada di modal "Lacak paket", yang juga jadi tempat peta kalau nanti provider mengirim posisi kurir (belum dikerjakan: `shipping.Event` belum membawa koordinat).
   - Laporan yang sama (pesanan, resi, langkah, lokasi, waktu) hanya disimpan sekali. Laporan boleh terlambat atau tidak berurutan, karena diurutkan menurut waktu kejadian.
   - Laporan melekat ke nomor resi. Kalau resi dikoreksi, langkah milik resi lama tidak ditampilkan lagi.
   - **Kurir toko** tidak punya pelapor, jadi admin yang mencatat: `POST /v1/admin/orders/:order_no/shipment/events` (`{status, location, note}`, aksi `track`). Untuk kurir provider ditolak (409), supaya sumbernya tetap satu.
