@@ -27,11 +27,12 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
 
 | Key | Isi |
 |---|---|
-| `store` | `name` (wajib, maks. 60), `logo_url`, `show_name`, `icon_url`, `theme_color`, `tagline`, `description`, `email`, `phone`, `whatsapp`, `address`, `hours`, `instagram`, `facebook`, `tiktok`, `youtube`, `translations.en` (`tagline`, `description`, `hours`) |
+| `store` | `name` (wajib, maks. 60), `logo_url`, `show_name`, `icon_url`, `theme_color`, `header_color`, `footer_color`, `tagline`, `description`, `email`, `phone`, `whatsapp`, `address`, `hours`, `instagram`, `facebook`, `tiktok`, `youtube`, `translations.en` (`tagline`, `description`, `hours`) |
 | `seo` | `title`, `description`, `image_url`, `google_verification`, `hidden`, `translations.en` (`title`, `description`) |
 
 - Selama `store` belum disimpan, API mengembalikan identitas bawaan (`DefaultStoreProfile`).
 - `theme_color` berformat `#rrggbb`. Kosong berarti warna bawaan (indigo).
+- `header_color` dan `footer_color`: kosong (terang), `brand` (warna toko), `deep` (versi gelapnya), atau `#rrggbb`. `brand` dan `deep` ikut berubah saat warna toko diganti.
 - Media sosial menerima nama pengguna atau link, disimpan sebagai link `https`. Host harus milik jaringan tersebut.
 - `google_verification` menerima kode atau seluruh tag meta; yang disimpan hanya kodenya.
 - Terjemahan yang kosong memakai teks Indonesia (RFC 0005).
@@ -51,6 +52,7 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
   - Teks di atas tombol putih selama kontrasnya bisa mencapai 4,5:1 dengan sedikit menggelapkan warna; kalau warnanya terlalu terang (kuning, oranye muda), teksnya gelap.
   - Tautan, garis pilihan, dan cincin fokus memakai versi lebih gelap (`primary-strong`), minimal 4,5:1 di atas putih dan latar mudanya.
   - Warna yang hampir putih digelapkan supaya tombol tetap terlihat.
+  - Header dan footer berwarna menimpa variabel CSS di elemennya sendiri (`deriveSurface`), jadi teks, ikon, dan garis di dalamnya ikut. Kolom cari tetap putih.
   - Warna promo (oranye) dan error (merah) tidak ikut berubah karena punya arti sendiri.
 - Tanpa ikon sendiri, tab browser memakai huruf pertama nama toko di atas warna toko.
 - Judul beranda: `seo.title`, lalu `nama — tagline`. Halaman lain: `judul | nama`.

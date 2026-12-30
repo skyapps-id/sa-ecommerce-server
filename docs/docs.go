@@ -15890,6 +15890,13 @@ const docTemplate = `{
                 "facebook": {
                     "type": "string"
                 },
+                "footer_color": {
+                    "type": "string"
+                },
+                "header_color": {
+                    "description": "HeaderColor and FooterColor are empty (light), \"brand\", \"deep\" or #rrggbb.",
+                    "type": "string"
+                },
                 "hours": {
                     "type": "string"
                 },
@@ -17767,6 +17774,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "facebook": {
+                    "type": "string"
+                },
+                "footer_color": {
+                    "type": "string"
+                },
+                "header_color": {
+                    "description": "HeaderColor and FooterColor are empty (light), \"brand\", \"deep\" or #rrggbb.",
                     "type": "string"
                 },
                 "hours": {

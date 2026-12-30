@@ -123,6 +123,20 @@ func cleanProfile(p *entity.StoreProfile) error {
 		return invalid("theme_color", "must be a colour such as #4338ca")
 	}
 	p.ThemeColor = color
+	for _, f := range []struct {
+		key string
+		v   *string
+	}{{"header_color", &p.HeaderColor}, {"footer_color", &p.FooterColor}} {
+		// "brand" and "deep" follow the main colour when it changes.
+		if *f.v == "brand" || *f.v == "deep" {
+			continue
+		}
+		c, ok := hexColor(*f.v)
+		if !ok {
+			return invalid(f.key, "must be brand, deep or a colour such as #4338ca")
+		}
+		*f.v = c
+	}
 
 	if p.Email = strings.TrimSpace(p.Email); p.Email != "" {
 		e, ok := contact.NormalizeEmail(p.Email)

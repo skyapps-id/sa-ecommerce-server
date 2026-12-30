@@ -11,7 +11,11 @@ type StoreProfile struct {
 	IconURL string `json:"icon_url"`
 	// ThemeColor is the shop's main colour as #rrggbb; empty uses the built-in
 	// one. The front derives every other shade from it.
-	ThemeColor  string `json:"theme_color"`
+	ThemeColor string `json:"theme_color"`
+	// HeaderColor and FooterColor are empty (light), "brand" (the main colour),
+	// "deep" (its dark shade) or #rrggbb.
+	HeaderColor string `json:"header_color"`
+	FooterColor string `json:"footer_color"`
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
 	Email       string `json:"email"`

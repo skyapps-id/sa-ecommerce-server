@@ -3421,6 +3421,12 @@ definitions:
         type: string
       facebook:
         type: string
+      footer_color:
+        type: string
+      header_color:
+        description: 'HeaderColor and FooterColor are empty (light), "brand", "deep"
+          or #rrggbb.'
+        type: string
       hours:
         type: string
       icon_url:
@@ -4763,6 +4769,12 @@ definitions:
       email:
         type: string
       facebook:
+        type: string
+      footer_color:
+        type: string
+      header_color:
+        description: 'HeaderColor and FooterColor are empty (light), "brand", "deep"
+          or #rrggbb.'
         type: string
       hours:
         type: string
