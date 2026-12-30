@@ -6265,6 +6265,7 @@ definitions:
         - warehouse
         - finance
         - marketing
+        - courier
         type: string
       id:
         type: string
@@ -7769,6 +7770,7 @@ definitions:
         - warehouse
         - finance
         - marketing
+        - courier
         type: string
       id:
         type: string

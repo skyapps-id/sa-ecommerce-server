@@ -25657,7 +25657,8 @@ const docTemplate = `{
                         "orders",
                         "warehouse",
                         "finance",
-                        "marketing"
+                        "marketing",
+                        "courier"
                     ]
                 },
                 "id": {
@@ -27785,7 +27786,8 @@ const docTemplate = `{
                         "orders",
                         "warehouse",
                         "finance",
-                        "marketing"
+                        "marketing",
+                        "courier"
                     ]
                 },
                 "id": {

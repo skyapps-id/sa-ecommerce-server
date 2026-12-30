@@ -15,7 +15,7 @@ type AdminPasswordRequest struct {
 type UserRoleResponse struct {
 	ID string `json:"id"`
 	// Code is set for the built-in roles only; translate their name by it.
-	Code string `json:"code" enums:",owner,manager,orders,warehouse,finance,marketing"`
+	Code string `json:"code" enums:",owner,manager,orders,warehouse,finance,marketing,courier"`
 	Name string `json:"name"`
 }
 
@@ -80,7 +80,7 @@ type RoleRequest struct {
 type RoleResponse struct {
 	ID string `json:"id"`
 	// Code is set for the built-in roles only; translate their name by it.
-	Code        string    `json:"code" enums:",owner,manager,orders,warehouse,finance,marketing"`
+	Code        string    `json:"code" enums:",owner,manager,orders,warehouse,finance,marketing,courier"`
 	Name        string    `json:"name"`
 	Permissions []string  `json:"permissions"`
 	Users       int       `json:"users"`

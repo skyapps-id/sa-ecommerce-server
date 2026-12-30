@@ -25650,7 +25650,8 @@
                         "orders",
                         "warehouse",
                         "finance",
-                        "marketing"
+                        "marketing",
+                        "courier"
                     ]
                 },
                 "id": {
@@ -27778,7 +27779,8 @@
                         "orders",
                         "warehouse",
                         "finance",
-                        "marketing"
+                        "marketing",
+                        "courier"
                     ]
                 },
                 "id": {

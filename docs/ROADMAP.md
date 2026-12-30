@@ -267,6 +267,11 @@ Terakhir diperbarui: 2026-12-30
 - [x] Produk terkait di halaman produk (kategori, lalu harga terdekat)
 - [x] Perjalanan paket (pickup, dalam perjalanan, diantar, gagal) dari webhook kurir, atau dari admin untuk kurir toko (RFC 0004 §6)
 - [x] Panggil kurir, batalkan & pelacakan otomatis lewat Biteship / KiriminAja (RFC 0022 §4)
+- [x] Pengantaran toko (RFC 0023): kurir (akun, HP, kendaraan), perjalanan berisi beberapa pesanan berurutan, serah terima, gagal antar & antar lagi
+- [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
+- [x] COD: tunai atau QRIS di tempat, batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
+- [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
+- [ ] Aplikasi kurir (Tauri): lokasi tetap terkirim saat layar mati, login token (menyusul)
 - [ ] Uji Biteship & KiriminAja dengan akun asli
 - [ ] Ukuran paket (panjang, lebar, tinggi) per produk untuk ongkir
 - [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
