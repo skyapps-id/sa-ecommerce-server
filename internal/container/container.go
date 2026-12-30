@@ -13,9 +13,11 @@ import (
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	"sa-ecommerce/server/internal/gateway/mail/smtp"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	"sa-ecommerce/server/internal/gateway/routing/osrm"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/mail"
+	"sa-ecommerce/server/internal/ports/routing"
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
@@ -234,7 +236,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		StoreUsecase:      storeUC,
 		OrderUsecase:      orderUC,
 		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
-			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm}),
+			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,
+			Shipping: shippingUC, Router: router(cfg)}),
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
 		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:     loyaltyUC,
@@ -291,4 +294,12 @@ func orderTokenSecret(cfg *config.Config) ([]byte, error) {
 	b := make([]byte, 32)
 	_, err := rand.Read(b)
 	return b, err
+}
+
+// router is nil without a routing server: maps then show no way.
+func router(cfg *config.Config) routing.Router {
+	if cfg.RoutingURL == "" {
+		return nil
+	}
+	return osrm.New(cfg.RoutingURL)
 }

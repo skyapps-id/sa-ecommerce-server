@@ -3,7 +3,7 @@ BUILD_DIR := bin
 MAIN := ./cmd/rest/
 MIGRATE_MAIN := ./cmd/migrate/
 
-.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed disposable-domains
+.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed disposable-domains routing-data
 
 build:
 	go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
@@ -60,3 +60,14 @@ seed:
 disposable-domains:
 	go run ./internal/pkg/disposable/gen
 	go test ./internal/pkg/disposable
+
+# Roads for the routing server (RFC 0023 §8), from OpenStreetMap. BBOX is south,west,north,east.
+# For a whole province, put a Geofabrik extract at data/osrm/area.osm.pbf and run the same three osrm steps on it.
+BBOX ?= -7.02,107.50,-6.80,107.76
+OSRM = docker run --rm -v "$(CURDIR)/data/osrm:/data" ghcr.io/project-osrm/osrm-backend:latest
+routing-data:
+	mkdir -p data/osrm
+	curl -fsS --compressed -m 900 -A routing-setup/1.0 -o data/osrm/area.osm --data-urlencode 'data=[out:xml][timeout:180];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|.*_link)$$"]($(BBOX));rel["type"="restriction"]($(BBOX)););(._;>;);out;' https://overpass-api.de/api/interpreter
+	$(OSRM) osrm-extract -p /opt/car.lua /data/area.osm
+	$(OSRM) osrm-partition /data/area.osrm
+	$(OSRM) osrm-customize /data/area.osrm

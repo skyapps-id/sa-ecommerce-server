@@ -202,6 +202,35 @@ func (r *Repository) ListTrips(ctx context.Context, f entity.TripFilter) ([]enti
 	return out, more, nil
 }
 
+func (r *Repository) DriverSummary(ctx context.Context, driverID string, from time.Time) (*entity.DriverSummary, error) {
+	db := r.db.WithContext(ctx)
+	var now struct {
+		Remaining           int
+		ToCollect, CashHeld decimal.Decimal
+	}
+	err := db.Raw(`
+SELECT w.remaining, w.to_collect, c.cash_held
+FROM (SELECT count(*) AS remaining, COALESCE(sum(o.total) FILTER (WHERE o.paid_at IS NULL AND k.order_id IS NOT NULL), 0) AS to_collect
+      FROM delivery_trips t JOIN delivery_stops s ON s.trip_id = t.id JOIN orders o ON o.id = s.order_id
+      LEFT JOIN order_cods k ON k.order_id = o.id
+      WHERE t.driver_id = ? AND t.status IN ('assigned', 'on_road') AND s.status IN ('pending', 'heading')) w
+CROSS JOIN (SELECT COALESCE(sum(p.amount), 0) AS cash_held
+      FROM payments p JOIN delivery_stops s ON s.order_id = p.order_id AND s.status = 'delivered' JOIN delivery_trips t ON t.id = s.trip_id
+      WHERE t.driver_id = ? AND p.provider = '`+entity.PaymentCOD+`' AND p.status = 'paid'`+held+`) c`, driverID, driverID).Scan(&now).Error
+	if err != nil {
+		return nil, err
+	}
+	out := &entity.DriverSummary{Remaining: now.Remaining, ToCollect: now.ToCollect, CashHeld: now.CashHeld}
+	// A trip ends after its last stop, so older trips have nothing to add.
+	err = db.Raw(`
+SELECT (s.finished_at AT TIME ZONE 'Asia/Jakarta')::date AS date, count(*) FILTER (WHERE s.status = 'delivered') AS delivered,
+       count(*) FILTER (WHERE s.status = 'failed') AS failed
+FROM delivery_trips t JOIN delivery_stops s ON s.trip_id = t.id
+WHERE t.driver_id = ? AND (t.status = 'on_road' OR t.finished_at >= ?) AND s.finished_at >= ?
+GROUP BY 1 ORDER BY 1`, driverID, from, from).Scan(&out.Days).Error
+	return out, err
+}
+
 func (r *Repository) Trip(ctx context.Context, id string) (*entity.DeliveryTrip, error) {
 	row, err := one[tripRow](r.db.WithContext(ctx).Raw(trips+" WHERE t.id = ?", id))
 	if err != nil {

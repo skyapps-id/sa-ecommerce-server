@@ -3954,6 +3954,53 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/delivery-trips/{id}/route": {
+            "get": {
+                "description": "Along the roads, from the driver (the store before they start) past the stops still to visit. Empty without a routing server, map pins or stops left.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "The way of a trip",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/RouteResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/delivery-trips/{id}/start": {
             "post": {
                 "description": "Its orders become SHIPPED and their shoppers are told.",
@@ -6327,6 +6374,38 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/TripListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/my-trips/summary": {
+            "get": {
+                "description": "What is left to deliver, the cash to collect and to hand over, and the last seven days.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "My work as a driver",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/DriverSummaryResponse"
                                         }
                                     }
                                 }
@@ -19776,6 +19855,21 @@ const docTemplate = `{
                 }
             }
         },
+        "DriverDayResponse": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-12-31"
+                },
+                "delivered": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                }
+            }
+        },
         "DriverPositionResponse": {
             "type": "object",
             "properties": {
@@ -19828,6 +19922,31 @@ const docTemplate = `{
                         "car",
                         "van"
                     ]
+                }
+            }
+        },
+        "DriverSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "cash_held": {
+                    "description": "CashHeld is not handed over to the store yet.",
+                    "type": "string",
+                    "example": "161000"
+                },
+                "days": {
+                    "description": "Days are the last seven, oldest first; the last is today.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DriverDayResponse"
+                    }
+                },
+                "remaining": {
+                    "description": "Remaining stops of open trips; ToCollect is the cash on delivery there.",
+                    "type": "integer"
+                },
+                "to_collect": {
+                    "type": "string",
+                    "example": "295000"
                 }
             }
         },
@@ -25678,6 +25797,50 @@ const docTemplate = `{
                 },
                 "users": {
                     "type": "integer"
+                }
+            }
+        },
+        "RouteLegResponse": {
+            "type": "object",
+            "properties": {
+                "distance": {
+                    "type": "number"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "stop_id": {
+                    "description": "StopID is where this leg ends.",
+                    "type": "string"
+                }
+            }
+        },
+        "RouteResponse": {
+            "type": "object",
+            "properties": {
+                "distance": {
+                    "description": "Metres and seconds.",
+                    "type": "number"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "legs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RouteLegResponse"
+                    }
+                },
+                "line": {
+                    "description": "Line is [longitude, latitude] of every bend, for GeoJSON; empty when there is no way to show.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "float64"
+                        }
+                    }
                 }
             }
         },

@@ -51,7 +51,12 @@ type DeliveryUsecase interface {
 	// ReadyOrders may be put on a trip, oldest first.
 	ReadyOrders(ctx context.Context, query string) (orders []entity.Order, hasMore bool, err error)
 	Trips(ctx context.Context, f entity.TripFilter) (trips []entity.DeliveryTrip, hasMore bool, err error)
+	// DriverSummary covers the last seven days.
+	DriverSummary(ctx context.Context, driverID string) (*entity.DriverSummary, error)
 	Trip(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)
+	// Route leads from the driver (the store before they start) past the stops
+	// still to visit. It is empty when there is no way to show.
+	Route(ctx context.Context, actor TripActor, id string) (*entity.Route, error)
 	// SaveTrip creates (id "") or changes a trip that has not started.
 	SaveTrip(ctx context.Context, actor, id string, in entity.TripInput) (*entity.DeliveryTrip, error)
 	CancelTrip(ctx context.Context, id string) (*entity.DeliveryTrip, error)

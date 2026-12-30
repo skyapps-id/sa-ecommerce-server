@@ -79,7 +79,10 @@ type Config struct {
 		// FromEmail must be a sender or domain validated at the provider.
 		FromEmail string
 	}
-	Order struct {
+	// RoutingURL is an OSRM server that draws the drivers' way along the roads
+	// (RFC 0023 §8); empty leaves the line out.
+	RoutingURL string
+	Order      struct {
 		PaymentTTL time.Duration
 		// TokenSecret derives guest order links; keep it stable, or old links stop working.
 		TokenSecret string
@@ -145,6 +148,7 @@ func Load() *Config {
 	cfg.Mail.MailjetAPIKeyPrivate = getEnv("MAILJET_API_KEY_PRIVATE", "")
 	cfg.Mail.SMTPDSN = getEnv("MAIL_DSN", "")
 	cfg.Mail.FromEmail = getEnv("MAIL_FROM_EMAIL", "")
+	cfg.RoutingURL = getEnv("ROUTING_URL", "")
 	cfg.Order.PaymentTTL = getEnvDuration("ORDER_PAYMENT_TTL", 24*time.Hour)
 	cfg.Order.TokenSecret = getEnv("ORDER_TOKEN_SECRET", "")
 

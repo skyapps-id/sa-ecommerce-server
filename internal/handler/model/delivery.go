@@ -186,6 +186,58 @@ func ToTripResponse(t *entity.DeliveryTrip) TripResponse {
 	return out
 }
 
+type RouteResponse struct {
+	// Line is [longitude, latitude] of every bend, for GeoJSON; empty when there is no way to show.
+	Line [][]float64 `json:"line"`
+	// Metres and seconds.
+	Distance float64            `json:"distance"`
+	Duration float64            `json:"duration"`
+	Legs     []RouteLegResponse `json:"legs"`
+}
+
+type RouteLegResponse struct {
+	// StopID is where this leg ends.
+	StopID   string  `json:"stop_id"`
+	Distance float64 `json:"distance"`
+	Duration float64 `json:"duration"`
+}
+
+func ToRoute(r *entity.Route) RouteResponse {
+	out := RouteResponse{Line: make([][]float64, len(r.Line)), Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
+	for i, p := range r.Line {
+		out.Line[i] = []float64{p.Longitude, p.Latitude}
+	}
+	for i, l := range r.Legs {
+		out.Legs[i] = RouteLegResponse(l)
+	}
+	return out
+}
+
+type DriverSummaryResponse struct {
+	// Remaining stops of open trips; ToCollect is the cash on delivery there.
+	Remaining int    `json:"remaining"`
+	ToCollect string `json:"to_collect" example:"295000"`
+	// CashHeld is not handed over to the store yet.
+	CashHeld string `json:"cash_held" example:"161000"`
+	// Days are the last seven, oldest first; the last is today.
+	Days []DriverDayResponse `json:"days"`
+}
+
+type DriverDayResponse struct {
+	Date      string `json:"date" example:"2026-12-31"`
+	Delivered int    `json:"delivered"`
+	Failed    int    `json:"failed"`
+}
+
+func ToDriverSummary(s *entity.DriverSummary) DriverSummaryResponse {
+	out := DriverSummaryResponse{Remaining: s.Remaining, ToCollect: money.String(s.ToCollect), CashHeld: money.String(s.CashHeld),
+		Days: make([]DriverDayResponse, len(s.Days))}
+	for i, d := range s.Days {
+		out.Days[i] = DriverDayResponse{Date: d.Date.Format(time.DateOnly), Delivered: d.Delivered, Failed: d.Failed}
+	}
+	return out
+}
+
 type TripListResponse struct {
 	List       []TripResponse                 `json:"list"`
 	Pagination response.HasMorePaginationMeta `json:"pagination"`

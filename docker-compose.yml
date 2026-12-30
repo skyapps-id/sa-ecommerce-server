@@ -67,6 +67,18 @@ services:
     networks:
       - ecommerce-net
 
+  # The way along OpenStreetMap roads: make routing-data first, then ROUTING_URL=http://localhost:5001
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    profiles: ["routing"]
+    command: ["osrm-routed", "--algorithm", "mld", "/data/area.osrm"]
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - ./data/osrm:/data
+    networks:
+      - ecommerce-net
+
 volumes:
   postgres_data:
 

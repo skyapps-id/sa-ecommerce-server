@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/contact"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/ports/routing"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
@@ -41,6 +43,12 @@ type Deps struct {
 	Cash    usecase.CashDeposits
 	Numbers usecase.DocNumbers
 	TM      usecase.TransactionManager
+	// Shipping knows where the store is.
+	Shipping interface {
+		Settings(ctx context.Context) (*entity.ShippingSettings, error)
+	}
+	// Router is nil when no routing server is configured.
+	Router routing.Router
 }
 
 type Usecase struct{ Deps }
@@ -228,6 +236,29 @@ func (u *Usecase) Trips(ctx context.Context, f entity.TripFilter) ([]entity.Deli
 		return nil, false, internal(ctx, "failed to list trips", err)
 	}
 	return out, more, nil
+}
+
+// summaryDays is how far back a driver sees their own work, today included.
+const summaryDays = 7
+
+func (u *Usecase) DriverSummary(ctx context.Context, driverID string) (*entity.DriverSummary, error) {
+	first := clock.Today().AddDate(0, 0, 1-summaryDays)
+	y, m, d := first.Date()
+	out, err := u.Repo.DriverSummary(ctx, driverID, time.Date(y, m, d, 0, 0, 0, 0, clock.Jakarta))
+	if err != nil {
+		return nil, internal(ctx, "failed to summarize a driver's work", err)
+	}
+	days := make([]entity.DriverDay, summaryDays)
+	for i := range days {
+		days[i].Date = first.AddDate(0, 0, i)
+		for _, x := range out.Days {
+			if x.Date.Format(time.DateOnly) == days[i].Date.Format(time.DateOnly) {
+				days[i].Delivered, days[i].Failed = x.Delivered, x.Failed
+			}
+		}
+	}
+	out.Days = days
+	return out, nil
 }
 
 func (u *Usecase) Trip(ctx context.Context, actor usecase.TripActor, id string) (*entity.DeliveryTrip, error) {

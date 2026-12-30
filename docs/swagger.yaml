@@ -2053,6 +2053,16 @@ definitions:
       name:
         type: string
     type: object
+  DriverDayResponse:
+    properties:
+      date:
+        example: "2026-12-31"
+        type: string
+      delivered:
+        type: integer
+      failed:
+        type: integer
+    type: object
   DriverPositionResponse:
     properties:
       accuracy:
@@ -2089,6 +2099,25 @@ definitions:
         - motorcycle
         - car
         - van
+        type: string
+    type: object
+  DriverSummaryResponse:
+    properties:
+      cash_held:
+        description: CashHeld is not handed over to the store yet.
+        example: "161000"
+        type: string
+      days:
+        description: Days are the last seven, oldest first; the last is today.
+        items:
+          $ref: '#/definitions/DriverDayResponse'
+        type: array
+      remaining:
+        description: Remaining stops of open trips; ToCollect is the cash on delivery
+          there.
+        type: integer
+      to_collect:
+        example: "295000"
         type: string
     type: object
   EmailListResponse:
@@ -6280,6 +6309,37 @@ definitions:
       users:
         type: integer
     type: object
+  RouteLegResponse:
+    properties:
+      distance:
+        type: number
+      duration:
+        type: number
+      stop_id:
+        description: StopID is where this leg ends.
+        type: string
+    type: object
+  RouteResponse:
+    properties:
+      distance:
+        description: Metres and seconds.
+        type: number
+      duration:
+        type: number
+      legs:
+        items:
+          $ref: '#/definitions/RouteLegResponse'
+        type: array
+      line:
+        description: Line is [longitude, latitude] of every bend, for GeoJSON; empty
+          when there is no way to show.
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+    type: object
   SalesDayResponse:
     properties:
       date:
@@ -10371,6 +10431,36 @@ paths:
       summary: Report where the driver is
       tags:
       - Driver
+  /v1/admin/delivery-trips/{id}/route:
+    get:
+      description: Along the roads, from the driver (the store before they start)
+        past the stops still to visit. Empty without a routing server, map pins or
+        stops left.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RouteResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: The way of a trip
+      tags:
+      - Admin Delivery
   /v1/admin/delivery-trips/{id}/start:
     post:
       description: Its orders become SHIPPED and their shoppers are told.
@@ -11834,6 +11924,25 @@ paths:
                   $ref: '#/definitions/TripListResponse'
               type: object
       summary: My delivery trips
+      tags:
+      - Driver
+  /v1/admin/my-trips/summary:
+    get:
+      description: What is left to deliver, the cash to collect and to hand over,
+        and the last seven days.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DriverSummaryResponse'
+              type: object
+      summary: My work as a driver
       tags:
       - Driver
   /v1/admin/orders:

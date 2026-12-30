@@ -143,6 +143,43 @@ func (t *DeliveryTrip) Stop(id string) *DeliveryStop {
 	return nil
 }
 
+type Point struct {
+	Latitude  float64
+	Longitude float64
+}
+
+// Route is the way along the roads: metres and seconds.
+type Route struct {
+	Line     []Point
+	Distance float64
+	Duration float64
+	Legs     []RouteLeg
+}
+
+// RouteLeg ends at a stop; StopID is set for a trip's route.
+type RouteLeg struct {
+	StopID   string
+	Distance float64
+	Duration float64
+}
+
+// DriverSummary is what a driver sees of their own work.
+type DriverSummary struct {
+	// Remaining stops of open trips, and the cash to collect there.
+	Remaining int
+	ToCollect decimal.Decimal
+	// CashHeld was collected on any trip and not handed over yet.
+	CashHeld decimal.Decimal
+	// Days end with today; none is missing.
+	Days []DriverDay
+}
+
+type DriverDay struct {
+	Date      time.Time
+	Delivered int
+	Failed    int
+}
+
 // TripCash is the cash collected at the doors of a trip.
 type TripCash struct {
 	Collected decimal.Decimal

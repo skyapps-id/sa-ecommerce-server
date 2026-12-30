@@ -271,6 +271,9 @@ Terakhir diperbarui: 2026-12-30
 - [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
 - [x] COD: tunai atau QRIS di tempat, batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
+- [x] Tampilan kurir: kartu tujuan berikutnya, angka hari ini (sampai, sisa, akan ditagih, uang di tangan), grafik 7 hari, ringkasan perjalanan
+- [x] Rute di peta mengikuti jalan OpenStreetMap lewat OSRM sendiri, dengan jarak dan perkiraan waktu (RFC 0023 §8)
+- [ ] Data jalan OSRM untuk seluruh area kurir di server produksi
 - [ ] Aplikasi kurir (Tauri): lokasi tetap terkirim saat layar mati, login token (menyusul)
 - [ ] Uji Biteship & KiriminAja dengan akun asli
 - [ ] Ukuran paket (panjang, lebar, tinggi) per produk untuk ongkir

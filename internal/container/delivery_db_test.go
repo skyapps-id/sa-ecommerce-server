@@ -141,6 +141,20 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	refused("another's trip", err, apperror.TripNotFound)
 
 	pos := entity.DriverPosition{Latitude: -6.9, Longitude: 107.6, Accuracy: 8}
+	work := func(driver string, remaining, collect, held, delivered, failed int64) {
+		t.Helper()
+		s, err := uc.DriverSummary(ctx, driver)
+		if err != nil || len(s.Days) != 7 {
+			t.Fatalf("summary = %+v, %v", s, err)
+		}
+		today := s.Days[6]
+		if !today.Date.Equal(clock.Today()) || int64(s.Remaining) != remaining || !s.ToCollect.Equal(decimal.NewFromInt(collect)) ||
+			!s.CashHeld.Equal(decimal.NewFromInt(held)) || int64(today.Delivered) != delivered || int64(today.Failed) != failed {
+			t.Fatalf("summary = %+v", s)
+		}
+	}
+	work(r.budi, 3, 45000, 0, 0, 0)
+	work(r.amrul, 0, 0, 0, 0, 0)
 	refused("position before start", uc.SetPosition(ctx, r.budi, trip.ID, pos), apperror.TripInvalidState)
 	must(uc.Start(ctx, budi, trip.ID))
 	if o := r.state(a.Order.OrderNo); o.Status != entity.OrderShipped {
@@ -215,6 +229,7 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	if trip.Status != entity.TripDone || !trip.Cash.Held.Equal(decimal.NewFromInt(15000)) || trip.DeliveredCount != 2 || trip.FailedCount != 1 {
 		t.Fatalf("done = %+v", trip)
 	}
+	work(r.budi, 0, 0, 15000, 2, 1)
 	second := r.trip(r.amrul, c)
 	must(uc.Start(ctx, amrul, second.ID))
 	must(uc.Fail(ctx, amrul, second.ID, second.Stops[0].ID, "refused", "Salah pesan"))
@@ -238,6 +253,8 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 			t.Fatalf("deposited = %+v", trip.Cash)
 		}
 	}
+	work(r.budi, 0, 0, 0, 2, 1)
+	work(r.amrul, 0, 0, 0, 0, 1)
 	in.ClientID = utils.NewID()
 	_, err = uc.Deposit(ctx, r.admin, trip.ID, in)
 	refused("nothing left", err, apperror.TripInvalidState)

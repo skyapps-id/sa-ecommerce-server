@@ -148,6 +148,20 @@ func (h *DeliveryHandler) Trips(c echo.Context) error {
 // @Router /v1/admin/my-trips [get]
 func (h *DeliveryHandler) MyTrips(c echo.Context) error { return h.list(c, adminID(c)) }
 
+// @Summary My work as a driver
+// @Description What is left to deliver, the cash to collect and to hand over, and the last seven days.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=model.DriverSummaryResponse}
+// @Router /v1/admin/my-trips/summary [get]
+func (h *DeliveryHandler) MySummary(c echo.Context) error {
+	s, err := h.uc.DriverSummary(c.Request().Context(), adminID(c))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToDriverSummary(s))
+}
+
 func (h *DeliveryHandler) list(c echo.Context, driver string) error {
 	page, limit := response.ParsePagination(c)
 	rows, more, err := h.uc.Trips(c.Request().Context(), entity.TripFilter{Statuses: request.CSV[entity.TripStatus](c, "status"),
@@ -169,6 +183,22 @@ func (h *DeliveryHandler) list(c echo.Context, driver string) error {
 func (h *DeliveryHandler) Trip(c echo.Context) error {
 	t, err := h.uc.Trip(c.Request().Context(), actor(c, entity.PermDeliveryDeposit), c.Param("id"))
 	return trip(c, t, err)
+}
+
+// @Summary The way of a trip
+// @Description Along the roads, from the driver (the store before they start) past the stops still to visit. Empty without a routing server, map pins or stops left.
+// @Tags Admin Delivery
+// @Produce json
+// @Param id path string true "Trip id"
+// @Success 200 {object} response.SuccessResponse{data=model.RouteResponse}
+// @Failure 404 {object} response.ErrorResponse "TRIP_NOT_FOUND"
+// @Router /v1/admin/delivery-trips/{id}/route [get]
+func (h *DeliveryHandler) Route(c echo.Context) error {
+	r, err := h.uc.Route(c.Request().Context(), actor(c, entity.PermDeliveryDeposit), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToRoute(r))
 }
 
 // @Summary Plan a delivery trip

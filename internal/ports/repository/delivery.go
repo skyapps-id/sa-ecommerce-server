@@ -25,6 +25,8 @@ type DeliveryRepository interface {
 	OrderIDs(ctx context.Context, tx *gorm.DB, orderNos []string) (map[string]string, error)
 
 	ListTrips(ctx context.Context, f entity.TripFilter) (trips []entity.DeliveryTrip, hasMore bool, err error)
+	// DriverSummary has only the days since from on which a stop was finished.
+	DriverSummary(ctx context.Context, driverID string, from time.Time) (*entity.DriverSummary, error)
 	// Trip loads the stops without their orders, the cash and the position.
 	Trip(ctx context.Context, id string) (*entity.DeliveryTrip, error)
 	// LockTrip locks the trip's row until tx ends. Its stops may still change

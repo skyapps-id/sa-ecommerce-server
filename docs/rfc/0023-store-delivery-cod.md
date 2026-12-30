@@ -105,11 +105,13 @@ Admin dan kurir, di bawah `/v1/admin`:
 | `GET`, `POST /delivery-trips`, `PUT /delivery-trips/:id`, `POST …/:id/cancel` | manage |
 | `GET /delivery-trips/ready-orders` | manage |
 | `GET /delivery-trips/:id` | manage, deposit, drive |
+| `GET /delivery-trips/:id/route` | manage, deposit, drive |
 | `POST …/:id/start`, `…/:id/finish` | manage, drive |
 | `POST …/:id/stops/:stop_id/heading`, `…/arrive`, `…/fail`, `…/qris` | manage, drive |
 | `PUT …/:id/position` | drive |
 | `POST …/:id/deposit` | deposit |
 | `GET /my-trips` | drive |
+| `GET /my-trips/summary`: sisa antaran, COD yang akan ditagih, uang yang belum disetor, hasil 7 hari terakhir | drive |
 
 Pembeli: `GET /v1/orders/:order_no/driver`, dengan akses yang sama seperti halaman pesanannya.
 
@@ -119,7 +121,17 @@ Kode error: `COD_UNAVAILABLE`, `COD_UNPAID`, `COD_PAID`, `ORDER_IN_TRIP`, `ORDER
 
 perjalanan → pesanan (urut id) → tujuan → stok → pembayaran → kas → nomor invoice. Gateway QRIS dipanggil di luar transaksi. Posisi kurir punya tabel sendiri, jadi tidak pernah menunggu perjalanannya.
 
-## 8. Belum termasuk
+## 8. Rute di peta
+
+Garis rute mengikuti jalan OpenStreetMap, dari posisi kurir (atau alamat toko sebelum berangkat) melewati tujuan yang belum dikunjungi sesuai urutannya, dengan jarak dan perkiraan waktu.
+
+- Rute dihitung server lewat port `routing.Router`. Adapter yang ada: **OSRM**, dijalankan sendiri, supaya alamat pembeli tidak dikirim ke pihak luar.
+- `ROUTING_URL` kosong, OSRM mati, atau tidak ada jalan: peta tetap tampil tanpa garis. Pengantaran tidak pernah menunggu rute.
+- Tujuan tanpa titik peta dilewati, dan halaman menyebutkan jumlahnya.
+- Waktu dihitung untuk mobil tanpa macet dan tanpa serah terima.
+- Data jalan hanya untuk satu wilayah (`make routing-data BBOX=…`), bawaannya Kota Bandung. Perbarui bila area kurir toko meluas.
+
+## 9. Belum termasuk
 
 - Pengurutan rute otomatis.
 - COD lewat kurir provider.
