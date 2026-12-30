@@ -273,6 +273,21 @@ func TestManage(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Live: it must be paused before its rules change.
+	wantCode(t, second(f.uc.Update(ctx, v.ID, input("Hemat Lagi", voucher("")))), apperror.PromotionInvalidStatus)
+	if _, err := f.uc.SetStatus(ctx, v.ID, portsusecase.PromotionPause); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.uc.Update(ctx, v.ID, input("Hemat Lagi", voucher(""))); err != nil || got.Name != "Hemat Lagi" || got.Status != entity.PromotionPaused {
+		t.Fatalf("paused update = %+v, %v", got, err)
+	}
+	if _, err := f.uc.SetStatus(ctx, v.ID, portsusecase.PromotionActivate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.Update(ctx, later.ID, input("Nanti Saja", func(in *portsusecase.PromotionInput) { in.StartsAt = clock.Now().Add(time.Hour) })); err != nil {
+		t.Fatalf("scheduled update = %v", err)
+	}
+
 	// Used: it can end, not disappear.
 	lines := []entity.CartLine{f.line(f.snack, 1, 50000)}
 	pr := f.price("", lines, "hemat50")

@@ -130,6 +130,10 @@ func (u *Usecase) Update(ctx context.Context, id string, in usecase.PromotionInp
 		if cur.Status == entity.PromotionEnded {
 			return errStatus("an ended promotion cannot change")
 		}
+		// Shoppers are using it right now: its rules must not move under them.
+		if cur.State(clock.Now()) == entity.PromotionStateLive {
+			return errStatus("a live promotion cannot change; pause it first")
+		}
 		if p.Kind != cur.Kind {
 			used, err := u.repo.HasOrders(ctx, tx, id)
 			if err != nil {

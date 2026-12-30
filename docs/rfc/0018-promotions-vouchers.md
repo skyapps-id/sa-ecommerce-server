@@ -63,7 +63,7 @@ draft ──aktifkan──▶ active ◀──▶ paused
                        └────────────┴──akhiri──▶ ended
 ```
 
-Yang tampil di admin dihitung juga dari jadwal: Draf, Terjadwal, Berjalan, Dijeda, Berakhir. `ended` tidak bisa dibuka lagi. Promosi yang pernah dipakai tidak bisa dihapus, dan cara pakainya tidak bisa diganti. Bagian lain tetap bisa diubah dan berlaku untuk pesanan berikutnya.
+Yang tampil di admin dihitung juga dari jadwal: Draf, Terjadwal, Berjalan, Dijeda, Berakhir. `ended` tidak bisa dibuka lagi. Promosi yang pernah dipakai tidak bisa dihapus, dan cara pakainya tidak bisa diganti. Bagian lain bisa diubah dan berlaku untuk pesanan berikutnya, tetapi **tidak selama promosi berjalan**: jeda dulu, ubah, lalu lanjutkan. Kode voucher tetap bisa ditambah atau dinonaktifkan kapan saja.
 
 ## 2. Voucher
 

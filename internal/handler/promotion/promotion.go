@@ -164,7 +164,7 @@ func bind(c echo.Context) (usecase.PromotionInput, error) {
 }
 
 // @Summary Update promotion
-// @Description Changes count for orders placed from now on. The kind is fixed once orders used it; an ended promotion cannot change.
+// @Description A live promotion must be paused first (PROMOTION_INVALID_STATUS), and an ended one cannot change. Changes count for orders placed from now on. The kind is fixed once orders used it.
 // @Tags Admin Promotions
 // @Accept json
 // @Produce json
