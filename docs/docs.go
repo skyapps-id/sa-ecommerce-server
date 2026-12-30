@@ -15917,6 +15917,10 @@ const docTemplate = `{
                 "tagline": {
                     "type": "string"
                 },
+                "theme_color": {
+                    "description": "ThemeColor is #rrggbb; empty means the built-in colour.",
+                    "type": "string"
+                },
                 "tiktok": {
                     "type": "string"
                 },
@@ -17789,6 +17793,10 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "tagline": {
+                    "type": "string"
+                },
+                "theme_color": {
+                    "description": "ThemeColor is #rrggbb; empty uses the built-in colour.",
                     "type": "string"
                 },
                 "tiktok": {

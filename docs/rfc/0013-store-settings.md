@@ -7,7 +7,7 @@
 
 ## Ringkasan
 
-Admin bisa mengubah nama, logo, ikon, kontak, media sosial, dan SEO toko tanpa deploy. Semua pengaturan ada di satu menu dengan empat tab: Umum, SEO, Pengiriman, Pembayaran.
+Admin bisa mengubah nama, logo, ikon, warna, kontak, media sosial, dan SEO toko tanpa deploy. Semua pengaturan ada di satu menu dengan empat tab: Umum, SEO, Pengiriman, Pembayaran.
 
 ## Latar Belakang & Motivasi
 
@@ -15,7 +15,7 @@ Nama toko, tagline, dan deskripsi sebelumnya tertulis di kode front dan admin. S
 
 ## Bukan Tujuan
 
-- Warna tema atau tata letak toko.
+- Tata letak toko, dan warna dashboard admin.
 - Script analitik pihak ketiga (butuh persetujuan cookie).
 - SEO per produk; halaman produk tetap memakai nama, deskripsi, dan fotonya sendiri.
 
@@ -27,10 +27,11 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
 
 | Key | Isi |
 |---|---|
-| `store` | `name` (wajib, maks. 60), `logo_url`, `show_name`, `icon_url`, `tagline`, `description`, `email`, `phone`, `whatsapp`, `address`, `hours`, `instagram`, `facebook`, `tiktok`, `youtube`, `translations.en` (`tagline`, `description`, `hours`) |
+| `store` | `name` (wajib, maks. 60), `logo_url`, `show_name`, `icon_url`, `theme_color`, `tagline`, `description`, `email`, `phone`, `whatsapp`, `address`, `hours`, `instagram`, `facebook`, `tiktok`, `youtube`, `translations.en` (`tagline`, `description`, `hours`) |
 | `seo` | `title`, `description`, `image_url`, `google_verification`, `hidden`, `translations.en` (`title`, `description`) |
 
 - Selama `store` belum disimpan, API mengembalikan identitas bawaan (`DefaultStoreProfile`).
+- `theme_color` berformat `#rrggbb`. Kosong berarti warna bawaan (indigo).
 - Media sosial menerima nama pengguna atau link, disimpan sebagai link `https`. Host harus milik jaringan tersebut.
 - `google_verification` menerima kode atau seluruh tag meta; yang disimpan hanya kodenya.
 - Terjemahan yang kosong memakai teks Indonesia (RFC 0005).
@@ -46,6 +47,12 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
 ### Front
 
 - Layout utama memuat toko untuk setiap halaman, dengan cache memori 15 detik di server front. Kalau API mati, dipakai data terakhir, lalu identitas bawaan.
+- Warna: penjual memilih satu warna, turunannya dihitung `deriveTheme` di `packages/api/src/theme.ts` dan ditulis sebagai variabel CSS saat server merender, jadi halaman tidak berkedip dari warna lama. Aturannya:
+  - Teks di atas tombol putih selama kontrasnya bisa mencapai 4,5:1 dengan sedikit menggelapkan warna; kalau warnanya terlalu terang (kuning, oranye muda), teksnya gelap.
+  - Tautan, garis pilihan, dan cincin fokus memakai versi lebih gelap (`primary-strong`), minimal 4,5:1 di atas putih dan latar mudanya.
+  - Warna yang hampir putih digelapkan supaya tombol tetap terlihat.
+  - Warna promo (oranye) dan error (merah) tidak ikut berubah karena punya arti sendiri.
+- Tanpa ikon sendiri, tab browser memakai huruf pertama nama toko di atas warna toko.
 - Judul beranda: `seo.title`, lalu `nama — tagline`. Halaman lain: `judul | nama`.
 - Deskripsi: milik halaman, lalu `seo.description`, lalu deskripsi toko, lalu tagline.
 - Gambar saat dibagikan: milik halaman, lalu `seo.image_url`.

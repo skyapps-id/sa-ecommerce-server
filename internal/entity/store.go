@@ -8,7 +8,10 @@ type StoreProfile struct {
 	LogoURL  string `json:"logo_url"`
 	ShowName bool   `json:"show_name"`
 	// IconURL is the square browser tab icon.
-	IconURL     string `json:"icon_url"`
+	IconURL string `json:"icon_url"`
+	// ThemeColor is the shop's main colour as #rrggbb; empty uses the built-in
+	// one. The front derives every other shade from it.
+	ThemeColor  string `json:"theme_color"`
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
 	Email       string `json:"email"`

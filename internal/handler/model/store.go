@@ -14,8 +14,10 @@ type StoreProfileBody struct {
 	Name    string `json:"name"`
 	LogoURL string `json:"logo_url"`
 	// ShowName keeps the name beside the logo.
-	ShowName    bool   `json:"show_name"`
-	IconURL     string `json:"icon_url"`
+	ShowName bool   `json:"show_name"`
+	IconURL  string `json:"icon_url"`
+	// ThemeColor is #rrggbb; empty uses the built-in colour.
+	ThemeColor  string `json:"theme_color"`
 	Tagline     string `json:"tagline"`
 	Description string `json:"description"`
 	Email       string `json:"email"`
@@ -37,7 +39,7 @@ func (b StoreProfileBody) Entity() entity.StoreProfile {
 	for loc, t := range b.Translations {
 		tr[loc] = entity.StoreProfileTranslation(t)
 	}
-	return entity.StoreProfile{Name: b.Name, LogoURL: b.LogoURL, ShowName: b.ShowName, IconURL: b.IconURL,
+	return entity.StoreProfile{Name: b.Name, LogoURL: b.LogoURL, ShowName: b.ShowName, IconURL: b.IconURL, ThemeColor: b.ThemeColor,
 		Tagline: b.Tagline, Description: b.Description, Email: b.Email, Phone: b.Phone, WhatsApp: b.WhatsApp,
 		Address: b.Address, Hours: b.Hours, Instagram: b.Instagram, Facebook: b.Facebook, TikTok: b.TikTok,
 		YouTube: b.YouTube, Translations: tr}
@@ -48,7 +50,7 @@ func ToStoreProfileBody(p *entity.StoreProfile) StoreProfileBody {
 	for loc, t := range p.Translations {
 		tr[loc] = StoreProfileTranslation(t)
 	}
-	return StoreProfileBody{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL,
+	return StoreProfileBody{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL, ThemeColor: p.ThemeColor,
 		Tagline: p.Tagline, Description: p.Description, Email: p.Email, Phone: p.Phone, WhatsApp: p.WhatsApp,
 		Address: p.Address, Hours: p.Hours, Instagram: p.Instagram, Facebook: p.Facebook, TikTok: p.TikTok,
 		YouTube: p.YouTube, Translations: tr}
@@ -101,10 +103,12 @@ type PublicStoreSEO struct {
 
 // PublicStoreResponse is the store in the requested language.
 type PublicStoreResponse struct {
-	Name        string         `json:"name"`
-	LogoURL     string         `json:"logo_url"`
-	ShowName    bool           `json:"show_name"`
-	IconURL     string         `json:"icon_url"`
+	Name     string `json:"name"`
+	LogoURL  string `json:"logo_url"`
+	ShowName bool   `json:"show_name"`
+	IconURL  string `json:"icon_url"`
+	// ThemeColor is #rrggbb; empty means the built-in colour.
+	ThemeColor  string         `json:"theme_color"`
 	Tagline     string         `json:"tagline"`
 	Description string         `json:"description"`
 	Email       string         `json:"email"`
@@ -121,7 +125,7 @@ type PublicStoreResponse struct {
 
 func ToPublicStoreResponse(profile *entity.StoreProfile, seo *entity.StoreSEO, loc string) PublicStoreResponse {
 	p, s := profile.Localized(loc), seo.Localized(loc)
-	return PublicStoreResponse{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL,
+	return PublicStoreResponse{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL, ThemeColor: p.ThemeColor,
 		Tagline: p.Tagline, Description: p.Description, Email: p.Email, Phone: p.Phone, WhatsApp: p.WhatsApp,
 		Address: p.Address, Hours: p.Hours, Instagram: p.Instagram, Facebook: p.Facebook, TikTok: p.TikTok,
 		YouTube: p.YouTube,

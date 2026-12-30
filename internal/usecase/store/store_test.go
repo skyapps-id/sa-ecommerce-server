@@ -45,7 +45,7 @@ func TestProfileDefaultsUntilSaved(t *testing.T) {
 	}
 	if _, err := u.SaveProfile(ctx, entity.StoreProfile{
 		Name: "  Toko Budi ", Email: " Halo@Budi.ID", WhatsApp: "0812-3456-789",
-		Instagram: "@tokobudi", TikTok: "tiktok.com/@budi", Tagline: "Murah",
+		ThemeColor: " BE123C", Instagram: "@tokobudi", TikTok: "tiktok.com/@budi", Tagline: "Murah",
 		Translations: map[string]entity.StoreProfileTranslation{"en": {Tagline: "  "}},
 	}); err != nil {
 		t.Fatal(err)
@@ -53,6 +53,9 @@ func TestProfileDefaultsUntilSaved(t *testing.T) {
 	p, _ = u.Profile(ctx)
 	if p.Name != "Toko Budi" || p.Email != "halo@budi.id" || p.WhatsApp != "08123456789" {
 		t.Errorf("not tidied: %+v", p)
+	}
+	if p.ThemeColor != "#be123c" {
+		t.Errorf("colour = %q", p.ThemeColor)
 	}
 	if p.Instagram != "https://www.instagram.com/tokobudi" || p.TikTok != "https://tiktok.com/@budi" {
 		t.Errorf("social = %q, %q", p.Instagram, p.TikTok)
@@ -69,6 +72,7 @@ func TestSaveProfileRefuses(t *testing.T) {
 		"name":            func(p *entity.StoreProfile) { p.Name = " " },
 		"logo_url":        func(p *entity.StoreProfile) { p.LogoURL = "javascript:alert(1)" },
 		"icon_url":        func(p *entity.StoreProfile) { p.IconURL = "/icon.png" },
+		"theme_color":     func(p *entity.StoreProfile) { p.ThemeColor = "#fff;}body{" },
 		"email":           func(p *entity.StoreProfile) { p.Email = "budi" },
 		"whatsapp":        func(p *entity.StoreProfile) { p.WhatsApp = "halo" },
 		"instagram":       func(p *entity.StoreProfile) { p.Instagram = "https://evil.com/instagram.com" },

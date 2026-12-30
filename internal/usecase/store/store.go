@@ -118,6 +118,12 @@ func cleanProfile(p *entity.StoreProfile) error {
 		}
 	}
 
+	color, ok := hexColor(p.ThemeColor)
+	if !ok {
+		return invalid("theme_color", "must be a colour such as #4338ca")
+	}
+	p.ThemeColor = color
+
 	if p.Email = strings.TrimSpace(p.Email); p.Email != "" {
 		e, ok := contact.NormalizeEmail(p.Email)
 		if !ok {
@@ -225,6 +231,22 @@ func webURL(s string) (*url.URL, bool) {
 		return nil, false
 	}
 	return p, true
+}
+
+var colorRe = regexp.MustCompile(`^#?([0-9a-f]{6})$`)
+
+// hexColor tidies "4338CA" to "#4338ca". The front writes it into a style
+// sheet, so nothing else may pass.
+func hexColor(s string) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return "", true
+	}
+	m := colorRe.FindStringSubmatch(s)
+	if m == nil {
+		return "", false
+	}
+	return "#" + m[1], true
 }
 
 var handleRe = regexp.MustCompile(`^@?([A-Za-z0-9._-]{1,60})$`)
