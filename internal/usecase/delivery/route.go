@@ -39,43 +39,49 @@ func (u *Usecase) Route(ctx context.Context, actor usecase.TripActor, id string)
 	if err != nil {
 		return nil, err
 	}
-	none := &entity.Route{}
-	if u.Router == nil || t.Status != entity.TripAssigned && t.Status != entity.TripOnRoad {
-		return none, nil
-	}
-	ids, points := ahead(t.Stops)
-	if len(points) == 0 {
-		return none, nil
-	}
-	if t.Status == entity.TripOnRoad && t.Position != nil {
-		r, err := u.Router.Route(ctx, append([]entity.Point{{Latitude: t.Position.Latitude, Longitude: t.Position.Longitude}}, points...))
-		if err == nil {
-			return withStops(r, ids), nil
-		}
-		if !errors.Is(err, routing.ErrNoRoute) {
-			return outage(ctx, err), nil
-		}
-		// The driver is where the server knows no roads: show the way from the store.
+	if t.Status != entity.TripAssigned && t.Status != entity.TripOnRoad {
+		return &entity.Route{}, nil
 	}
 	s, err := u.Shipping.Settings(ctx)
 	if err != nil {
 		return nil, wrap(ctx, "failed to load the store's address", err)
 	}
 	store := pin(s.Origin.Latitude, s.Origin.Longitude)
+	r := u.way(ctx, t, store)
+	r.Store = store
+	return r, nil
+}
+
+// way is empty when there is none to show.
+func (u *Usecase) way(ctx context.Context, t *entity.DeliveryTrip, store *entity.Point) *entity.Route {
+	ids, points := ahead(t.Stops)
+	if u.Router == nil || len(points) == 0 {
+		return &entity.Route{}
+	}
+	if t.Status == entity.TripOnRoad && t.Position != nil {
+		r, err := u.Router.Route(ctx, append([]entity.Point{{Latitude: t.Position.Latitude, Longitude: t.Position.Longitude}}, points...))
+		if err == nil {
+			return withStops(r, ids)
+		}
+		if !errors.Is(err, routing.ErrNoRoute) {
+			return outage(ctx, err)
+		}
+		// The driver is where the server knows no roads: show the way from the store.
+	}
 	if store != nil {
 		points = append([]entity.Point{*store}, points...)
 	} else { // unknown: the way between the stops only
 		ids = ids[1:]
 	}
 	if len(points) < 2 {
-		return none, nil
+		return &entity.Route{}
 	}
 	r, err := u.Router.Route(ctx, points)
 	if err != nil {
-		return outage(ctx, err), nil
+		return outage(ctx, err)
 	}
 	r.FromStore = store != nil
-	return withStops(r, ids), nil
+	return withStops(r, ids)
 }
 
 // outage is an empty route: the map works without the line, so it is no error

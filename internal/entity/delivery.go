@@ -150,6 +150,8 @@ type Point struct {
 
 // Route is the way along the roads: metres and seconds.
 type Route struct {
+	// Store is where the store is, also when there is no line; nil when unknown.
+	Store *Point
 	// FromStore: it starts at the store, as the driver has not left or is off the map.
 	FromStore bool
 	Line      []Point

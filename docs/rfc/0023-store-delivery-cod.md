@@ -129,6 +129,7 @@ Garis rute mengikuti jalan OpenStreetMap, dari posisi kurir (atau alamat toko se
 - Rute dihitung server lewat port `routing.Router`. Adapter yang ada: **OSRM**, dijalankan sendiri, supaya alamat pembeli tidak dikirim ke pihak luar.
 - `ROUTING_URL` kosong, OSRM mati, atau tidak ada jalan: peta tetap tampil tanpa garis. Pengantaran tidak pernah menunggu rute.
 - Kurir berada lebih dari 2 km dari jalan yang dikenal server (misalnya di kota lain): rute digambar dari toko, dan halaman menyebutkannya.
+- Peta selalu tampil di halaman perjalanan (kurir dan admin) selama perjalanan belum selesai, dengan penanda toko. Selama ada tujuan tanpa titik, tombol untuk menandainya ada di atas peta.
 - Admin atau kurir bisa menandai tujuan tanpa titik peta langsung dari perjalanannya (`PUT …/stops/:stop_id/pin`). Yang berubah hanya alamat di pesanan itu, bukan buku alamat pembeli.
 - Tujuan tanpa titik peta dilewati, dan halaman menyebutkan jumlahnya.
 - Waktu dihitung untuk mobil tanpa macet dan tanpa serah terima.

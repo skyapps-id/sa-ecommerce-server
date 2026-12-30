@@ -187,6 +187,8 @@ func ToTripResponse(t *entity.DeliveryTrip) TripResponse {
 }
 
 type RouteResponse struct {
+	// Store is its [longitude, latitude], also without a line; null when it has no pin.
+	Store []float64 `json:"store"`
 	// Line is [longitude, latitude] of every bend, for GeoJSON; empty when there is no way to show.
 	Line [][]float64 `json:"line"`
 	// FromStore: it starts at the store, as the driver has not left or is outside the map's roads.
@@ -206,6 +208,9 @@ type RouteLegResponse struct {
 
 func ToRoute(r *entity.Route) RouteResponse {
 	out := RouteResponse{Line: make([][]float64, len(r.Line)), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
+	if r.Store != nil {
+		out.Store = []float64{r.Store.Longitude, r.Store.Latitude}
+	}
 	for i, p := range r.Line {
 		out.Line[i] = []float64{p.Longitude, p.Latitude}
 	}

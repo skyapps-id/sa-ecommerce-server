@@ -6353,6 +6353,12 @@ definitions:
             type: number
           type: array
         type: array
+      store:
+        description: Store is its [longitude, latitude], also without a line; null
+          when it has no pin.
+        items:
+          type: number
+        type: array
     type: object
   SalesDayResponse:
     properties:

@@ -25938,6 +25938,13 @@ const docTemplate = `{
                             "format": "float64"
                         }
                     }
+                },
+                "store": {
+                    "description": "Store is its [longitude, latitude], also without a line; null when it has no pin.",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
                 }
             }
         },

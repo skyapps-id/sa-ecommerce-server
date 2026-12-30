@@ -93,6 +93,9 @@ func TestRouteStart(t *testing.T) {
 		if err != nil {
 			t.Fatal(c.name, err)
 		}
+		if (r.Store != nil) != (c.status != entity.TripDone) {
+			t.Errorf("%s: store %v", c.name, r.Store)
+		}
 		if c.start == 0 {
 			if len(r.Line) != 0 {
 				t.Errorf("%s: %+v", c.name, r)
