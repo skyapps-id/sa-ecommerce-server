@@ -162,7 +162,7 @@ cart_items  id, cart_id FK (CASCADE), variant_id FK, quantity int (1..99), creat
 
 ### Langkah checkout
 
-1. **Kontak & alamat.** Nama, email, HP, alamat lengkap, dan area tujuan (dari pencarian area Biteship).
+1. **Kontak & alamat.** Nama, email, HP, alamat lengkap, dan area tujuan (dari pencarian area Biteship). Pembeli yang login tidak mengisi kontak: server selalu memakai nama, email, dan HP akunnya; HP hanya diminta bila akun dan alamatnya belum punya.
 2. **Pilih kurir.** Server menghitung total berat dari keranjang lalu meminta tarif ke Biteship.
 3. **Review & buat pesanan.** `POST /v1/checkout/orders` dengan header `Idempotency-Key`.
 4. **Bayar.** Respons berisi `snap_token`/`redirect_url` Midtrans.

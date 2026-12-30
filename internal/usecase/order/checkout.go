@@ -142,6 +142,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		return placed, err
 	}
 
+	if err := u.accountContact(ctx, &in); err != nil {
+		return nil, err
+	}
 	o, err := u.checkContact(in)
 	if err != nil {
 		return nil, err
@@ -321,6 +324,24 @@ func (u *Usecase) replay(ctx context.Context, in usecase.CheckoutInput) (*usecas
 		placed.RedirectURL = o.Payment.RedirectURL
 	}
 	return placed, nil
+}
+
+// accountContact makes an account's order go to that account: its name, email
+// and phone win over what the request says. An account without a phone number
+// keeps the one given.
+func (u *Usecase) accountContact(ctx context.Context, in *usecase.CheckoutInput) error {
+	if in.Owner.CustomerID == "" {
+		return nil
+	}
+	c, err := u.Accounts.Get(ctx, in.Owner.CustomerID)
+	if err != nil {
+		return err
+	}
+	in.ContactName, in.Email = c.Name, c.Email
+	if c.Phone != nil && *c.Phone != "" {
+		in.Phone = *c.Phone
+	}
+	return nil
 }
 
 func (u *Usecase) checkContact(in usecase.CheckoutInput) (*entity.Order, error) {

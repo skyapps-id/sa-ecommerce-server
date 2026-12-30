@@ -114,6 +114,7 @@ func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSetting
 	return out
 }
 
+// PlaceOrderRequest's name, email and phone are for guests; an account's order uses the account's own.
 type PlaceOrderRequest struct {
 	ContactName string `json:"contact_name" validate:"required,max=100"`
 	Email       string `json:"email" validate:"required,max=254"`

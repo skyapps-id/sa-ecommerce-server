@@ -416,6 +416,16 @@ func (f fakePayments) FinishNotification(context.Context, string, time.Time, str
 
 type fakeAccounts struct{ usecase.AccountUsecase }
 
+// Get knows two kinds of accounts: with a phone number, and "no-phone".
+func (fakeAccounts) Get(_ context.Context, id string) (*entity.Customer, error) {
+	c := &entity.Customer{ID: id, Name: "Siti", Email: "siti@example.com"}
+	if id != "no-phone" {
+		phone := "081111111111"
+		c.Phone = &phone
+	}
+	return c, nil
+}
+
 func (fakeAccounts) CheckAddress(_ context.Context, a entity.Address, needPin bool) (entity.Address, error) {
 	if a.RegionCode == "" {
 		return a, apperror.New(apperror.ValidationFailed, "invalid region_code")
@@ -655,6 +665,21 @@ func TestPlaceIsIdempotent(t *testing.T) {
 	in.Owner = usecase.CartOwner{CustomerID: utils.NewID()}
 	if _, err := f.uc.Place(context.Background(), in); codeOf(err) != apperror.IdempotencyConflict {
 		t.Fatalf("another owner reusing the key: %v", err)
+	}
+}
+
+func TestAccountOrderUsesTheAccountsContact(t *testing.T) {
+	for id, phone := range map[string]string{"with-phone": "081111111111", "no-phone": "081234567890"} {
+		f := newFixture(t)
+		in := f.input("key-account-00000001")
+		in.Owner = usecase.CartOwner{CustomerID: id}
+		placed, err := f.uc.Place(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o := placed.Order; o.ContactName != "Siti" || o.Email != "siti@example.com" || o.Phone != phone {
+			t.Errorf("%s: contact %q %q %q", id, o.ContactName, o.Email, o.Phone)
+		}
 	}
 }
 
