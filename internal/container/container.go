@@ -32,6 +32,7 @@ import (
 	repopurchasing "sa-ecommerce/server/internal/repository/purchasing"
 	reporegion "sa-ecommerce/server/internal/repository/region"
 	reporeport "sa-ecommerce/server/internal/repository/report"
+	reporeview "sa-ecommerce/server/internal/repository/review"
 	reposession "sa-ecommerce/server/internal/repository/session"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
@@ -57,6 +58,7 @@ import (
 	usecasepurchasing "sa-ecommerce/server/internal/usecase/purchasing"
 	usecaseregion "sa-ecommerce/server/internal/usecase/region"
 	usecasereport "sa-ecommerce/server/internal/usecase/report"
+	usecasereview "sa-ecommerce/server/internal/usecase/review"
 	usecaseshipping "sa-ecommerce/server/internal/usecase/shipping"
 	usecasestockdoc "sa-ecommerce/server/internal/usecase/stockdoc"
 	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
@@ -83,6 +85,7 @@ type Container struct {
 	ShippingUsecase    portsusecase.ShippingUsecase
 	StoreUsecase       portsusecase.StoreUsecase
 	OrderUsecase       portsusecase.OrderUsecase
+	ReviewUsecase      portsusecase.ReviewUsecase
 	CustomerUsecase    portsusecase.CustomerUsecase
 	LoyaltyUsecase     portsusecase.LoyaltyUsecase
 	NumberingUsecase   portsusecase.NumberingUsecase
@@ -187,6 +190,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		ShippingUsecase:    shippingUC,
 		StoreUsecase:       usecasestore.NewUsecase(settingsRepo),
 		OrderUsecase:       orderUC,
+		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
 		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:     loyaltyUC,
 		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),

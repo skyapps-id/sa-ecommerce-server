@@ -149,8 +149,9 @@ type ProductSummaryRow struct {
 	VariantCount         int
 	ImageURL             *string
 	FlashEndsAt          *time.Time
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	RatingRow
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 func (r *ProductSummaryRow) ToEntity() entity.ProductSummary {
@@ -171,6 +172,7 @@ func (r *ProductSummaryRow) ToEntity() entity.ProductSummary {
 		VariantCount:   r.VariantCount,
 		ImageURL:       r.ImageURL,
 		FlashEndsAt:    r.FlashEndsAt,
+		Rating:         r.RatingRow.ToEntity(),
 		CreatedAt:      r.CreatedAt,
 		UpdatedAt:      r.UpdatedAt,
 	}

@@ -5681,6 +5681,213 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/reviews": {
+            "get": {
+                "description": "Newest first unless sorted, hidden ones too.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reviews"
+                ],
+                "summary": "List reviews (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product, author, comment or order number",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these stars, comma separated; empty for all",
+                        "name": "rating",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "visible and/or hidden, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest (default), highest or lowest",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminReviewListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reviews/{id}/reply": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reviews"
+                ],
+                "summary": "Reply to a review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Review id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The reply; empty takes it away",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReviewReplyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminReviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "REVIEW_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reviews/{id}/visibility": {
+            "put": {
+                "description": "A hidden review leaves the product page and its rating; its shopper still sees it on the order.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Reviews"
+                ],
+                "summary": "Show or hide a review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Review id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Hidden or not",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReviewVisibilityRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminReviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "REVIEW_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/loyalty": {
             "get": {
                 "produces": [
@@ -5944,6 +6151,81 @@ const docTemplate = `{
                         "description": "VALIDATION_FAILED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/reviews": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Review settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReviewSettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Off hides every review and rating in the storefront and takes no new ones; nothing is deleted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save review settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReviewSettingsBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReviewSettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -10145,6 +10427,95 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/orders/{order_no}/items/{variant_id}/review": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds the shopper's review of an item, or changes it. Only once the order is completed and while the store has reviews on.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Review an ordered item",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Variant of the item",
+                        "name": "variant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Stars and comment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/WriteReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderReviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND, also when the order has no such item",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "REVIEW_NOT_ALLOWED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/orders/{order_no}/pay": {
             "post": {
                 "security": [
@@ -10378,6 +10749,81 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/products/{id}/reviews": {
+            "get": {
+                "description": "Visible reviews; always empty while the store has reviews switched off.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Products"
+                ],
+                "summary": "A product's reviews",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these stars, comma separated; empty for all",
+                        "name": "rating",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest (default), highest or lowest",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PublicReviewListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -11042,6 +11488,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/AdminOrderHistoryResponse"
                     }
                 },
+                "can_review": {
+                    "description": "CanReview: the shopper may write or change reviews of the items. Only on\nthe order page and in the shopper's list.",
+                    "type": "boolean"
+                },
                 "cancel_reason": {
                     "type": "string"
                 },
@@ -11222,6 +11672,64 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "AdminReviewListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminReviewResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "AdminReviewResponse": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "type": "string"
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "is_hidden": {
+                    "type": "boolean"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "replied_at": {
+                    "type": "string"
+                },
+                "reply": {
+                    "type": "string"
+                },
+                "variant_label": {
                     "type": "string"
                 }
             }
@@ -13584,6 +14092,14 @@ const docTemplate = `{
                 "quantity": {
                     "type": "integer"
                 },
+                "review": {
+                    "description": "Review is what the shopper wrote about the item, while reviews are on.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderReviewResponse"
+                        }
+                    ]
+                },
                 "sku": {
                     "type": "string"
                 },
@@ -13689,6 +14205,10 @@ const docTemplate = `{
             "properties": {
                 "address": {
                     "$ref": "#/definitions/OrderAddressResponse"
+                },
+                "can_review": {
+                    "description": "CanReview: the shopper may write or change reviews of the items. Only on\nthe order page and in the shopper's list.",
+                    "type": "boolean"
                 },
                 "cancel_reason": {
                     "type": "string"
@@ -13828,6 +14348,27 @@ const docTemplate = `{
                 },
                 "total_weight_gram": {
                     "type": "integer"
+                }
+            }
+        },
+        "OrderReviewResponse": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "is_hidden": {
+                    "description": "IsHidden: the store does not show it on the product page.",
+                    "type": "boolean"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "reply": {
+                    "type": "string"
                 }
             }
         },
@@ -14342,6 +14883,34 @@ const docTemplate = `{
                 },
                 "pagination": {
                     "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "ProductRatingResponse": {
+            "type": "object",
+            "properties": {
+                "average": {
+                    "description": "Average has one decimal; 0 without reviews.",
+                    "type": "number",
+                    "example": 4.8
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 25
+                },
+                "stars": {
+                    "description": "Stars counts reviews from one star to five.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "example": [
+                        0,
+                        0,
+                        1,
+                        3,
+                        21
+                    ]
                 }
             }
         },
@@ -15127,6 +15696,14 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "rating": {
+                    "description": "Rating is null while the store has reviews switched off.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ProductRatingResponse"
+                        }
+                    ]
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -15188,6 +15765,14 @@ const docTemplate = `{
                     "type": "string",
                     "example": "75000"
                 },
+                "rating": {
+                    "description": "Rating is null without reviews, or while they are switched off.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RatingResponse"
+                        }
+                    ]
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -15242,6 +15827,51 @@ const docTemplate = `{
                 },
                 "weight_gram": {
                     "type": "integer"
+                }
+            }
+        },
+        "PublicReviewListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PublicReviewResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "PublicReviewResponse": {
+            "type": "object",
+            "properties": {
+                "author": {
+                    "description": "Author is a first name and an initial.",
+                    "type": "string",
+                    "example": "Siti R."
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "replied_at": {
+                    "type": "string"
+                },
+                "reply": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
                 }
             }
         },
@@ -16128,6 +16758,20 @@ const docTemplate = `{
                 }
             }
         },
+        "RatingResponse": {
+            "type": "object",
+            "properties": {
+                "average": {
+                    "description": "Average has one decimal; 0 without reviews.",
+                    "type": "number",
+                    "example": 4.8
+                },
+                "count": {
+                    "type": "integer",
+                    "example": 25
+                }
+            }
+        },
         "ReconciliationAdjustRequest": {
             "type": "object",
             "required": [
@@ -16318,6 +16962,33 @@ const docTemplate = `{
                         "payout",
                         "cash_kind"
                     ]
+                }
+            }
+        },
+        "ReviewReplyRequest": {
+            "type": "object",
+            "properties": {
+                "reply": {
+                    "description": "Reply is shown under the review; empty takes it away.",
+                    "type": "string",
+                    "maxLength": 1000
+                }
+            }
+        },
+        "ReviewSettingsBody": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enabled shows reviews and ratings in the storefront and takes new ones.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "ReviewVisibilityRequest": {
+            "type": "object",
+            "properties": {
+                "hidden": {
+                    "type": "boolean"
                 }
             }
         },
@@ -17898,6 +18569,24 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "WriteReviewRequest": {
+            "type": "object",
+            "required": [
+                "rating"
+            ],
+            "properties": {
+                "comment": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "rating": {
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 1,
+                    "example": 5
                 }
             }
         }

@@ -371,7 +371,9 @@ type PublicProductResponse struct {
 	Variants    []PublicProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse         `json:"images"`
 	Specs       []SpecResponse                 `json:"specs"`
-	UpdatedAt   string                         `json:"updated_at"`
+	// Rating is null while the store has reviews switched off.
+	Rating    *ProductRatingResponse `json:"rating"`
+	UpdatedAt string                 `json:"updated_at"`
 }
 
 type PublicProductVariantResponse struct {
@@ -406,6 +408,7 @@ func ToPublicProductResponse(product *entity.Product, loc string) PublicProductR
 		Variants:    make([]PublicProductVariantResponse, len(p.Variants)),
 		Images:      toImages(p.Images),
 		Specs:       toSpecs(p.Specs),
+		Rating:      toProductRating(p.Rating),
 		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	for i, v := range p.Variants {
@@ -439,6 +442,8 @@ type PublicProductSummaryResponse struct {
 	InStock        bool                `json:"in_stock"`
 	// FlashEndsAt is set while a variant sells at a flash price; prices already count it.
 	FlashEndsAt *string `json:"flash_ends_at"`
+	// Rating is null without reviews, or while they are switched off.
+	Rating *RatingResponse `json:"rating"`
 }
 
 type PublicProductListResponse struct {
@@ -462,6 +467,7 @@ func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int, l
 			PriceMin:       money.String(s.PriceMin),
 			PriceMax:       money.String(s.PriceMax),
 			CompareAtPrice: money.StringPtr(s.CompareAtPrice),
+			Rating:         toRating(s.Rating),
 			ImageURL:       s.ImageURL,
 			InStock:        s.Available > 0,
 			FlashEndsAt:    formatTime(s.FlashEndsAt),

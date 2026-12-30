@@ -36,6 +36,15 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	s, err := h.reviews.Settings(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	if !s.Enabled {
+		for i := range out.Items {
+			out.Items[i].Rating = nil
+		}
+	}
 	return response.OK(c, model.ToPublicProductListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
 }
 
@@ -52,6 +61,17 @@ func (h *ProductHandler) PublicGetBySlug(c echo.Context) error {
 	out, err := h.uc.GetPublicBySlug(c.Request().Context(), c.Param("slug"))
 	if err != nil {
 		return err
+	}
+	s, err := h.reviews.Settings(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	switch {
+	case !s.Enabled:
+		out.Rating = nil
+	case out.Rating == nil:
+		// On, but nobody has reviewed it yet.
+		out.Rating = &entity.RatingSummary{}
 	}
 	return response.OK(c, model.ToPublicProductResponse(out, locale.Parse(c.QueryParam("locale"))))
 }

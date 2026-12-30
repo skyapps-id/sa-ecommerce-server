@@ -304,6 +304,11 @@ definitions:
         items:
           $ref: '#/definitions/AdminOrderHistoryResponse'
         type: array
+      can_review:
+        description: |-
+          CanReview: the shopper may write or change reviews of the items. Only on
+          the order page and in the shopper's list.
+        type: boolean
       cancel_reason:
         type: string
       cancel_request:
@@ -428,6 +433,44 @@ definitions:
       last_login_at:
         type: string
       name:
+        type: string
+    type: object
+  AdminReviewListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/AdminReviewResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  AdminReviewResponse:
+    properties:
+      author:
+        type: string
+      comment:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      is_hidden:
+        type: boolean
+      order_no:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      rating:
+        type: integer
+      replied_at:
+        type: string
+      reply:
+        type: string
+      variant_label:
         type: string
     type: object
   ApproveCancelRequest:
@@ -2097,6 +2140,11 @@ definitions:
         type: string
       quantity:
         type: integer
+      review:
+        allOf:
+        - $ref: '#/definitions/OrderReviewResponse'
+        description: Review is what the shopper wrote about the item, while reviews
+          are on.
       sku:
         type: string
       variant_id:
@@ -2171,6 +2219,11 @@ definitions:
     properties:
       address:
         $ref: '#/definitions/OrderAddressResponse'
+      can_review:
+        description: |-
+          CanReview: the shopper may write or change reviews of the items. Only on
+          the order page and in the shopper's list.
+        type: boolean
       cancel_reason:
         type: string
       cancel_request:
@@ -2264,6 +2317,20 @@ definitions:
         type: string
       total_weight_gram:
         type: integer
+    type: object
+  OrderReviewResponse:
+    properties:
+      comment:
+        type: string
+      created_at:
+        type: string
+      is_hidden:
+        description: 'IsHidden: the store does not show it on the product page.'
+        type: boolean
+      rating:
+        type: integer
+      reply:
+        type: string
     type: object
   OrderedItemOption:
     properties:
@@ -2634,6 +2701,27 @@ definitions:
         type: array
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  ProductRatingResponse:
+    properties:
+      average:
+        description: Average has one decimal; 0 without reviews.
+        example: 4.8
+        type: number
+      count:
+        example: 25
+        type: integer
+      stars:
+        description: Stars counts reviews from one star to five.
+        example:
+        - 0
+        - 0
+        - 1
+        - 3
+        - 21
+        items:
+          type: integer
+        type: array
     type: object
   ProductRequest:
     properties:
@@ -3202,6 +3290,10 @@ definitions:
         items:
           type: string
         type: array
+      rating:
+        allOf:
+        - $ref: '#/definitions/ProductRatingResponse'
+        description: Rating is null while the store has reviews switched off.
       slug:
         type: string
       slugs:
@@ -3246,6 +3338,10 @@ definitions:
       price_min:
         example: "75000"
         type: string
+      rating:
+        allOf:
+        - $ref: '#/definitions/RatingResponse'
+        description: Rating is null without reviews, or while they are switched off.
       slug:
         type: string
       slugs:
@@ -3284,6 +3380,36 @@ definitions:
         type: string
       weight_gram:
         type: integer
+    type: object
+  PublicReviewListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PublicReviewResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PublicReviewResponse:
+    properties:
+      author:
+        description: Author is a first name and an initial.
+        example: Siti R.
+        type: string
+      comment:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      rating:
+        type: integer
+      replied_at:
+        type: string
+      reply:
+        type: string
+      variant_label:
+        type: string
     type: object
   PublicStoreResponse:
     properties:
@@ -3911,6 +4037,16 @@ definitions:
     - qty
     - reason
     type: object
+  RatingResponse:
+    properties:
+      average:
+        description: Average has one decimal; 0 without reviews.
+        example: 4.8
+        type: number
+      count:
+        example: 25
+        type: integer
+    type: object
   ReconciliationAdjustRequest:
     properties:
       amount:
@@ -4055,6 +4191,25 @@ definitions:
         - payout
         - cash_kind
         type: string
+    type: object
+  ReviewReplyRequest:
+    properties:
+      reply:
+        description: Reply is shown under the review; empty takes it away.
+        maxLength: 1000
+        type: string
+    type: object
+  ReviewSettingsBody:
+    properties:
+      enabled:
+        description: Enabled shows reviews and ratings in the storefront and takes
+          new ones.
+        type: boolean
+    type: object
+  ReviewVisibilityRequest:
+    properties:
+      hidden:
+        type: boolean
     type: object
   SalesDayResponse:
     properties:
@@ -5172,6 +5327,19 @@ definitions:
         type: boolean
       name:
         type: string
+    type: object
+  WriteReviewRequest:
+    properties:
+      comment:
+        maxLength: 1000
+        type: string
+      rating:
+        example: 5
+        maximum: 5
+        minimum: 1
+        type: integer
+    required:
+    - rating
     type: object
 info:
   contact: {}
@@ -8655,6 +8823,135 @@ paths:
       summary: A report that is one table
       tags:
       - Admin Reports
+  /v1/admin/reviews:
+    get:
+      description: Newest first unless sorted, hidden ones too.
+      parameters:
+      - description: Product, author, comment or order number
+        in: query
+        name: q
+        type: string
+      - collectionFormat: csv
+        description: Any of these stars, comma separated; empty for all
+        in: query
+        items:
+          type: integer
+        name: rating
+        type: array
+      - collectionFormat: csv
+        description: visible and/or hidden, comma separated; empty for all
+        in: query
+        items:
+          type: string
+        name: status
+        type: array
+      - description: newest (default), highest or lowest
+        in: query
+        name: sort
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminReviewListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List reviews (admin)
+      tags:
+      - Admin Reviews
+  /v1/admin/reviews/{id}/reply:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Review id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The reply; empty takes it away
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReviewReplyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminReviewResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: REVIEW_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reply to a review
+      tags:
+      - Admin Reviews
+  /v1/admin/reviews/{id}/visibility:
+    put:
+      consumes:
+      - application/json
+      description: A hidden review leaves the product page and its rating; its shopper
+        still sees it on the order.
+      parameters:
+      - description: Review id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Hidden or not
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReviewVisibilityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminReviewResponse'
+              type: object
+        "404":
+          description: REVIEW_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Show or hide a review
+      tags:
+      - Admin Reviews
   /v1/admin/settings/loyalty:
     get:
       produces:
@@ -8816,6 +9113,50 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Change the order number format
+      tags:
+      - Admin Settings
+  /v1/admin/settings/reviews:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReviewSettingsBody'
+              type: object
+      summary: Review settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: Off hides every review and rating in the storefront and takes no
+        new ones; nothing is deleted.
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReviewSettingsBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReviewSettingsBody'
+              type: object
+      summary: Save review settings
       tags:
       - Admin Settings
   /v1/admin/settings/seo:
@@ -11407,6 +11748,62 @@ paths:
       summary: Get an ordered item as it was bought
       tags:
       - Orders
+  /v1/orders/{order_no}/items/{variant_id}/review:
+    put:
+      consumes:
+      - application/json
+      description: Adds the shopper's review of an item, or changes it. Only once
+        the order is completed and while the store has reviews on.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Variant of the item
+        in: path
+        name: variant_id
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      - description: Stars and comment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WriteReviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderReviewResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND, also when the order has no such item
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: REVIEW_NOT_ALLOWED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Review an ordered item
+      tags:
+      - Orders
   /v1/orders/{order_no}/pay:
     post:
       consumes:
@@ -11522,6 +11919,54 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: List products
+      tags:
+      - Products
+  /v1/products/{id}/reviews:
+    get:
+      description: Visible reviews; always empty while the store has reviews switched
+        off.
+      parameters:
+      - description: Product id
+        in: path
+        name: id
+        required: true
+        type: string
+      - collectionFormat: csv
+        description: Any of these stars, comma separated; empty for all
+        in: query
+        items:
+          type: integer
+        name: rating
+        type: array
+      - description: newest (default), highest or lowest
+        in: query
+        name: sort
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicReviewListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A product's reviews
       tags:
       - Products
   /v1/products/slug/{slug}:

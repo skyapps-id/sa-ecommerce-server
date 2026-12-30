@@ -20,10 +20,11 @@ const tokenHeader = "X-Order-Token"
 type OrderHandler struct {
 	uc       usecase.OrderUsecase
 	shipping usecase.ShippingUsecase
+	reviews  usecase.ReviewUsecase
 }
 
-func NewOrderHandler(uc usecase.OrderUsecase, shipping usecase.ShippingUsecase) *OrderHandler {
-	return &OrderHandler{uc: uc, shipping: shipping}
+func NewOrderHandler(uc usecase.OrderUsecase, shipping usecase.ShippingUsecase, reviews usecase.ReviewUsecase) *OrderHandler {
+	return &OrderHandler{uc: uc, shipping: shipping, reviews: reviews}
 }
 
 func access(c echo.Context) usecase.OrderAccess {
@@ -54,7 +55,11 @@ func (h *OrderHandler) Get(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	out := model.ToOrderResponse(o)
+	reviews, enabled, err := h.reviews.OfOrders(ctx, *o)
+	if err != nil {
+		return err
+	}
+	out := model.ToOrderResponse(o).WithReviews(o, reviews, enabled)
 	if out.IsPickup {
 		s, err := h.shipping.Settings(ctx)
 		if err != nil {
@@ -183,7 +188,15 @@ func (h *OrderHandler) ListMine(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return reply(c, model.ToOrderListResponse(list, page, limit, more, counts))
+	reviews, enabled, err := h.reviews.OfOrders(c.Request().Context(), list...)
+	if err != nil {
+		return err
+	}
+	out := model.ToOrderListResponse(list, page, limit, more, counts)
+	for i := range list {
+		out.List[i] = out.List[i].WithReviews(&list[i], reviews, enabled)
+	}
+	return reply(c, out)
 }
 
 // @Summary Confirm an order was received
@@ -203,4 +216,32 @@ func (h *OrderHandler) Complete(c echo.Context) error {
 		return err
 	}
 	return reply(c, model.ToOrderResponse(o))
+}
+
+// @Summary Review an ordered item
+// @Description Adds the shopper's review of an item, or changes it. Only once the order is completed and while the store has reviews on.
+// @Tags Orders
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param variant_id path string true "Variant of the item"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Param body body model.WriteReviewRequest true "Stars and comment"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderReviewResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND, also when the order has no such item"
+// @Failure 409 {object} response.ErrorResponse "REVIEW_NOT_ALLOWED"
+// @Router /v1/orders/{order_no}/items/{variant_id}/review [put]
+func (h *OrderHandler) Review(c echo.Context) error {
+	var req model.WriteReviewRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	r, err := h.reviews.Write(c.Request().Context(), c.Param("order_no"), access(c),
+		usecase.ReviewInput{VariantID: c.Param("variant_id"), Rating: req.Rating, Comment: req.Comment})
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderReviewResponse(r))
 }

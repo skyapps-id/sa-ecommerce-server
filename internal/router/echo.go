@@ -30,6 +30,7 @@ import (
 	handlerpurchasing "sa-ecommerce/server/internal/handler/purchasing"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
 	handlerreport "sa-ecommerce/server/internal/handler/report"
+	handlerreview "sa-ecommerce/server/internal/handler/review"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
 	handlerstore "sa-ecommerce/server/internal/handler/store"
@@ -47,7 +48,7 @@ import (
 func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	healthH := handlerhealth.NewHealthHandler()
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
-	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase)
+	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase)
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
 	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, cfg.CookieSecure)
 	accountH := handleraccount.NewAccountHandler(ctn.AccountUsecase)
@@ -62,11 +63,12 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
-	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
+	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase, ctn.ReviewUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
 	customerH := handlercustomer.NewCustomerHandler(ctn.CustomerUsecase)
 	numberingH := handlernumbering.NewNumberingHandler(ctn.NumberingUsecase, ctn.OrderNumberUsecase)
 	loyaltyH := handlerloyalty.NewLoyaltyHandler(ctn.LoyaltyUsecase)
+	reviewH := handlerreview.NewReviewHandler(ctn.ReviewUsecase)
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
@@ -107,6 +109,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
 	v1.GET("/products", productH.PublicList)
 	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
+	v1.GET("/products/:id/reviews", reviewH.PublicList)
 	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/flash-sales/current", flashH.Current)
 	v1.GET("/regions", regionH.Provinces)
@@ -147,6 +150,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orders := v1.Group("/orders", middleware.OptionalCustomer(ctn.AuthUsecase))
 	orders.GET("/:order_no", orderH.Get)
 	orders.GET("/:order_no/items/:variant_id", orderH.Item)
+	orders.PUT("/:order_no/items/:variant_id/review", orderH.Review)
 	orders.GET("/:order_no/events", orderH.Events)
 	orders.POST("/:order_no/cancel", orderH.Cancel)
 	orders.POST("/:order_no/pay", orderH.Pay)
@@ -227,6 +231,13 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/cancel-request/approve", adminOrderH.ApproveCancel)
 	adminOrders.POST("/:order_no/cancel-request/reject", adminOrderH.RejectCancel)
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
+
+	// Reviews (RFC 0016).
+	admin.GET("/reviews", reviewH.List, signedIn)
+	admin.PUT("/reviews/:id/visibility", reviewH.SetVisibility, signedIn)
+	admin.PUT("/reviews/:id/reply", reviewH.Reply, signedIn)
+	admin.GET("/settings/reviews", reviewH.GetSettings, signedIn)
+	admin.PUT("/settings/reviews", reviewH.PutSettings, signedIn)
 
 	// Store identity and SEO (RFC 0013).
 	admin.GET("/customers", customerH.List, signedIn)

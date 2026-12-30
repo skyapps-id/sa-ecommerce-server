@@ -38,3 +38,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0013](0013-store-settings.md) | Pengaturan Toko & SEO | Implemented |
 | [0014](0014-reports.md) | Laporan | Implemented |
 | [0015](0015-customers-loyalty.md) | Pelanggan & Loyalty | Implemented |
+| [0016](0016-product-reviews.md) | Ulasan Produk | Implemented |

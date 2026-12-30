@@ -57,6 +57,13 @@ func (r *Repository) find(db *gorm.DB, cond string, args ...any) (*entity.Produc
 	}
 	p.HasMovements = moved
 
+	var rating model.RatingRow
+	if err := db.Raw(`SELECT star1, star2, star3, star4, star5 FROM product_rating_totals WHERE product_id = ?`, p.ID).
+		Scan(&rating).Error; err != nil {
+		return nil, err
+	}
+	p.Rating = rating.ToEntity()
+
 	var images []model.ProductImage
 	if err := db.Where("product_id = ?", p.ID).
 		Order("sort_order, id").

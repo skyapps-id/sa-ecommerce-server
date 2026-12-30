@@ -5,9 +5,10 @@ import (
 )
 
 type ProductHandler struct {
-	uc usecase.ProductUsecase
+	uc      usecase.ProductUsecase
+	reviews usecase.ReviewUsecase
 }
 
-func NewProductHandler(uc usecase.ProductUsecase) *ProductHandler {
-	return &ProductHandler{uc: uc}
+func NewProductHandler(uc usecase.ProductUsecase, reviews usecase.ReviewUsecase) *ProductHandler {
+	return &ProductHandler{uc: uc, reviews: reviews}
 }

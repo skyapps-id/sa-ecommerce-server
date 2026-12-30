@@ -22,6 +22,7 @@ SELECT p.id, p.name, p.slug, p.translations, p.status, p.created_at, p.updated_a
        COALESCE(agg.available, 0) AS available,
        agg.variant_count,
        agg.flash_ends_at,
+       rt.star1, rt.star2, rt.star3, rt.star4, rt.star5,
        img.url AS image_url
 FROM products p
 JOIN categories c ON c.id = p.category_id
@@ -56,7 +57,8 @@ LEFT JOIN LATERAL (
     SELECT url FROM product_images
     WHERE product_id = p.id
     ORDER BY sort_order LIMIT 1
-) img ON true`
+) img ON true
+LEFT JOIN product_rating_totals rt ON rt.product_id = p.id`
 
 // categoryTree selects a category and every category below it.
 const categoryTree = `p.category_id IN (

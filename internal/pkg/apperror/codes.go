@@ -29,6 +29,10 @@ const (
 	// Media
 	ImageInvalid = "IMAGE_INVALID"
 
+	// Reviews (RFC 0016). ReviewNotAllowed: the order is not completed, or the store takes none.
+	ReviewNotFound   = "REVIEW_NOT_FOUND"
+	ReviewNotAllowed = "REVIEW_NOT_ALLOWED"
+
 	// Auth & account (RFC 0006)
 	InvalidCredentials  = "INVALID_CREDENTIALS"
 	EmailTaken          = "EMAIL_TAKEN"
@@ -164,6 +168,9 @@ var codeMap = map[string]int{
 	StockBelowReserved:  http.StatusConflict,
 
 	ImageInvalid: http.StatusBadRequest,
+
+	ReviewNotFound:   http.StatusNotFound,
+	ReviewNotAllowed: http.StatusConflict,
 
 	InvalidCredentials:  http.StatusUnauthorized,
 	EmailTaken:          http.StatusConflict,

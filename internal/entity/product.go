@@ -44,6 +44,8 @@ type Product struct {
 	CostMethod   CostMethod
 	IsLotTracked bool
 	MinStockQty  *decimal.Decimal
+	// Rating is read only; nil without visible reviews (RFC 0016).
+	Rating *RatingSummary
 	// HasMovements is read only: whether the locked settings may still change.
 	HasMovements bool
 	CreatedAt    time.Time
@@ -163,8 +165,10 @@ type ProductSummary struct {
 	// FlashEndsAt is set when an active variant has a live flash price; prices
 	// above already count it (RFC 0009 §2).
 	FlashEndsAt *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Rating is nil without visible reviews.
+	Rating    *RatingSummary
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type ProductListResult struct {

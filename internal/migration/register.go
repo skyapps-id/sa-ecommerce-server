@@ -24,4 +24,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(invoicesMigration())
 	m.Register(productSnapshotsMigration())
 	m.Register(specsMigration())
+	m.Register(productReviewsMigration())
 }

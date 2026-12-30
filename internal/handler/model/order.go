@@ -153,6 +153,8 @@ type OrderItemResponse struct {
 	Price        string  `json:"price" example:"75000"`
 	Quantity     int     `json:"quantity"`
 	LineTotal    string  `json:"line_total" example:"150000"`
+	// Review is what the shopper wrote about the item, while reviews are on.
+	Review *OrderReviewResponse `json:"review"`
 }
 
 type PaymentResponse struct {
@@ -211,6 +213,20 @@ type OrderResponse struct {
 	Pickup *PickupResponse `json:"pickup"`
 	// CancelRequest: the shopper asked to cancel while the order was being packed.
 	CancelRequest *CancelRequestResponse `json:"cancel_request"`
+	// CanReview: the shopper may write or change reviews of the items. Only on
+	// the order page and in the shopper's list.
+	CanReview bool `json:"can_review"`
+}
+
+// WithReviews adds the shopper's reviews, by order item id, and whether more may be written.
+func (r OrderResponse) WithReviews(o *entity.Order, reviews map[string]entity.ProductReview, enabled bool) OrderResponse {
+	r.CanReview = enabled && o.Status == entity.OrderCompleted
+	for i := range o.Items {
+		if rv, ok := reviews[o.Items[i].ID]; ok {
+			r.Items[i].Review = new(ToOrderReviewResponse(&rv))
+		}
+	}
+	return r
 }
 
 type InvoiceResponse struct {
