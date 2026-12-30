@@ -42,7 +42,7 @@ Terakhir diperbarui: 2026-12-29
 - [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
-- [x] Layanan email: Mailjet, sandbox untuk development (RFC 0020)
+- [x] Layanan email: Mailjet atau SMTP, sandbox untuk development (RFC 0020)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
 - [ ] ❓ Hosting server, front, dan admin (RFC 0001 no. 6, RFC 0003 no. 3)
 

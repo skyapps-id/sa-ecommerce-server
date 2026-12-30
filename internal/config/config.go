@@ -49,6 +49,8 @@ type Config struct {
 		Provider             string
 		MailjetAPIKeyPublic  string
 		MailjetAPIKeyPrivate string
+		// SMTPDSN is smtp://user:password@host:port.
+		SMTPDSN string
 		// FromEmail must be a sender or domain validated at the provider.
 		FromEmail string
 	}
@@ -103,6 +105,7 @@ func Load() *Config {
 	cfg.Mail.Provider = getEnv("MAIL_PROVIDER", "sandbox")
 	cfg.Mail.MailjetAPIKeyPublic = getEnv("MAILJET_API_KEY_PUBLIC", "")
 	cfg.Mail.MailjetAPIKeyPrivate = getEnv("MAILJET_API_KEY_PRIVATE", "")
+	cfg.Mail.SMTPDSN = getEnv("MAIL_DSN", "")
 	cfg.Mail.FromEmail = getEnv("MAIL_FROM_EMAIL", "")
 	cfg.Order.PaymentTTL = getEnvDuration("ORDER_PAYMENT_TTL", 24*time.Hour)
 	cfg.Order.TokenSecret = getEnv("ORDER_TOKEN_SECRET", "")

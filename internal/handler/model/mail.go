@@ -11,7 +11,7 @@ import (
 // MailStatusResponse is how the store sends email (RFC 0020).
 type MailStatusResponse struct {
 	// Provider is "sandbox" while emails are only kept to read, not sent.
-	Provider  string `json:"provider" enums:"sandbox,mailjet"`
+	Provider  string `json:"provider" enums:"sandbox,mailjet,smtp"`
 	FromEmail string `json:"from_email"`
 	FromName  string `json:"from_name"`
 	// ReplyTo is the store's own address; empty when it has none.

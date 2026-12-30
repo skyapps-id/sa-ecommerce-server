@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"sa-ecommerce/server/internal/ports/mail"
@@ -71,7 +70,7 @@ func (a *answer) problem() string {
 }
 
 func (s *Sender) Send(ctx context.Context, m mail.Message) error {
-	if reserved(m.To) {
+	if mail.Reserved(m.To) {
 		return fmt.Errorf("%w: %s is a test address", mail.ErrRejected, m.To)
 	}
 	msg := message{From: address(m.From), To: []address{{Email: m.To}}, Subject: m.Subject, TextPart: m.Text,
@@ -108,16 +107,4 @@ func (s *Sender) Send(ctx context.Context, m mail.Message) error {
 		return fmt.Errorf("%w: %w", mail.ErrRejected, err)
 	}
 	return err
-}
-
-// reserved are the domains nobody has (RFC 2606). Sending there only bounces,
-// and bounces cost the sender its reputation.
-func reserved(email string) bool {
-	domain := strings.ToLower(email[strings.LastIndex(email, "@")+1:])
-	for _, d := range []string{"test", "example", "invalid", "localhost", "example.com", "example.net", "example.org"} {
-		if domain == d || strings.HasSuffix(domain, "."+d) {
-			return true
-		}
-	}
-	return false
 }

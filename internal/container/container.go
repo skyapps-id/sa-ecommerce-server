@@ -11,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/driver"
 	"sa-ecommerce/server/internal/gateway/mail/mailjet"
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
+	"sa-ecommerce/server/internal/gateway/mail/smtp"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
@@ -275,6 +276,15 @@ func mailSender(cfg *config.Config) (mail.Sender, *mailsandbox.Mailbox, error) {
 			return nil, nil, fmt.Errorf("MAIL_PROVIDER=mailjet needs MAILJET_API_KEY_PUBLIC, MAILJET_API_KEY_PRIVATE and MAIL_FROM_EMAIL")
 		}
 		return mailjet.New(cfg.Mail.MailjetAPIKeyPublic, cfg.Mail.MailjetAPIKeyPrivate), nil, nil
+	case "smtp":
+		if cfg.Mail.SMTPDSN == "" || cfg.Mail.FromEmail == "" {
+			return nil, nil, fmt.Errorf("MAIL_PROVIDER=smtp needs MAIL_DSN and MAIL_FROM_EMAIL")
+		}
+		s, err := smtp.New(cfg.Mail.SMTPDSN)
+		if err != nil {
+			return nil, nil, err
+		}
+		return s, nil, nil
 	}
 	return nil, nil, fmt.Errorf("unknown MAIL_PROVIDER %q", cfg.Mail.Provider)
 }

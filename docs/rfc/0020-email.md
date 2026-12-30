@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-Toko mengirim email sendiri di setiap langkah pesanan, memverifikasi alamat email pembeli, dan menyediakan ganti password lewat tautan. Pengiriman memakai **Mailjet**. Untuk development ada **sandbox** yang menyimpan email tanpa mengirimnya.
+Toko mengirim email sendiri di setiap langkah pesanan, memverifikasi alamat email pembeli, dan menyediakan ganti password lewat tautan. Pengiriman memakai **Mailjet** atau **SMTP** biasa, dipilih lewat `MAIL_PROVIDER`. Untuk development ada **sandbox** yang menyimpan email tanpa mengirimnya.
 
 ## Masalah
 
@@ -34,17 +34,17 @@ baris di `emails` ──────┘
         │
 worker (tiap 5 detik) ──► pending ──► sent
                              │  └──► skipped  (sudah tidak relevan)
-                             └─────► failed   (percobaan habis / ditolak Mailjet)
+                             └─────► failed   (percobaan habis / ditolak provider)
 ```
 
 ## Keputusan
 
 | # | Keputusan | Alasan |
 |---|---|---|
-| E1 | Email masuk **antrean di database**, dalam transaksi yang sama dengan perubahannya. | Email tidak hilang saat server mati, tidak terkirim untuk perubahan yang batal, dan checkout tidak menunggu Mailjet. |
+| E1 | Email masuk **antrean di database**, dalam transaksi yang sama dengan perubahannya. | Email tidak hilang saat server mati, tidak terkirim untuk perubahan yang batal, dan checkout tidak menunggu provider. |
 | E2 | Worker mengambil baris dengan `FOR UPDATE SKIP LOCKED` dan masa sewa 10 menit. | Beberapa instance API bisa berjalan tanpa mengirim dobel. Bila instance mati tepat setelah mengirim, email itu bisa terkirim dua kali. Itu lebih baik daripada tidak terkirim. |
 | E3 | Isi disusun **saat dikirim**, dari data terbaru. Yang sudah tidak relevan ditandai `skipped`. | Tagihan untuk pesanan yang sudah dibayar hanya membingungkan. |
-| E4 | Gagal dicoba lagi setelah 1 menit, 5 menit, 30 menit, 2 jam, 6 jam, dan 12 jam. Bila Mailjet menolak isinya (400), langsung `failed`. | Gangguan sementara pulih sendiri, sedangkan alamat yang salah tidak akan pernah berhasil. |
+| E4 | Gagal dicoba lagi setelah 1 menit, 5 menit, 30 menit, 2 jam, 6 jam, dan 12 jam. Bila emailnya sendiri ditolak (Mailjet 400, SMTP 550/551/553 untuk penerima), langsung `failed`. | Gangguan sementara pulih sendiri, sedangkan alamat yang salah tidak akan pernah berhasil. |
 | E5 | Tautan berisi id dan HMAC-nya. Rahasianya hanya di server (`ORDER_TOKEN_SECRET`). | Isi database saja tidak cukup untuk membuka akun siapa pun. |
 | E6 | Tautan sekali pakai: ganti password 1 jam, verifikasi 3 hari. | Email lama yang bocor tidak bisa dipakai. |
 | E7 | Ganti password mengakhiri semua sesi, membatalkan tautan ganti password lain, dan menandai email terverifikasi. | Pemilik akun mungkin sedang mengusir orang lain. Membuka tautan itu juga membuktikan emailnya miliknya. |
@@ -52,8 +52,9 @@ worker (tiap 5 detik) ──► pending ──► sent
 | E9 | Bahasa email mengikuti bahasa yang dipakai saat memesan atau mendaftar (`order_locales`). | Pembeli membaca email dalam bahasa yang mereka pilih. |
 | E10 | Nama hanya dipakai di sapaan bila berisi huruf, spasi, `'`, atau `-`. | Form daftar tidak boleh menjadi alat mengirim iklan ke orang lain. |
 | E11 | Pelacakan klik dan buka milik Mailjet dimatikan. | Tautan yang ditulis ulang membuat token pesanan melewati server pihak ketiga. |
-| E12 | Domain cadangan (`.test`, `example.com`, …) tidak pernah dikirim ke Mailjet. | Data contoh hanya akan memantul dan merusak reputasi pengirim. |
-| E13 | Belum terverifikasi tetap boleh belanja. | Memblokir checkout merugikan toko, dan tamu pun boleh memesan. |
+| E12 | Domain cadangan (`.test`, `example.com`, …) tidak pernah dikirim ke provider. Pengecualian: SMTP di komputer sendiri (Mailpit). | Data contoh hanya akan memantul dan merusak reputasi pengirim. |
+| E13 | SMTP di luar komputer sendiri wajib terenkripsi (TLS langsung di port 465, atau STARTTLS). | Email berisi tautan yang membuka pesanan dan akun. |
+| E14 | Belum terverifikasi tetap boleh belanja. | Memblokir checkout merugikan toko, dan tamu pun boleh memesan. |
 
 ## Skema
 
@@ -89,6 +90,18 @@ MAILJET_API_KEY_PUBLIC=…
 MAILJET_API_KEY_PRIVATE=…
 MAIL_FROM_EMAIL=…   # alamat atau domain yang sudah divalidasi di Mailjet
 ```
+
+## Mengaktifkan SMTP
+
+```
+MAIL_PROVIDER=smtp
+MAIL_DSN=smtp://no-reply%40toko.id:PASSWORD@smtp.hostinger.com:465
+MAIL_FROM_EMAIL=no-reply@toko.id
+```
+
+Tanda khusus di user dan password ditulis dalam bentuk URL (`@` menjadi `%40`). Untuk mencoba di development: `docker compose --profile mail up -d mailpit`, lalu `MAIL_DSN=smtp://localhost:1026` dan baca emailnya di `http://localhost:8026`.
+
+## Pengirim
 
 Nama pengirim dan alamat balasan diambil dari profil toko. Domain pengirim perlu SPF dan DKIM agar email tidak masuk spam. Provider `sandbox` ditolak saat `COOKIE_SECURE=true`.
 

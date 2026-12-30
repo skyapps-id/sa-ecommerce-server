@@ -18086,7 +18086,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "sandbox",
-                        "mailjet"
+                        "mailjet",
+                        "smtp"
                     ]
                 },
                 "reply_to": {
