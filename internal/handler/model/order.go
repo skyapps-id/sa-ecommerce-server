@@ -230,6 +230,8 @@ type OrderResponse struct {
 	Pickup *PickupResponse `json:"pickup"`
 	// CancelRequest: the shopper asked to cancel while the order was being packed.
 	CancelRequest *CancelRequestResponse `json:"cancel_request"`
+	// Refund is null unless money goes, or went, back to the shopper; lists have none.
+	Refund *OrderRefundInfoResponse `json:"refund"`
 	// CanReview: the shopper may write or change reviews of the items. Only on
 	// the order page and in the shopper's list.
 	CanReview bool `json:"can_review"`
@@ -308,6 +310,7 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		out.CancelRequest = &CancelRequestResponse{Status: r.Status, Reason: r.Reason, Answer: r.Answer,
 			CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt}
 	}
+	out.Refund = toRefundInfo(o, false)
 	for _, h := range o.History {
 		// Notes that do not change the status (refunds, tracking edits) stay internal.
 		if h.FromStatus != nil && *h.FromStatus == h.ToStatus {
@@ -422,6 +425,16 @@ type PlaceOrderResponse struct {
 type CancelOrderRequest struct {
 	// Reason is required once the order is paid.
 	Reason string `json:"reason" validate:"max=300" example:"Ingin mengubah alamat"`
+	// RefundAccount is required once the order is paid.
+	RefundAccount *RefundAccountRequest `json:"refund_account"`
+}
+
+func (r CancelOrderRequest) ToInput() usecase.CancelInput {
+	in := usecase.CancelInput{Reason: r.Reason}
+	if r.RefundAccount != nil {
+		in.RefundAccount = new(r.RefundAccount.ToInput())
+	}
+	return in
 }
 
 type PayOrderRequest struct {
@@ -547,6 +560,7 @@ func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
 	out := AdminOrderResponse{OrderResponse: ToOrderResponse(o), CustomerID: o.CustomerID,
 		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
 		NextActions: nextActions(o), Money: toOrderMoney(o.Money)}
+	out.Refund = toRefundInfo(o, true)
 	for i, h := range o.History {
 		var from *string
 		if h.FromStatus != nil {

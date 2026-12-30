@@ -19,10 +19,27 @@ const maxCancelRequests = 100
 // Cancelling (RFC 0004 §4). Until the store starts packing, the shopper
 // cancels by themselves; from then on they ask, and the store answers.
 
-func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess, reason string) (*entity.Order, error) {
+func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess, in usecase.CancelInput) (*entity.Order, error) {
 	o, err := u.find(ctx, orderNo, access)
 	if err != nil {
 		return nil, err
+	}
+	// Checked before the transaction: a typed account may be saved with the
+	// customer. One given for an unpaid order counts too, in case the payment
+	// arrives first.
+	var account *entity.RefundBankAccount
+	if refundable(o) {
+		if _, err := cleanReason(in.Reason); err != nil {
+			return nil, err
+		}
+		if in.RefundAccount == nil {
+			return nil, errRefundAccountRequired()
+		}
+	}
+	if in.RefundAccount != nil {
+		if account, err = u.refundAccount(ctx, ownerOf(o, access), *in.RefundAccount); err != nil {
+			return nil, err
+		}
 	}
 	var actorID *string
 	if access.CustomerID != "" {
@@ -37,26 +54,48 @@ func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.Ord
 		case cur.Status == entity.OrderPendingPayment:
 			return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorCustomer, actorID, "")
 		case cur.CanMove(entity.OrderCancelled, entity.ActorCustomer):
-			reason, err := cleanReason(reason)
+			reason, err := cleanReason(in.Reason)
 			if err != nil {
+				return err
+			}
+			if err := u.keepAccount(ctx, tx, cur, account); err != nil {
 				return err
 			}
 			// Nothing was packed: the items are still on the shelf.
 			return u.cancelPaid(ctx, tx, cur, entity.ActorCustomer, actorID, reason, true)
 		case cur.Status == entity.OrderProcessing:
-			return u.requestCancel(ctx, tx, cur, actorID, reason)
+			return u.requestCancel(ctx, tx, cur, actorID, in.Reason, account)
 		}
 		return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
 	})
 	if err != nil {
 		return nil, wrap(ctx, "failed to cancel order", err)
 	}
-	return u.Orders.FindByNo(ctx, nil, o.OrderNo)
+	return u.Get(ctx, o.OrderNo, access)
+}
+
+// refundable: cancelling, or asking to, means money goes back.
+func refundable(o *entity.Order) bool {
+	return o.Total.IsPositive() && (o.CanMove(entity.OrderCancelled, entity.ActorCustomer) && o.Status.IsPaid() ||
+		o.Status == entity.OrderProcessing && o.CancelRequest == nil)
+}
+
+// keepAccount saves where the money of a locked order goes. It has to be known
+// by then: the order may have been paid between reading and locking it.
+func (u *Usecase) keepAccount(ctx context.Context, tx *gorm.DB, o *entity.Order, a *entity.RefundBankAccount) error {
+	if !o.Total.IsPositive() {
+		return nil
+	}
+	if a == nil {
+		return errRefundAccountRequired()
+	}
+	return u.saveRefundAccount(ctx, tx, o, a)
 }
 
 // requestCancel asks the store to cancel an order it is packing. Asking again
 // while it waits changes nothing.
-func (u *Usecase) requestCancel(ctx context.Context, tx *gorm.DB, o *entity.Order, actorID *string, reason string) error {
+func (u *Usecase) requestCancel(ctx context.Context, tx *gorm.DB, o *entity.Order, actorID *string, reason string,
+	account *entity.RefundBankAccount) error {
 	if o.CancelWaiting() {
 		return nil
 	}
@@ -65,6 +104,9 @@ func (u *Usecase) requestCancel(ctx context.Context, tx *gorm.DB, o *entity.Orde
 	}
 	reason, err := cleanReason(reason)
 	if err != nil {
+		return err
+	}
+	if err := u.keepAccount(ctx, tx, o, account); err != nil {
 		return err
 	}
 	if err := u.Orders.SaveCancelRequest(ctx, tx, &entity.CancelRequest{OrderID: o.ID, Status: entity.CancelPending,
@@ -158,7 +200,7 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 	}
 	// A free order received no money.
 	if o.Total.IsPositive() {
-		if err := u.Orders.MarkNeedsRefund(ctx, tx, o.ID); err != nil {
+		if err := u.needRefund(ctx, tx, o); err != nil {
 			return err
 		}
 	}

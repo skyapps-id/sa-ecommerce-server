@@ -69,6 +69,8 @@ VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP',
 	defer stop()
 	gone, stopGone := events.Watch(id)
 	stopGone()
+	all, stopAll := events.WatchAll()
+	defer stopAll()
 	go events.Run(ctx)
 
 	expect := func(what string) {
@@ -97,7 +99,20 @@ VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP',
 		}
 	}
 
+	hear := func(want string) {
+		t.Helper()
+		select {
+		case got, ok := <-all:
+			if !ok || got != want {
+				t.Fatalf("all: %q (open %v), want %q", got, ok, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("all: nothing, want %q", want)
+		}
+	}
+
 	expect("connected: look again")
+	hear("")
 	exec(`UPDATE orders SET status = 'PROCESSING' WHERE id = $1`, id)
 	expect("status")
 	exec(`UPDATE orders SET note = 'x' WHERE id = $1`, id)
@@ -105,6 +120,24 @@ VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP',
 	quiet("a note, or another order")
 	exec(`INSERT INTO order_cancel_requests (order_id, reason) VALUES ($1, 'x')`, id)
 	expect("cancel request")
+	hear(id)
+	hear(other)
+	hear(id)
+	placed := utils.NewID()
+	exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+	service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
+VALUES ($1, 'SA-N', 'PENDING_PAYMENT', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP', '', 1000, 0, 1000, 1, 'SA-N', now())`, placed)
+	hear(placed)
+	// Falling behind: the reader is told to look at everything again.
+	for i := range 100 {
+		exec(`UPDATE orders SET status = $2 WHERE id = $1`, other, []string{"PAID", "PROCESSING"}[i%2])
+	}
+	exec(`UPDATE orders SET status = 'SHIPPED' WHERE id = $1`, id)
+	expect("shipped")
+	for range 64 {
+		hear(other)
+	}
+	hear("")
 
 	// The listening connection drops: it comes back and says "look again".
 	exec(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND query LIKE 'LISTEN%'`, name)

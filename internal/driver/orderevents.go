@@ -25,11 +25,12 @@ type OrderEvents struct {
 
 	mu       sync.Mutex
 	watchers map[string]map[chan struct{}]struct{}
+	all      map[chan string]struct{}
 	closed   bool
 }
 
 func NewOrderEvents(dsn string) *OrderEvents {
-	return &OrderEvents{dsn: dsn, watchers: map[string]map[chan struct{}]struct{}{}}
+	return &OrderEvents{dsn: dsn, watchers: map[string]map[chan struct{}]struct{}{}, all: map[chan string]struct{}{}}
 }
 
 func (e *OrderEvents) Watch(orderID string) (<-chan struct{}, func()) {
@@ -52,6 +53,37 @@ func (e *OrderEvents) Watch(orderID string) (<-chan struct{}, func()) {
 		if len(e.watchers[orderID]) == 0 {
 			delete(e.watchers, orderID)
 		}
+	}
+}
+
+// allBuffer is how many changes a slow reader of WatchAll may fall behind.
+const allBuffer = 64
+
+func (e *OrderEvents) WatchAll() (<-chan string, func()) {
+	// One place more than tell uses: the "missed some" mark always fits.
+	ch := make(chan string, allBuffer+1)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		close(ch)
+		return ch, func() {}
+	}
+	e.all[ch] = struct{}{}
+	return ch, func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		delete(e.all, ch)
+	}
+}
+
+// tell never blocks; the lock makes it the only sender. Once the buffer is
+// full the reader is told to look again, and hears nothing more until it reads.
+func tell(ch chan string, orderID string) {
+	switch n := len(ch); {
+	case n < allBuffer:
+		ch <- orderID
+	case n == allBuffer:
+		ch <- ""
 	}
 }
 
@@ -108,6 +140,9 @@ func (e *OrderEvents) signal(orderID string) {
 	for ch := range e.watchers[orderID] {
 		poke(ch)
 	}
+	for ch := range e.all {
+		tell(ch, orderID)
+	}
 }
 
 func (e *OrderEvents) signalAll() {
@@ -117,6 +152,9 @@ func (e *OrderEvents) signalAll() {
 		for ch := range set {
 			poke(ch)
 		}
+	}
+	for ch := range e.all {
+		tell(ch, "")
 	}
 }
 
@@ -137,5 +175,8 @@ func (e *OrderEvents) close() {
 			close(ch)
 		}
 	}
-	e.watchers = map[string]map[chan struct{}]struct{}{}
+	for ch := range e.all {
+		close(ch)
+	}
+	e.watchers, e.all = map[string]map[chan struct{}]struct{}{}, map[chan string]struct{}{}
 }

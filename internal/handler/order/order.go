@@ -111,7 +111,7 @@ func (h *OrderHandler) Events(c echo.Context) error {
 }
 
 // @Summary Cancel an order, or ask to
-// @Description Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason is required once the order is paid.
+// @Description Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason and refund_account are required once the order is paid.
 // @Tags Orders
 // @Accept json
 // @Produce json
@@ -122,14 +122,40 @@ func (h *OrderHandler) Events(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
 // @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: reason"
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_REJECTED or REFUND_ACCOUNT_REQUIRED"
 // @Router /v1/orders/{order_no}/cancel [post]
 func (h *OrderHandler) Cancel(c echo.Context) error {
 	var req model.CancelOrderRequest
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	o, err := h.uc.Cancel(c.Request().Context(), c.Param("order_no"), access(c), req.Reason)
+	o, err := h.uc.Cancel(c.Request().Context(), c.Param("order_no"), access(c), req.ToInput())
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToOrderResponse(o))
+}
+
+// @Summary Say where a refund goes
+// @Description While the order waits for a refund, or for the store to answer a cancel request. It can be corrected until the money was sent.
+// @Tags Orders
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param order_no path string true "Order number"
+// @Param X-Order-Token header string false "The order's access token (guest)"
+// @Param body body model.RefundAccountRequest true "A saved bank account, or a new one"
+// @Success 200 {object} response.SuccessResponse{data=model.OrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND or BANK_ACCOUNT_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no refund pending"
+// @Router /v1/orders/{order_no}/refund-account [put]
+func (h *OrderHandler) SetRefundAccount(c echo.Context) error {
+	var req model.RefundAccountRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := h.uc.SetRefundAccount(c.Request().Context(), c.Param("order_no"), access(c), req.ToInput())
 	if err != nil {
 		return err
 	}

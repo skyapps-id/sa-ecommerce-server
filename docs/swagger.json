@@ -383,6 +383,225 @@
                 }
             }
         },
+        "/v1/account/bank-accounts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Where refunds go; the default first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "My bank accounts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/BankAccountResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "Add a bank account",
+                "parameters": [
+                    {
+                        "description": "The account",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SaveBankAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankAccountResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "BANK_ACCOUNT_EXISTS or BANK_ACCOUNT_LIMIT_REACHED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/account/bank-accounts/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Orders that already use it keep what it was.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "Change a bank account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bank account ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The account",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SaveBankAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BankAccountResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "BANK_ACCOUNT_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "BANK_ACCOUNT_EXISTS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "Delete a bank account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bank account ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "BANK_ACCOUNT_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/account/loyalty": {
             "get": {
                 "security": [
@@ -4776,6 +4995,26 @@
                 }
             }
         },
+        "/v1/admin/orders/events": {
+            "get": {
+                "description": "A server-sent event stream: an \"order\" event (model.OrderEventResponse) each time an order is placed or changes, and \"resync\" when some may have been missed. The stream ends by itself after half an hour, and the browser reconnects.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Follow every order",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/OrderEventResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders/{order_no}": {
             "get": {
                 "produces": [
@@ -5135,6 +5374,148 @@
                 }
             }
         },
+        "/v1/admin/orders/{order_no}/refund-account": {
+            "put": {
+                "description": "For a shopper who tells the store by phone or chat.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Set where a refund goes (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The bank account",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BankAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION: no refund pending",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/refund-account/reject": {
+            "post": {
+                "description": "The transfer failed or the holder does not match: the shopper reads why and gives another account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Refuse a refund account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why, shown to the shopper",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RejectRefundAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders/{order_no}/refund-done": {
             "post": {
                 "description": "Books the money that went back, from an account or at the gateway (taken off a later payout), and clears the \"needs refund\" flag.",
@@ -5198,7 +5579,7 @@
                         }
                     },
                     "409": {
-                        "description": "ORDER_INVALID_TRANSITION: no refund pending",
+                        "description": "ORDER_INVALID_TRANSITION: no refund pending; REFUND_ACCOUNT_REQUIRED: via account before the shopper gave a usable bank account",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -7331,6 +7712,79 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/refunds": {
+            "get": {
+                "description": "Orders waiting for a refund, then refunds made, each newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "List refunds",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "waiting_account",
+                                "ready",
+                                "done"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order number, shopper, phone, account number or holder",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/RefundListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -11388,6 +11842,40 @@
                 }
             }
         },
+        "/v1/banks": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Banks a refund can go to",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/BankResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/banners": {
             "get": {
                 "description": "Active banners inside their schedule, by sort order, at most 10.",
@@ -12188,7 +12676,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason is required once the order is paid.",
+                "description": "Unpaid: cancelled, the stock goes back. Paid but not processed: cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps its status and gets a pending cancel_request for the store to answer; the store may refuse once, and that is final. Later it can no longer be cancelled. reason and refund_account are required once the order is paid.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12254,7 +12742,7 @@
                         }
                     },
                     "409": {
-                        "description": "ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED",
+                        "description": "ORDER_INVALID_TRANSITION, CANCEL_REQUEST_REJECTED or REFUND_ACCOUNT_REQUIRED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -12626,6 +13114,88 @@
                     },
                     "503": {
                         "description": "PAYMENT_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}/refund-account": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "While the order waits for a refund, or for the store to answer a cancel request. It can be corrected until the money was sent.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Say where a refund goes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    },
+                    {
+                        "description": "A saved bank account, or a new one",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RefundAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND or BANK_ACCOUNT_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION: no refund pending",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -13824,6 +14394,14 @@
                         "$ref": "#/definitions/OrderPromotionResponse"
                     }
                 },
+                "refund": {
+                    "description": "Refund is null unless money goes, or went, back to the shopper; lists have none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderRefundInfoResponse"
+                        }
+                    ]
+                },
                 "service_code": {
                     "type": "string"
                 },
@@ -14195,6 +14773,49 @@
                 }
             }
         },
+        "BankAccountRequest": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "SITI AMINAH"
+                },
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "example": "1234567890"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "example": "014"
+                }
+            }
+        },
+        "BankAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "bank_code": {
+                    "type": "string"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_default": {
+                    "type": "boolean"
+                }
+            }
+        },
         "BankReconciliationListResponse": {
             "type": "object",
             "properties": {
@@ -14292,6 +14913,19 @@
                 },
                 "ticked_count": {
                     "type": "integer"
+                }
+            }
+        },
+        "BankResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "014"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "BCA"
                 }
             }
         },
@@ -14487,6 +15121,14 @@
                     "type": "string",
                     "maxLength": 300,
                     "example": "Ingin mengubah alamat"
+                },
+                "refund_account": {
+                    "description": "RefundAccount is required once the order is paid.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RefundAccountRequest"
+                        }
+                    ]
                 }
             }
         },
@@ -17178,6 +17820,32 @@
                 }
             }
         },
+        "OrderEventResponse": {
+            "type": "object",
+            "properties": {
+                "contact_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "needs_refund": {
+                    "type": "boolean"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
         "OrderHistoryResponse": {
             "type": "object",
             "properties": {
@@ -17330,6 +17998,41 @@
                 }
             }
         },
+        "OrderRefundInfoResponse": {
+            "type": "object",
+            "properties": {
+                "account": {
+                    "description": "Account is null until known, and when the money went back through the gateway.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RefundAccountResponse"
+                        }
+                    ]
+                },
+                "amount": {
+                    "description": "Amount to give back, or given back once done.",
+                    "type": "string",
+                    "example": "150000"
+                },
+                "done_on": {
+                    "description": "DoneOn is the day the last of it was sent (YYYY-MM-DD).",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status: waiting_account asks the shopper where to send it, ready waits for the store.",
+                    "type": "string",
+                    "enum": [
+                        "waiting_account",
+                        "ready",
+                        "done"
+                    ]
+                },
+                "via_gateway": {
+                    "description": "ViaGateway: it went back the way it was paid.",
+                    "type": "boolean"
+                }
+            }
+        },
         "OrderRefundResponse": {
             "type": "object",
             "properties": {
@@ -17469,6 +18172,14 @@
                     "items": {
                         "$ref": "#/definitions/OrderPromotionResponse"
                     }
+                },
+                "refund": {
+                    "description": "Refund is null unless money goes, or went, back to the shopper; lists have none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderRefundInfoResponse"
+                        }
+                    ]
                 },
                 "service_code": {
                     "type": "string"
@@ -20496,6 +21207,56 @@
                 }
             }
         },
+        "RefundAccountRequest": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "SITI AMINAH"
+                },
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "example": "1234567890"
+                },
+                "bank_account_id": {
+                    "type": "string"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "example": "014"
+                },
+                "save": {
+                    "description": "Save keeps a new account with the signed-in customer.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "RefundAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "description": "AccountNumber shows only the last four digits to shoppers; admins see all.",
+                    "type": "string",
+                    "example": "•••• 7890"
+                },
+                "bank_code": {
+                    "type": "string"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "reject_reason": {
+                    "description": "RejectReason: why the store asks for another account.",
+                    "type": "string"
+                }
+            }
+        },
         "RefundDoneRequest": {
             "type": "object",
             "required": [
@@ -20517,6 +21278,84 @@
                 },
                 "via": {
                     "description": "Via: account sends it from cash_account_id; gateway was refunded at the\ngateway and comes off a later payout.",
+                    "type": "string",
+                    "enum": [
+                        "account",
+                        "gateway"
+                    ]
+                }
+            }
+        },
+        "RefundListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RefundRowResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "RefundRowResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "at": {
+                    "description": "At is when the refund came up, or when it was made.",
+                    "type": "string"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "customer_id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "order_status": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "reject_reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "waiting_account",
+                        "ready",
+                        "done"
+                    ]
+                },
+                "via": {
+                    "description": "Via and the fields below are empty until it is done.",
                     "type": "string",
                     "enum": [
                         "account",
@@ -20608,6 +21447,19 @@
                     "type": "string",
                     "maxLength": 300,
                     "example": "Paket sudah diserahkan ke kurir"
+                }
+            }
+        },
+        "RejectRefundAccountRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Nama pemilik tidak cocok"
                 }
             }
         },
@@ -20796,6 +21648,30 @@
                 "revenue": {
                     "type": "string",
                     "example": "1250000"
+                }
+            }
+        },
+        "SaveBankAccountRequest": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "SITI AMINAH"
+                },
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "example": "1234567890"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "example": "014"
+                },
+                "is_default": {
+                    "description": "IsDefault makes this the default; the default cannot be unset, only replaced.",
+                    "type": "boolean"
                 }
             }
         },

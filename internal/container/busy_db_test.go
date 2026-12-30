@@ -265,7 +265,8 @@ func TestBusyStoreNeverDeadlocks(t *testing.T) {
 			}
 			pay := func() error { return s.pay(o) }
 			cancel := func() error {
-				_, err := s.c.OrderUsecase.Cancel(ctx, o.OrderNo, access, "Salah pesan")
+				_, err := s.c.OrderUsecase.Cancel(ctx, o.OrderNo, access, usecase.CancelInput{Reason: "Salah pesan", RefundAccount: &usecase.RefundAccountInput{
+					BankCode: "014", AccountNumber: "1234567890", AccountHolder: "Budi"}})
 				return raced(err)
 			}
 			switch i % 4 {

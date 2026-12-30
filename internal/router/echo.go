@@ -118,6 +118,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/flash-sales/current", flashH.Current)
 	v1.GET("/promotions", promotionH.Public, middleware.OptionalCustomer(ctn.AuthUsecase))
+	v1.GET("/banks", accountH.Banks)
 	v1.GET("/regions", regionH.Provinces)
 	v1.GET("/regions/:code/children", regionH.Children)
 
@@ -135,6 +136,10 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	account.POST("/addresses", accountH.CreateAddress)
 	account.PUT("/addresses/:id", accountH.UpdateAddress)
 	account.DELETE("/addresses/:id", accountH.DeleteAddress)
+	account.GET("/bank-accounts", accountH.ListBankAccounts)
+	account.POST("/bank-accounts", accountH.CreateBankAccount)
+	account.PUT("/bank-accounts/:id", accountH.UpdateBankAccount)
+	account.DELETE("/bank-accounts/:id", accountH.DeleteBankAccount)
 	account.GET("/orders", orderH.ListMine)
 	account.GET("/loyalty", loyaltyH.Mine)
 	account.GET("/vouchers", promotionH.Mine)
@@ -161,6 +166,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orders.PUT("/:order_no/items/:variant_id/review", orderH.Review)
 	orders.GET("/:order_no/events", orderH.Events)
 	orders.POST("/:order_no/cancel", orderH.Cancel)
+	orders.PUT("/:order_no/refund-account", orderH.SetRefundAccount)
 	orders.POST("/:order_no/pay", orderH.Pay)
 	orders.POST("/:order_no/complete", orderH.Complete)
 
@@ -245,6 +251,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrderH := handlerorder.NewAdminOrderHandler(orderH, ctn.ShippingSandbox)
 	adminOrders := admin.Group("/orders", signedIn)
 	adminOrders.GET("", adminOrderH.List)
+	adminOrders.GET("/events", adminOrderH.Events)
 	adminOrders.GET("/:order_no", adminOrderH.Get)
 	adminOrders.POST("/:order_no/process", adminOrderH.Process)
 	adminOrders.POST("/:order_no/ship", adminOrderH.Ship)
@@ -254,6 +261,9 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/cancel-request/approve", adminOrderH.ApproveCancel)
 	adminOrders.POST("/:order_no/cancel-request/reject", adminOrderH.RejectCancel)
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
+	adminOrders.PUT("/:order_no/refund-account", adminOrderH.SetRefundAccount)
+	adminOrders.POST("/:order_no/refund-account/reject", adminOrderH.RejectRefundAccount)
+	admin.GET("/refunds", adminOrderH.Refunds, signedIn)
 
 	// Reviews (RFC 0016).
 	admin.GET("/reviews", reviewH.List, signedIn)

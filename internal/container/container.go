@@ -17,6 +17,7 @@ import (
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
 	repoaddress "sa-ecommerce/server/internal/repository/address"
 	repoadmin "sa-ecommerce/server/internal/repository/admin"
+	repobankaccount "sa-ecommerce/server/internal/repository/bankaccount"
 	repobanner "sa-ecommerce/server/internal/repository/banner"
 	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocash "sa-ecommerce/server/internal/repository/cash"
@@ -153,7 +154,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		return nil, err
 	}
 
-	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo, tm)
+	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
+		repobankaccount.NewRepository(db), tm)
 	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
 	promotionUC := usecasepromotion.NewUsecase(repopromotion.NewRepository(db), loyaltyUC, tm)

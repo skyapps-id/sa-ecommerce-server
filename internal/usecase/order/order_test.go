@@ -334,6 +334,17 @@ func (f fakeOrders) MarkNeedsRefund(_ context.Context, _ *gorm.DB, id string) er
 	f.w.orders[id].NeedsRefund = true
 	return nil
 }
+func (f fakeOrders) SaveRefundAccount(_ context.Context, _ *gorm.DB, a *entity.RefundBankAccount) error {
+	cp := *a
+	f.w.orders[a.OrderID].RefundAccount = &cp
+	return nil
+}
+func (f fakeOrders) ListRefunds(context.Context, entity.RefundFilter) ([]entity.RefundRow, bool, error) {
+	return nil, false, nil
+}
+func (f fakeOrders) Head(_ context.Context, id string) (*entity.Order, error) {
+	return f.w.orders[id], nil
+}
 func (f fakeOrders) AddHistory(_ context.Context, _ *gorm.DB, h *entity.OrderStatusHistory) error {
 	f.w.history = append(f.w.history, *h)
 	return nil
@@ -435,6 +446,18 @@ func (fakeAccounts) CheckAddress(_ context.Context, a entity.Address, needPin bo
 	}
 	a.City = "Kota Bandung"
 	return a, nil
+}
+
+func (fakeAccounts) CheckBankAccount(a entity.BankAccount) (entity.BankAccount, error) {
+	if a.AccountNumber == "" {
+		return a, apperror.New(apperror.ValidationFailed, "invalid account_number")
+	}
+	a.BankName = "BCA"
+	return a, nil
+}
+
+func (fakeAccounts) DefaultBankAccount(context.Context, *gorm.DB, string) (*entity.BankAccount, error) {
+	return nil, nil
 }
 
 func (fakeAccounts) FindAddress(context.Context, string, string) (*entity.Address, error) {
@@ -817,13 +840,13 @@ func TestExpiryReleasesAndLatePayment(t *testing.T) {
 func TestLatePaymentWithoutStockNeedsRefund(t *testing.T) {
 	f := newFixture(t)
 	o := f.place("key-0000000000000006").Order
-	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, ""); err != nil {
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, usecase.CancelInput{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.w.variants[f.v2].StockReserved != 0 {
 		t.Fatal("cancel did not release")
 	}
-	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, ""); codeOf(err) != apperror.OrderInvalidTransition {
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: f.uc.AccessToken(o)}, usecase.CancelInput{}); codeOf(err) != apperror.OrderInvalidTransition {
 		t.Fatalf("cancel twice: %v", err)
 	}
 	// The shopper had already paid at the provider: flag it, keep it cancelled.

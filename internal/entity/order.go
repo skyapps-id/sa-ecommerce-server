@@ -167,6 +167,8 @@ type Order struct {
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.
 	CancelRequest *CancelRequest
+	// RefundAccount is where its money goes back to, once known.
+	RefundAccount *RefundBankAccount
 	// Invoice is issued when the order is paid; not loaded in lists.
 	Invoice *Invoice
 	// History is every status change, oldest first, when loaded.

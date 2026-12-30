@@ -162,7 +162,7 @@ func TestFreeOrderIsPaidAtOnce(t *testing.T) {
 		t.Errorf("stock = %d on hand, %d reserved", v.StockOnHand, v.StockReserved)
 	}
 	// No money came in, so none goes back.
-	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: placed.AccessToken}, "salah pesan"); err != nil {
+	if _, err := f.uc.Cancel(context.Background(), o.OrderNo, usecase.OrderAccess{Token: placed.AccessToken}, cancelWith("salah pesan")); err != nil {
 		t.Fatal(err)
 	}
 	if f.w.orders[o.ID].NeedsRefund {

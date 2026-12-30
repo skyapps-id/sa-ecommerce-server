@@ -3,6 +3,8 @@ package usecase
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"sa-ecommerce/server/internal/entity"
 )
 
@@ -39,4 +41,14 @@ type AccountUsecase interface {
 	CheckAddress(ctx context.Context, in entity.Address, needPin bool) (entity.Address, error)
 	// FindAddress returns one of the customer's saved addresses.
 	FindAddress(ctx context.Context, customerID, id string) (*entity.Address, error)
+
+	// Bank accounts refunds go to (RFC 0019).
+	ListBankAccounts(ctx context.Context, customerID string) ([]entity.BankAccount, error)
+	FindBankAccount(ctx context.Context, customerID, id string) (*entity.BankAccount, error)
+	// DefaultBankAccount is nil when the customer saved none.
+	DefaultBankAccount(ctx context.Context, tx *gorm.DB, customerID string) (*entity.BankAccount, error)
+	SaveBankAccount(ctx context.Context, customerID string, in entity.BankAccount) (*entity.BankAccount, error)
+	DeleteBankAccount(ctx context.Context, customerID, id string) error
+	// CheckBankAccount cleans one without saving it.
+	CheckBankAccount(in entity.BankAccount) (entity.BankAccount, error)
 }

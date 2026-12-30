@@ -38,6 +38,12 @@ type OrderRepository interface {
 	SaveCancelRequest(ctx context.Context, tx *gorm.DB, r *entity.CancelRequest) error
 	// CountCancelRequests counts those waiting for an answer, up to limit.
 	CountCancelRequests(ctx context.Context, limit int) (int, error)
+	// SaveRefundAccount inserts or replaces where the order's refund goes.
+	SaveRefundAccount(ctx context.Context, tx *gorm.DB, a *entity.RefundBankAccount) error
+	// ListRefunds is newest first: orders waiting for a refund and refunds made.
+	ListRefunds(ctx context.Context, f entity.RefundFilter) (rows []entity.RefundRow, hasMore bool, err error)
+	// Head loads only the order's own row.
+	Head(ctx context.Context, id string) (*entity.Order, error)
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error
 	// ListByCustomer is newest first, with items; hasMore tells if a next page exists.
 	ListByCustomer(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, err error)

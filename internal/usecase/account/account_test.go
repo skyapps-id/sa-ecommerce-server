@@ -33,7 +33,7 @@ func newEnv(t *testing.T) *env {
 	tm := authfake.TM{}
 	return &env{
 		uc: NewUsecase(authfake.CustomerRepo{Store: s}, authfake.AddressRepo{Store: s}, regionfake.Repo{},
-			authfake.SessionRepo{Store: s}, tm),
+			authfake.SessionRepo{Store: s}, nil, tm),
 		auth: auth.NewUsecase(authfake.AdminRepo{Store: s}, authfake.CustomerRepo{Store: s}, authfake.SessionRepo{Store: s},
 			tm, auth.TTL{Admin: time.Hour, Customer: time.Hour}, auth.DefaultLimits()),
 		store: s,

@@ -116,6 +116,13 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
+	var acc model.OrderRefundAccount
+	if err := db.Where("order_id = ?", o.ID).Limit(1).Find(&acc).Error; err != nil {
+		return nil, err
+	}
+	if acc.OrderID != "" {
+		o.RefundAccount = acc.ToEntity()
+	}
 	var inv model.Invoice
 	if err := db.Where("order_id = ?", o.ID).Limit(1).Find(&inv).Error; err != nil {
 		return nil, err

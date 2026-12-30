@@ -142,11 +142,28 @@ func TestAdminCancelPaidFlagsRefund(t *testing.T) {
 		t.Fatalf("movement = %+v", last)
 	}
 
-	o, err = f.uc.RefundDone(ctx, no, adminA, entity.OrderRefundInput{Via: entity.RefundAccount, Note: "Transfer BCA"})
+	done := entity.OrderRefundInput{Via: entity.RefundAccount, Note: "Transfer BCA"}
+	if _, err := f.uc.RefundDone(ctx, no, adminA, done); codeOf(err) != apperror.RefundAccountRequired {
+		t.Fatalf("refund to nowhere: %v", err)
+	}
+	account := usecase.RefundAccountInput{BankCode: "014", AccountNumber: "1234567890", AccountHolder: "BUDI"}
+	if _, err := f.uc.AdminSetRefundAccount(ctx, no, adminA, account); err != nil {
+		t.Fatal(err)
+	}
+	if o, err = f.uc.RejectRefundAccount(ctx, no, adminA, "Nama tidak cocok"); err != nil || o.RefundState() != entity.RefundWaitingAccount {
+		t.Fatalf("reject: %v %+v", err, o)
+	}
+	if _, err := f.uc.RefundDone(ctx, no, adminA, done); codeOf(err) != apperror.RefundAccountRequired {
+		t.Fatalf("refund to a refused account: %v", err)
+	}
+	if o, err = f.uc.AdminSetRefundAccount(ctx, no, adminA, account); err != nil || o.RefundState() != entity.RefundReady {
+		t.Fatalf("give another: %v %+v", err, o)
+	}
+	o, err = f.uc.RefundDone(ctx, no, adminA, done)
 	if err != nil || o.NeedsRefund {
 		t.Fatalf("refund done: %v %+v", err, o)
 	}
-	if h := lastHistory(f.w); h.Note != "refund done: Rp 143.000 (Rekening BCA): Transfer BCA" {
+	if h := lastHistory(f.w); h.Note != "refund done: Rp 143.000 (Rekening BCA → BCA •••• 7890 (BUDI)): Transfer BCA" {
 		t.Fatalf("history = %+v", h)
 	}
 	if got := strings.Join(f.w.money, ", "); got != "received 143000, refund 143000" {

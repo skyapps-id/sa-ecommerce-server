@@ -447,6 +447,11 @@ definitions:
         items:
           $ref: '#/definitions/OrderPromotionResponse'
         type: array
+      refund:
+        allOf:
+        - $ref: '#/definitions/OrderRefundInfoResponse'
+        description: Refund is null unless money goes, or went, back to the shopper;
+          lists have none.
       service_code:
         type: string
       service_name:
@@ -707,6 +712,36 @@ definitions:
       total_liabilities:
         type: string
     type: object
+  BankAccountRequest:
+    properties:
+      account_holder:
+        example: SITI AMINAH
+        maxLength: 100
+        type: string
+      account_number:
+        example: "1234567890"
+        maxLength: 40
+        type: string
+      bank_code:
+        example: "014"
+        maxLength: 10
+        type: string
+    type: object
+  BankAccountResponse:
+    properties:
+      account_holder:
+        type: string
+      account_number:
+        type: string
+      bank_code:
+        type: string
+      bank_name:
+        type: string
+      id:
+        type: string
+      is_default:
+        type: boolean
+    type: object
   BankReconciliationListResponse:
     properties:
       list:
@@ -774,6 +809,15 @@ definitions:
         type: string
       ticked_count:
         type: integer
+    type: object
+  BankResponse:
+    properties:
+      code:
+        example: "014"
+        type: string
+      name:
+        example: BCA
+        type: string
     type: object
   BannerListResponse:
     properties:
@@ -913,6 +957,10 @@ definitions:
         example: Ingin mengubah alamat
         maxLength: 300
         type: string
+      refund_account:
+        allOf:
+        - $ref: '#/definitions/RefundAccountRequest'
+        description: RefundAccount is required once the order is paid.
     type: object
   CancelRequestResponse:
     properties:
@@ -2813,6 +2861,23 @@ definitions:
       village:
         type: string
     type: object
+  OrderEventResponse:
+    properties:
+      contact_name:
+        type: string
+      created_at:
+        type: string
+      needs_refund:
+        type: boolean
+      order_no:
+        type: string
+      paid_at:
+        type: string
+      status:
+        type: string
+      total:
+        type: string
+    type: object
   OrderHistoryResponse:
     properties:
       at:
@@ -2920,6 +2985,32 @@ definitions:
         description: ShippingDiscount is already taken off shipping_cost.
         type: string
     type: object
+  OrderRefundInfoResponse:
+    properties:
+      account:
+        allOf:
+        - $ref: '#/definitions/RefundAccountResponse'
+        description: Account is null until known, and when the money went back through
+          the gateway.
+      amount:
+        description: Amount to give back, or given back once done.
+        example: "150000"
+        type: string
+      done_on:
+        description: DoneOn is the day the last of it was sent (YYYY-MM-DD).
+        type: string
+      status:
+        description: 'Status: waiting_account asks the shopper where to send it, ready
+          waits for the store.'
+        enum:
+        - waiting_account
+        - ready
+        - done
+        type: string
+      via_gateway:
+        description: 'ViaGateway: it went back the way it was paid.'
+        type: boolean
+    type: object
   OrderRefundResponse:
     properties:
       amount:
@@ -3015,6 +3106,11 @@ definitions:
         items:
           $ref: '#/definitions/OrderPromotionResponse'
         type: array
+      refund:
+        allOf:
+        - $ref: '#/definitions/OrderRefundInfoResponse'
+        description: Refund is null unless money goes, or went, back to the shopper;
+          lists have none.
       service_code:
         type: string
       service_name:
@@ -5189,6 +5285,43 @@ definitions:
       ticked:
         type: boolean
     type: object
+  RefundAccountRequest:
+    properties:
+      account_holder:
+        example: SITI AMINAH
+        maxLength: 100
+        type: string
+      account_number:
+        example: "1234567890"
+        maxLength: 40
+        type: string
+      bank_account_id:
+        type: string
+      bank_code:
+        example: "014"
+        maxLength: 10
+        type: string
+      save:
+        description: Save keeps a new account with the signed-in customer.
+        type: boolean
+    type: object
+  RefundAccountResponse:
+    properties:
+      account_holder:
+        type: string
+      account_number:
+        description: AccountNumber shows only the last four digits to shoppers; admins
+          see all.
+        example: •••• 7890
+        type: string
+      bank_code:
+        type: string
+      bank_name:
+        type: string
+      reject_reason:
+        description: 'RejectReason: why the store asks for another account.'
+        type: string
+    type: object
   RefundDoneRequest:
     properties:
       amount:
@@ -5211,6 +5344,59 @@ definitions:
         type: string
     required:
     - via
+    type: object
+  RefundListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/RefundRowResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  RefundRowResponse:
+    properties:
+      account_holder:
+        type: string
+      account_number:
+        type: string
+      amount:
+        type: string
+      at:
+        description: At is when the refund came up, or when it was made.
+        type: string
+      bank_name:
+        type: string
+      cash_account:
+        type: string
+      contact_name:
+        type: string
+      customer_id:
+        type: string
+      note:
+        type: string
+      order_no:
+        type: string
+      order_status:
+        type: string
+      phone:
+        type: string
+      reason:
+        type: string
+      reject_reason:
+        type: string
+      status:
+        enum:
+        - waiting_account
+        - ready
+        - done
+        type: string
+      via:
+        description: Via and the fields below are empty until it is done.
+        enum:
+        - account
+        - gateway
+        type: string
     type: object
   RegionListResponse:
     properties:
@@ -5270,6 +5456,15 @@ definitions:
     properties:
       reason:
         example: Paket sudah diserahkan ke kurir
+        maxLength: 300
+        type: string
+    required:
+    - reason
+    type: object
+  RejectRefundAccountRequest:
+    properties:
+      reason:
+        example: Nama pemilik tidak cocok
         maxLength: 300
         type: string
     required:
@@ -5412,6 +5607,25 @@ definitions:
       revenue:
         example: "1250000"
         type: string
+    type: object
+  SaveBankAccountRequest:
+    properties:
+      account_holder:
+        example: SITI AMINAH
+        maxLength: 100
+        type: string
+      account_number:
+        example: "1234567890"
+        maxLength: 40
+        type: string
+      bank_code:
+        example: "014"
+        maxLength: 10
+        type: string
+      is_default:
+        description: IsDefault makes this the default; the default cannot be unset,
+          only replaced.
+        type: boolean
     type: object
   SaveVoucherRequest:
     properties:
@@ -6924,6 +7138,136 @@ paths:
       security:
       - BearerAuth: []
       summary: Update an address
+      tags:
+      - Account
+  /v1/account/bank-accounts:
+    get:
+      description: Where refunds go; the default first.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/BankAccountResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: My bank accounts
+      tags:
+      - Account
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: The account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SaveBankAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankAccountResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: BANK_ACCOUNT_EXISTS or BANK_ACCOUNT_LIMIT_REACHED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a bank account
+      tags:
+      - Account
+  /v1/account/bank-accounts/{id}:
+    delete:
+      parameters:
+      - description: Bank account ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: BANK_ACCOUNT_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a bank account
+      tags:
+      - Account
+    put:
+      consumes:
+      - application/json
+      description: Orders that already use it keep what it was.
+      parameters:
+      - description: Bank account ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SaveBankAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BankAccountResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: BANK_ACCOUNT_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: BANK_ACCOUNT_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change a bank account
       tags:
       - Account
   /v1/account/loyalty:
@@ -9812,6 +10156,95 @@ paths:
       summary: Start processing a paid order
       tags:
       - Admin Orders
+  /v1/admin/orders/{order_no}/refund-account:
+    put:
+      consumes:
+      - application/json
+      description: For a shopper who tells the store by phone or chat.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The bank account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BankAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION: no refund pending'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Set where a refund goes (admin)
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/refund-account/reject:
+    post:
+      consumes:
+      - application/json
+      description: 'The transfer failed or the holder does not match: the shopper
+        reads why and gives another account.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Why, shown to the shopper
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RejectRefundAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Refuse a refund account
+      tags:
+      - Admin Orders
   /v1/admin/orders/{order_no}/refund-done:
     post:
       consumes:
@@ -9851,7 +10284,8 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: 'ORDER_INVALID_TRANSITION: no refund pending'
+          description: 'ORDER_INVALID_TRANSITION: no refund pending; REFUND_ACCOUNT_REQUIRED:
+            via account before the shopper gave a usable bank account'
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Mark a refund done
@@ -9944,6 +10378,21 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Correct the tracking number
+      tags:
+      - Admin Orders
+  /v1/admin/orders/events:
+    get:
+      description: 'A server-sent event stream: an "order" event (model.OrderEventResponse)
+        each time an order is placed or changes, and "resync" when some may have been
+        missed. The stream ends by itself after half an hour, and the browser reconnects.'
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/OrderEventResponse'
+      summary: Follow every order
       tags:
       - Admin Orders
   /v1/admin/payables:
@@ -11175,6 +11624,52 @@ paths:
       summary: Price a purchase
       tags:
       - Admin Purchasing
+  /v1/admin/refunds:
+    get:
+      description: Orders waiting for a refund, then refunds made, each newest first.
+      parameters:
+      - collectionFormat: csv
+        description: Any of these; empty for all
+        in: query
+        items:
+          enum:
+          - waiting_account
+          - ready
+          - done
+          type: string
+        name: status
+        type: array
+      - description: Order number, shopper, phone, account number or holder
+        in: query
+        name: q
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/RefundListResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List refunds
+      tags:
+      - Admin Orders
   /v1/admin/reports/gateway-fees:
     get:
       description: Fees of the payouts received in the period; a payout with several
@@ -13664,6 +14159,25 @@ paths:
       summary: Customer sign up
       tags:
       - Auth
+  /v1/banks:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/BankResponse'
+                  type: array
+              type: object
+      summary: Banks a refund can go to
+      tags:
+      - Catalog
   /v1/banners:
     get:
       description: Active banners inside their schedule, by sort order, at most 10.
@@ -14166,7 +14680,7 @@ paths:
         cancelled and flagged for a refund. Being packed (PROCESSING): the order keeps
         its status and gets a pending cancel_request for the store to answer; the
         store may refuse once, and that is final. Later it can no longer be cancelled.
-        reason is required once the order is paid.'
+        reason and refund_account are required once the order is paid.'
       parameters:
       - description: Order number
         in: path
@@ -14203,7 +14717,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: ORDER_INVALID_TRANSITION or CANCEL_REQUEST_REJECTED
+          description: ORDER_INVALID_TRANSITION, CANCEL_REQUEST_REJECTED or REFUND_ACCOUNT_REQUIRED
           schema:
             $ref: '#/definitions/ErrorResponse'
       security:
@@ -14447,6 +14961,57 @@ paths:
       security:
       - BearerAuth: []
       summary: Pay an order
+      tags:
+      - Orders
+  /v1/orders/{order_no}/refund-account:
+    put:
+      consumes:
+      - application/json
+      description: While the order waits for a refund, or for the store to answer
+        a cancel request. It can be corrected until the money was sent.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      - description: A saved bank account, or a new one
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RefundAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND or BANK_ACCOUNT_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION: no refund pending'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Say where a refund goes
       tags:
       - Orders
   /v1/products:

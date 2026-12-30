@@ -31,4 +31,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(ledgerFiscalYearMigration())
 	m.Register(promotionsMigration())
 	m.Register(ordersCountMigration())
+	m.Register(refundAccountsMigration())
 }

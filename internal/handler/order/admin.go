@@ -285,7 +285,7 @@ func (a *AdminOrderHandler) RejectCancel(c echo.Context) error {
 // @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED, REFUND_EXCEEDS_PAID"
 // @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
 // @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no refund pending"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION: no refund pending; REFUND_ACCOUNT_REQUIRED: via account before the shopper gave a usable bank account"
 // @Router /v1/admin/orders/{order_no}/refund-done [post]
 func (a *AdminOrderHandler) RefundDone(c echo.Context) error {
 	var req model.RefundDoneRequest

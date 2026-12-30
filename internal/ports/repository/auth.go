@@ -42,6 +42,17 @@ type SessionRepository interface {
 	DeleteExpired(ctx context.Context, subjectType, subjectID string, now time.Time) error
 }
 
+// BankAccountRepository: callers lock the customer before they write.
+type BankAccountRepository interface {
+	// List has the default first, then newest first.
+	List(ctx context.Context, tx *gorm.DB, customerID string) ([]entity.BankAccount, error)
+	Create(ctx context.Context, tx *gorm.DB, a *entity.BankAccount) error
+	Update(ctx context.Context, tx *gorm.DB, a *entity.BankAccount) error
+	Delete(ctx context.Context, tx *gorm.DB, customerID, id string) error
+	SetDefault(ctx context.Context, tx *gorm.DB, customerID, id string) error
+	ClearDefault(ctx context.Context, tx *gorm.DB, customerID string) error
+}
+
 type AddressRepository interface {
 	// List puts the default first, then newest.
 	List(ctx context.Context, customerID string) ([]entity.Address, error)

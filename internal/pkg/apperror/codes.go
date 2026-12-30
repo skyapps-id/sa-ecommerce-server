@@ -39,6 +39,13 @@ const (
 	TooManyAttempts     = "TOO_MANY_ATTEMPTS"
 	AddressNotFound     = "ADDRESS_NOT_FOUND"
 	AddressLimitReached = "ADDRESS_LIMIT_REACHED"
+
+	BankAccountNotFound     = "BANK_ACCOUNT_NOT_FOUND"
+	BankAccountLimitReached = "BANK_ACCOUNT_LIMIT_REACHED"
+	BankAccountExists       = "BANK_ACCOUNT_EXISTS"
+	// RefundAccountRequired: the money of a cancelled order needs somewhere to go.
+	RefundAccountRequired = "REFUND_ACCOUNT_REQUIRED"
+
 	// AddressPinRequired: a saved address has no map pin and cannot be shipped to yet.
 	AddressPinRequired = "ADDRESS_PIN_REQUIRED"
 
@@ -211,7 +218,13 @@ var codeMap = map[string]int{
 	TooManyAttempts:     http.StatusTooManyRequests,
 	AddressNotFound:     http.StatusNotFound,
 	AddressLimitReached: http.StatusConflict,
-	AddressPinRequired:  http.StatusUnprocessableEntity,
+
+	BankAccountNotFound:     http.StatusNotFound,
+	BankAccountLimitReached: http.StatusConflict,
+	BankAccountExists:       http.StatusConflict,
+	RefundAccountRequired:   http.StatusConflict,
+
+	AddressPinRequired: http.StatusUnprocessableEntity,
 
 	RegionNotFound: http.StatusNotFound,
 

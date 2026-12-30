@@ -336,7 +336,7 @@ func (u *Usecase) paid(ctx context.Context, tx *gorm.DB, o *entity.Order, note s
 
 func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note string) error {
 	logger.WarnCtx(ctx, "payment needs a refund", "order", o.OrderNo, "note", note)
-	if err := u.Orders.MarkNeedsRefund(ctx, tx, o.ID); err != nil {
+	if err := u.needRefund(ctx, tx, o); err != nil {
 		return err
 	}
 	return u.history(ctx, tx, o.ID, o.Status, o.Status, entity.ActorSystem, nil, "needs refund: "+note)

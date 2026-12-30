@@ -153,6 +153,10 @@ func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID string, in en
 		if !cur.NeedsRefund {
 			return apperror.New(apperror.OrderInvalidTransition, "this order has no refund pending")
 		}
+		// At the gateway the money goes back the way it came.
+		if in.Via == entity.RefundAccount && cur.RefundState() != entity.RefundReady {
+			return errRefundAccountRequired()
+		}
 		r, err := u.Money.Refund(ctx, tx, adminID, cur, in)
 		if err != nil {
 			return err
@@ -162,7 +166,7 @@ func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID string, in en
 		}
 		from := "gateway"
 		if r.Via == entity.RefundAccount {
-			from = r.CashAccount
+			from = r.CashAccount + " → " + describe(cur.RefundAccount)
 		}
 		msg := "refund done: Rp " + thousands(money.String(r.Amount)) + " (" + from + ")"
 		if in.Note != "" {

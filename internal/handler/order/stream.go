@@ -19,6 +19,12 @@ const (
 // streamChanges writes a "change" event for every signal until the reader
 // leaves, the channel closes or streamFor passes.
 func streamChanges(c echo.Context, changes <-chan struct{}) error {
+	// An event without a data line is never delivered.
+	return stream(c, changes, func(struct{}) string { return "event: change\ndata: {}\n\n" })
+}
+
+// stream writes what render makes of every signal.
+func stream[T any](c echo.Context, changes <-chan T, render func(T) string) error {
 	w := c.Response()
 	w.Header().Set(echo.HeaderContentType, "text/event-stream")
 	w.Header().Set(echo.HeaderCacheControl, "private, no-store")
@@ -49,9 +55,8 @@ func streamChanges(c echo.Context, changes <-chan struct{}) error {
 			if !send(": ping\n\n") {
 				return nil
 			}
-		case _, ok := <-changes:
-			// An event without a data line is never delivered.
-			if !ok || !send("event: change\ndata: {}\n\n") {
+		case v, ok := <-changes:
+			if !ok || !send(render(v)) {
 				return nil
 			}
 		}

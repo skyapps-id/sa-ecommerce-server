@@ -92,6 +92,25 @@ type OrderEvents interface {
 	// succession may share one. The channel closes when the server stops. Call
 	// stop when done.
 	Watch(orderID string) (changes <-chan struct{}, stop func())
+	// WatchAll delivers the id of every order that changed; "" means some were
+	// missed, look at everything again.
+	WatchAll() (ids <-chan string, stop func())
+}
+
+// RefundAccountInput is where a refund goes: a saved account, or one typed in.
+type RefundAccountInput struct {
+	BankAccountID string
+	BankCode      string
+	AccountNumber string
+	AccountHolder string
+	// Save keeps a typed account with the signed-in customer.
+	Save bool
+}
+
+type CancelInput struct {
+	Reason string
+	// RefundAccount is required once the order is paid.
+	RefundAccount *RefundAccountInput
 }
 
 // OrderedItem is one bought item beside what its product is today.
@@ -122,8 +141,10 @@ type OrderUsecase interface {
 	// Cancel is the shopper's: an unpaid order is cancelled at once, and so is a
 	// paid one the store has not started on (its money must go back). While it
 	// is being packed this only asks: the order gets a pending CancelRequest.
-	// reason is required once the order is paid.
-	Cancel(ctx context.Context, orderNo string, access OrderAccess, reason string) (*entity.Order, error)
+	// The reason and a refund account are required once the order is paid.
+	Cancel(ctx context.Context, orderNo string, access OrderAccess, in CancelInput) (*entity.Order, error)
+	// SetRefundAccount says where a pending refund goes, or corrects it until it is sent.
+	SetRefundAccount(ctx context.Context, orderNo string, access OrderAccess, in RefundAccountInput) (*entity.Order, error)
 	// Pay returns the open payment attempt, starting a new one when there is
 	// none or the shopper picked another method (empty: keep the current one).
 	Pay(ctx context.Context, orderNo string, access OrderAccess, method, locale string) (*entity.Payment, error)
@@ -170,6 +191,15 @@ type OrderUsecase interface {
 	RejectCancel(ctx context.Context, orderNo, adminID, answer string) (*entity.Order, error)
 	// RefundDone books the money that went back (RFC 0012 §6) and clears the refund flag.
 	RefundDone(ctx context.Context, orderNo, adminID string, in entity.OrderRefundInput) (*entity.Order, error)
+	AdminSetRefundAccount(ctx context.Context, orderNo, adminID string, in RefundAccountInput) (*entity.Order, error)
+	// RejectRefundAccount asks the shopper for another account, telling them why.
+	RejectRefundAccount(ctx context.Context, orderNo, adminID, reason string) (*entity.Order, error)
+	// Refunds lists refunds in any of the statuses; empty lists all.
+	Refunds(ctx context.Context, f entity.RefundFilter) (rows []entity.RefundRow, hasMore bool, err error)
+	// WatchAll follows every order's changes (see OrderEvents).
+	WatchAll() (ids <-chan string, stop func())
+	// Peek loads only the order's own row, for a line about it.
+	Peek(ctx context.Context, orderID string) (*entity.Order, error)
 
 	// CompleteDue completes orders delivered longer than the waiting period ago.
 	CompleteDue(ctx context.Context) (int, error)

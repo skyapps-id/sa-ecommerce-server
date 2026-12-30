@@ -126,7 +126,11 @@ func (u *Usecase) find(ctx context.Context, orderNo string, access usecase.Order
 }
 
 func (u *Usecase) Get(ctx context.Context, orderNo string, access usecase.OrderAccess) (*entity.Order, error) {
-	return u.find(ctx, orderNo, access)
+	o, err := u.find(ctx, orderNo, access)
+	if err != nil {
+		return nil, err
+	}
+	return u.withMoney(ctx, o)
 }
 
 func (u *Usecase) ListMine(ctx context.Context, f entity.CustomerOrderFilter) ([]entity.Order, bool, map[entity.OrderTab]int, error) {
