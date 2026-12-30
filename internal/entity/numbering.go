@@ -19,7 +19,7 @@ const (
 
 // DocTypes is every document type, in the order the settings page shows them.
 var DocTypes = []DocType{
-	DocSalesInvoice,
+	DocSalesInvoice, DocDeliveryTrip,
 	DocStockAdjustment, DocStockOpname, DocStockTransfer,
 	DocPurchase, DocPurchaseReturn, DocSupplierPayment, DocSupplier,
 	DocCashTx, DocClearingSettlement, DocBankReconciliation,

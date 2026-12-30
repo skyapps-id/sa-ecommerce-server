@@ -3427,6 +3427,1056 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/delivery-trips": {
+            "get": {
+                "description": "Newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "List delivery trips",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "assigned",
+                                "on_road",
+                                "done",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these statuses, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this driver's",
+                        "name": "driver_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only trips whose driver still holds cash",
+                        "name": "cash_held",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trip or order number",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Plan a delivery trip",
+                "parameters": [
+                    {
+                        "description": "Trip",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TripRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "DRIVER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_IN_TRIP (details: order_no, trip), ORDER_NOT_DELIVERABLE (details: order_no), DRIVER_INACTIVE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/ready-orders": {
+            "get": {
+                "description": "Packed orders for the store's own courier, and ones a driver brought back; oldest first, at most 200.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Orders ready for a driver",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number, name or district",
+                        "name": "q",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReadyOrdersResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}": {
+            "get": {
+                "description": "A driver only finds their own.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "One delivery trip",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replaces its driver, notes and orders.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Change a trip that has not started",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Trip",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TripRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND, DRIVER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE, ORDER_IN_TRIP, ORDER_NOT_DELIVERABLE, DRIVER_INACTIVE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/cancel": {
+            "post": {
+                "description": "Its orders can be put on another trip.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Cancel a trip that has not started",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/deposit": {
+            "post": {
+                "description": "Books all cash the driver still holds into an account, and a cash adjustment when the amount differs.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Take over the cash of a trip",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Deposit",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TripDepositRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE: no cash to hand over",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/finish": {
+            "post": {
+                "description": "Once every order was delivered or marked failed. Failed ones can go on another trip or be cancelled.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "End a trip",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/position": {
+            "put": {
+                "description": "Only by the trip's driver, while it is on the road. Only the latest position is kept.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Report where the driver is",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Position",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PositionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MessageData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/start": {
+            "post": {
+                "description": "Its orders become SHIPPED and their shoppers are told.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Start a trip",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE, CANCEL_REQUEST_PENDING (details: order_no)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/stops/{stop_id}/arrive": {
+            "post": {
+                "description": "The order becomes DELIVERED. One to be paid at the door needs payment cash, or a QRIS payment before this. The trip ends by itself when every order was delivered.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Hand an order over",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stop id",
+                        "name": "stop_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Who took it",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ArriveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE, COD_UNPAID, COD_PAID: take no cash",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/stops/{stop_id}/fail": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Record a failed delivery",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stop id",
+                        "name": "stop_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/FailStopRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/stops/{stop_id}/heading": {
+            "post": {
+                "description": "One at a time. The shopper sees the driver on the map from now on. Also tries a failed stop again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Head to a stop",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stop id",
+                        "name": "stop_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/delivery-trips/{id}/stops/{stop_id}/qris": {
+            "post": {
+                "description": "Returns the QR the shopper scans; asking again returns the same one while it is valid. The trip's cod_due becomes 0 once it is paid.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Take a cashless payment at the door",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stop id",
+                        "name": "stop_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/DoorPaymentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE, ORDER_INVALID_TRANSITION: already paid",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "PAYMENT_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/drivers": {
+            "get": {
+                "description": "Active ones first, by name.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "List drivers",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/DriverResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Add a driver",
+                "parameters": [
+                    {
+                        "description": "Driver",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateDriverRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/DriverResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "DRIVER_EXISTS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/drivers/candidates": {
+            "get": {
+                "description": "Active users whose role may drive and who are no drivers yet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Users who can become a driver",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/DriverCandidateResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/drivers/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Change a driver",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Driver id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Driver",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateDriverRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/DriverResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "DRIVER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/emails": {
             "get": {
                 "description": "Newest first.",
@@ -5224,6 +6274,68 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/my-trips": {
+            "get": {
+                "description": "The signed-in driver's own, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "My delivery trips",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "assigned",
+                                "on_road",
+                                "done",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these statuses, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders": {
             "get": {
                 "produces": [
@@ -5240,6 +6352,7 @@ const docTemplate = `{
                             "enum": [
                                 "PENDING_PAYMENT",
                                 "PAID",
+                                "CONFIRMED",
                                 "PROCESSING",
                                 "SHIPPED",
                                 "DELIVERED",
@@ -14370,7 +15483,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT",
+                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -14740,6 +15853,64 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/orders/{order_no}/driver": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For orders the store's own driver brings. The position is only shared while the driver is heading to this address.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Who brings my order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Guest access token",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderDriverStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -16125,12 +17296,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "actor": {
-                    "description": "Actor is system, customer or admin.",
+                    "description": "Actor is system, customer, admin or driver.",
                     "type": "string",
                     "enum": [
                         "system",
                         "customer",
-                        "admin"
+                        "admin",
+                        "driver"
                     ]
                 },
                 "actor_id": {
@@ -16209,6 +17381,10 @@ const docTemplate = `{
                 "cancelled_at": {
                     "type": "string"
                 },
+                "cod_due": {
+                    "type": "string",
+                    "example": "168000"
+                },
                 "completed_at": {
                     "type": "string"
                 },
@@ -16246,6 +17422,14 @@ const docTemplate = `{
                 "discount": {
                     "type": "string"
                 },
+                "driver": {
+                    "description": "Driver has the parcel with them now (the store's own courier); null otherwise, and in the shopper's list.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderDriverResponse"
+                        }
+                    ]
+                },
                 "email": {
                     "type": "string"
                 },
@@ -16266,6 +17450,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/InvoiceResponse"
                         }
                     ]
+                },
+                "is_cod": {
+                    "description": "IsCOD: paid at the door. CODDue is what is still to be paid there; \"0\" when nothing is.",
+                    "type": "boolean"
                 },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
@@ -16290,7 +17478,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "next_actions": {
-                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;\nor approve_cancel and reject_cancel while the shopper waits for an answer.\nOnly in the detail: book_courier, cancel_courier, refresh_courier.",
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;\nor approve_cancel and reject_cancel while the shopper waits for an answer.\nOnly in the detail: book_courier, cancel_courier, refresh_courier.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -16366,6 +17554,7 @@ const docTemplate = `{
                     "enum": [
                         "PENDING_PAYMENT",
                         "PAID",
+                        "CONFIRMED",
                         "PROCESSING",
                         "SHIPPED",
                         "DELIVERED",
@@ -16382,6 +17571,14 @@ const docTemplate = `{
                 },
                 "total_weight_gram": {
                     "type": "integer"
+                },
+                "trip": {
+                    "description": "Trip is its latest place on a driver's trip.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderTripResponse"
+                        }
+                    ]
                 }
             }
         },
@@ -16702,6 +17899,35 @@ const docTemplate = `{
                 "restock": {
                     "description": "Restock puts the items back on hand.",
                     "type": "boolean"
+                }
+            }
+        },
+        "ArriveRequest": {
+            "type": "object",
+            "required": [
+                "receiver_name"
+            ],
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "payment": {
+                    "description": "Payment is cash when the driver took the order's total just now; empty\nwhen it was paid before or with QRIS.",
+                    "type": "string",
+                    "enum": [
+                        "cash"
+                    ]
+                },
+                "photo_url": {
+                    "description": "PhotoURL comes from /v1/admin/uploads/images.",
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "receiver_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Ibu Siti"
                 }
             }
         },
@@ -17157,6 +18383,36 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "warehouse_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "CODSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "guest_allowed": {
+                    "type": "boolean"
+                },
+                "max_total": {
+                    "description": "MaxTotal caps an order's total; empty or \"0\" means no cap.",
+                    "type": "string",
+                    "example": "1000000"
+                }
+            }
+        },
+        "CODSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "guest_allowed": {
+                    "type": "boolean"
+                },
+                "max_total": {
                     "type": "string"
                 }
             }
@@ -18320,6 +19576,38 @@ const docTemplate = `{
                 }
             }
         },
+        "CreateDriverRequest": {
+            "type": "object",
+            "required": [
+                "phone",
+                "user_id",
+                "vehicle"
+            ],
+            "properties": {
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "example": "081234567890"
+                },
+                "plate_no": {
+                    "type": "string",
+                    "maxLength": 15,
+                    "example": "B 1234 XYZ"
+                },
+                "user_id": {
+                    "description": "UserID is an active dashboard user whose role may drive.",
+                    "type": "string"
+                },
+                "vehicle": {
+                    "type": "string",
+                    "enum": [
+                        "motorcycle",
+                        "car",
+                        "van"
+                    ]
+                }
+            }
+        },
         "CreateUserRequest": {
             "type": "object",
             "required": [
@@ -18449,6 +19737,97 @@ const docTemplate = `{
                 },
                 "variant_label": {
                     "type": "string"
+                }
+            }
+        },
+        "DoorPaymentResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "qris",
+                        "link"
+                    ]
+                },
+                "qr": {
+                    "description": "QR is the text to draw: a QRIS code (kind qris), or the address of the\ngateway's payment page (kind link).",
+                    "type": "string"
+                }
+            }
+        },
+        "DriverCandidateResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "DriverPositionResponse": {
+            "type": "object",
+            "properties": {
+                "accuracy": {
+                    "description": "Accuracy is in metres.",
+                    "type": "number"
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "DriverResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the dashboard user's.",
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "open_trips": {
+                    "description": "OpenTrips are assigned or on the road; 0 inside a trip.",
+                    "type": "integer"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "plate_no": {
+                    "type": "string",
+                    "example": "B 1234 XYZ"
+                },
+                "vehicle": {
+                    "type": "string",
+                    "enum": [
+                        "motorcycle",
+                        "car",
+                        "van"
+                    ]
                 }
             }
         },
@@ -18596,6 +19975,29 @@ const docTemplate = `{
                     "description": "SystemKey is empty for the admin's own categories.",
                     "type": "string",
                     "example": "ads"
+                }
+            }
+        },
+        "FailStopRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "note": {
+                    "description": "Note is required for other. The shopper reads it.",
+                    "type": "string",
+                    "maxLength": 250
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "not_home",
+                        "wrong_address",
+                        "refused",
+                        "unreachable",
+                        "other"
+                    ]
                 }
             }
         },
@@ -20073,6 +21475,48 @@ const docTemplate = `{
                 }
             }
         },
+        "OrderDriverResponse": {
+            "type": "object",
+            "properties": {
+                "heading": {
+                    "description": "Heading: the driver is on the way to this address now.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "plate_no": {
+                    "type": "string"
+                },
+                "vehicle": {
+                    "type": "string",
+                    "enum": [
+                        "motorcycle",
+                        "car",
+                        "van"
+                    ]
+                }
+            }
+        },
+        "OrderDriverStatusResponse": {
+            "type": "object",
+            "properties": {
+                "driver": {
+                    "$ref": "#/definitions/OrderDriverResponse"
+                },
+                "position": {
+                    "description": "Position is only shared while the driver is heading to this address.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DriverPositionResponse"
+                        }
+                    ]
+                }
+            }
+        },
         "OrderEventResponse": {
             "type": "object",
             "properties": {
@@ -20110,6 +21554,7 @@ const docTemplate = `{
                     "enum": [
                         "PENDING_PAYMENT",
                         "PAID",
+                        "CONFIRMED",
                         "PROCESSING",
                         "SHIPPED",
                         "DELIVERED",
@@ -20334,6 +21779,10 @@ const docTemplate = `{
                 "cancelled_at": {
                     "type": "string"
                 },
+                "cod_due": {
+                    "type": "string",
+                    "example": "168000"
+                },
                 "completed_at": {
                     "type": "string"
                 },
@@ -20356,6 +21805,14 @@ const docTemplate = `{
                 "discount": {
                     "type": "string"
                 },
+                "driver": {
+                    "description": "Driver has the parcel with them now (the store's own courier); null otherwise, and in the shopper's list.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderDriverResponse"
+                        }
+                    ]
+                },
                 "email": {
                     "type": "string"
                 },
@@ -20376,6 +21833,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/InvoiceResponse"
                         }
                     ]
+                },
+                "is_cod": {
+                    "description": "IsCOD: paid at the door. CODDue is what is still to be paid there; \"0\" when nothing is.",
+                    "type": "boolean"
                 },
                 "is_pickup": {
                     "description": "IsPickup: the shopper collects the order at the store.",
@@ -20457,6 +21918,7 @@ const docTemplate = `{
                     "enum": [
                         "PENDING_PAYMENT",
                         "PAID",
+                        "CONFIRMED",
                         "PROCESSING",
                         "SHIPPED",
                         "DELIVERED",
@@ -20494,6 +21956,52 @@ const docTemplate = `{
                 },
                 "reply": {
                     "type": "string"
+                }
+            }
+        },
+        "OrderTripResponse": {
+            "type": "object",
+            "properties": {
+                "driver_name": {
+                    "type": "string"
+                },
+                "driver_phone": {
+                    "type": "string"
+                },
+                "fail_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "photo_url": {
+                    "type": "string"
+                },
+                "receiver_name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "assigned",
+                        "on_road",
+                        "done"
+                    ]
+                },
+                "stop_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "heading",
+                        "delivered",
+                        "failed"
+                    ]
                 }
             }
         },
@@ -21003,7 +22511,7 @@ const docTemplate = `{
                     "maxLength": 300
                 },
                 "payment_method": {
-                    "description": "PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.",
+                    "description": "PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page;\n\"cod\" pays at the door, for an option that allows it.",
                     "type": "string",
                     "maxLength": 50,
                     "example": "SANDBOX_QRIS"
@@ -21039,6 +22547,25 @@ const docTemplate = `{
                 "redirect_url": {
                     "description": "RedirectURL is the payment page; empty when the order page has the code to\npay with, or still has to ask for a method.",
                     "type": "string"
+                }
+            }
+        },
+        "PositionRequest": {
+            "type": "object",
+            "required": [
+                "latitude",
+                "longitude"
+            ],
+            "properties": {
+                "accuracy": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
                 }
             }
         },
@@ -23658,6 +25185,21 @@ const docTemplate = `{
                 }
             }
         },
+        "ReadyOrdersResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "description": "HasMore: only the oldest are listed; search for the others.",
+                    "type": "boolean"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TripOrderResponse"
+                    }
+                }
+            }
+        },
         "ReconciliationAdjustRequest": {
             "type": "object",
             "required": [
@@ -24351,6 +25893,10 @@ const docTemplate = `{
         "ShippingOptionResponse": {
             "type": "object",
             "properties": {
+                "cod": {
+                    "description": "COD: with this delivery the order may be paid at the door (payment_method \"cod\").",
+                    "type": "boolean"
+                },
                 "courier_code": {
                     "type": "string",
                     "example": "kilat"
@@ -24905,6 +26451,9 @@ const docTemplate = `{
         "StoreCourierRequest": {
             "type": "object",
             "properties": {
+                "cod": {
+                    "$ref": "#/definitions/CODSettingsRequest"
+                },
                 "enabled": {
                     "type": "boolean"
                 },
@@ -24928,6 +26477,9 @@ const docTemplate = `{
         "StoreCourierResponse": {
             "type": "object",
             "properties": {
+                "cod": {
+                    "$ref": "#/definitions/CODSettingsResponse"
+                },
                 "enabled": {
                     "type": "boolean"
                 },
@@ -25805,6 +27357,251 @@ const docTemplate = `{
                 }
             }
         },
+        "TripDepositRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "cash_account_id",
+                "client_id"
+            ],
+            "properties": {
+                "amount": {
+                    "description": "Amount is what was really handed over; a difference from cash_held is booked as a cash adjustment.",
+                    "type": "string",
+                    "example": "350000"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "client_id": {
+                    "description": "ClientID makes sending it again safe.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 300
+                }
+            }
+        },
+        "TripItemResponse": {
+            "type": "object",
+            "properties": {
+                "image_url": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "TripListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TripResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "TripOrderResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "$ref": "#/definitions/OrderAddressResponse"
+                },
+                "cod_due": {
+                    "description": "CODDue is what to collect at the door; \"0\" once paid.",
+                    "type": "string",
+                    "example": "168000"
+                },
+                "contact_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "failed_before": {
+                    "description": "FailedBefore: a driver already tried to deliver it.",
+                    "type": "boolean"
+                },
+                "is_cod": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TripItemResponse"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "shipping_etd": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string",
+                    "example": "168000"
+                },
+                "total_weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "TripRequest": {
+            "type": "object",
+            "required": [
+                "driver_id",
+                "order_nos"
+            ],
+            "properties": {
+                "driver_id": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "order_nos": {
+                    "description": "OrderNos in the order to visit them.",
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TripResponse": {
+            "type": "object",
+            "properties": {
+                "cash_collected": {
+                    "description": "CashCollected was taken at the doors; CashHeld is not handed over yet.",
+                    "type": "string"
+                },
+                "cash_held": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "delivered_count": {
+                    "type": "integer"
+                },
+                "driver": {
+                    "$ref": "#/definitions/DriverResponse"
+                },
+                "failed_count": {
+                    "type": "integer"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "JLN-2026-00001"
+                },
+                "position": {
+                    "$ref": "#/definitions/DriverPositionResponse"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "assigned",
+                        "on_road",
+                        "done",
+                        "cancelled"
+                    ]
+                },
+                "stop_count": {
+                    "type": "integer"
+                },
+                "stops": {
+                    "description": "Stops and Position are empty in lists.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TripStopResponse"
+                    }
+                }
+            }
+        },
+        "TripStopResponse": {
+            "type": "object",
+            "properties": {
+                "fail_reason": {
+                    "description": "FailReason is empty unless it failed.",
+                    "type": "string",
+                    "enum": [
+                        "not_home",
+                        "wrong_address",
+                        "refused",
+                        "unreachable",
+                        "other"
+                    ]
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "order": {
+                    "$ref": "#/definitions/TripOrderResponse"
+                },
+                "photo_url": {
+                    "type": "string"
+                },
+                "receiver_name": {
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "heading",
+                        "delivered",
+                        "failed"
+                    ]
+                }
+            }
+        },
         "UnitRequest": {
             "type": "object",
             "required": [
@@ -25855,6 +27652,34 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "UpdateDriverRequest": {
+            "type": "object",
+            "required": [
+                "phone",
+                "vehicle"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20
+                },
+                "plate_no": {
+                    "type": "string",
+                    "maxLength": 15
+                },
+                "vehicle": {
+                    "type": "string",
+                    "enum": [
+                        "motorcycle",
+                        "car",
+                        "van"
+                    ]
                 }
             }
         },

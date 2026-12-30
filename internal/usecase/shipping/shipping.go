@@ -42,6 +42,9 @@ const (
 // maxFee is Rp10 juta: anything higher is a typo.
 var maxFee = decimal.New(1, 7)
 
+// maxCOD is Rp1 miliar, likewise.
+var maxCOD = decimal.New(1, 9)
+
 type Usecase struct {
 	settings repository.SettingsRepository
 	regions  repository.RegionRepository
@@ -258,6 +261,9 @@ func (u *Usecase) cleanStoreCourier(ctx context.Context, c *entity.StoreCourier)
 	}
 	if c.MaxWeightGram < 0 || c.MaxWeightGram > 1_000_000 {
 		return invalid("store_courier.max_weight_gram", "0 (no cap) to 1000000")
+	}
+	if m := c.COD.MaxTotal; !money.Valid(m) || m.IsNegative() || m.GreaterThan(maxCOD) {
+		return invalid("store_courier.cod.max_total", "whole rupiah from 0 (no cap) to 1000000000")
 	}
 	if len(c.Zones) > MaxZones {
 		return invalid("store_courier.zones", fmt.Sprintf("at most %d zones", MaxZones))

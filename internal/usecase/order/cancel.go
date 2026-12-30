@@ -76,14 +76,14 @@ func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.Ord
 
 // refundable: cancelling, or asking to, means money goes back.
 func refundable(o *entity.Order) bool {
-	return o.Total.IsPositive() && (o.CanMove(entity.OrderCancelled, entity.ActorCustomer) && o.Status.IsPaid() ||
+	return o.Total.IsPositive() && !o.Owes() && (o.CanMove(entity.OrderCancelled, entity.ActorCustomer) && o.Status.Underway() ||
 		o.Status == entity.OrderProcessing && o.CancelRequest == nil)
 }
 
 // keepAccount saves where the money of a locked order goes. It has to be known
 // by then: the order may have been paid between reading and locking it.
 func (u *Usecase) keepAccount(ctx context.Context, tx *gorm.DB, o *entity.Order, a *entity.RefundBankAccount) error {
-	if !o.Total.IsPositive() {
+	if !o.Total.IsPositive() || o.Owes() {
 		return nil
 	}
 	if a == nil {
@@ -125,7 +125,7 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 		if !cur.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
 			return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
 		}
-		if cur.Status.IsPaid() {
+		if cur.Status.Underway() {
 			// An open request is answered by this too.
 			if err := u.decideCancel(ctx, tx, cur, entity.CancelApproved, adminID, ""); err != nil {
 				return err
@@ -182,9 +182,9 @@ func (u *Usecase) decideCancel(ctx context.Context, tx *gorm.DB, o *entity.Order
 	return u.Orders.SaveCancelRequest(ctx, tx, &r)
 }
 
-// cancelPaid cancels a paid, locked order that has not left the store: the
-// money goes back by hand, and the stock only if asked, since a packed item
-// may no longer be sellable.
+// cancelPaid cancels a locked order whose stock is taken and that is not on
+// its way: money it received goes back by hand, and the stock only if asked,
+// since a packed item may no longer be sellable.
 func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, actor string, actorID *string, reason string, restock bool) error {
 	if o.Booking.Waiting() {
 		return apperror.New(apperror.CourierBooked, "a courier is booked for this order; cancel the courier first")
@@ -195,6 +195,12 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 	if err := u.setStatus(ctx, tx, o, entity.OrderCancelled); err != nil {
 		return err
 	}
+	if o.OnTrip() {
+		// Not on the road yet, or it would be SHIPPED.
+		if err := u.Orders.LeaveTrip(ctx, tx, o.ID); err != nil {
+			return err
+		}
+	}
 	// Stock before the flash quota, as checkout takes them.
 	if restock {
 		if err := u.Stock.Restock(ctx, tx, o); err != nil {
@@ -204,8 +210,14 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 	if err := u.releaseFlash(ctx, tx, o); err != nil {
 		return err
 	}
-	// A free order received no money.
-	if o.Total.IsPositive() {
+	// Nor may money still come in for it.
+	if o.Owes() {
+		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
+			return err
+		}
+	}
+	// A free order received no money, nor did one to be paid at the door.
+	if o.Total.IsPositive() && !o.Owes() {
 		if err := u.needRefund(ctx, tx, o); err != nil {
 			return err
 		}

@@ -28,6 +28,10 @@ type OrderRepository interface {
 	// SetStatus moves the order only if it is still in from (ok false otherwise),
 	// stamping the time of the new status (paid_at, shipped_at, ...).
 	SetStatus(ctx context.Context, tx *gorm.DB, id string, from, to entity.OrderStatus, at time.Time) (ok bool, err error)
+	// MarkPaid stamps paid_at on an order paid at the door; its status stays.
+	MarkPaid(ctx context.Context, tx *gorm.DB, id string, at time.Time) error
+	// LeaveTrip takes a cancelled order off a trip that has not started.
+	LeaveTrip(ctx context.Context, tx *gorm.DB, id string) error
 	SetCancelReason(ctx context.Context, tx *gorm.DB, id, reason string) error
 	MarkNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
 	ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
@@ -47,6 +51,8 @@ type OrderRepository interface {
 	SaveRefundAccount(ctx context.Context, tx *gorm.DB, a *entity.RefundBankAccount) error
 	// ListRefunds is newest first: orders waiting for a refund and refunds made.
 	ListRefunds(ctx context.Context, f entity.RefundFilter) (rows []entity.RefundRow, hasMore bool, err error)
+	// ForTrips loads orders by id, with items, for a driver's trip.
+	ForTrips(ctx context.Context, ids []string) (map[string]*entity.Order, error)
 	// Head loads only the order's own row.
 	Head(ctx context.Context, id string) (*entity.Order, error)
 	AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error

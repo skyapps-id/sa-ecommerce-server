@@ -1,0 +1,127 @@
+# RFC 0023: Pengantaran Toko & Bayar di Tempat (COD)
+
+- **Status:** Implemented
+- **Tanggal:** 2026-12-30
+- **Terkait:** [RFC 0004](0004-core-commerce-flow.md) (alur pesanan), [RFC 0012](0012-cash-bank.md) (kliring), [RFC 0021](0021-users-roles-audit.md) (role), [RFC 0022](0022-provider-adapters.md) (kurir provider)
+
+## Ringkasan
+
+Toko mengantar sendiri lewat kurirnya, misalnya Budi dan Amrul. Admin menyusun beberapa pesanan menjadi **satu perjalanan** untuk satu kurir. Kurir memakai tampilan khusus di HP untuk mulai jalan, menuju tujuan, dan mencatat apakah pesanan sampai. Pembeli melihat kurirnya di peta selama ia menuju ke alamatnya.
+
+Pesanan kurir toko bisa **dibayar di tempat (COD)**. Di depan pintu, kurir memilih **tunai** atau **QRIS**. Uang tunai yang dibawa kurir dicatat sampai disetor ke toko.
+
+Hanya untuk kurir toko (`courier_code = store`). Kurir provider tetap memakai RFC 0022.
+
+## 1. Pesanan COD
+
+```
+CONFIRMED ──► PROCESSING ──► SHIPPED ──► DELIVERED ──► COMPLETED
+    │              │             └► CANCELLED (gagal antar, sudah kembali ke toko)
+    └► CANCELLED   └► CANCELLED
+```
+
+- **`CONFIRMED`** adalah status baru: pesanan jadi, uang belum ada. Untuk pesanan yang dibayar di muka, tempatnya diisi `PAID`.
+- Stok langsung dikeluarkan saat pesanan dibuat, sama seperti pesanan yang sudah dibayar. Tidak ada batas waktu bayar.
+- `paid_at` kosong sampai uangnya diterima. Nomor invoice terbit saat itu juga, dan laporan penjualan menghitungnya pada tanggal uang diterima.
+- Pesanan COD **tidak bisa menjadi `DELIVERED` sebelum dibayar**, dan tidak bisa dikirim manual. Keduanya hanya lewat perjalanan kurir, supaya selalu jelas siapa yang memegang uangnya.
+- Membatalkan pesanan COD yang belum dibayar tidak meminta rekening refund. Pembeli boleh membatalkan sendiri selama belum diproses. Setelah itu ia mengajukan permintaan batal, seperti biasa.
+- Penandanya baris di tabel `order_cods`.
+
+**Pengaturan** (Pengaturan → Pengiriman → Kurir toko):
+
+| Isi | Default | Arti |
+|---|---|---|
+| COD aktif | mati | Muncul sebagai metode bayar saat pembeli memilih kurir toko |
+| Batas nilai | 0 | Total pesanan paling tinggi, 0 = tanpa batas |
+| Izinkan tamu | mati | Tanpa akun tidak bisa memakai COD, untuk mengurangi pesanan iseng |
+
+## 2. Perjalanan
+
+| Tabel | Isi |
+|---|---|
+| `delivery_drivers` | Kurir: pengguna dashboard dengan nomor HP, kendaraan, plat |
+| `delivery_trips` | Perjalanan bernomor (`JLN-…`, format bisa diubah), satu kurir |
+| `delivery_stops` | Satu pesanan dalam perjalanan, dengan urutannya |
+| `delivery_positions` | Posisi terakhir kurir, satu baris per perjalanan |
+
+```
+Perjalanan:  assigned ──► on_road ──► done
+                 └► cancelled
+Tujuan:      pending ──► heading ──► delivered
+                 ▲           └─────► failed
+                 └── antar lagi ───────┘
+```
+
+1. Admin memilih kurir dan mencentang pesanan yang siap: `PROCESSING`, atau `SHIPPED` yang sebelumnya gagal diantar. Urutannya bisa diatur.
+2. **Mulai jalan**: semua pesanan menjadi `SHIPPED` dan pembeli mendapat email. Ditolak bila ada pesanan yang permintaan batalnya belum dijawab, dengan menyebut nomornya.
+3. **Menuju ke sini**: satu tujuan dalam satu waktu.
+4. **Sudah sampai**: nama penerima, foto bila perlu, dan pembayaran bila COD. Pesanan menjadi `DELIVERED`.
+5. **Gagal**: alasan (tidak ada orang, alamat salah, ditolak, tidak bisa dihubungi, lainnya). Pesanan tetap `SHIPPED`. Kurir masih bisa mencoba lagi dalam perjalanan yang sama.
+6. **Selesai**: otomatis bila semua sampai, atau ditekan kurir bila ada yang gagal. Pesanan yang gagal bisa masuk perjalanan lain, atau dibatalkan admin dengan stok kembali.
+
+- Sebuah pesanan hanya ada di satu perjalanan yang belum selesai.
+- Selama belum jalan, isi perjalanan bisa diubah. Pesanan yang dibatalkan otomatis keluar dari perjalanan.
+- Admin bisa menekan tombol yang sama atas nama kurir, misalnya bila HP kurir mati.
+
+## 3. Uang COD
+
+**Tunai.** Tercatat sebagai pembayaran provider `cod` metode `CASH` dan berstatus *menunggu pencairan*, sama seperti uang di payment gateway: sudah milik toko, tetapi belum masuk kas.
+
+**QRIS.** Memakai gateway yang melayani QRIS di toko. Kodenya tampil di HP kurir, atau berupa QR yang membuka halaman bayar bila gateway tidak memberi kode. Begitu gateway melapor lunas, layar kurir berubah sendiri. Uangnya cair lewat gateway, tidak ikut setoran.
+
+- QRIS yang dibayar setelah kurir telanjur mencatat tunai ditandai perlu refund, sama seperti pembayaran ganda lainnya.
+
+**Setoran.** Halaman perjalanan menunjukkan uang tunai yang dibawa kurir. Admin menekan **Terima Setoran**, memilih kas, dan mengisi jumlah yang benar-benar diterima. Dalam satu transaksi database tercatat:
+
+- pencairan sebesar seluruh uang COD perjalanan itu (`clearing_settlements`, provider `cod`, tanpa biaya), dan
+- bila jumlahnya berbeda, penyesuaian kas sebesar selisihnya.
+
+Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Pencairan membuka lagi setoran itu, sedangkan penyesuaian selisihnya dibatalkan terpisah di Transaksi Kas.
+
+## 4. Lokasi kurir
+
+- HP kurir mengirim posisi tiap ±15 detik selama perjalanan berjalan. Hanya posisi terakhir yang disimpan, tanpa riwayat.
+- Pembeli hanya melihat posisinya saat kurir **sedang menuju ke alamatnya**, dan hanya bila umurnya di bawah 15 menit. Nama, nomor HP, dan plat terlihat selama pesanannya di jalan.
+- **Batasan browser:** posisi hanya terkirim selama halaman kurir terbuka dan layar menyala. Halaman menjaga layar tetap menyala, tetapi pindah ke aplikasi lain menghentikannya. Pelacakan di latar belakang butuh aplikasi Android/iOS. Browser juga hanya mengizinkan lokasi di HTTPS (atau localhost).
+- Tanpa izin lokasi, semua langkah lain tetap berjalan.
+
+## 5. Izin
+
+| Izin | Untuk |
+|---|---|
+| `delivery.manage` | Kelola kurir dan perjalanan, bertindak atas nama kurir |
+| `delivery.drive` | Tampilan kurir, hanya perjalanan miliknya |
+| `delivery.deposit` | Terima setoran |
+
+Role bawaan **Kurir** berisi `delivery.drive` saja. Pengguna dengan izin itu saja langsung diarahkan ke tampilan kurir (`/driver`) setelah masuk. Role lain tidak diubah: Owner otomatis memiliki semuanya, selebihnya diberi lewat halaman Role.
+
+## 6. API
+
+Admin dan kurir, di bawah `/v1/admin`:
+
+| Endpoint | Izin |
+|---|---|
+| `GET`, `POST /drivers`, `PUT /drivers/:id`, `GET /drivers/candidates` | manage |
+| `GET`, `POST /delivery-trips`, `PUT /delivery-trips/:id`, `POST …/:id/cancel` | manage |
+| `GET /delivery-trips/ready-orders` | manage |
+| `GET /delivery-trips/:id` | manage, deposit, drive |
+| `POST …/:id/start`, `…/:id/finish` | manage, drive |
+| `POST …/:id/stops/:stop_id/heading`, `…/arrive`, `…/fail`, `…/qris` | manage, drive |
+| `PUT …/:id/position` | drive |
+| `POST …/:id/deposit` | deposit |
+| `GET /my-trips` | drive |
+
+Pembeli: `GET /v1/orders/:order_no/driver`, dengan akses yang sama seperti halaman pesanannya.
+
+Kode error: `COD_UNAVAILABLE`, `COD_UNPAID`, `COD_PAID`, `ORDER_IN_TRIP`, `ORDER_NOT_DELIVERABLE`, `TRIP_INVALID_STATE`, `DRIVER_EXISTS`, `DRIVER_INACTIVE` (409), `TRIP_NOT_FOUND`, `DRIVER_NOT_FOUND` (404).
+
+## 7. Urutan kunci
+
+perjalanan → pesanan (urut id) → tujuan → stok → pembayaran → kas → nomor invoice. Gateway QRIS dipanggil di luar transaksi. Posisi kurir punya tabel sendiri, jadi tidak pernah menunggu perjalanannya.
+
+## 8. Belum termasuk
+
+- Pengurutan rute otomatis.
+- COD lewat kurir provider.
+- Pembayaran sebagian, atau menolak sebagian barang di depan pintu.
+- Pelacakan saat aplikasi tertutup.

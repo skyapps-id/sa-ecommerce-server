@@ -12,12 +12,14 @@ type OrderStatus string
 const (
 	OrderPendingPayment OrderStatus = "PENDING_PAYMENT"
 	OrderPaid           OrderStatus = "PAID"
-	OrderProcessing     OrderStatus = "PROCESSING"
-	OrderShipped        OrderStatus = "SHIPPED"
-	OrderDelivered      OrderStatus = "DELIVERED"
-	OrderCompleted      OrderStatus = "COMPLETED"
-	OrderExpired        OrderStatus = "EXPIRED"
-	OrderCancelled      OrderStatus = "CANCELLED"
+	// OrderConfirmed is PAID for an order paid at the door (RFC 0023).
+	OrderConfirmed  OrderStatus = "CONFIRMED"
+	OrderProcessing OrderStatus = "PROCESSING"
+	OrderShipped    OrderStatus = "SHIPPED"
+	OrderDelivered  OrderStatus = "DELIVERED"
+	OrderCompleted  OrderStatus = "COMPLETED"
+	OrderExpired    OrderStatus = "EXPIRED"
+	OrderCancelled  OrderStatus = "CANCELLED"
 )
 
 // Who moved an order to a status.
@@ -25,6 +27,8 @@ const (
 	ActorSystem   = "system"
 	ActorCustomer = "customer"
 	ActorAdmin    = "admin"
+	// ActorDriver is an admin acting on a delivery trip.
+	ActorDriver = "driver"
 )
 
 // orderTransitions lists, for each status, where it may go and who may move it there.
@@ -39,9 +43,13 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 		// Not being packed yet: the shopper may still cancel by themselves.
 		OrderCancelled: {ActorCustomer, ActorAdmin},
 	},
+	OrderConfirmed: {
+		OrderProcessing: {ActorAdmin},
+		OrderCancelled:  {ActorCustomer, ActorAdmin},
+	},
 	OrderProcessing: {
 		// The system: the booked courier collected it (RFC 0022 §4).
-		OrderShipped: {ActorAdmin, ActorSystem},
+		OrderShipped: {ActorAdmin, ActorSystem, ActorDriver},
 		// Only a pick-up order: the shopper collected it (see CanMove).
 		OrderDelivered: {ActorAdmin},
 		// The shopper can only ask for it (see CancelRequest).
@@ -50,7 +58,9 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 	OrderShipped: {
 		// The courier reports it (system); an admin may still do it by hand.
 		// The shopper can confirm receipt only after that: the parcel is still on its way.
-		OrderDelivered: {ActorSystem, ActorAdmin},
+		OrderDelivered: {ActorSystem, ActorAdmin, ActorDriver},
+		// Only one a driver brought back (see CanMove).
+		OrderCancelled: {ActorAdmin},
 	},
 	// A payment that lands after expiry still fills the order if stock allows (RFC 0004 §5).
 	OrderExpired:   {OrderPaid: {ActorSystem}},
@@ -69,27 +79,62 @@ func CanTransition(from, to OrderStatus, actor string) bool {
 
 // CanMove is CanTransition with the order's own rules: a pick-up order is
 // never shipped, it goes from PROCESSING straight to DELIVERED (collected),
-// and only a pick-up order may skip SHIPPED.
+// and only a pick-up order may skip SHIPPED. An order on a driver's trip, or
+// one to be paid at the door, leaves and arrives only with the driver.
 func (o *Order) CanMove(to OrderStatus, actor string) bool {
 	if !CanTransition(o.Status, to, actor) {
 		return false
 	}
+	byHand := actor == ActorDriver || !o.OnTrip() && !o.Owes()
 	switch {
 	case to == OrderShipped:
-		return !o.IsPickup()
+		return !o.IsPickup() && byHand
 	case o.Status == OrderProcessing && to == OrderDelivered:
 		return o.IsPickup()
+	case to == OrderDelivered:
+		return byHand
+	case o.Status == OrderShipped && to == OrderCancelled:
+		return o.BroughtBack()
 	}
 	return true
+}
+
+// Owes: it is paid at the door and the money has not been received yet.
+func (o *Order) Owes() bool { return o.COD && o.PaidAt == nil }
+
+// AwaitsPayment: a payment that arrives now pays for the order.
+func (o *Order) AwaitsPayment() bool {
+	switch o.Status {
+	case OrderPendingPayment:
+		return true
+	case OrderConfirmed, OrderProcessing, OrderShipped:
+		return o.Owes()
+	}
+	return false
+}
+
+// OnTrip: it is on a driver's trip that has not ended.
+func (o *Order) OnTrip() bool { return o.Delivery != nil && o.Delivery.TripStatus.Open() }
+
+// BroughtBack: a driver could not deliver it and is back.
+func (o *Order) BroughtBack() bool {
+	return o.Delivery != nil && o.Delivery.TripStatus == TripDone && o.Delivery.StopStatus == StopFailed
+}
+
+// Deliverable: it may be put on a driver's trip.
+func (o *Order) Deliverable() bool {
+	return o.CourierCode == CourierStore && (o.Status == OrderProcessing || o.Status == OrderShipped) &&
+		!o.OnTrip() && !o.CancelWaiting()
 }
 
 // IsPickup: the shopper collects the order at the store.
 func (o *Order) IsPickup() bool { return o.CourierCode == CourierPickup }
 
-// IsPaid: the money for the order has been received.
-func (s OrderStatus) IsPaid() bool {
+// Underway: the order goes ahead and its stock is taken. Its money has been
+// received, unless it Owes.
+func (s OrderStatus) Underway() bool {
 	switch s {
-	case OrderPaid, OrderProcessing, OrderShipped, OrderDelivered, OrderCompleted:
+	case OrderPaid, OrderConfirmed, OrderProcessing, OrderShipped, OrderDelivered, OrderCompleted:
 		return true
 	}
 	return false
@@ -147,7 +192,9 @@ type Order struct {
 	Note            string
 	IdempotencyKey  string
 	// NeedsRefund marks a payment that arrived after the order could no longer be filled.
-	NeedsRefund  bool
+	NeedsRefund bool
+	// COD: the shopper chose to pay at the door.
+	COD          bool
 	ExpiresAt    time.Time
 	PaidAt       *time.Time
 	ProcessingAt *time.Time
@@ -170,6 +217,8 @@ type Order struct {
 	ServiceGroup string
 	// Booking is the latest courier asked for through the provider; not loaded in lists.
 	Booking *ShipmentBooking
+	// Delivery is its latest place on a driver's trip; not loaded in shoppers' lists.
+	Delivery *OrderDelivery
 	// Payment is the latest payment attempt, when loaded.
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.
@@ -224,7 +273,7 @@ func (o *Order) CancelWaiting() bool {
 // TrackedByStore: it is on its way with the store's own courier, so nobody but
 // the admin can report its steps.
 func (o *Order) TrackedByStore() bool {
-	return o.Status == OrderShipped && o.Shipment != nil && o.Shipment.CourierCode == CourierStore
+	return o.Status == OrderShipped && !o.OnTrip() && o.Shipment != nil && o.Shipment.CourierCode == CourierStore
 }
 
 // OrderItem copies the product as it was sold, so later catalog edits do not change it.
@@ -408,7 +457,7 @@ var OrderTabs = []OrderTab{TabToPay, TabToShip, TabToReceive, TabCompleted, TabC
 
 var tabStatuses = map[OrderTab][]OrderStatus{
 	TabToPay:     {OrderPendingPayment},
-	TabToShip:    {OrderPaid, OrderProcessing},
+	TabToShip:    {OrderPaid, OrderConfirmed, OrderProcessing},
 	TabToReceive: {OrderShipped, OrderDelivered},
 	TabCompleted: {OrderCompleted},
 	TabCancelled: {OrderCancelled, OrderExpired},
@@ -465,7 +514,7 @@ type AdminOrderFilter struct {
 
 // AdminOrderStatuses are the statuses the admin filters by, in workflow order.
 var AdminOrderStatuses = []OrderStatus{
-	OrderPendingPayment, OrderPaid, OrderProcessing, OrderShipped, OrderDelivered,
+	OrderPendingPayment, OrderPaid, OrderConfirmed, OrderProcessing, OrderShipped, OrderDelivered,
 	OrderCompleted, OrderCancelled, OrderExpired,
 }
 

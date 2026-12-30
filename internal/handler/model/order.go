@@ -64,6 +64,8 @@ type ShippingOptionResponse struct {
 	Kind string `json:"kind" enums:"provider,store,pickup"`
 	// Pricing is the cart's price with this delivery and promotions; absent in settings.
 	Pricing *PromotionPricingResponse `json:"pricing,omitempty"`
+	// COD: with this delivery the order may be paid at the door (payment_method "cod").
+	COD bool `json:"cod"`
 }
 
 type PickupResponse struct {
@@ -106,6 +108,7 @@ func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSetting
 		Options: ToShippingOptions(q.Options), Pricing: toPromotionPricing(q, nil, loc), Vouchers: toVoucherChoices(q.Promotions, loc)}
 	for i := range q.Options {
 		out.Options[i].Pricing = new(toPromotionPricing(q, &q.Options[i], loc))
+		out.Options[i].COD = q.CODFor(&q.Options[i])
 	}
 	if s != nil && s.Pickup.Enabled {
 		out.Pickup = &PickupResponse{Name: s.Pickup.Name, Address: s.Pickup.Address,
@@ -125,7 +128,8 @@ type PlaceOrderRequest struct {
 	// ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.
 	ExpectedTotal string `json:"expected_total" validate:"required" example:"168000"`
 	Note          string `json:"note" validate:"max=300"`
-	// PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.
+	// PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page;
+	// "cod" pays at the door, for an option that allows it.
 	PaymentMethod string `json:"payment_method" validate:"max=50" example:"SANDBOX_QRIS"`
 	// VoucherCodes as sent to the quote. One that no longer applies is left out: expected_total guards the price.
 	VoucherCodes []string `json:"voucher_codes" validate:"max=5,dive,max=60"`
@@ -188,7 +192,7 @@ type PaymentResponse struct {
 
 type OrderResponse struct {
 	OrderNo     string                `json:"order_no" example:"SA-261228-7KQ2M"`
-	Status      string                `json:"status" enums:"PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
+	Status      string                `json:"status" enums:"PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
 	ContactName string                `json:"contact_name"`
 	Email       string                `json:"email"`
 	Phone       string                `json:"phone"`
@@ -199,17 +203,22 @@ type OrderResponse struct {
 	ServiceName string                `json:"service_name"`
 	ShippingEtd string                `json:"shipping_etd"`
 	// IsPickup: the shopper collects the order at the store.
-	IsPickup        bool       `json:"is_pickup"`
-	Subtotal        string     `json:"subtotal"`
-	ShippingCost    string     `json:"shipping_cost"`
-	Discount        string     `json:"discount"`
-	Total           string     `json:"total"`
-	TotalWeightGram int        `json:"total_weight_gram"`
-	Note            string     `json:"note"`
-	ExpiresAt       time.Time  `json:"expires_at"`
-	PaidAt          *time.Time `json:"paid_at"`
-	ProcessingAt    *time.Time `json:"processing_at"`
-	ShippedAt       *time.Time `json:"shipped_at"`
+	IsPickup bool `json:"is_pickup"`
+	// IsCOD: paid at the door. CODDue is what is still to be paid there; "0" when nothing is.
+	IsCOD  bool   `json:"is_cod"`
+	CODDue string `json:"cod_due" example:"168000"`
+	// Driver has the parcel with them now (the store's own courier); null otherwise, and in the shopper's list.
+	Driver          *OrderDriverResponse `json:"driver"`
+	Subtotal        string               `json:"subtotal"`
+	ShippingCost    string               `json:"shipping_cost"`
+	Discount        string               `json:"discount"`
+	Total           string               `json:"total"`
+	TotalWeightGram int                  `json:"total_weight_gram"`
+	Note            string               `json:"note"`
+	ExpiresAt       time.Time            `json:"expires_at"`
+	PaidAt          *time.Time           `json:"paid_at"`
+	ProcessingAt    *time.Time           `json:"processing_at"`
+	ShippedAt       *time.Time           `json:"shipped_at"`
 	// DeliveredAt is also when a pick-up order was collected.
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	CompletedAt  *time.Time `json:"completed_at"`
@@ -293,8 +302,17 @@ type ShipmentEventResponse struct {
 
 // OrderHistoryResponse is one status change. Who made it and staff notes stay internal.
 type OrderHistoryResponse struct {
-	Status string    `json:"status" enums:"PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
+	Status string    `json:"status" enums:"PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
 	At     time.Time `json:"at"`
+}
+
+func toOrderAddress(a *entity.OrderAddress) *OrderAddressResponse {
+	if a == nil {
+		return nil
+	}
+	return &OrderAddressResponse{RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
+		Village: a.Village, District: a.District, City: a.City, Province: a.Province, PostalCode: a.PostalCode,
+		Latitude: a.Latitude, Longitude: a.Longitude, Note: a.Note}
 }
 
 func ToOrderResponse(o *entity.Order) OrderResponse {
@@ -333,10 +351,10 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		}
 		out.History = append(out.History, OrderHistoryResponse{Status: string(h.ToStatus), At: h.CreatedAt})
 	}
-	if a := o.Address; a != nil {
-		out.Address = &OrderAddressResponse{RecipientName: a.RecipientName, Phone: a.Phone, AddressLine: a.AddressLine,
-			Village: a.Village, District: a.District, City: a.City, Province: a.Province, PostalCode: a.PostalCode,
-			Latitude: a.Latitude, Longitude: a.Longitude, Note: a.Note}
+	out.Address = toOrderAddress(o.Address)
+	out.IsCOD, out.CODDue = o.COD, codDue(o)
+	if o.WithDriver() {
+		out.Driver = toOrderDriver(o.Delivery)
 	}
 	for i, it := range o.Items {
 		out.Items[i] = OrderItemResponse{ProductID: it.ProductID, VariantID: it.VariantID, ProductName: it.ProductName,
@@ -508,8 +526,8 @@ func ToOrderListResponse(orders []entity.Order, page, limit int, hasMore bool, c
 type AdminOrderHistoryResponse struct {
 	FromStatus *string `json:"from_status"`
 	ToStatus   string  `json:"to_status"`
-	// Actor is system, customer or admin.
-	Actor     string    `json:"actor" enums:"system,customer,admin"`
+	// Actor is system, customer, admin or driver.
+	Actor     string    `json:"actor" enums:"system,customer,admin,driver"`
 	ActorID   *string   `json:"actor_id"`
 	Note      string    `json:"note"`
 	CreatedAt time.Time `json:"created_at"`
@@ -522,12 +540,14 @@ type AdminOrderResponse struct {
 	// NeedsRefund: money was received that must go back.
 	NeedsRefund  bool                        `json:"needs_refund"`
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
-	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
+	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;
 	// or approve_cancel and reject_cancel while the shopper waits for an answer.
 	// Only in the detail: book_courier, cancel_courier, refresh_courier.
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
 	Money *OrderMoneyResponse `json:"money"`
+	// Trip is its latest place on a driver's trip.
+	Trip *OrderTripResponse `json:"trip"`
 	// Courier is the latest one booked through the shipping provider; null in
 	// the list and when none was.
 	Courier *CourierBookingResponse `json:"courier"`
@@ -577,6 +597,8 @@ const (
 	ActionRefundDone   = "refund_done"
 	ActionEditTracking = "edit_tracking"
 	ActionTrack        = "track"
+	// ActionAssignDriver puts it on a driver's trip.
+	ActionAssignDriver = "assign_driver"
 
 	ActionBookCourier    = "book_courier"
 	ActionCancelCourier  = "cancel_courier"
@@ -612,13 +634,16 @@ func nextActions(o *entity.Order) []string {
 	if o.TrackedByStore() {
 		out = append(out, ActionTrack)
 	}
+	if o.Deliverable() {
+		out = append(out, ActionAssignDriver)
+	}
 	return out
 }
 
 func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
 	out := AdminOrderResponse{OrderResponse: ToOrderResponse(o), CustomerID: o.CustomerID,
 		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
-		NextActions: nextActions(o), Money: toOrderMoney(o.Money), Courier: toCourierBooking(o.Booking)}
+		NextActions: nextActions(o), Money: toOrderMoney(o.Money), Courier: toCourierBooking(o.Booking), Trip: toOrderTrip(o.Delivery)}
 	out.Refund = toRefundInfo(o, true)
 	for i, h := range o.History {
 		var from *string
@@ -762,6 +787,20 @@ type StoreCourierRequest struct {
 	Name          string                    `json:"name" validate:"max=60"`
 	MaxWeightGram int                       `json:"max_weight_gram" validate:"min=0"`
 	Zones         []StoreCourierZoneRequest `json:"zones" validate:"max=200,dive"`
+	COD           CODSettingsRequest        `json:"cod"`
+}
+
+type CODSettingsRequest struct {
+	Enabled bool `json:"enabled"`
+	// MaxTotal caps an order's total; empty or "0" means no cap.
+	MaxTotal     string `json:"max_total" example:"1000000"`
+	GuestAllowed bool   `json:"guest_allowed"`
+}
+
+type CODSettingsResponse struct {
+	Enabled      bool   `json:"enabled"`
+	MaxTotal     string `json:"max_total"`
+	GuestAllowed bool   `json:"guest_allowed"`
 }
 
 type StorePickupRequest struct {
@@ -792,6 +831,12 @@ func (r ShippingSettingsRequest) Entity() (entity.ShippingSettings, error) {
 		Pickup: entity.StorePickup{Enabled: r.Pickup.Enabled, Name: r.Pickup.Name, Address: r.Pickup.Address,
 			Hours: r.Pickup.Hours, Instructions: r.Pickup.Instructions},
 	}
+	cod := r.StoreCourier.COD
+	if cod.MaxTotal == "" {
+		cod.MaxTotal = "0"
+	}
+	s.StoreCourier.COD = entity.CODSettings{Enabled: cod.Enabled, GuestAllowed: cod.GuestAllowed,
+		MaxTotal: dec.Parse("store_courier.cod.max_total", cod.MaxTotal)}
 	for i, z := range r.StoreCourier.Zones {
 		price := dec.Parse(fmt.Sprintf("store_courier.zones[%d].price", i), z.Price)
 		s.StoreCourier.Zones = append(s.StoreCourier.Zones,
@@ -827,6 +872,7 @@ type StoreCourierResponse struct {
 	Name          string                     `json:"name"`
 	MaxWeightGram int                        `json:"max_weight_gram"`
 	Zones         []StoreCourierZoneResponse `json:"zones"`
+	COD           CODSettingsResponse        `json:"cod"`
 }
 
 type StorePickupResponse struct {
@@ -866,6 +912,8 @@ func ToShippingSettingsResponse(s *entity.ShippingSettings, couriers []entity.Co
 			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions},
 		Couriers: make([]CourierResponse, len(couriers)),
 	}
+	cod := s.StoreCourier.COD
+	out.StoreCourier.COD = CODSettingsResponse{Enabled: cod.Enabled, MaxTotal: money.String(cod.MaxTotal), GuestAllowed: cod.GuestAllowed}
 	for i, z := range s.StoreCourier.Zones {
 		out.StoreCourier.Zones[i] = StoreCourierZoneResponse{RegionCode: z.RegionCode, Name: z.Name,
 			Price: money.String(z.Price), Etd: z.Etd}

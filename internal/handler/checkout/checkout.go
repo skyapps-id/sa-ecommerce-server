@@ -95,7 +95,7 @@ func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.PlaceOrderResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 404 {object} response.ErrorResponse "ADDRESS_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT"
+// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT"
 // @Failure 422 {object} response.ErrorResponse "ADDRESS_PIN_REQUIRED (details: address_id): the saved address has no map pin"
 // @Router /v1/checkout/orders [post]
 func (h *CheckoutHandler) Place(c echo.Context) error {

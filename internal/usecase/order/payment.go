@@ -43,7 +43,7 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 	if method == "" && len(u.PaymentOptions().Methods) > 0 {
 		return nil, invalid("payment_method", "required")
 	}
-	return u.startPayment(ctx, o, method, locale)
+	return u.startPayment(ctx, o, method, locale, o.ExpiresAt)
 }
 
 // checkMethod accepts no method (chosen later, or on the gateway's page) or
@@ -65,7 +65,7 @@ func (u *Usecase) checkMethod(code string) error {
 // invoice number because providers refuse to reuse one. An attempt still open
 // is closed: the shopper sees one code at a time. Money sent to an old code
 // anyway is still accepted, or flagged for a refund (see fill).
-func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, locale string) (*entity.Payment, error) {
+func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, locale string, expires time.Time) (*entity.Payment, error) {
 	gateway, err := u.Gateways.For(method)
 	if err != nil {
 		logger.ErrorCtx(ctx, "no gateway takes this payment", "order", o.OrderNo, "method", method)
@@ -81,7 +81,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		InvoiceNo: fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
 		Amount:    o.Total,
 		Status:    entity.PaymentPending,
-		ExpiresAt: o.ExpiresAt,
+		ExpiresAt: expires,
 	}
 	if method != "" {
 		p.Method = &method
@@ -105,7 +105,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		Method:    method,
 		InvoiceNo: p.InvoiceNo,
 		Amount:    o.Total,
-		ExpiresAt: o.ExpiresAt,
+		ExpiresAt: expires,
 		Customer:  payment.Customer{Name: o.ContactName, Email: o.Email, Phone: o.Phone},
 		Items:     items,
 		ReturnURL: u.returnURL(o, locale),
@@ -128,7 +128,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		if err != nil {
 			return err
 		}
-		if cur.Status != entity.OrderPendingPayment {
+		if !cur.AwaitsPayment() {
 			return apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
 		}
 		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
@@ -321,10 +321,13 @@ func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *ent
 		}
 		// Its promotions went back when it expired; the price it paid stands.
 		return true, u.Promotions.Reclaim(ctx, tx, o)
-	default:
-		// Cancelled, or already paid by another attempt.
-		return false, u.refund(ctx, tx, o, "payment for a "+string(o.Status)+" order: "+p.InvoiceNo)
+	case entity.OrderConfirmed, entity.OrderProcessing, entity.OrderShipped:
+		if o.Owes() {
+			return true, u.paidAtDoor(ctx, tx, o, "paid: "+p.InvoiceNo, nil)
+		}
 	}
+	// Cancelled, or already paid by another attempt.
+	return false, u.refund(ctx, tx, o, "payment for a "+string(o.Status)+" order: "+p.InvoiceNo)
 }
 
 // invoice numbers a newly paid order's bill. A late second payment gets none.

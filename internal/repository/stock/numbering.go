@@ -95,6 +95,7 @@ var numberedTables = map[entity.DocType]string{
 	entity.DocBankReconciliation: "bank_reconciliations",
 	entity.DocSalesInvoice:       "invoices",
 	entity.DocJournal:            "ledger_journals",
+	entity.DocDeliveryTrip:       "delivery_trips",
 }
 
 func (n *Numbering) HighestUsed(ctx context.Context, tx *gorm.DB, c *entity.NumberConfig, day time.Time) (int, error) {

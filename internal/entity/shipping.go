@@ -58,6 +58,7 @@ type StoreCourier struct {
 	// MaxWeightGram caps a shipment; 0 means no cap.
 	MaxWeightGram int                `json:"max_weight_gram"`
 	Zones         []StoreCourierZone `json:"zones"`
+	COD           CODSettings        `json:"cod"`
 }
 
 // StoreCourierZone is an area the store delivers to: a province, city,

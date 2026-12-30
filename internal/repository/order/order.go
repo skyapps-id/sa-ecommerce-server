@@ -46,6 +46,11 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) e
 			return err
 		}
 	}
+	if o.COD {
+		if err := db.Exec("INSERT INTO order_cods (order_id) VALUES (?)", o.ID).Error; err != nil {
+			return err
+		}
+	}
 	items := make([]*model.OrderItem, len(o.Items))
 	for i := range o.Items {
 		o.Items[i].ID = utils.NewID()
@@ -123,6 +128,12 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		return nil, err
 	}
 	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
+		return nil, err
+	}
+	if err := r.loadCODs(db, []*entity.Order{o}); err != nil {
+		return nil, err
+	}
+	if err := r.loadDeliveries(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
 	var sp []model.OrderShippingProvider
@@ -401,6 +412,9 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 	if err := r.loadItems(db, ptrs); err != nil {
 		return nil, false, err
 	}
+	if err := r.loadCODs(db, ptrs); err != nil {
+		return nil, false, err
+	}
 	return out, hasMore, r.loadCancelRequests(db, ptrs)
 }
 
@@ -473,6 +487,12 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 		return nil, false, err
 	}
 	if err := r.loadCancelRequests(db, ptrs); err != nil {
+		return nil, false, err
+	}
+	if err := r.loadCODs(db, ptrs); err != nil {
+		return nil, false, err
+	}
+	if err := r.loadDeliveries(db, ptrs); err != nil {
 		return nil, false, err
 	}
 	return out, hasMore, r.loadShipments(db, ptrs)

@@ -79,7 +79,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 // @Summary List orders (admin)
 // @Tags Admin Orders
 // @Produce json
-// @Param status query []string false "Any of these statuses, comma separated; empty for all" Enums(PENDING_PAYMENT,PAID,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED) collectionFormat(csv)
+// @Param status query []string false "Any of these statuses, comma separated; empty for all" Enums(PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED) collectionFormat(csv)
 // @Param needs_refund query bool false "Only orders waiting for a refund"
 // @Param cancel_requested query bool false "Only orders whose shopper asked to cancel and waits for an answer"
 // @Param customer_id query string false "Only this customer's orders"

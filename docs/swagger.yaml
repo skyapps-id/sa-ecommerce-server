@@ -306,11 +306,12 @@ definitions:
   AdminOrderHistoryResponse:
     properties:
       actor:
-        description: Actor is system, customer or admin.
+        description: Actor is system, customer, admin or driver.
         enum:
         - system
         - customer
         - admin
+        - driver
         type: string
       actor_id:
         type: string
@@ -365,6 +366,9 @@ definitions:
           being packed.'
       cancelled_at:
         type: string
+      cod_due:
+        example: "168000"
+        type: string
       completed_at:
         type: string
       contact_name:
@@ -393,6 +397,11 @@ definitions:
         type: string
       discount:
         type: string
+      driver:
+        allOf:
+        - $ref: '#/definitions/OrderDriverResponse'
+        description: Driver has the parcel with them now (the store's own courier);
+          null otherwise, and in the shopper's list.
       email:
         type: string
       expires_at:
@@ -406,6 +415,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/InvoiceResponse'
         description: Invoice is null until the order is paid, and in lists.
+      is_cod:
+        description: 'IsCOD: paid at the door. CODDue is what is still to be paid
+          there; "0" when nothing is.'
+        type: boolean
       is_pickup:
         description: 'IsPickup: the shopper collects the order at the store.'
         type: boolean
@@ -422,7 +435,7 @@ definitions:
         type: boolean
       next_actions:
         description: |-
-          NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
+          NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;
           or approve_cancel and reject_cancel while the shopper waits for an answer.
           Only in the detail: book_courier, cancel_courier, refresh_courier.
         items:
@@ -475,6 +488,7 @@ definitions:
         enum:
         - PENDING_PAYMENT
         - PAID
+        - CONFIRMED
         - PROCESSING
         - SHIPPED
         - DELIVERED
@@ -488,6 +502,10 @@ definitions:
         type: string
       total_weight_gram:
         type: integer
+      trip:
+        allOf:
+        - $ref: '#/definitions/OrderTripResponse'
+        description: Trip is its latest place on a driver's trip.
     type: object
   AdminPasswordRequest:
     properties:
@@ -713,6 +731,29 @@ definitions:
       restock:
         description: Restock puts the items back on hand.
         type: boolean
+    type: object
+  ArriveRequest:
+    properties:
+      note:
+        maxLength: 300
+        type: string
+      payment:
+        description: |-
+          Payment is cash when the driver took the order's total just now; empty
+          when it was paid before or with QRIS.
+        enum:
+        - cash
+        type: string
+      photo_url:
+        description: PhotoURL comes from /v1/admin/uploads/images.
+        maxLength: 500
+        type: string
+      receiver_name:
+        example: Ibu Siti
+        maxLength: 100
+        type: string
+    required:
+    - receiver_name
     type: object
   AuditChangeResponse:
     properties:
@@ -1029,6 +1070,26 @@ definitions:
       warehouse_id:
         type: string
       warehouse_name:
+        type: string
+    type: object
+  CODSettingsRequest:
+    properties:
+      enabled:
+        type: boolean
+      guest_allowed:
+        type: boolean
+      max_total:
+        description: MaxTotal caps an order's total; empty or "0" means no cap.
+        example: "1000000"
+        type: string
+    type: object
+  CODSettingsResponse:
+    properties:
+      enabled:
+        type: boolean
+      guest_allowed:
+        type: boolean
+      max_total:
         type: string
     type: object
   CancelCourierRequest:
@@ -1849,6 +1910,30 @@ definitions:
         example: biteship
         type: string
     type: object
+  CreateDriverRequest:
+    properties:
+      phone:
+        example: "081234567890"
+        maxLength: 20
+        type: string
+      plate_no:
+        example: B 1234 XYZ
+        maxLength: 15
+        type: string
+      user_id:
+        description: UserID is an active dashboard user whose role may drive.
+        type: string
+      vehicle:
+        enum:
+        - motorcycle
+        - car
+        - van
+        type: string
+    required:
+    - phone
+    - user_id
+    - vehicle
+    type: object
   CreateUserRequest:
     properties:
       email:
@@ -1940,6 +2025,70 @@ definitions:
       unit_code:
         type: string
       variant_label:
+        type: string
+    type: object
+  DoorPaymentResponse:
+    properties:
+      amount:
+        type: string
+      expires_at:
+        type: string
+      kind:
+        enum:
+        - qris
+        - link
+        type: string
+      qr:
+        description: |-
+          QR is the text to draw: a QRIS code (kind qris), or the address of the
+          gateway's payment page (kind link).
+        type: string
+    type: object
+  DriverCandidateResponse:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  DriverPositionResponse:
+    properties:
+      accuracy:
+        description: Accuracy is in metres.
+        type: number
+      latitude:
+        type: number
+      longitude:
+        type: number
+      updated_at:
+        type: string
+    type: object
+  DriverResponse:
+    properties:
+      email:
+        type: string
+      id:
+        description: ID is the dashboard user's.
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      open_trips:
+        description: OpenTrips are assigned or on the road; 0 inside a trip.
+        type: integer
+      phone:
+        type: string
+      plate_no:
+        example: B 1234 XYZ
+        type: string
+      vehicle:
+        enum:
+        - motorcycle
+        - car
+        - van
         type: string
     type: object
   EmailListResponse:
@@ -2043,6 +2192,23 @@ definitions:
         description: SystemKey is empty for the admin's own categories.
         example: ads
         type: string
+    type: object
+  FailStopRequest:
+    properties:
+      note:
+        description: Note is required for other. The shopper reads it.
+        maxLength: 250
+        type: string
+      reason:
+        enum:
+        - not_home
+        - wrong_address
+        - refused
+        - unreachable
+        - other
+        type: string
+    required:
+    - reason
     type: object
   FlashSaleItemRequest:
     properties:
@@ -3094,6 +3260,33 @@ definitions:
       village:
         type: string
     type: object
+  OrderDriverResponse:
+    properties:
+      heading:
+        description: 'Heading: the driver is on the way to this address now.'
+        type: boolean
+      name:
+        type: string
+      phone:
+        type: string
+      plate_no:
+        type: string
+      vehicle:
+        enum:
+        - motorcycle
+        - car
+        - van
+        type: string
+    type: object
+  OrderDriverStatusResponse:
+    properties:
+      driver:
+        $ref: '#/definitions/OrderDriverResponse'
+      position:
+        allOf:
+        - $ref: '#/definitions/DriverPositionResponse'
+        description: Position is only shared while the driver is heading to this address.
+    type: object
   OrderEventResponse:
     properties:
       contact_name:
@@ -3119,6 +3312,7 @@ definitions:
         enum:
         - PENDING_PAYMENT
         - PAID
+        - CONFIRMED
         - PROCESSING
         - SHIPPED
         - DELIVERED
@@ -3278,6 +3472,9 @@ definitions:
           being packed.'
       cancelled_at:
         type: string
+      cod_due:
+        example: "168000"
+        type: string
       completed_at:
         type: string
       contact_name:
@@ -3293,6 +3490,11 @@ definitions:
         type: string
       discount:
         type: string
+      driver:
+        allOf:
+        - $ref: '#/definitions/OrderDriverResponse'
+        description: Driver has the parcel with them now (the store's own courier);
+          null otherwise, and in the shopper's list.
       email:
         type: string
       expires_at:
@@ -3306,6 +3508,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/InvoiceResponse'
         description: Invoice is null until the order is paid, and in lists.
+      is_cod:
+        description: 'IsCOD: paid at the door. CODDue is what is still to be paid
+          there; "0" when nothing is.'
+        type: boolean
       is_pickup:
         description: 'IsPickup: the shopper collects the order at the store.'
         type: boolean
@@ -3360,6 +3566,7 @@ definitions:
         enum:
         - PENDING_PAYMENT
         - PAID
+        - CONFIRMED
         - PROCESSING
         - SHIPPED
         - DELIVERED
@@ -3386,6 +3593,38 @@ definitions:
       rating:
         type: integer
       reply:
+        type: string
+    type: object
+  OrderTripResponse:
+    properties:
+      driver_name:
+        type: string
+      driver_phone:
+        type: string
+      fail_reason:
+        type: string
+      id:
+        type: string
+      note:
+        type: string
+      number:
+        type: string
+      photo_url:
+        type: string
+      receiver_name:
+        type: string
+      status:
+        enum:
+        - assigned
+        - on_road
+        - done
+        type: string
+      stop_status:
+        enum:
+        - pending
+        - heading
+        - delivered
+        - failed
         type: string
     type: object
   OrderedItemOption:
@@ -3744,8 +3983,9 @@ definitions:
         maxLength: 300
         type: string
       payment_method:
-        description: PaymentMethod is one of /v1/checkout/payment-methods; empty leaves
-          the choice for the order page.
+        description: |-
+          PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page;
+          "cod" pays at the door, for an option that allows it.
         example: SANDBOX_QRIS
         maxLength: 50
         type: string
@@ -3782,6 +4022,19 @@ definitions:
           RedirectURL is the payment page; empty when the order page has the code to
           pay with, or still has to ask for a method.
         type: string
+    type: object
+  PositionRequest:
+    properties:
+      accuracy:
+        minimum: 0
+        type: number
+      latitude:
+        type: number
+      longitude:
+        type: number
+    required:
+    - latitude
+    - longitude
     type: object
   PriceAlertResponse:
     properties:
@@ -5662,6 +5915,16 @@ definitions:
         example: 25
         type: integer
     type: object
+  ReadyOrdersResponse:
+    properties:
+      has_more:
+        description: 'HasMore: only the oldest are listed; search for the others.'
+        type: boolean
+      list:
+        items:
+          $ref: '#/definitions/TripOrderResponse'
+        type: array
+    type: object
   ReconciliationAdjustRequest:
     properties:
       amount:
@@ -6169,6 +6432,10 @@ definitions:
     type: object
   ShippingOptionResponse:
     properties:
+      cod:
+        description: 'COD: with this delivery the order may be paid at the door (payment_method
+          "cod").'
+        type: boolean
       courier_code:
         example: kilat
         type: string
@@ -6565,6 +6832,8 @@ definitions:
     type: object
   StoreCourierRequest:
     properties:
+      cod:
+        $ref: '#/definitions/CODSettingsRequest'
       enabled:
         type: boolean
       max_weight_gram:
@@ -6581,6 +6850,8 @@ definitions:
     type: object
   StoreCourierResponse:
     properties:
+      cod:
+        $ref: '#/definitions/CODSettingsResponse'
       enabled:
         type: boolean
       max_weight_gram:
@@ -7196,6 +7467,179 @@ definitions:
       type:
         type: string
     type: object
+  TripDepositRequest:
+    properties:
+      amount:
+        description: Amount is what was really handed over; a difference from cash_held
+          is booked as a cash adjustment.
+        example: "350000"
+        type: string
+      cash_account_id:
+        type: string
+      client_id:
+        description: ClientID makes sending it again safe.
+        maxLength: 64
+        type: string
+      note:
+        maxLength: 300
+        type: string
+    required:
+    - amount
+    - cash_account_id
+    - client_id
+    type: object
+  TripItemResponse:
+    properties:
+      image_url:
+        type: string
+      product_name:
+        type: string
+      quantity:
+        type: integer
+      variant_label:
+        type: string
+    type: object
+  TripListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/TripResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  TripOrderResponse:
+    properties:
+      address:
+        $ref: '#/definitions/OrderAddressResponse'
+      cod_due:
+        description: CODDue is what to collect at the door; "0" once paid.
+        example: "168000"
+        type: string
+      contact_name:
+        type: string
+      created_at:
+        type: string
+      failed_before:
+        description: 'FailedBefore: a driver already tried to deliver it.'
+        type: boolean
+      is_cod:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/TripItemResponse'
+        type: array
+      note:
+        type: string
+      order_no:
+        type: string
+      phone:
+        type: string
+      shipping_etd:
+        type: string
+      status:
+        type: string
+      total:
+        example: "168000"
+        type: string
+      total_weight_gram:
+        type: integer
+    type: object
+  TripRequest:
+    properties:
+      driver_id:
+        type: string
+      notes:
+        maxLength: 300
+        type: string
+      order_nos:
+        description: OrderNos in the order to visit them.
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - driver_id
+    - order_nos
+    type: object
+  TripResponse:
+    properties:
+      cash_collected:
+        description: CashCollected was taken at the doors; CashHeld is not handed
+          over yet.
+        type: string
+      cash_held:
+        type: string
+      created_at:
+        type: string
+      delivered_count:
+        type: integer
+      driver:
+        $ref: '#/definitions/DriverResponse'
+      failed_count:
+        type: integer
+      finished_at:
+        type: string
+      id:
+        type: string
+      notes:
+        type: string
+      number:
+        example: JLN-2026-00001
+        type: string
+      position:
+        $ref: '#/definitions/DriverPositionResponse'
+      started_at:
+        type: string
+      status:
+        enum:
+        - assigned
+        - on_road
+        - done
+        - cancelled
+        type: string
+      stop_count:
+        type: integer
+      stops:
+        description: Stops and Position are empty in lists.
+        items:
+          $ref: '#/definitions/TripStopResponse'
+        type: array
+    type: object
+  TripStopResponse:
+    properties:
+      fail_reason:
+        description: FailReason is empty unless it failed.
+        enum:
+        - not_home
+        - wrong_address
+        - refused
+        - unreachable
+        - other
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      note:
+        type: string
+      order:
+        $ref: '#/definitions/TripOrderResponse'
+      photo_url:
+        type: string
+      receiver_name:
+        type: string
+      seq:
+        type: integer
+      status:
+        enum:
+        - pending
+        - heading
+        - delivered
+        - failed
+        type: string
+    type: object
   UnitRequest:
     properties:
       allow_decimal:
@@ -7232,6 +7676,26 @@ definitions:
         type: boolean
       name:
         type: string
+    type: object
+  UpdateDriverRequest:
+    properties:
+      is_active:
+        type: boolean
+      phone:
+        maxLength: 20
+        type: string
+      plate_no:
+        maxLength: 15
+        type: string
+      vehicle:
+        enum:
+        - motorcycle
+        - car
+        - van
+        type: string
+    required:
+    - phone
+    - vehicle
     type: object
   UpdateTrackingRequest:
     properties:
@@ -9602,6 +10066,656 @@ paths:
       summary: Get a customer (admin)
       tags:
       - Admin Customers
+  /v1/admin/delivery-trips:
+    get:
+      description: Newest first.
+      parameters:
+      - collectionFormat: csv
+        description: Any of these statuses, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - assigned
+          - on_road
+          - done
+          - cancelled
+          type: string
+        name: status
+        type: array
+      - description: Only this driver's
+        in: query
+        name: driver_id
+        type: string
+      - description: Only trips whose driver still holds cash
+        in: query
+        name: cash_held
+        type: boolean
+      - description: Trip or order number
+        in: query
+        name: q
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripListResponse'
+              type: object
+      summary: List delivery trips
+      tags:
+      - Admin Delivery
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Trip
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TripRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: DRIVER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_IN_TRIP (details: order_no, trip), ORDER_NOT_DELIVERABLE
+            (details: order_no), DRIVER_INACTIVE'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Plan a delivery trip
+      tags:
+      - Admin Delivery
+  /v1/admin/delivery-trips/{id}:
+    get:
+      description: A driver only finds their own.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: One delivery trip
+      tags:
+      - Admin Delivery
+    put:
+      consumes:
+      - application/json
+      description: Replaces its driver, notes and orders.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Trip
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TripRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND, DRIVER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE, ORDER_IN_TRIP, ORDER_NOT_DELIVERABLE, DRIVER_INACTIVE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a trip that has not started
+      tags:
+      - Admin Delivery
+  /v1/admin/delivery-trips/{id}/cancel:
+    post:
+      description: Its orders can be put on another trip.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a trip that has not started
+      tags:
+      - Admin Delivery
+  /v1/admin/delivery-trips/{id}/deposit:
+    post:
+      consumes:
+      - application/json
+      description: Books all cash the driver still holds into an account, and a cash
+        adjustment when the amount differs.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Deposit
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TripDepositRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'TRIP_INVALID_STATE: no cash to hand over'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Take over the cash of a trip
+      tags:
+      - Admin Delivery
+  /v1/admin/delivery-trips/{id}/finish:
+    post:
+      description: Once every order was delivered or marked failed. Failed ones can
+        go on another trip or be cancelled.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: End a trip
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/position:
+    put:
+      consumes:
+      - application/json
+      description: Only by the trip's driver, while it is on the road. Only the latest
+        position is kept.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Position
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PositionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Report where the driver is
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/start:
+    post:
+      description: Its orders become SHIPPED and their shoppers are told.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'TRIP_INVALID_STATE, CANCEL_REQUEST_PENDING (details: order_no)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start a trip
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/stops/{stop_id}/arrive:
+    post:
+      consumes:
+      - application/json
+      description: The order becomes DELIVERED. One to be paid at the door needs payment
+        cash, or a QRIS payment before this. The trip ends by itself when every order
+        was delivered.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stop id
+        in: path
+        name: stop_id
+        required: true
+        type: string
+      - description: Who took it
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ArriveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'TRIP_INVALID_STATE, COD_UNPAID, COD_PAID: take no cash'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Hand an order over
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/stops/{stop_id}/fail:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stop id
+        in: path
+        name: stop_id
+        required: true
+        type: string
+      - description: Why
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/FailStopRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record a failed delivery
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/stops/{stop_id}/heading:
+    post:
+      description: One at a time. The shopper sees the driver on the map from now
+        on. Also tries a failed stop again.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stop id
+        in: path
+        name: stop_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Head to a stop
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/stops/{stop_id}/qris:
+    post:
+      description: Returns the QR the shopper scans; asking again returns the same
+        one while it is valid. The trip's cod_due becomes 0 once it is paid.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stop id
+        in: path
+        name: stop_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DoorPaymentResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'TRIP_INVALID_STATE, ORDER_INVALID_TRANSITION: already paid'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: PAYMENT_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Take a cashless payment at the door
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/ready-orders:
+    get:
+      description: Packed orders for the store's own courier, and ones a driver brought
+        back; oldest first, at most 200.
+      parameters:
+      - description: Order number, name or district
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReadyOrdersResponse'
+              type: object
+      summary: Orders ready for a driver
+      tags:
+      - Admin Delivery
+  /v1/admin/drivers:
+    get:
+      description: Active ones first, by name.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/DriverResponse'
+                  type: array
+              type: object
+      summary: List drivers
+      tags:
+      - Admin Delivery
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Driver
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateDriverRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DriverResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DRIVER_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add a driver
+      tags:
+      - Admin Delivery
+  /v1/admin/drivers/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Driver id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Driver
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateDriverRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DriverResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: DRIVER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a driver
+      tags:
+      - Admin Delivery
+  /v1/admin/drivers/candidates:
+    get:
+      description: Active users whose role may drive and who are no drivers yet.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/DriverCandidateResponse'
+                  type: array
+              type: object
+      summary: Users who can become a driver
+      tags:
+      - Admin Delivery
   /v1/admin/emails:
     get:
       description: Newest first.
@@ -10681,6 +11795,45 @@ paths:
       summary: Reopen the last closed year
       tags:
       - Admin Accounting
+  /v1/admin/my-trips:
+    get:
+      description: The signed-in driver's own, newest first.
+      parameters:
+      - collectionFormat: csv
+        description: Any of these statuses, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - assigned
+          - on_road
+          - done
+          - cancelled
+          type: string
+        name: status
+        type: array
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripListResponse'
+              type: object
+      summary: My delivery trips
+      tags:
+      - Driver
   /v1/admin/orders:
     get:
       parameters:
@@ -10691,6 +11844,7 @@ paths:
           enum:
           - PENDING_PAYMENT
           - PAID
+          - CONFIRMED
           - PROCESSING
           - SHIPPED
           - DELIVERED
@@ -16335,8 +17489,8 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "409":
           description: 'CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total),
-            SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP
-            (details: promotion, code) or IDEMPOTENCY_CONFLICT'
+            SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id),
+            PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "422":
@@ -16572,6 +17726,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Confirm an order was received
+      tags:
+      - Orders
+  /v1/orders/{order_no}/driver:
+    get:
+      description: For orders the store's own driver brings. The position is only
+        shared while the driver is heading to this address.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Guest access token
+        in: header
+        name: X-Order-Token
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderDriverStatusResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Who brings my order
       tags:
       - Orders
   /v1/orders/{order_no}/events:

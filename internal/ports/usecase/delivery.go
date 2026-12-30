@@ -1,0 +1,82 @@
+package usecase
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"sa-ecommerce/server/internal/entity"
+)
+
+// DoorOrders is what a driver's trip does to its orders (RFC 0023), in the
+// trip's transaction and with the order locked.
+type DoorOrders interface {
+	LockForTrip(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error)
+	// SetOut makes the order SHIPPED, unless it already was.
+	SetOut(ctx context.Context, tx *gorm.DB, o *entity.Order, adminID, note string) error
+	// DoorStep records a step of the parcel for the shopper.
+	DoorStep(ctx context.Context, tx *gorm.DB, o *entity.Order, adminID, step, note string) error
+	// Arrive makes the order DELIVERED; cash also books its total as collected
+	// by the driver. COD_UNPAID when it still has to be paid.
+	Arrive(ctx context.Context, tx *gorm.DB, o *entity.Order, adminID, note string, cash bool) error
+	// DoorQRIS starts a QRIS payment for an unpaid COD order. Not in a transaction.
+	DoorQRIS(ctx context.Context, orderNo string) (*entity.Payment, error)
+	DoorPayable() bool
+	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
+}
+
+// CashDeposits books cash a driver hands over.
+type CashDeposits interface {
+	// DepositCOD pays the collected cash into an account, in the caller's
+	// transaction, with a cash adjustment when the amount differs. The same
+	// ClientID books once.
+	DepositCOD(ctx context.Context, tx *gorm.DB, actor string, in entity.CODDeposit) error
+}
+
+// TripActor is who acts on a trip: its driver, or an admin who manages
+// deliveries. Anyone else does not find the trip.
+type TripActor struct {
+	ID string
+	// All opens every trip, not only their own.
+	All bool
+}
+
+type DeliveryUsecase interface {
+	Drivers(ctx context.Context) ([]entity.Driver, error)
+	// Candidates are active users who may drive but are no drivers yet.
+	Candidates(ctx context.Context) ([]entity.Driver, error)
+	AddDriver(ctx context.Context, d entity.Driver) (*entity.Driver, error)
+	UpdateDriver(ctx context.Context, d entity.Driver) (*entity.Driver, error)
+
+	// ReadyOrders may be put on a trip, oldest first.
+	ReadyOrders(ctx context.Context, query string) (orders []entity.Order, hasMore bool, err error)
+	Trips(ctx context.Context, f entity.TripFilter) (trips []entity.DeliveryTrip, hasMore bool, err error)
+	Trip(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)
+	// SaveTrip creates (id "") or changes a trip that has not started.
+	SaveTrip(ctx context.Context, actor, id string, in entity.TripInput) (*entity.DeliveryTrip, error)
+	CancelTrip(ctx context.Context, id string) (*entity.DeliveryTrip, error)
+
+	Start(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)
+	// Head makes a stop the one the driver goes to now.
+	Head(ctx context.Context, actor TripActor, id, stopID string) (*entity.DeliveryTrip, error)
+	Arrive(ctx context.Context, actor TripActor, id, stopID string, in ArriveInput) (*entity.DeliveryTrip, error)
+	Fail(ctx context.Context, actor TripActor, id, stopID, reason, note string) (*entity.DeliveryTrip, error)
+	// QRIS starts (or shows again) a cashless payment at the door.
+	QRIS(ctx context.Context, actor TripActor, id, stopID string) (*entity.Payment, error)
+	Finish(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)
+	// SetPosition is only taken while the trip is on the road.
+	SetPosition(ctx context.Context, driverID, id string, p entity.DriverPosition) error
+	Deposit(ctx context.Context, actor, id string, in entity.TripDeposit) (*entity.DeliveryTrip, error)
+
+	// DriverOf is who brings the shopper's order now, with their position while
+	// they head to its door; nil when nobody does.
+	DriverOf(ctx context.Context, orderNo string, access OrderAccess) (*entity.OrderDelivery, *entity.DriverPosition, error)
+}
+
+type ArriveInput struct {
+	ReceiverName string
+	Note         string
+	PhotoURL     string
+	// Cash: the driver took the order's total in cash.
+	Cash bool
+}

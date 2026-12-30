@@ -45,3 +45,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0020](0020-email.md) | Email Transaksi | Implemented |
 | [0021](0021-users-roles-audit.md) | Pengguna, Peran & Audit Log | Implemented |
 | [0022](0022-provider-adapters.md) | Adapter DOKU, Biteship & KiriminAja | Implemented |
+| [0023](0023-store-delivery-cod.md) | Pengantaran Toko & Bayar di Tempat (COD) | Implemented |

@@ -19,6 +19,9 @@ const (
 	PermOrderProcess    = "order.process"
 	PermOrderCancel     = "order.cancel"
 	PermOrderRefund     = "order.refund"
+	PermDeliveryManage  = "delivery.manage"
+	PermDeliveryDrive   = "delivery.drive"
+	PermDeliveryDeposit = "delivery.deposit"
 	PermCustomerView    = "customer.view"
 	PermBannerManage    = "banner.manage"
 	PermPromotionView   = "promotion.view"
@@ -61,6 +64,9 @@ var Permissions = []Permission{
 	{PermOrderProcess, "sales", []string{PermOrderView}},
 	{PermOrderCancel, "sales", []string{PermOrderView}},
 	{PermOrderRefund, "sales", []string{PermOrderView}},
+	{PermDeliveryManage, "sales", []string{PermOrderView}},
+	{PermDeliveryDrive, "sales", nil},
+	{PermDeliveryDeposit, "sales", nil},
 	{PermCustomerView, "sales", nil},
 	{PermBannerManage, "storefront", nil},
 	{PermPromotionView, "storefront", nil},

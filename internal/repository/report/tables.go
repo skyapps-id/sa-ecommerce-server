@@ -181,10 +181,10 @@ WHERE o.paid_at IS NULL AND o.status IN ('EXPIRED', 'CANCELLED') AND o.created_a
 			col("in_transit", entity.ColDuration), col("to_door", entity.ColDuration), sum("failed", entity.ColInt)},
 		query: `
 SELECT o.courier_name AS courier, o.service_name AS service, count(*) AS orders, count(o.delivered_at) AS arrived,
-       round(avg(extract(epoch FROM o.processing_at - o.paid_at)) / 60) AS to_pack,
+       round(avg(extract(epoch FROM o.processing_at - CASE WHEN o.paid_at > o.processing_at THEN o.created_at ELSE o.paid_at END)) / 60) AS to_pack,
        round(avg(extract(epoch FROM o.shipped_at - o.processing_at)) / 60) AS to_ship,
        round(avg(extract(epoch FROM o.delivered_at - o.shipped_at)) / 60) AS in_transit,
-       round(avg(extract(epoch FROM o.delivered_at - o.paid_at)) / 60) AS to_door,
+       round(avg(extract(epoch FROM o.delivered_at - CASE WHEN o.paid_at > o.processing_at THEN o.created_at ELSE o.paid_at END)) / 60) AS to_door,
        count(*) FILTER (WHERE EXISTS (
            SELECT 1 FROM shipment_events e LEFT JOIN shipments s ON s.order_id = e.order_id
            WHERE e.order_id = o.id AND e.status = 'delivery_failed' AND (e.source = 'admin' OR e.tracking_no = s.tracking_no))) AS failed

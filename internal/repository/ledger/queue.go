@@ -85,7 +85,7 @@ FROM (SELECT source, id, is_void, movement_id, day,
     FROM orders WHERE status = 'COMPLETED'
     UNION ALL
     SELECT 'order_cancelled', id, false, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date)
-    FROM orders WHERE status = 'CANCELLED' AND paid_at IS NOT NULL
+    FROM orders WHERE status = 'CANCELLED' AND (paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_cods c WHERE c.order_id = orders.id))
     UNION ALL
     SELECT 'order_refund', id, false, NULL, created_at, refund_date FROM order_refunds
     UNION ALL
@@ -183,7 +183,7 @@ FROM cash_transactions WHERE id = @id`,
 SELECT a.name AS number, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
 	entity.LedgerSettlement: `
-SELECT s.number, s.received_date AS date, INITCAP(s.provider) AS note, s.created_by AS user_id, s.gross_amount AS amount,
+SELECT s.number, s.received_date AS date, CASE s.provider WHEN 'cod' THEN 'COD' ELSE INITCAP(s.provider) END AS note, s.created_by AS user_id, s.gross_amount AS amount,
        s.fee_amount AS fee, s.cash_account_id,
        (SELECT id FROM expense_categories WHERE system_key = 'gateway_fee') AS category_id
 FROM clearing_settlements s WHERE s.id = @id`,
@@ -215,7 +215,7 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
         WHERE scope_id = '00000000-0000-0000-0000-000000000000') AS inventory,
        (SELECT COALESCE(-sum(m.total_cost), 0) FROM orders o
         JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
-        WHERE o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')) AS goods_in_progress,
+        WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED')) AS goods_in_progress,
        (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
        (SELECT COALESCE(sum(amount), 0) FROM payments WHERE status = 'paid')
      - (SELECT COALESCE(sum(amount), 0) FROM order_refunds)

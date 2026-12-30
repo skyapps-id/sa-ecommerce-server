@@ -102,6 +102,21 @@ const (
 	CourierBooked = "COURIER_BOOKED"
 	// CourierNotBookable: this courier cannot be called from here.
 	CourierNotBookable = "COURIER_NOT_BOOKABLE"
+
+	// Store delivery & COD (RFC 0023)
+	CODUnavailable = "COD_UNAVAILABLE"
+	// CODUnpaid: the money comes before the parcel.
+	CODUnpaid = "COD_UNPAID"
+	// CODPaid: with the code, while the driver was taking cash.
+	CODPaid = "COD_PAID"
+	// OrderInTrip and OrderNotDeliverable name the order in details.order_no.
+	OrderInTrip         = "ORDER_IN_TRIP"
+	OrderNotDeliverable = "ORDER_NOT_DELIVERABLE"
+	TripNotFound        = "TRIP_NOT_FOUND"
+	TripInvalidState    = "TRIP_INVALID_STATE"
+	DriverNotFound      = "DRIVER_NOT_FOUND"
+	DriverExists        = "DRIVER_EXISTS"
+	DriverInactive      = "DRIVER_INACTIVE"
 	// SettingsSecretMissing: the server cannot encrypt keys yet.
 	SettingsSecretMissing = "SETTINGS_SECRET_MISSING"
 	// ProviderInUse: payments or parcels still go to this provider.
@@ -293,6 +308,16 @@ var codeMap = map[string]int{
 	CourierRefused:           http.StatusConflict,
 	CourierBooked:            http.StatusConflict,
 	CourierNotBookable:       http.StatusConflict,
+	CODUnavailable:           http.StatusConflict,
+	CODUnpaid:                http.StatusConflict,
+	CODPaid:                  http.StatusConflict,
+	OrderInTrip:              http.StatusConflict,
+	OrderNotDeliverable:      http.StatusConflict,
+	TripNotFound:             http.StatusNotFound,
+	TripInvalidState:         http.StatusConflict,
+	DriverNotFound:           http.StatusNotFound,
+	DriverExists:             http.StatusConflict,
+	DriverInactive:           http.StatusConflict,
 	SettingsSecretMissing:    http.StatusConflict,
 	ProviderInUse:            http.StatusConflict,
 	PaymentAmountMismatch:    http.StatusBadRequest,

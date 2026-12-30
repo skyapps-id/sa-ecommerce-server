@@ -71,7 +71,8 @@ func adminAccess() map[string]middleware.Access {
 	t.lookup("/units")
 	t.write(post, "/units", "unit.create", entity.PermProductManage)
 	t.write(put, "/units/:id", "unit.update", entity.PermProductManage)
-	t.unlogged(post, "/uploads/images", entity.PermProductManage, entity.PermBannerManage, entity.PermSettingsManage)
+	t.unlogged(post, "/uploads/images", entity.PermProductManage, entity.PermBannerManage, entity.PermSettingsManage,
+		entity.PermDeliveryManage, entity.PermDeliveryDrive)
 
 	// Storefront
 	t.read("/banners", entity.PermBannerManage)
@@ -119,6 +120,28 @@ func adminAccess() map[string]middleware.Access {
 	t.write(put, "/orders/:order_no/refund-account", "order.set_refund_account", entity.PermOrderRefund)
 	t.write(post, "/orders/:order_no/refund-account/reject", "order.reject_refund_account", entity.PermOrderRefund)
 	t.read("/refunds", entity.PermOrderView)
+
+	// Store delivery. Whoever may do something to a trip only reaches their own
+	// unless they manage deliveries: the usecase checks that.
+	t.read("/drivers", entity.PermDeliveryManage)
+	t.read("/drivers/candidates", entity.PermDeliveryManage)
+	t.write(post, "/drivers", "driver.create", entity.PermDeliveryManage)
+	t.write(put, "/drivers/:id", "driver.update", entity.PermDeliveryManage)
+	t.read("/delivery-trips", entity.PermDeliveryManage, entity.PermDeliveryDeposit)
+	t.read("/delivery-trips/ready-orders", entity.PermDeliveryManage)
+	t.read("/delivery-trips/:id", entity.PermDeliveryManage, entity.PermDeliveryDeposit, entity.PermDeliveryDrive)
+	t.read("/my-trips", entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips", "delivery_trip.create", entity.PermDeliveryManage)
+	t.write(put, "/delivery-trips/:id", "delivery_trip.update", entity.PermDeliveryManage)
+	t.write(post, "/delivery-trips/:id/cancel", "delivery_trip.cancel", entity.PermDeliveryManage)
+	t.write(post, "/delivery-trips/:id/start", "delivery_trip.start", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/finish", "delivery_trip.finish", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/stops/:stop_id/heading", "delivery_trip.head", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/stops/:stop_id/arrive", "delivery_trip.arrive", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/stops/:stop_id/fail", "delivery_trip.fail", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/stops/:stop_id/qris", "delivery_trip.qris", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.unlogged(put, "/delivery-trips/:id/position", entity.PermDeliveryDrive)
+	t.write(post, "/delivery-trips/:id/deposit", "delivery_trip.deposit", entity.PermDeliveryDeposit)
 	t.read("/customers", entity.PermCustomerView, entity.PermPromotionManage)
 	t.read("/customers/:id", entity.PermCustomerView)
 
@@ -158,7 +181,8 @@ func adminAccess() map[string]middleware.Access {
 
 	// Cash & bank. Whoever pays or refunds picks an account; the balance is
 	// left out for them.
-	t.read("/cash-accounts", entity.PermCashView, entity.PermPurchaseManage, entity.PermPurchasePay, entity.PermOrderRefund)
+	t.read("/cash-accounts", entity.PermCashView, entity.PermPurchaseManage, entity.PermPurchasePay, entity.PermOrderRefund,
+		entity.PermDeliveryDeposit)
 	t.read("/cash-accounts/:id/entries", entity.PermCashView)
 	t.write(post, "/cash-accounts", "cash_account.create", entity.PermCashAccount)
 	t.write(put, "/cash-accounts/:id", "cash_account.update", entity.PermCashAccount)

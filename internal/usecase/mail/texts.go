@@ -122,6 +122,15 @@ func orderView(l lang, e *entity.Email, o *entity.Order, method, url string) *vi
 
 	switch e.Kind {
 	case entity.EmailOrderPlaced:
+		if o.COD {
+			title("Pesanan diterima, bayar di tempat", "Order received, pay on delivery")
+			say("Terima kasih sudah berbelanja. Pesanan segera disiapkan dan diantar kurir toko. Siapkan pembayaran saat pesanan sampai, tunai atau QRIS.",
+				"Thank you for your order. We are preparing it and our driver will bring it to you. Please have your payment ready when it arrives, in cash or with QRIS.")
+			row("Bayar saat sampai", "Pay on arrival", rupiah(o.Total))
+			row("Pengiriman", "Delivery", courier(o))
+			v.goods(l, o)
+			break
+		}
 		title("Pesanan menunggu pembayaran", "Your order is waiting for payment")
 		say("Terima kasih sudah berbelanja. Selesaikan pembayaran sebelum batas waktunya agar pesanan tidak dibatalkan otomatis.",
 			"Thank you for your order. Please pay before the deadline, or it is cancelled automatically.")
@@ -134,7 +143,10 @@ func orderView(l lang, e *entity.Email, o *entity.Order, method, url string) *vi
 		v.goods(l, o)
 	case entity.EmailOrderPaid:
 		title("Pembayaran diterima", "Payment received")
-		if o.IsPickup() {
+		if o.COD {
+			say("Pembayaran di tempat untuk pesanan ini sudah kami terima. Terima kasih.",
+				"We have received your payment on delivery for this order. Thank you.")
+		} else if o.IsPickup() {
 			say("Pembayaran Anda sudah kami terima dan pesanan segera disiapkan. Pesanan ini diambil di toko.",
 				"We have received your payment and will prepare your order. You collect this order at the store.")
 		} else {

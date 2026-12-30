@@ -31,6 +31,7 @@ import (
 var (
 	_ usecase.FinanceUsecase = (*Usecase)(nil)
 	_ usecase.OrderMoney     = (*Usecase)(nil)
+	_ usecase.CashDeposits   = (*Usecase)(nil)
 )
 
 type Deps struct {

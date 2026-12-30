@@ -1,6 +1,10 @@
 package entity
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/shopspring/decimal"
+)
 
 func TestCanTransition(t *testing.T) {
 	cases := []struct {
@@ -20,7 +24,13 @@ func TestCanTransition(t *testing.T) {
 		{OrderProcessing, OrderCancelled, ActorCustomer, false},
 		{OrderPaid, OrderCancelled, ActorAdmin, true},
 		{OrderProcessing, OrderShipped, ActorAdmin, true},
-		{OrderShipped, OrderCancelled, ActorAdmin, false},
+		// Only one a driver brought back: see TestCODOrderCanMove.
+		{OrderShipped, OrderCancelled, ActorAdmin, true},
+		{OrderShipped, OrderCancelled, ActorCustomer, false},
+		{OrderShipped, OrderCancelled, ActorDriver, false},
+		{OrderConfirmed, OrderProcessing, ActorAdmin, true},
+		{OrderConfirmed, OrderCancelled, ActorCustomer, true},
+		{OrderConfirmed, OrderPaid, ActorSystem, false},
 		{OrderShipped, OrderDelivered, ActorAdmin, true},
 		{OrderShipped, OrderDelivered, ActorSystem, true},
 		{OrderShipped, OrderDelivered, ActorCustomer, false},
@@ -39,6 +49,47 @@ func TestCanTransition(t *testing.T) {
 		if got := CanTransition(c.from, c.to, c.actor); got != c.want {
 			t.Errorf("%s -> %s by %s = %v, want %v", c.from, c.to, c.actor, got, c.want)
 		}
+	}
+}
+
+// An order paid at the door leaves and arrives only with a driver.
+func TestCODOrderCanMove(t *testing.T) {
+	at := func(trip TripStatus, stop StopStatus) *OrderDelivery {
+		return &OrderDelivery{TripStatus: trip, StopStatus: stop}
+	}
+	for _, c := range []struct {
+		name     string
+		delivery *OrderDelivery
+		from, to OrderStatus
+		actor    string
+		want     bool
+	}{
+		{"by hand", nil, OrderProcessing, OrderShipped, ActorAdmin, false},
+		{"by the driver", at(TripOnRoad, StopPending), OrderProcessing, OrderShipped, ActorDriver, true},
+		{"marked arrived in the office", at(TripOnRoad, StopHeading), OrderShipped, OrderDelivered, ActorAdmin, false},
+		{"handed over", at(TripOnRoad, StopHeading), OrderShipped, OrderDelivered, ActorDriver, true},
+		{"cancelled while it is out", at(TripOnRoad, StopFailed), OrderShipped, OrderCancelled, ActorAdmin, false},
+		{"cancelled when brought back", at(TripDone, StopFailed), OrderShipped, OrderCancelled, ActorAdmin, true},
+	} {
+		o := &Order{CourierCode: CourierStore, COD: true, Status: c.from, Delivery: c.delivery}
+		if got := o.CanMove(c.to, c.actor); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if (&Order{CourierCode: "kilat", Status: OrderShipped}).CanMove(OrderCancelled, ActorAdmin) {
+		t.Error("cancelled a parcel another courier has")
+	}
+}
+
+func TestCODAllows(t *testing.T) {
+	c := CODSettings{Enabled: true, MaxTotal: decimal.NewFromInt(100)}
+	n := decimal.NewFromInt
+	if !c.Allows(true, n(100)) || c.Allows(true, n(101)) || c.Allows(false, n(50)) || c.Allows(true, n(0)) {
+		t.Error("cap, guests or nothing to pay")
+	}
+	c.Enabled = false
+	if c.Allows(true, n(50)) {
+		t.Error("switched off")
 	}
 }
 

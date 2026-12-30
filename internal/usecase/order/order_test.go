@@ -298,6 +298,17 @@ func (f fakeOrders) SetStatus(_ context.Context, _ *gorm.DB, id string, from, to
 	}
 	return true, nil
 }
+func (f fakeOrders) MarkPaid(_ context.Context, _ *gorm.DB, id string, at time.Time) error {
+	f.w.orders[id].PaidAt = &at
+	return nil
+}
+func (f fakeOrders) LeaveTrip(_ context.Context, _ *gorm.DB, id string) error {
+	f.w.orders[id].Delivery = nil
+	return nil
+}
+func (f fakeOrders) ForTrips(context.Context, []string) (map[string]*entity.Order, error) {
+	return nil, nil
+}
 func (f fakeOrders) SetCancelReason(_ context.Context, _ *gorm.DB, id, reason string) error {
 	f.w.orders[id].CancelReason = reason
 	return nil

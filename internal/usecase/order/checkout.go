@@ -129,15 +129,23 @@ func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usec
 	if err != nil {
 		return nil, err
 	}
-	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts, Promotions: promos}, nil
+	s, err := u.Shipping.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts, Promotions: promos,
+		COD: s.StoreCourier.COD, SignedIn: owner.CustomerID != ""}, nil
 }
 
 func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
 	if !idempotencyKey.MatchString(in.IdempotencyKey) {
 		return nil, invalid("idempotency_key", "16 to 100 letters, digits, - or _")
 	}
-	if err := u.checkMethod(in.PaymentMethod); err != nil {
-		return nil, err
+	cod := in.PaymentMethod == entity.PaymentCOD
+	if !cod {
+		if err := u.checkMethod(in.PaymentMethod); err != nil {
+			return nil, err
+		}
 	}
 	if placed, err := u.replay(ctx, in); placed != nil || err != nil {
 		return placed, err
@@ -191,6 +199,13 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	if !total.Equal(in.ExpectedTotal) {
 		return nil, priceChanged(total)
 	}
+	// Nothing to pay at the door either: an order that costs nothing is paid.
+	if cod = cod && !total.IsZero(); cod {
+		if err := u.checkCOD(ctx, rate, in.Owner.CustomerID != "", total); err != nil {
+			return nil, err
+		}
+	}
+	o.COD = cod
 
 	now := clock.Now()
 	if in.Owner.CustomerID != "" {
@@ -208,6 +223,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 
 	place := func(tx *gorm.DB) error {
 		o.Status, o.ExpiresAt = entity.OrderPendingPayment, now.Add(u.cfg.PaymentTTL)
+		if cod {
+			o.Status = entity.OrderConfirmed
+		}
 		// Read again under the cart's lock: what is reserved is what was priced.
 		locked, err := u.loadCart(ctx, tx, in.Owner)
 		if err != nil {
@@ -256,11 +274,13 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 			return err
 		}
 		free := o.Total.IsZero()
-		if free {
-			// Nothing to pay: the reservation is a sale at once.
+		if free || cod {
+			// Nothing to wait for: the reservation is a sale at once.
 			if err := u.Stock.Issue(ctx, tx, o); err != nil {
 				return err
 			}
+		}
+		if free {
 			if err := u.paid(ctx, tx, o, ""); err != nil {
 				return err
 			}
@@ -299,15 +319,31 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		return &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}, nil
 	}
 	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
+	if cod {
+		return placed, nil
+	}
 	if in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
 		// The order page asks how to pay.
 		return placed, nil
 	}
-	if p, err := u.startPayment(ctx, o, in.PaymentMethod, in.Locale); err == nil {
+	if p, err := u.startPayment(ctx, o, in.PaymentMethod, in.Locale, o.ExpiresAt); err == nil {
 		o.Payment = p
 		placed.RedirectURL = p.RedirectURL
 	}
 	return placed, nil
+}
+
+// checkCOD refuses to let an order be paid at the door unless the store's own
+// courier brings it and the settings allow it (RFC 0023 §1).
+func (u *Usecase) checkCOD(ctx context.Context, rate *entity.ShippingRate, signedIn bool, total decimal.Decimal) error {
+	s, err := u.Shipping.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if rate.CourierCode != entity.CourierStore || !s.StoreCourier.COD.Allows(signedIn, total) {
+		return apperror.New(apperror.CODUnavailable, "this order cannot be paid at the door; choose another way to pay")
+	}
+	return nil
 }
 
 // replay answers a repeated Place with the order the key already made.

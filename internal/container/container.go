@@ -27,6 +27,7 @@ import (
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repocategory "sa-ecommerce/server/internal/repository/category"
 	repocustomer "sa-ecommerce/server/internal/repository/customer"
+	repodelivery "sa-ecommerce/server/internal/repository/delivery"
 	repofinance "sa-ecommerce/server/internal/repository/finance"
 	repoflashsale "sa-ecommerce/server/internal/repository/flashsale"
 	repoinventory "sa-ecommerce/server/internal/repository/inventory"
@@ -57,6 +58,7 @@ import (
 	usecasecashengine "sa-ecommerce/server/internal/usecase/cashengine"
 	usecasecategory "sa-ecommerce/server/internal/usecase/category"
 	usecasecustomer "sa-ecommerce/server/internal/usecase/customer"
+	usecasedelivery "sa-ecommerce/server/internal/usecase/delivery"
 	usecasefinance "sa-ecommerce/server/internal/usecase/finance"
 	usecaseflashsale "sa-ecommerce/server/internal/usecase/flashsale"
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
@@ -104,6 +106,7 @@ type Container struct {
 	ProviderUsecase    portsusecase.ProviderUsecase
 	StoreUsecase       portsusecase.StoreUsecase
 	OrderUsecase       portsusecase.OrderUsecase
+	DeliveryUsecase    portsusecase.DeliveryUsecase
 	ReviewUsecase      portsusecase.ReviewUsecase
 	CustomerUsecase    portsusecase.CustomerUsecase
 	LoyaltyUsecase     portsusecase.LoyaltyUsecase
@@ -211,25 +214,27 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
 			ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret}),
-		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
-		AuditUsecase:       usecaseaudit.NewUsecase(repoaudit.NewRepository(db)),
-		AccountUsecase:     accountUC,
-		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),
-		BannerUsecase:      usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
-		FlashSaleUsecase:   usecaseflashsale.NewUsecase(flashRepo, tm),
-		PromotionUsecase:   promotionUC,
-		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
-		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, tm),
-		StockDocUsecase:    stockDocUC,
-		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
-		PurchasingUsecase:  purchasingUC,
-		FinanceUsecase:     financeUC,
-		LedgerUsecase:      ledgerUC,
-		ShippingUsecase:    shippingUC,
-		ProviderUsecase:    providerUC,
-		StoreUsecase:       storeUC,
-		OrderUsecase:       orderUC,
+		UserUsecase:       usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
+		AuditUsecase:      usecaseaudit.NewUsecase(repoaudit.NewRepository(db)),
+		AccountUsecase:    accountUC,
+		RegionUsecase:     usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:       usecasecart.NewUsecase(cartRepo, promotionUC, tm),
+		BannerUsecase:     usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		FlashSaleUsecase:  usecaseflashsale.NewUsecase(flashRepo, tm),
+		PromotionUsecase:  promotionUC,
+		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
+		InventoryUsecase:  usecaseinventory.NewUsecase(inventoryRepo, tm),
+		StockDocUsecase:   stockDocUC,
+		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),
+		PurchasingUsecase: purchasingUC,
+		FinanceUsecase:    financeUC,
+		LedgerUsecase:     ledgerUC,
+		ShippingUsecase:   shippingUC,
+		ProviderUsecase:   providerUC,
+		StoreUsecase:      storeUC,
+		OrderUsecase:      orderUC,
+		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
+			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm}),
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
 		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:     loyaltyUC,

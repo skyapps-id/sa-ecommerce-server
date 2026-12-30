@@ -118,6 +118,10 @@ func TestOrderEmails(t *testing.T) {
 	}{
 		{entity.EmailOrderPlaced, nil, "", "Pesanan menunggu pembayaran · SA-1",
 			[]string{"Halo Budi Santoso,", "30 Desember 2026, 14.05 WIB", "9901 8881 5273 3622", "BCA Virtual Account", "Rp 138.000", "-Rp 5.000", "Bayar Sekarang"}},
+		{entity.EmailOrderPlaced, func(o *entity.Order) { o.Status, o.COD = entity.OrderConfirmed, true }, "",
+			"Pesanan diterima, bayar di tempat · SA-1", []string{"tunai atau QRIS", "Bayar saat sampai", "Rp 138.000", "Lihat Pesanan"}},
+		{entity.EmailOrderPaid, func(o *entity.Order) { o.Status, o.COD = entity.OrderDelivered, true }, "", "Pembayaran diterima · SA-1",
+			[]string{"Pembayaran di tempat"}},
 		{entity.EmailOrderPaid, func(o *entity.Order) {
 			o.Status, o.Invoice = entity.OrderPaid, &entity.Invoice{Number: "INV-9"}
 		}, "", "Pembayaran diterima · SA-1", []string{"INV-9", "JNE Reguler", "Rp 18.000"}},

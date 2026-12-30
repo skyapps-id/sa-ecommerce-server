@@ -237,7 +237,7 @@ func (u *Usecase) orderView(ctx context.Context, e *entity.Email, l lang) (*view
 	stale := false
 	switch e.Kind {
 	case entity.EmailOrderPlaced:
-		stale = o.Status != entity.OrderPendingPayment
+		stale = o.Status != entity.OrderPendingPayment && !o.Owes() || o.Status == entity.OrderCancelled
 	case entity.EmailOrderCancelled:
 		// Paid after all, at the last moment.
 		stale = o.Status != entity.OrderCancelled && o.Status != entity.OrderExpired

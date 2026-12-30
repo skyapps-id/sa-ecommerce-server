@@ -112,7 +112,7 @@ func (h *PaymentHandler) fill(v *sandboxView, o *entity.Order, p *entity.Payment
 			v.Method = m.Name
 		}
 	}
-	v.Open = p.Status == entity.PaymentPending && o.Status == entity.OrderPendingPayment
+	v.Open = p.Status == entity.PaymentPending && o.AwaitsPayment()
 	v.Paid = p.Status == entity.PaymentPaid
 	switch {
 	case v.Open:

@@ -182,6 +182,9 @@ func (c *PaymentChannel) Fee(amount decimal.Decimal) decimal.Decimal {
 // ChannelLabel names a new channel after what the gateway calls it:
 // doku, VIRTUAL_ACCOUNT_BCA -> "VIRTUAL ACCOUNT BCA (Doku)".
 func ChannelLabel(provider, method string) string {
+	if provider == PaymentCOD {
+		return "Tunai COD"
+	}
 	name := strings.TrimSpace(strings.ReplaceAll(method, "_", " "))
 	if len(name) > len(provider) && strings.EqualFold(name[:len(provider)], provider) && name[len(provider)] == ' ' {
 		name = name[len(provider)+1:]
@@ -343,7 +346,7 @@ type OrderMoney struct {
 // only what was paid beyond its total (paid twice).
 func SuggestedRefund(status OrderStatus, total, paid, refunded decimal.Decimal) decimal.Decimal {
 	left := paid.Sub(refunded)
-	if status.IsPaid() {
+	if status.Underway() {
 		left = left.Sub(total)
 	}
 	return decimal.Max(left, decimal.Zero)

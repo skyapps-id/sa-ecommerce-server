@@ -18,6 +18,7 @@ import (
 	handlercategory "sa-ecommerce/server/internal/handler/category"
 	handlercheckout "sa-ecommerce/server/internal/handler/checkout"
 	handlercustomer "sa-ecommerce/server/internal/handler/customer"
+	handlerdelivery "sa-ecommerce/server/internal/handler/delivery"
 	handlerfinance "sa-ecommerce/server/internal/handler/finance"
 	handlerflashsale "sa-ecommerce/server/internal/handler/flashsale"
 	handlerhealth "sa-ecommerce/server/internal/handler/health"
@@ -83,6 +84,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)
+	deliveryH := handlerdelivery.NewDeliveryHandler(ctn.DeliveryUsecase)
 	providerH := handlerprovider.NewProviderHandler(ctn.ProviderUsecase)
 
 	e := echo.New()
@@ -185,6 +187,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orders.PUT("/:order_no/refund-account", orderH.SetRefundAccount)
 	orders.POST("/:order_no/pay", orderH.Pay)
 	orders.POST("/:order_no/complete", orderH.Complete)
+	orders.GET("/:order_no/driver", deliveryH.OrderDriver)
 
 	// Payment gateway callbacks: no session, the adapter checks the signature.
 	v1.POST("/webhooks/payments/:provider", paymentH.Webhook)
@@ -342,6 +345,28 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/settings/payment-routes", providerH.SavePaymentRoutes, signedIn)
 	admin.GET("/settings/shipping-routes", providerH.ShippingRoutes, signedIn)
 	admin.PUT("/settings/shipping-routes", providerH.SaveShippingRoutes, signedIn)
+
+	// Store delivery (RFC 0023).
+	admin.GET("/drivers", deliveryH.Drivers, signedIn)
+	admin.GET("/drivers/candidates", deliveryH.Candidates, signedIn)
+	admin.POST("/drivers", deliveryH.AddDriver, signedIn)
+	admin.PUT("/drivers/:id", deliveryH.UpdateDriver, signedIn)
+	admin.GET("/my-trips", deliveryH.MyTrips, signedIn)
+	trips := admin.Group("/delivery-trips", signedIn)
+	trips.GET("", deliveryH.Trips)
+	trips.POST("", deliveryH.CreateTrip)
+	trips.GET("/ready-orders", deliveryH.ReadyOrders)
+	trips.GET("/:id", deliveryH.Trip)
+	trips.PUT("/:id", deliveryH.UpdateTrip)
+	trips.POST("/:id/cancel", deliveryH.CancelTrip)
+	trips.POST("/:id/start", deliveryH.Start)
+	trips.POST("/:id/finish", deliveryH.Finish)
+	trips.POST("/:id/stops/:stop_id/heading", deliveryH.Head)
+	trips.POST("/:id/stops/:stop_id/arrive", deliveryH.Arrive)
+	trips.POST("/:id/stops/:stop_id/fail", deliveryH.Fail)
+	trips.POST("/:id/stops/:stop_id/qris", deliveryH.QRIS)
+	trips.PUT("/:id/position", deliveryH.SetPosition)
+	trips.POST("/:id/deposit", deliveryH.Deposit)
 
 	// Stock (RFC 0010 §12).
 	admin.GET("/stock", inventoryH.Stock, signedIn)

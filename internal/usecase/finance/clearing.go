@@ -218,44 +218,10 @@ func (u *Usecase) CreateSettlement(ctx context.Context, actor string, in entity.
 	}
 
 	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if _, err := u.account(ctx, tx, "cash_account_id", s.CashAccountID); err != nil {
+		if err := u.settle(ctx, tx, s, in.PaymentIDs, in.RefundIDs); err != nil {
 			return err
 		}
-		if s.Lines, err = u.Repo.LockItems(ctx, tx, in.PaymentIDs, in.RefundIDs); err != nil {
-			return internal(ctx, "failed to lock waiting payments", err)
-		}
-		if len(s.Lines) != len(seen) {
-			return apperror.New(apperror.ClearingItemTaken, "an item is already in another payout")
-		}
-		s.Provider, s.Gross, s.FeeExpected = s.Lines[0].Provider, decimal.Zero, decimal.Zero
-		for _, it := range s.Lines {
-			if it.Provider != s.Provider {
-				return invalid("payment_ids", "one gateway per payout")
-			}
-			s.Gross, s.FeeExpected = s.Gross.Add(it.Amount), s.FeeExpected.Add(it.Fee)
-		}
-		if !s.Gross.IsPositive() || s.Fee.GreaterThan(s.Gross) {
-			return apperror.New(apperror.ClearingInvalidAmount, "the payout must be above 0 and cover its fee").
-				WithDetails(map[string]string{"gross": money.String(s.Gross)})
-		}
-		s.Net = s.Gross.Sub(s.Fee)
-		if s.Number, err = u.Numbers.Next(ctx, tx, entity.DocClearingSettlement, s.ReceivedDate); err != nil {
-			return internal(ctx, "failed to take document number", err)
-		}
-		if err := u.Repo.CreateSettlement(ctx, tx, s); err != nil {
-			if isUnique(err) {
-				return err
-			}
-			return internal(ctx, "failed to save payout", err)
-		}
-		if s.Net.IsZero() {
-			return nil
-		}
-		_, err := u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefClearingSettlement, ID: s.ID, Number: s.Number,
-			BusinessDate: s.ReceivedDate, UserID: s.CreatedBy,
-			Notes: strings.TrimSpace("Pencairan " + s.Provider + " " + s.ReferenceNo)},
-			[]cashengine.Posting{{AccountID: s.CashAccountID, Type: entity.CashSalesSettlement, Amount: s.Net}})
-		return err
+		return u.payOut(ctx, tx, s, strings.TrimSpace("Pencairan "+s.Provider+" "+s.ReferenceNo))
 	})
 	if isUnique(err) {
 		if prev, err := u.Repo.SettlementByClientID(ctx, s.ClientID); err == nil {
@@ -266,6 +232,104 @@ func (u *Usecase) CreateSettlement(ctx context.Context, actor string, in entity.
 		return nil, err
 	}
 	return u.settlement(ctx, nil, s.ID)
+}
+
+// settle numbers and saves a payout of the given items; payOut books it. The
+// account comes last: every other number a document needs goes in between.
+func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, s *entity.ClearingSettlement, paymentIDs, refundIDs []string) error {
+	if _, err := u.account(ctx, tx, "cash_account_id", s.CashAccountID); err != nil {
+		return err
+	}
+	var err error
+	if s.Lines, err = u.Repo.LockItems(ctx, tx, paymentIDs, refundIDs); err != nil {
+		return internal(ctx, "failed to lock waiting payments", err)
+	}
+	if len(s.Lines) == 0 || len(s.Lines) != len(paymentIDs)+len(refundIDs) {
+		return apperror.New(apperror.ClearingItemTaken, "an item is already in another payout")
+	}
+	s.Provider, s.Gross, s.FeeExpected = s.Lines[0].Provider, decimal.Zero, decimal.Zero
+	for _, it := range s.Lines {
+		if it.Provider != s.Provider {
+			return invalid("payment_ids", "one gateway per payout")
+		}
+		s.Gross, s.FeeExpected = s.Gross.Add(it.Amount), s.FeeExpected.Add(it.Fee)
+	}
+	if !s.Gross.IsPositive() || s.Fee.GreaterThan(s.Gross) {
+		return apperror.New(apperror.ClearingInvalidAmount, "the payout must be above 0 and cover its fee").
+			WithDetails(map[string]string{"gross": money.String(s.Gross)})
+	}
+	s.Net = s.Gross.Sub(s.Fee)
+	if s.Number, err = u.Numbers.Next(ctx, tx, entity.DocClearingSettlement, s.ReceivedDate); err != nil {
+		return internal(ctx, "failed to take document number", err)
+	}
+	if err := u.Repo.CreateSettlement(ctx, tx, s); err != nil {
+		if isUnique(err) {
+			return err
+		}
+		return internal(ctx, "failed to save payout", err)
+	}
+	return nil
+}
+
+func (u *Usecase) payOut(ctx context.Context, tx *gorm.DB, s *entity.ClearingSettlement, notes string) error {
+	if s.Net.IsZero() {
+		return nil
+	}
+	_, err := u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefClearingSettlement, ID: s.ID, Number: s.Number,
+		BusinessDate: s.ReceivedDate, UserID: s.CreatedBy, Notes: notes},
+		[]cashengine.Posting{{AccountID: s.CashAccountID, Type: entity.CashSalesSettlement, Amount: s.Net}})
+	return err
+}
+
+// DepositCOD pays out the full amount the driver collected, then corrects the
+// account by what was missing or too much, so both stay visible in the books.
+func (u *Usecase) DepositCOD(ctx context.Context, tx *gorm.DB, actor string, in entity.CODDeposit) error {
+	client, err := clientID(in.ClientID)
+	if err != nil {
+		return err
+	}
+	if _, err := u.Repo.SettlementByClientID(ctx, client); err == nil {
+		return nil
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return internal(ctx, "failed to read payout", err)
+	}
+	if len(in.PaymentIDs) == 0 {
+		return apperror.New(apperror.TripInvalidState, "this driver holds no cash")
+	}
+	if in.Amount.IsNegative() || !money.Valid(in.Amount) {
+		return invalid("amount", "whole rupiah, not below 0")
+	}
+	s := &entity.ClearingSettlement{ID: utils.NewID(), ClientID: client, CashAccountID: in.CashAccountID,
+		ReceivedDate: clock.Today(), ReferenceNo: in.Reference, Fee: decimal.Zero, Status: entity.ClearingPosted, CreatedBy: actorPtr(actor)}
+	if s.Notes, err = text("note", in.Notes, 500); err != nil {
+		return err
+	}
+	if err := u.settle(ctx, tx, s, in.PaymentIDs, nil); err != nil {
+		return err
+	}
+	diff := in.Amount.Sub(s.Gross)
+	t := &entity.CashTransaction{ID: utils.NewID(), ClientID: s.ID, Type: entity.CashTxAdjustment, BusinessDate: s.ReceivedDate,
+		CashAccountID: s.CashAccountID, Amount: diff, Status: entity.CashTxPosted, CreatedBy: s.CreatedBy,
+		Description: "Selisih setoran COD " + in.Reference}
+	if !diff.IsZero() {
+		if t.Number, err = u.Numbers.Next(ctx, tx, entity.DocCashTx, t.BusinessDate); err != nil {
+			return internal(ctx, "failed to take document number", err)
+		}
+	}
+	if err := u.payOut(ctx, tx, s, "Setoran COD "+in.Reference); err != nil || diff.IsZero() {
+		return err
+	}
+	locked, err := u.Cash.LockAccounts(ctx, tx, []string{s.CashAccountID})
+	if err != nil || locked[s.CashAccountID] == nil {
+		return internal(ctx, "failed to lock cash account", err)
+	}
+	t.CountedBalance = new(locked[s.CashAccountID].Balance.Add(diff))
+	if err := u.Repo.CreateTransaction(ctx, tx, t); err != nil {
+		return internal(ctx, "failed to save cash transaction", err)
+	}
+	_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefCashTransaction, ID: t.ID, Number: t.Number,
+		BusinessDate: t.BusinessDate, UserID: t.CreatedBy, Notes: t.Description}, t.Postings())
+	return err
 }
 
 func (u *Usecase) CancelSettlement(ctx context.Context, actor, id, reason string) (*entity.ClearingSettlement, error) {

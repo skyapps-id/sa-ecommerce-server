@@ -30,6 +30,18 @@ type ShippingQuote struct {
 	Options    []entity.ShippingRate
 	// Promotions prices the cart for each option.
 	Promotions *entity.PromotionCart
+	// COD and SignedIn say whether paying at the door may be offered.
+	COD      entity.CODSettings
+	SignedIn bool
+}
+
+// CODFor is whether the cart, brought this way, may be paid at the door.
+func (q *ShippingQuote) CODFor(rate *entity.ShippingRate) bool {
+	if rate.CourierCode != entity.CourierStore {
+		return false
+	}
+	p := q.Promotions.Price(&rate.Price)
+	return q.COD.Allows(q.SignedIn, q.Subtotal.Add(rate.Price).Sub(p.Discount).Sub(p.ShippingDiscount))
 }
 
 type CheckoutInput struct {

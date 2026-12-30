@@ -60,10 +60,10 @@ func TestNumberSettings(t *testing.T) {
 	}
 
 	list, err := settings.List(ctx)
-	if err != nil || len(list) != len(entity.DocTypes) || list[1].NextPreview != "ADJ-"+year+"-00001" || list[1].LastNumber != nil {
+	if err != nil || len(list) != len(entity.DocTypes) || list[2].NextPreview != "ADJ-"+year+"-00001" || list[2].LastNumber != nil {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	c := list[1].NumberConfig
+	c := list[2].NumberConfig
 	want("ADJ-" + year + "-00001")
 	want("ADJ-" + year + "-00002")
 
