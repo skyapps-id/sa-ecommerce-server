@@ -57,6 +57,8 @@ type DeliveryUsecase interface {
 	// Route leads from the driver (the store before they start) past the stops
 	// still to visit. It is empty when there is no way to show.
 	Route(ctx context.Context, actor TripActor, id string) (*entity.Route, error)
+	// Pin marks where a stop is, on its order's address only.
+	Pin(ctx context.Context, actor TripActor, id, stopID string, p entity.Point) (*entity.DeliveryTrip, error)
 	// SaveTrip creates (id "") or changes a trip that has not started.
 	SaveTrip(ctx context.Context, actor, id string, in entity.TripInput) (*entity.DeliveryTrip, error)
 	CancelTrip(ctx context.Context, id string) (*entity.DeliveryTrip, error)

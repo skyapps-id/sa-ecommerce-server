@@ -108,6 +108,7 @@ Admin dan kurir, di bawah `/v1/admin`:
 | `GET /delivery-trips/:id/route` | manage, deposit, drive |
 | `POST …/:id/start`, `…/:id/finish` | manage, drive |
 | `POST …/:id/stops/:stop_id/heading`, `…/arrive`, `…/fail`, `…/qris` | manage, drive |
+| `PUT …/:id/stops/:stop_id/pin` | manage, drive |
 | `PUT …/:id/position` | drive |
 | `POST …/:id/deposit` | deposit |
 | `GET /my-trips` | drive |
@@ -127,6 +128,8 @@ Garis rute mengikuti jalan OpenStreetMap, dari posisi kurir (atau alamat toko se
 
 - Rute dihitung server lewat port `routing.Router`. Adapter yang ada: **OSRM**, dijalankan sendiri, supaya alamat pembeli tidak dikirim ke pihak luar.
 - `ROUTING_URL` kosong, OSRM mati, atau tidak ada jalan: peta tetap tampil tanpa garis. Pengantaran tidak pernah menunggu rute.
+- Kurir berada lebih dari 2 km dari jalan yang dikenal server (misalnya di kota lain): rute digambar dari toko, dan halaman menyebutkannya.
+- Admin atau kurir bisa menandai tujuan tanpa titik peta langsung dari perjalanannya (`PUT …/stops/:stop_id/pin`). Yang berubah hanya alamat di pesanan itu, bukan buku alamat pembeli.
 - Tujuan tanpa titik peta dilewati, dan halaman menyebutkan jumlahnya.
 - Waktu dihitung untuk mobil tanpa macet dan tanpa serah terima.
 - Data jalan hanya untuk satu wilayah (`make routing-data BBOX=…`), bawaannya Kota Bandung. Perbarui bila area kurir toko meluas.

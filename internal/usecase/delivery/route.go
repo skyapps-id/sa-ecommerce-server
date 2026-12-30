@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"math"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/logger"
@@ -46,32 +47,74 @@ func (u *Usecase) Route(ctx context.Context, actor usecase.TripActor, id string)
 	if len(points) == 0 {
 		return none, nil
 	}
-	var from *entity.Point
 	if t.Status == entity.TripOnRoad && t.Position != nil {
-		from = &entity.Point{Latitude: t.Position.Latitude, Longitude: t.Position.Longitude}
-	} else {
-		s, err := u.Shipping.Settings(ctx)
-		if err != nil {
-			return nil, wrap(ctx, "failed to load the store's address", err)
+		r, err := u.Router.Route(ctx, append([]entity.Point{{Latitude: t.Position.Latitude, Longitude: t.Position.Longitude}}, points...))
+		if err == nil {
+			return withStops(r, ids), nil
 		}
-		from = pin(s.Origin.Latitude, s.Origin.Longitude)
-	}
-	if from == nil { // unknown: the way between the stops only
-		from, points, ids = &points[0], points[1:], ids[1:]
-		if len(points) == 0 {
-			return none, nil
-		}
-	}
-	r, err := u.Router.Route(ctx, append([]entity.Point{*from}, points...))
-	if err != nil {
-		// The map works without the line, so an outage is no error to the driver.
 		if !errors.Is(err, routing.ErrNoRoute) {
-			logger.WarnCtx(ctx, "no route from the routing server", "error", err)
+			return outage(ctx, err), nil
 		}
+		// The driver is where the server knows no roads: show the way from the store.
+	}
+	s, err := u.Shipping.Settings(ctx)
+	if err != nil {
+		return nil, wrap(ctx, "failed to load the store's address", err)
+	}
+	store := pin(s.Origin.Latitude, s.Origin.Longitude)
+	if store != nil {
+		points = append([]entity.Point{*store}, points...)
+	} else { // unknown: the way between the stops only
+		ids = ids[1:]
+	}
+	if len(points) < 2 {
 		return none, nil
 	}
+	r, err := u.Router.Route(ctx, points)
+	if err != nil {
+		return outage(ctx, err), nil
+	}
+	r.FromStore = store != nil
+	return withStops(r, ids), nil
+}
+
+// outage is an empty route: the map works without the line, so it is no error
+// to the driver.
+func outage(ctx context.Context, err error) *entity.Route {
+	if !errors.Is(err, routing.ErrNoRoute) {
+		logger.WarnCtx(ctx, "no route from the routing server", "error", err)
+	}
+	return &entity.Route{}
+}
+
+func withStops(r *entity.Route, ids []string) *entity.Route {
 	for i := range r.Legs {
 		r.Legs[i].StopID = ids[i]
 	}
-	return r, nil
+	return r
+}
+
+func (u *Usecase) Pin(ctx context.Context, actor usecase.TripActor, id, stopID string, p entity.Point) (*entity.DeliveryTrip, error) {
+	// The bounds of Indonesia, as for the store's own pin.
+	if math.IsNaN(p.Latitude) || p.Latitude < -11.5 || p.Latitude > 6.5 {
+		return nil, invalid("latitude", "outside Indonesia")
+	}
+	if math.IsNaN(p.Longitude) || p.Longitude < 94.5 || p.Longitude > 141.5 {
+		return nil, invalid("longitude", "outside Indonesia")
+	}
+	t, err := u.Trip(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	s := t.Stop(stopID)
+	if s == nil {
+		return nil, tripNotFound()
+	}
+	if t.Status != entity.TripAssigned && t.Status != entity.TripOnRoad || s.Status == entity.StopDelivered {
+		return nil, badState("this stop is finished")
+	}
+	if err := u.Repo.PinOrder(ctx, s.OrderID, p); err != nil {
+		return nil, internal(ctx, "failed to save a map pin", err)
+	}
+	return u.Trip(ctx, actor, id)
 }

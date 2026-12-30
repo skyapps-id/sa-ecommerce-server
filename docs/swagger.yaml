@@ -3988,6 +3988,16 @@ definitions:
       name:
         type: string
     type: object
+  PinRequest:
+    properties:
+      latitude:
+        type: number
+      longitude:
+        type: number
+    required:
+    - latitude
+    - longitude
+    type: object
   PlaceOrderRequest:
     properties:
       address:
@@ -6326,6 +6336,10 @@ definitions:
         type: number
       duration:
         type: number
+      from_store:
+        description: 'FromStore: it starts at the store, as the driver has not left
+          or is outside the map''s roads.'
+        type: boolean
       legs:
         items:
           $ref: '#/definitions/RouteLegResponse'
@@ -10628,6 +10642,56 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Head to a stop
+      tags:
+      - Driver
+  /v1/admin/delivery-trips/{id}/stops/{stop_id}/pin:
+    put:
+      consumes:
+      - application/json
+      description: For an address without a pin, or with a wrong one. Changes this
+        order only, not the shopper's address book.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stop id
+        in: path
+        name: stop_id
+        required: true
+        type: string
+      - description: Where it is
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PinRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Mark a stop on the map
       tags:
       - Driver
   /v1/admin/delivery-trips/{id}/stops/{stop_id}/qris:

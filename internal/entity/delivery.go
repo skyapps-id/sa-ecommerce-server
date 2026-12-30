@@ -150,10 +150,12 @@ type Point struct {
 
 // Route is the way along the roads: metres and seconds.
 type Route struct {
-	Line     []Point
-	Distance float64
-	Duration float64
-	Legs     []RouteLeg
+	// FromStore: it starts at the store, as the driver has not left or is off the map.
+	FromStore bool
+	Line      []Point
+	Distance  float64
+	Duration  float64
+	Legs      []RouteLeg
 }
 
 // RouteLeg ends at a stop; StopID is set for a trip's route.

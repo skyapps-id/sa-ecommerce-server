@@ -155,6 +155,14 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	}
 	work(r.budi, 3, 45000, 0, 0, 0)
 	work(r.amrul, 0, 0, 0, 0, 0)
+	_, err = uc.Pin(ctx, amrul, trip.ID, trip.Stops[0].ID, entity.Point{Latitude: -6.91, Longitude: 107.61})
+	refused("another's pin", err, apperror.TripNotFound)
+	_, err = uc.Pin(ctx, budi, trip.ID, trip.Stops[0].ID, entity.Point{Latitude: 48, Longitude: 2})
+	refused("abroad", err, apperror.ValidationFailed)
+	if at := must(uc.Pin(ctx, budi, trip.ID, trip.Stops[0].ID, entity.Point{Latitude: -6.91, Longitude: 107.61})).Stops[0].Order.Address; *at.Latitude != -6.91 ||
+		*at.Longitude != 107.61 || at.AddressLine != "Jl. A 1" {
+		t.Fatalf("pinned = %+v", at)
+	}
 	refused("position before start", uc.SetPosition(ctx, r.budi, trip.ID, pos), apperror.TripInvalidState)
 	must(uc.Start(ctx, budi, trip.ID))
 	if o := r.state(a.Order.OrderNo); o.Status != entity.OrderShipped {

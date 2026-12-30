@@ -189,6 +189,8 @@ func ToTripResponse(t *entity.DeliveryTrip) TripResponse {
 type RouteResponse struct {
 	// Line is [longitude, latitude] of every bend, for GeoJSON; empty when there is no way to show.
 	Line [][]float64 `json:"line"`
+	// FromStore: it starts at the store, as the driver has not left or is outside the map's roads.
+	FromStore bool `json:"from_store"`
 	// Metres and seconds.
 	Distance float64            `json:"distance"`
 	Duration float64            `json:"duration"`
@@ -203,7 +205,7 @@ type RouteLegResponse struct {
 }
 
 func ToRoute(r *entity.Route) RouteResponse {
-	out := RouteResponse{Line: make([][]float64, len(r.Line)), Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
+	out := RouteResponse{Line: make([][]float64, len(r.Line)), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
 	for i, p := range r.Line {
 		out.Line[i] = []float64{p.Longitude, p.Latitude}
 	}
@@ -276,6 +278,11 @@ type FailStopRequest struct {
 	Reason string `json:"reason" validate:"required" enums:"not_home,wrong_address,refused,unreachable,other"`
 	// Note is required for other. The shopper reads it.
 	Note string `json:"note" validate:"max=250"`
+}
+
+type PinRequest struct {
+	Latitude  *float64 `json:"latitude" validate:"required,latitude"`
+	Longitude *float64 `json:"longitude" validate:"required,longitude"`
 }
 
 type PositionRequest struct {

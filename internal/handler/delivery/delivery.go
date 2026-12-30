@@ -263,6 +263,28 @@ func (h *DeliveryHandler) Start(c echo.Context) error {
 	return trip(c, t, err)
 }
 
+// @Summary Mark a stop on the map
+// @Description For an address without a pin, or with a wrong one. Changes this order only, not the shopper's address book.
+// @Tags Driver
+// @Accept json
+// @Produce json
+// @Param id path string true "Trip id"
+// @Param stop_id path string true "Stop id"
+// @Param body body model.PinRequest true "Where it is"
+// @Success 200 {object} response.SuccessResponse{data=model.TripResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Failure 404 {object} response.ErrorResponse "TRIP_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "TRIP_INVALID_STATE"
+// @Router /v1/admin/delivery-trips/{id}/stops/{stop_id}/pin [put]
+func (h *DeliveryHandler) Pin(c echo.Context) error {
+	var req model.PinRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	t, err := h.uc.Pin(c.Request().Context(), actor(c), c.Param("id"), c.Param("stop_id"), entity.Point{Latitude: *req.Latitude, Longitude: *req.Longitude})
+	return trip(c, t, err)
+}
+
 // @Summary Head to a stop
 // @Description One at a time. The shopper sees the driver on the map from now on. Also tries a failed stop again.
 // @Tags Driver

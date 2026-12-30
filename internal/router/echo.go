@@ -363,6 +363,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	trips.POST("/:id/cancel", deliveryH.CancelTrip)
 	trips.POST("/:id/start", deliveryH.Start)
 	trips.POST("/:id/finish", deliveryH.Finish)
+	trips.PUT("/:id/stops/:stop_id/pin", deliveryH.Pin)
 	trips.POST("/:id/stops/:stop_id/heading", deliveryH.Head)
 	trips.POST("/:id/stops/:stop_id/arrive", deliveryH.Arrive)
 	trips.POST("/:id/stops/:stop_id/fail", deliveryH.Fail)

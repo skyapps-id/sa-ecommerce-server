@@ -307,6 +307,12 @@ func (r *Repository) SaveStop(ctx context.Context, tx *gorm.DB, s *entity.Delive
 		"fail_reason": s.FailReason, "note": s.Note, "receiver_name": s.ReceiverName, "photo_url": s.PhotoURL, "finished_at": s.FinishedAt}).Error
 }
 
+func (r *Repository) PinOrder(ctx context.Context, orderID string, p entity.Point) error {
+	return r.db.WithContext(ctx).Exec(`UPDATE orders SET shipping_address = shipping_address ||
+		jsonb_build_object('latitude', CAST(? AS double precision), 'longitude', CAST(? AS double precision))
+		WHERE id = ? AND shipping_address IS NOT NULL`, p.Latitude, p.Longitude, orderID).Error
+}
+
 func (r *Repository) HeldCash(ctx context.Context, tx *gorm.DB, tripID string) ([]string, error) {
 	var ids []string
 	err := tx.WithContext(ctx).Raw("SELECT p.id FROM delivery_trips t CROSS JOIN LATERAL (SELECT p.id "+cashOf+held+") p WHERE t.id = ? ORDER BY 1", tripID).Scan(&ids).Error

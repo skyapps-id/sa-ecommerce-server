@@ -138,6 +138,7 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/delivery-trips/:id/cancel", "delivery_trip.cancel", entity.PermDeliveryManage)
 	t.write(post, "/delivery-trips/:id/start", "delivery_trip.start", entity.PermDeliveryManage, entity.PermDeliveryDrive)
 	t.write(post, "/delivery-trips/:id/finish", "delivery_trip.finish", entity.PermDeliveryManage, entity.PermDeliveryDrive)
+	t.write(put, "/delivery-trips/:id/stops/:stop_id/pin", "delivery_trip.pin", entity.PermDeliveryManage, entity.PermDeliveryDrive)
 	t.write(post, "/delivery-trips/:id/stops/:stop_id/heading", "delivery_trip.head", entity.PermDeliveryManage, entity.PermDeliveryDrive)
 	t.write(post, "/delivery-trips/:id/stops/:stop_id/arrive", "delivery_trip.arrive", entity.PermDeliveryManage, entity.PermDeliveryDrive)
 	t.write(post, "/delivery-trips/:id/stops/:stop_id/fail", "delivery_trip.fail", entity.PermDeliveryManage, entity.PermDeliveryDrive)

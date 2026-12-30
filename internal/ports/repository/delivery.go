@@ -36,6 +36,8 @@ type DeliveryRepository interface {
 	// SaveTrip inserts (create) or updates driver and notes, and replaces the stops.
 	SaveTrip(ctx context.Context, tx *gorm.DB, t *entity.DeliveryTrip, actor string, create bool) error
 	SetTripStatus(ctx context.Context, tx *gorm.DB, id string, to entity.TripStatus, at time.Time) error
+	// PinOrder sets the map pin of an order's address.
+	PinOrder(ctx context.Context, orderID string, p entity.Point) error
 	SaveStop(ctx context.Context, tx *gorm.DB, s *entity.DeliveryStop) error
 
 	// HeldCash are the trip's cash payments not handed over yet.

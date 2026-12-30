@@ -4269,6 +4269,84 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/delivery-trips/{id}/stops/{stop_id}/pin": {
+            "put": {
+                "description": "For an address without a pin, or with a wrong one. Changes this order only, not the shopper's address book.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Mark a stop on the map",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stop id",
+                        "name": "stop_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Where it is",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/delivery-trips/{id}/stops/{stop_id}/qris": {
             "post": {
                 "description": "Returns the QR the shopper scans; asking again returns the same one while it is valid. The trip's cod_due becomes 0 once it is paid.",
@@ -22591,6 +22669,21 @@ const docTemplate = `{
                 }
             }
         },
+        "PinRequest": {
+            "type": "object",
+            "required": [
+                "latitude",
+                "longitude"
+            ],
+            "properties": {
+                "latitude": {
+                    "type": "number"
+                },
+                "longitude": {
+                    "type": "number"
+                }
+            }
+        },
         "PlaceOrderRequest": {
             "type": "object",
             "required": [
@@ -25824,6 +25917,10 @@ const docTemplate = `{
                 },
                 "duration": {
                     "type": "number"
+                },
+                "from_store": {
+                    "description": "FromStore: it starts at the store, as the driver has not left or is outside the map's roads.",
+                    "type": "boolean"
                 },
                 "legs": {
                     "type": "array",

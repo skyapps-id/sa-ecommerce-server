@@ -17,6 +17,9 @@ import (
 
 var _ routing.Router = (*Router)(nil)
 
+// maxOffRoad is how far, in metres, a place may be from the roads the server knows.
+const maxOffRoad = 2000
+
 type Router struct {
 	url  string
 	http *http.Client
@@ -30,7 +33,11 @@ func New(baseURL string) *Router {
 type answer struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
-	Routes  []struct {
+	// Waypoints are the places moved onto a road, by Distance metres.
+	Waypoints []struct {
+		Distance float64 `json:"distance"`
+	} `json:"waypoints"`
+	Routes []struct {
 		Distance float64 `json:"distance"`
 		Duration float64 `json:"duration"`
 		Geometry struct {
@@ -69,6 +76,13 @@ func (r *Router) Route(ctx context.Context, points []entity.Point) (*entity.Rout
 	}
 	if a.Code != "Ok" || len(a.Routes) == 0 || len(a.Routes[0].Legs) != len(points)-1 {
 		return nil, fmt.Errorf("osrm %d: %s %s", resp.StatusCode, a.Code, a.Message)
+	}
+	// OSRM takes the nearest road it knows, however far: from another city the
+	// way would start at the edge of its map.
+	for _, w := range a.Waypoints {
+		if w.Distance > maxOffRoad {
+			return nil, fmt.Errorf("%w: %.0f m from the nearest road", routing.ErrNoRoute, w.Distance)
+		}
 	}
 	best := a.Routes[0]
 	out := &entity.Route{Distance: best.Distance, Duration: best.Duration, Line: make([]entity.Point, len(best.Geometry.Coordinates))}

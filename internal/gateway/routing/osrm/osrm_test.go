@@ -42,6 +42,7 @@ func TestRoute(t *testing.T) {
 	}{
 		{400, `{"code":"NoRoute","message":"x"}`, true},
 		{400, `{"code":"NoSegment"}`, true},
+		{200, `{"code":"Ok","waypoints":[{"distance":102011},{"distance":3}],"routes":[{"legs":[{"distance":1}]}]}`, true},
 		{400, `{"code":"InvalidQuery"}`, false},
 		{200, `{"code":"Ok","routes":[]}`, false},
 		{502, `<html>`, false},
