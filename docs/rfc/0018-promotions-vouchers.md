@@ -15,7 +15,7 @@ Toko bisa membuat promosi dengan dua cara pakai: **otomatis** (langsung terpasan
 | Promosi | Aturan potongan: syarat, bentuk potongan, jadwal, dan batas pakai |
 | Cara pakai | `auto` (tanpa kode) atau `voucher` (butuh kode) |
 | Kode voucher | Kunci untuk membuka promosi `voucher`. Satu promosi bisa punya banyak kode |
-| Voucher Saya | Voucher yang bisa dipakai seorang pelanggan: yang ditujukan untuknya, yang dibagikan toko, dan yang kodenya ia simpan |
+| Voucher Saya | Promosi otomatis dan voucher yang bisa dipakai seorang pelanggan: yang ditujukan untuknya, yang dibagikan toko, dan yang kodenya ia simpan |
 
 ## Keputusan
 
@@ -71,7 +71,7 @@ Yang tampil di admin dihitung juga dari jadwal: Draf, Terjadwal, Berjalan, Dijed
 - Satu promosi bisa punya banyak kode: kode per kanal (`IG50`, `EMAIL50`) atau kode unik sekali pakai yang dibuat massal (maks. 1.000 sekali buat).
 - Satu kode bisa dimatikan tanpa menghentikan promosinya.
 - **Tampilkan kode di toko** (`is_listed`, **bawaannya mati** sejak 2026-12-30: kode voucher rahasia): bila dinyalakan, voucher muncul di halaman Promo, halaman produk, dan pilihan di checkout untuk pembeli yang boleh memakainya. Bila dimatikan, hanya yang tahu kodenya yang bisa memakai.
-- **Voucher Saya** di akun berisi voucher yang ditujukan ke pelanggan itu (pelanggan tertentu, golongannya, pelanggan baru), voucher yang ditampilkan toko, dan kode yang ia simpan sendiri. Voucher untuk pelanggan tertentu selalu tampil untuk pelanggan tersebut, walaupun `is_listed` dimatikan.
+- **Voucher Saya** di akun berisi promosi otomatis yang berlaku untuk pelanggan itu (tanpa kode, terpotong sendiri saat checkout), voucher yang ditujukan ke pelanggan itu (pelanggan tertentu, golongannya, pelanggan baru), voucher yang ditampilkan toko, dan kode yang ia simpan sendiri. Voucher untuk pelanggan tertentu selalu tampil untuk pelanggan tersebut, walaupun `is_listed` dimatikan.
 
 ## 3. Engine
 

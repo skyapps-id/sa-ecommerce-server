@@ -77,7 +77,7 @@ type PromotionUsecase interface {
 	// Public is what the store shows: automatic promotions and listed vouchers,
 	// only those that cover productID when it is set. customerID may be empty.
 	Public(ctx context.Context, customerID, productID string) ([]entity.PromotionVoucherInput, error)
-	// Mine are the vouchers a customer can use.
+	// Mine are the automatic promotions and vouchers a customer can use.
 	Mine(ctx context.Context, customerID string) ([]entity.PromotionVoucherInput, error)
 	// SaveCode keeps a usable code in the customer's vouchers.
 	SaveCode(ctx context.Context, customerID, code string) error

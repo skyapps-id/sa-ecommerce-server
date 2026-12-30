@@ -7569,8 +7569,8 @@ paths:
       - Account
   /v1/account/vouchers:
     get:
-      description: 'Vouchers the customer can use: given to them, shown by the store,
-        or saved by code.'
+      description: 'Automatic promotions (without a code) and vouchers the customer
+        can use: given to them, shown by the store, or saved by code.'
       parameters:
       - description: id (default) or en
         enum:

@@ -54,7 +54,7 @@ func (h *PromotionHandler) Public(c echo.Context) error {
 }
 
 // @Summary My vouchers
-// @Description Vouchers the customer can use: given to them, shown by the store, or saved by code.
+// @Description Automatic promotions (without a code) and vouchers the customer can use: given to them, shown by the store, or saved by code.
 // @Tags Account
 // @Produce json
 // @Security BearerAuth

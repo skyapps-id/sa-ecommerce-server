@@ -158,18 +158,22 @@ func (u *Usecase) voucher(ctx context.Context, id, voucherID string) (*entity.Pr
 	return v, wrap(ctx, "failed to read voucher", notFound(err, errVoucherNotFound))
 }
 
+// shown is every automatic promotion, which has no code, then the vouchers on offer.
+func shown(c *entity.PromotionCart) []entity.PromotionVoucherInput {
+	all := make([]entity.PromotionVoucherInput, 0, len(c.Autos)+len(c.Offers))
+	for i := range c.Autos {
+		all = append(all, entity.PromotionVoucherInput{Promotion: &c.Autos[i]})
+	}
+	return append(all, c.Offers...)
+}
+
 func (u *Usecase) Public(ctx context.Context, customerID, productID string) ([]entity.PromotionVoucherInput, error) {
 	in := usecase.PromotionCartInput{CustomerID: customerID, WithOffers: true}
 	c, err := u.Cart(ctx, nil, in)
 	if err != nil {
 		return nil, err
 	}
-	all := make([]entity.PromotionVoucherInput, 0, len(c.Autos)+len(c.Offers))
-	for i := range c.Autos {
-		all = append(all, entity.PromotionVoucherInput{Promotion: &c.Autos[i]})
-	}
-	all = append(all, c.Offers...)
-
+	all := shown(c)
 	var paths []string
 	if productID != "" {
 		if !validID(productID) {
@@ -201,7 +205,7 @@ func (u *Usecase) Mine(ctx context.Context, customerID string) ([]entity.Promoti
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(c.Offers, func(v entity.PromotionVoucherInput) bool {
+	return slices.DeleteFunc(shown(c), func(v entity.PromotionVoucherInput) bool {
 		return c.ShopperReason(v.Promotion) != ""
 	}), nil
 }

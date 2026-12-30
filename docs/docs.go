@@ -856,7 +856,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Vouchers the customer can use: given to them, shown by the store, or saved by code.",
+                "description": "Automatic promotions (without a code) and vouchers the customer can use: given to them, shown by the store, or saved by code.",
                 "produces": [
                     "application/json"
                 ],

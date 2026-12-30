@@ -351,6 +351,11 @@ func TestWhoSeesWhichVoucher(t *testing.T) {
 		voucher("GOLD")(in)
 		in.Audience, in.TierIDs = entity.AudienceTiers, []string{"gold"}
 	})
+	for _, tier := range []string{"bronze", "gold"} {
+		f.create("auto "+tier, func(in *portsusecase.PromotionInput) {
+			in.Audience, in.TierIDs = entity.AudienceTiers, []string{tier}
+		})
+	}
 	mine := func(customer string) []string {
 		rows, err := f.uc.Mine(ctx, customer)
 		if err != nil {
@@ -358,15 +363,19 @@ func TestWhoSeesWhichVoucher(t *testing.T) {
 		}
 		var out []string
 		for _, r := range rows {
-			out = append(out, r.Voucher.Code)
+			if r.Voucher == nil {
+				out = append(out, r.Promotion.Name)
+			} else {
+				out = append(out, r.Voucher.Code)
+			}
 		}
 		slices.Sort(out)
 		return out
 	}
-	if got := mine(f.siti); !slices.Equal(got, []string{"BRONZE", "SEMUA", "SITI"}) {
+	if got := mine(f.siti); !slices.Equal(got, []string{"BRONZE", "SEMUA", "SITI", "auto bronze"}) {
 		t.Errorf("siti = %v", got)
 	}
-	if got := mine(f.budi); !slices.Equal(got, []string{"BRONZE", "SEMUA"}) {
+	if got := mine(f.budi); !slices.Equal(got, []string{"BRONZE", "SEMUA", "auto bronze"}) {
 		t.Errorf("budi = %v", got)
 	}
 	for range 2 {
@@ -374,7 +383,7 @@ func TestWhoSeesWhichVoucher(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := mine(f.budi); !slices.Equal(got, []string{"BRONZE", "RAHASIA", "SEMUA"}) {
+	if got := mine(f.budi); !slices.Equal(got, []string{"BRONZE", "RAHASIA", "SEMUA", "auto bronze"}) {
 		t.Errorf("budi after saving = %v", got)
 	}
 	wantCode(t, f.uc.SaveCode(ctx, f.budi, "SITI"), apperror.VoucherNotUsable)
@@ -384,8 +393,8 @@ func TestWhoSeesWhichVoucher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Guests are told about tier vouchers, not about someone's own.
-	if len(rows) != 3 {
+	// Guests are told about tier promotions, not about someone's own.
+	if len(rows) != 5 {
 		t.Errorf("guests see %d", len(rows))
 	}
 }
