@@ -18,7 +18,9 @@ type tableDef struct {
 	query    string
 	order    string
 	snapshot bool
-	grouped  bool
+	// asOf reports show @to only.
+	asOf    bool
+	grouped bool
 }
 
 func col(key string, t entity.ReportColumnType) entity.ReportColumn {
@@ -158,6 +160,55 @@ SELECT o.order_no, o.cancelled_at, o.contact_name AS customer, COALESCE(o.cancel
 FROM orders o
 WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >= ` + since + ` AND o.cancelled_at < ` + until},
 
+	// Orders that never became a sale, by the day they were placed.
+	"sales-unpaid": {order: "created_at DESC, order_no",
+		columns: []entity.ReportColumn{col("order_no", entity.ColOrder), col("created_at", entity.ColDateTime),
+			col("customer", entity.ColText), col("phone", entity.ColText), col("method", entity.ColText),
+			col("status", entity.ColStatus), col("reason", entity.ColText), sum("total", entity.ColMoney)},
+		query: `
+SELECT o.order_no, o.created_at, o.contact_name AS customer, o.phone, COALESCE(m.method, '') AS method, o.status,
+       COALESCE(o.cancel_reason, '') AS reason, o.total
+FROM orders o
+LEFT JOIN LATERAL (SELECT COALESCE(c.label, p.method) AS method FROM payments p LEFT JOIN payment_channels c ON c.provider = p.provider AND c.method = p.method
+                   WHERE p.order_id = o.id ORDER BY p.created_at DESC LIMIT 1) m ON true
+WHERE o.paid_at IS NULL AND o.status IN ('EXPIRED', 'CANCELLED') AND o.created_at >= ` + since + ` AND o.created_at < ` + until},
+
+	// Averages over the orders that got that far. Collected orders have no courier.
+	// A parcel's steps belong to its tracking number, as on the order page.
+	"delivery-speed": {order: "orders DESC, courier, service",
+		columns: []entity.ReportColumn{col("courier", entity.ColText), col("service", entity.ColText), sum("orders", entity.ColInt),
+			sum("arrived", entity.ColInt), col("to_pack", entity.ColDuration), col("to_ship", entity.ColDuration),
+			col("in_transit", entity.ColDuration), col("to_door", entity.ColDuration), sum("failed", entity.ColInt)},
+		query: `
+SELECT o.courier_name AS courier, o.service_name AS service, count(*) AS orders, count(o.delivered_at) AS arrived,
+       round(avg(extract(epoch FROM o.processing_at - o.paid_at)) / 60) AS to_pack,
+       round(avg(extract(epoch FROM o.shipped_at - o.processing_at)) / 60) AS to_ship,
+       round(avg(extract(epoch FROM o.delivered_at - o.shipped_at)) / 60) AS in_transit,
+       round(avg(extract(epoch FROM o.delivered_at - o.paid_at)) / 60) AS to_door,
+       count(*) FILTER (WHERE EXISTS (
+           SELECT 1 FROM shipment_events e LEFT JOIN shipments s ON s.order_id = e.order_id
+           WHERE e.order_id = o.id AND e.status = 'delivery_failed' AND (e.source = 'admin' OR e.tracking_no = s.tracking_no))) AS failed
+FROM orders o WHERE` + sold + `AND o.courier_code <> '` + entity.CourierPickup + `'
+GROUP BY 1, 2`},
+
+	// Sessions that started in the period, also those that sold nothing.
+	"flash-sessions": {order: "starts_at DESC, flash_sale",
+		columns: []entity.ReportColumn{col("flash_sale", entity.ColText), col("starts_at", entity.ColDateTime), col("ends_at", entity.ColDateTime),
+			col("products", entity.ColInt), sum("quota", entity.ColInt), sum("items", entity.ColInt), col("sold_share", entity.ColPercent),
+			sum("orders", entity.ColInt), sum("sales", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
+		query: `
+SELECT f.title AS flash_sale, f.starts_at, f.ends_at, s.products, s.quota, x.items, round(100.0 * x.items / NULLIF(s.quota, 0), 1) AS sold_share,
+       x.orders, x.sales, round(x.cogs) AS cogs, ` + beforeTax + `x.sales` + afterTax + ` - round(x.cogs) AS gross_profit
+FROM flash_sales f
+JOIN LATERAL (SELECT count(*) AS products, COALESCE(sum(quota), 0) AS quota FROM flash_sale_items WHERE flash_sale_id = f.id) s ON true
+JOIN LATERAL (SELECT count(DISTINCT o.id) AS orders, COALESCE(sum(i.quantity), 0) AS items, COALESCE(sum(i.line_total), 0) AS sales,
+                     COALESCE(sum(i.cogs_amount), 0) AS cogs
+              FROM flash_sale_items fi JOIN order_items i ON i.flash_sale_item_id = fi.id
+              JOIN orders o ON o.id = i.order_id AND o.status IN @sales
+              WHERE fi.flash_sale_id = f.id) x ON true
+WHERE f.starts_at >= ` + since + ` AND f.starts_at < ` + until},
+
+	// --- Customers ---
 	// A guest order counts for the customer with the same email.
 	"top-customers": {order: "total DESC, customer",
 		columns: []entity.ReportColumn{col("customer", entity.ColText), col("email", entity.ColText), sum("orders", entity.ColInt),
@@ -167,6 +218,61 @@ SELECT (array_agg(o.contact_name ORDER BY o.paid_at DESC))[1] AS customer, (arra
        count(*) AS orders, sum(o.total) AS total, max(o.paid_at) AS last_order
 FROM orders o LEFT JOIN customers m ON o.customer_id IS NULL AND m.email = lower(o.email)
 WHERE` + sold + `GROUP BY COALESCE(o.customer_id::text, m.id::text, lower(o.email))`},
+
+	// New: the first order ever is in this row. The same people as top-customers.
+	"customers-retention": {grouped: true, order: "period DESC",
+		columns: []entity.ReportColumn{col("period", entity.ColPeriod), col("buyers", entity.ColInt), sum("new_buyers", entity.ColInt),
+			col("returning_buyers", entity.ColInt), col("returning_share", entity.ColPercent), sum("orders", entity.ColInt),
+			sum("new_sales", entity.ColMoney), sum("returning_sales", entity.ColMoney), sum("total", entity.ColMoney)},
+		query: `
+SELECT period, count(*) AS buyers, count(*) FILTER (WHERE is_new) AS new_buyers, count(*) FILTER (WHERE NOT is_new) AS returning_buyers,
+       round(100.0 * count(*) FILTER (WHERE NOT is_new) / count(*), 1) AS returning_share, sum(orders) AS orders,
+       COALESCE(sum(total) FILTER (WHERE is_new), 0) AS new_sales, COALESCE(sum(total) FILTER (WHERE NOT is_new), 0) AS returning_sales,
+       sum(total) AS total
+FROM (
+    SELECT b.period, b.orders, b.total,
+           b.period = min(b.period) OVER (PARTITION BY b.customer_id, b.email)
+           AND NOT EXISTS (SELECT 1 FROM orders p WHERE p.customer_id = b.customer_id AND p.status IN @sales AND p.paid_at < ` + since + `)
+           AND NOT EXISTS (SELECT 1 FROM orders p WHERE p.customer_id IS NULL AND lower(p.email) = b.email
+                           AND p.status IN @sales AND p.paid_at < ` + since + `) AS is_new
+    FROM (SELECT date_trunc(CAST(@group AS text), o.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS period, c.id AS customer_id,
+                 COALESCE(c.email, lower(o.email)) AS email, count(*) AS orders, sum(o.total) AS total
+          FROM orders o LEFT JOIN customers c ON c.id = o.customer_id OR (o.customer_id IS NULL AND c.email = lower(o.email))
+          WHERE` + sold + `GROUP BY 1, 2, 3) b) x
+GROUP BY period`},
+
+	// Only who earned points this year: everyone else is in the lowest tier.
+	"loyalty-tiers": {snapshot: true, order: "min_points DESC",
+		columns: []entity.ReportColumn{col("tier", entity.ColText), col("min_points", entity.ColInt), sum("customers", entity.ColInt),
+			col("share", entity.ColPercent), sum("points", entity.ColInt), col("average_points", entity.ColInt)},
+		query: `
+SELECT t.name AS tier, t.min_points, count(p.customer_id) AS customers,
+       round(100.0 * count(p.customer_id) / NULLIF(sum(count(p.customer_id)) OVER (), 0), 1) AS share,
+       COALESCE(sum(p.points), 0) AS points, round(COALESCE(avg(p.points), 0)) AS average_points
+FROM (SELECT name, min_points, lead(min_points) OVER (ORDER BY min_points) AS up_to
+      FROM jsonb_to_recordset(CAST(@tiers AS jsonb)) AS j(name text, min_points int)) t
+LEFT JOIN customer_points p ON p.year = @year AND p.points > 0 AND p.points >= t.min_points AND (t.up_to IS NULL OR p.points < t.up_to)
+GROUP BY t.name, t.min_points`},
+
+	"loyalty-points": {grouped: true, order: "period DESC",
+		columns: []entity.ReportColumn{col("period", entity.ColPeriod), sum("orders", entity.ColInt), col("customers", entity.ColInt),
+			sum("points", entity.ColInt)},
+		query: `
+SELECT date_trunc(CAST(@group AS text), created_at AT TIME ZONE 'Asia/Jakarta')::date AS period, count(*) AS orders,
+       count(DISTINCT customer_id) AS customers, sum(points) AS points
+FROM point_entries WHERE created_at >= ` + since + ` AND created_at < ` + until + `
+GROUP BY 1`},
+
+	// The worst first. Hidden reviews count too: the shop should see them.
+	"reviews-by-product": {order: "rating, reviews DESC, product",
+		columns: []entity.ReportColumn{col("product", entity.ColText), sum("reviews", entity.ColInt), col("rating", entity.ColRating),
+			sum("low", entity.ColInt), sum("unanswered", entity.ColInt), sum("hidden", entity.ColInt)},
+		query: `
+SELECT p.name AS product, count(*) AS reviews, round(avg(r.rating), 1) AS rating, count(*) FILTER (WHERE r.rating <= 2) AS low,
+       count(*) FILTER (WHERE r.reply = '') AS unanswered, count(*) FILTER (WHERE r.is_hidden) AS hidden
+FROM product_reviews r JOIN products p ON p.id = r.product_id
+WHERE r.created_at >= ` + since + ` AND r.created_at < ` + until + `
+GROUP BY p.id`},
 
 	// --- Finance ---
 	"payments": {order: "paid_at DESC, order_no",
@@ -235,6 +341,20 @@ SELECT * FROM (
     LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ` + allWarehouses + `
     WHERE v.is_active AND p.status = 'active') x
 WHERE available <= minimum`},
+
+	// Today's stock less what moved after the day, like stock-movements.
+	"stock-as-of": {asOf: true, order: "value DESC, product, sku",
+		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), col("on_hand", entity.ColQty),
+			col("unit", entity.ColText), col("average_cost", entity.ColMoney), sum("value", entity.ColMoney)},
+		query: `
+SELECT product, sku, on_hand, unit, CASE WHEN on_hand > 0 THEN round(value / on_hand) ELSE 0 END AS average_cost, round(value) AS value
+FROM (SELECT ` + variantName + ` AS product, v.sku, t.on_hand - COALESCE(x.qty, 0) AS on_hand, u.code AS unit, t.value - COALESCE(x.cost, 0) AS value
+      FROM stock_variant_totals t
+      JOIN product_variants v ON v.id = t.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
+      LEFT JOIN (SELECT variant_id, sum(qty_base) AS qty, sum(total_cost) AS cost FROM stock_movements
+                 WHERE business_date > CAST(@to AS date) GROUP BY variant_id) x ON x.variant_id = t.variant_id
+      WHERE t.scope_id = ` + allWarehouses + `) y
+WHERE on_hand <> 0 OR round(value) <> 0`},
 
 	// Moves between warehouses do not change the total. The closing stock is
 	// today's less what moved after the period, so old movements are not read.
@@ -320,10 +440,15 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	}
 	in := args(q.Period)
 	in["group"], in["tax"], in["today"] = q.Group, q.TaxRate, q.Today.Format(dateLayout)
-	in["limit"], in["offset"] = entity.ReportPageSize+1, (q.Page-1)*entity.ReportPageSize
+	in["tiers"], in["year"] = q.Tiers, q.Today.Year()
+	page, limit := q.Page, entity.ReportPageSize
+	if q.All {
+		page, limit = 1, entity.ReportExportLimit
+	}
+	in["limit"], in["offset"] = limit+1, (page-1)*limit
 
-	out := &entity.TableReport{Code: code, Period: q.Period, Snapshot: def.snapshot, Grouped: def.grouped, Group: q.Group,
-		Columns: def.columns, Page: q.Page, Totals: map[string]string{}, Rows: []map[string]string{}}
+	out := &entity.TableReport{Code: code, Period: q.Period, Snapshot: def.snapshot, AsOf: def.asOf, Grouped: def.grouped, Group: q.Group,
+		Columns: def.columns, Page: page, Limit: limit, Totals: map[string]string{}, Rows: []map[string]string{}}
 	var shown, totals []string
 	var totalKeys []string
 	for i, c := range def.columns {
@@ -359,8 +484,8 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(out.Rows) > entity.ReportPageSize {
-		out.Rows, out.HasMore = out.Rows[:entity.ReportPageSize], true
+	if len(out.Rows) > limit {
+		out.Rows, out.HasMore = out.Rows[:limit], true
 	}
 
 	if len(totals) == 0 {

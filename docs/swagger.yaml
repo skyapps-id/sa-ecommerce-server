@@ -5592,6 +5592,9 @@ definitions:
         - int
         - qty
         - money
+        - percent
+        - rating
+        - duration
         - order
         - status
         - provider
@@ -6563,6 +6566,9 @@ definitions:
     type: object
   TableReportResponse:
     properties:
+      as_of:
+        description: 'AsOf: as of the last day of the period.'
+        type: boolean
       code:
         example: sales-by-product
         type: string
@@ -12141,8 +12147,10 @@ paths:
     get:
       description: 'Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category,
         sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash,
-        sales-promotions, sales-cancelled, top-customers, payments, cash-book, cash-flow,
-        expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
+        sales-promotions, sales-cancelled, sales-unpaid, delivery-speed, flash-sessions,
+        top-customers, customers-retention, loyalty-tiers, loyalty-points, reviews-by-product,
+        payments, cash-book, cash-flow, expenses, tax-vat, stock-as-of (its date is
+        "to"), stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
         purchases-by-product (RFC 0014 §6).'
       parameters:
       - description: Report code
@@ -12170,6 +12178,11 @@ paths:
         in: query
         name: page
         type: integer
+      - description: Every row at once, for a file; has_more is true when there are
+          over 50,000
+        in: query
+        name: all
+        type: boolean
       produces:
       - application/json
       responses:

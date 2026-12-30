@@ -16,6 +16,9 @@ type LoyaltySettings struct {
 	Tiers []LoyaltyTier `json:"tiers"`
 }
 
+// SettingLoyalty is where they are stored.
+const SettingLoyalty = "loyalty"
+
 // LoyaltyTier is a customer group. ID never changes, so a voucher can name the
 // tier it is for even after the tier is renamed.
 type LoyaltyTier struct {

@@ -102,7 +102,7 @@ func (h *ReportHandler) PayableAging(c echo.Context) error {
 }
 
 // @Summary A report that is one table
-// @Description Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).
+// @Description Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, sales-unpaid, delivery-speed, flash-sessions, top-customers, customers-retention, loyalty-tiers, loyalty-points, reviews-by-product, payments, cash-book, cash-flow, expenses, tax-vat, stock-as-of (its date is "to"), stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).
 // @Tags Admin Reports
 // @Produce json
 // @Param code path string true "Report code"
@@ -110,6 +110,7 @@ func (h *ReportHandler) PayableAging(c echo.Context) error {
 // @Param to query string false "Last date, yyyy-mm-dd (default today); at most 366 days"
 // @Param group query string false "Only for grouped reports" Enums(day,week,month)
 // @Param page query int false "Page, from 1"
+// @Param all query bool false "Every row at once, for a file; has_more is true when there are over 50,000"
 // @Success 200 {object} response.SuccessResponse{data=model.TableReportResponse}
 // @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: from, to, group"
 // @Failure 404 {object} response.ErrorResponse "NOT_FOUND"
@@ -120,6 +121,7 @@ func (h *ReportHandler) Table(c echo.Context) error {
 		return err
 	}
 	page, _ := strconv.Atoi(c.QueryParam("page"))
-	out, err := h.uc.Table(c.Request().Context(), c.Param("code"), from, to, c.QueryParam("group"), min(page, 1_000_000))
+	out, err := h.uc.Table(c.Request().Context(), c.Param("code"), from, to, c.QueryParam("group"), min(page, 1_000_000),
+		c.QueryParam("all") == "true")
 	return reply(c, out, err, model.ToTableReportResponse)
 }

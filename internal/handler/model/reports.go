@@ -230,7 +230,7 @@ func ToGatewayFeeReportResponse(r *entity.GatewayFeeReport) GatewayFeeReportResp
 type ReportColumnResponse struct {
 	Key string `json:"key" example:"total"`
 	// Type tells how to show the values; they are always sent as text.
-	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,order,status,provider,payout,cash_kind"`
+	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,percent,rating,duration,order,status,provider,payout,cash_kind"`
 }
 
 type TableReportResponse struct {
@@ -238,6 +238,8 @@ type TableReportResponse struct {
 	Period PeriodResponse `json:"period"`
 	// Snapshot: as of now, so the period does not matter.
 	Snapshot bool `json:"snapshot"`
+	// AsOf: as of the last day of the period.
+	AsOf bool `json:"as_of"`
 	// Grouped: the group parameter applies.
 	Grouped bool                   `json:"grouped"`
 	Group   string                 `json:"group" enums:"day,week,month"`
@@ -249,9 +251,9 @@ type TableReportResponse struct {
 }
 
 func ToTableReportResponse(r *entity.TableReport) TableReportResponse {
-	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, Grouped: r.Grouped, Group: r.Group,
+	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, AsOf: r.AsOf, Grouped: r.Grouped, Group: r.Group,
 		Columns: Each(r.Columns, func(c *entity.ReportColumn) ReportColumnResponse {
 			return ReportColumnResponse{Key: c.Key, Type: string(c.Type)}
 		}), Rows: r.Rows, Totals: r.Totals,
-		Pagination: response.NewHasMorePaginationMeta(r.Page, entity.ReportPageSize, r.HasMore)}
+		Pagination: response.NewHasMorePaginationMeta(r.Page, r.Limit, r.HasMore)}
 }

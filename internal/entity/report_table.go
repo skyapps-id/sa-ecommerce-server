@@ -8,6 +8,9 @@ import (
 // ReportPageSize is how many rows of a table report one page shows.
 const ReportPageSize = 50
 
+// ReportExportLimit is how many rows a report gives at once for a file.
+const ReportExportLimit = 50_000
+
 // ReportColumnType tells a client how to show a column's values.
 type ReportColumnType string
 
@@ -19,6 +22,9 @@ const (
 	ColInt      ReportColumnType = "int"
 	ColQty      ReportColumnType = "qty"
 	ColMoney    ReportColumnType = "money"
+	ColPercent  ReportColumnType = "percent"   // 12.5 is 12.5%
+	ColRating   ReportColumnType = "rating"    // average stars, 1 to 5
+	ColDuration ReportColumnType = "duration"  // whole minutes
 	ColOrder    ReportColumnType = "order"     // an order number
 	ColStatus   ReportColumnType = "status"    // an order status
 	ColProvider ReportColumnType = "provider"  // a payment provider's code
@@ -43,9 +49,13 @@ type TableQuery struct {
 	Period Period
 	Group  string
 	Page   int
-	Today  time.Time
+	// All ignores Page and gives every row, up to ReportExportLimit.
+	All   bool
+	Today time.Time
 	// TaxRate is the VAT inside the prices, in percent; "0" unless the store is PKP.
 	TaxRate string
+	// Tiers are the loyalty tiers as JSON, see LoyaltyTier.
+	Tiers string
 }
 
 // TableReport is a report that is one table. Values are text: numbers as
@@ -55,12 +65,15 @@ type TableReport struct {
 	Period Period
 	// Snapshot: as of now, so Period does not matter.
 	Snapshot bool
-	Grouped  bool
-	Group    string
-	Columns  []ReportColumn
-	Rows     []map[string]string
+	// AsOf: as of the period's last day; its first does not matter.
+	AsOf    bool
+	Grouped bool
+	Group   string
+	Columns []ReportColumn
+	Rows    []map[string]string
 	// Totals are over every page, for the columns with Total.
 	Totals  map[string]string
 	Page    int
+	Limit   int
 	HasMore bool
 }

@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -36,8 +37,8 @@ func period(from, to *time.Time) (entity.Period, error) {
 	return p, nil
 }
 
-// Table runs the report with this code, one page of it.
-func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, group string, page int) (*entity.TableReport, error) {
+// Table runs the report with this code: one page of it, or all its rows.
+func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, group string, page int, all bool) (*entity.TableReport, error) {
 	p, err := period(from, to)
 	if err != nil {
 		return nil, err
@@ -53,12 +54,20 @@ func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, g
 	if _, err := u.settings.Get(ctx, entity.SettingTax, &tax); err != nil {
 		return nil, internal(ctx, err)
 	}
+	loyalty := entity.DefaultLoyaltySettings()
+	if _, err := u.settings.Get(ctx, entity.SettingLoyalty, &loyalty); err != nil {
+		return nil, internal(ctx, err)
+	}
+	tiers, err := json.Marshal(loyalty.Tiers)
+	if err != nil {
+		return nil, internal(ctx, err)
+	}
 	rate := "0"
 	if tax.TaxEnabled {
 		rate = tax.PurchaseTaxRate.String()
 	}
-	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Page: max(page, 1),
-		Today: clock.Today(), TaxRate: rate})
+	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Page: max(page, 1), All: all,
+		Today: clock.Today(), TaxRate: rate, Tiers: string(tiers)})
 	if err != nil {
 		return nil, internal(ctx, err)
 	}

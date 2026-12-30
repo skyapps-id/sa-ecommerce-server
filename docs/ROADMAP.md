@@ -14,7 +14,7 @@ Terakhir diperbarui: 2026-12-29
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google |
-| MP | Promo, flash sale & voucher | 0009, 0018 | 🟡 harga coret, flash sale (tahap 1–2), promosi & voucher selesai, tinggal laporan per sesi flash sale |
+| MP | Promo, flash sale & voucher | 0009, 0018 | ✅ harga coret, flash sale, promosi & voucher |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
 | MC | Pelanggan & loyalty | 0015 | 🟢 selesai |
@@ -109,7 +109,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Tahap 1: `GET /v1/flash-sales/current`, bagian Flash Sale + hitung mundur di beranda, pita di halaman produk, badge di kartu produk & keranjang
 - [x] Tahap 2 (bersama checkout): klaim kuota atomik, batas per pembeli, kuota kembali saat EXPIRED/CANCELLED, batas bayar 30 menit
 - [x] Admin: menu Flash sale (daftar + status + terjual, form sesi dengan cari varian, kunci saat berjalan)
-- [ ] Tahap 3: laporan per sesi
+- [x] Tahap 3: laporan per sesi
 
 ### Promosi & Voucher (RFC 0018)
 
@@ -133,14 +133,14 @@ Terakhir diperbarui: 2026-12-29
 - [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
 - [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
-- [x] Tahap 4 (RFC 0014): menu Laporan: 28 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
+- [x] Tahap 4 (RFC 0014): menu Laporan: 36 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
 
 ## MA — Akuntansi (RFC 0017, konsep SA-ERP)
 
 - [x] Server: bagan akun, jurnal otomatis dari dokumen & jurnal manual, buku besar, tutup bulan
 - [x] Admin: menu Akuntansi: bagan akun, jurnal, buku besar, neraca saldo, laba rugi, neraca, arus kas; Pengaturan → Akuntansi
 - [ ] Aset tetap dengan penyusutan otomatis
-- [ ] Ekspor laporan
+- [x] Ekspor laporan ke Excel dan CSV
 
 ## MC — Pelanggan & Loyalty (RFC 0015)
 

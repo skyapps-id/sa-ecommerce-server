@@ -14,11 +14,12 @@ import (
 var tableCodes = []string{"sales-summary", "sales-transactions", "sales-by-product", "sales-by-category", "sales-by-hour",
 	"sales-by-method", "sales-by-courier", "sales-by-region", "sales-flash", "sales-promotions", "sales-cancelled", "top-customers", "payments",
 	"cash-book", "cash-flow", "expenses", "tax-vat", "stock-low", "stock-movements", "stock-slow", "stock-expiry",
-	"stock-opname", "purchases-by-product"}
+	"stock-opname", "purchases-by-product", "sales-unpaid", "delivery-speed", "flash-sessions", "customers-retention",
+	"loyalty-tiers", "loyalty-points", "reviews-by-product", "stock-as-of"}
 
 func (f *fixture) table(code, group string, page int) *entity.TableReport {
 	f.t.Helper()
-	r, err := f.uc.Table(ctx, code, nil, nil, group, page)
+	r, err := f.uc.Table(ctx, code, nil, nil, group, page, false)
 	if err != nil {
 		f.t.Fatalf("%s: %v", code, err)
 	}
@@ -48,7 +49,7 @@ func TestTablesRun(t *testing.T) {
 		"unknown report": {"nope", "", apperror.NotFound},
 		"unknown group":  {"sales-summary", "year", apperror.ValidationFailed},
 	} {
-		_, err := f.uc.Table(ctx, c[0], nil, nil, c[1], 1)
+		_, err := f.uc.Table(ctx, c[0], nil, nil, c[1], 1, false)
 		var ae *apperror.AppError
 		if !errors.As(err, &ae) || ae.BizCode != c[2] {
 			t.Errorf("%s: %v", name, err)
@@ -117,7 +118,11 @@ func TestTablePages(t *testing.T) {
 	if len(one.Rows) != entity.ReportPageSize || !one.HasMore || len(two.Rows) != 1 || two.HasMore {
 		t.Fatalf("pages: %d %v, %d %v", len(one.Rows), one.HasMore, len(two.Rows), two.HasMore)
 	}
-	for _, r := range []*entity.TableReport{one, two} {
+	all, err := f.uc.Table(ctx, "sales-transactions", nil, nil, "", 2, true)
+	if err != nil || len(all.Rows) != entity.ReportPageSize+1 || all.HasMore || all.Page != 1 {
+		t.Fatalf("all rows: %v, %d %v", err, len(all.Rows), all.HasMore)
+	}
+	for _, r := range []*entity.TableReport{one, two, all} {
 		same(t, "goods", r.Totals["goods"], 1326000)
 	}
 }
@@ -131,7 +136,7 @@ func TestStockTables(t *testing.T) {
 	f.adjust("2026-12-04", "damage", -1, -1000)
 	f.adjust("2026-12-29", "damage", -1, -1000)
 	move := func(from, to string) map[string]string {
-		r, err := f.uc.Table(ctx, "stock-movements", date(from), date(to), "", 1)
+		r, err := f.uc.Table(ctx, "stock-movements", date(from), date(to), "", 1, false)
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("movements = %v %+v", err, r)
 		}
@@ -140,6 +145,20 @@ func TestStockTables(t *testing.T) {
 	row := move("2026-12-01", "2026-12-10")
 	for k, want := range map[string]int64{"opening": 5, "qty_in": 4, "qty_out": 1, "closing": 8} {
 		same(t, k, row[k], want)
+	}
+	asOf := func(day string) map[string]string {
+		r, err := f.uc.Table(ctx, "stock-as-of", nil, date(day), "", 1, false)
+		if err != nil || len(r.Rows) != 1 || !r.AsOf {
+			t.Fatalf("stock as of %s = %v %+v", day, err, r)
+		}
+		return r.Rows[0]
+	}
+	for day, want := range map[string]int64{"2026-11-30": 5, "2026-12-03": 9, "2026-12-04": 8, "2026-12-29": 7} {
+		same(t, "stock on "+day, asOf(day)["on_hand"], want)
+		same(t, "value on "+day, asOf(day)["value"], want*1000)
+	}
+	if r, err := f.uc.Table(ctx, "stock-as-of", nil, date("2026-11-01"), "", 1, false); err != nil || len(r.Rows) != 0 {
+		t.Errorf("before any stock = %v %+v", err, r)
 	}
 	if r := f.table("stock-slow", "", 1); len(r.Rows) != 1 || r.Rows[0]["value"] != "7000" {
 		t.Errorf("slow = %+v", r.Rows)
@@ -167,5 +186,119 @@ func TestGatewaySource(t *testing.T) {
 	eq(t, "gross", r.Gross, 0)
 	if p := f.table("payments", "", 1).Rows; len(p) != 1 || p[0]["provider"] != "doku" || p[0]["method"] != "QRIS" || p[0]["payout"] != "waiting" {
 		t.Errorf("payments = %+v", p)
+	}
+}
+
+func TestUnpaidAndDelivery(t *testing.T) {
+	f := setup(t)
+	unpaid := f.order(entity.OrderExpired, "2026-12-02 10:00:00", 7000, 0, 0, nil)
+	f.exec("UPDATE orders SET paid_at = NULL, created_at = '2026-12-02 10:00+07' WHERE id = ?", unpaid)
+	waiting := f.order(entity.OrderPendingPayment, "2026-12-02 10:00:00", 8000, 0, 0, nil)
+	f.exec("UPDATE orders SET paid_at = NULL, created_at = '2026-12-02 10:00+07' WHERE id = ?", waiting)
+	f.order(entity.OrderCancelled, "2026-12-02 10:00:00", 9000, 0, 0, "2026-12-03 10:00:00+07") // paid first
+	r := f.table("sales-unpaid", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["status"] != "EXPIRED" {
+		t.Fatalf("unpaid = %+v", r.Rows)
+	}
+	same(t, "unpaid", r.Totals["total"], 7000)
+
+	fast := f.order(entity.OrderDelivered, "2026-12-05 08:00:00", 1000, 0, 0, nil)
+	f.exec(`UPDATE orders SET processing_at = paid_at + interval '1 hour', shipped_at = paid_at + interval '3 hours',
+		delivered_at = paid_at + interval '27 hours' WHERE id = ?`, fast)
+	slow := f.order(entity.OrderShipped, "2026-12-05 08:00:00", 1000, 0, 0, nil)
+	f.exec("UPDATE orders SET processing_at = paid_at + interval '3 hours', shipped_at = paid_at + interval '9 hours' WHERE id = ?", slow)
+	pickup := f.order(entity.OrderCompleted, "2026-12-05 08:00:00", 1000, 0, 0, nil)
+	f.exec("UPDATE orders SET courier_code = 'pickup' WHERE id = ?", pickup)
+	f.exec("INSERT INTO shipments (id, order_id, courier_code, courier_name, tracking_no) VALUES (?, ?, 'x', 'x', 'NEW')", utils.NewID(), slow)
+	for i, no := range []string{"NEW", "NEW", "OLD"} {
+		f.exec(`INSERT INTO shipment_events (id, order_id, tracking_no, status, source, happened_at)
+			VALUES (?, ?, ?, 'delivery_failed', 'courier', now() + make_interval(hours => ?))`, utils.NewID(), []string{slow, slow, fast}[i], no, i)
+	}
+	s := f.table("delivery-speed", "", 1)
+	if len(s.Rows) != 1 {
+		t.Fatalf("speed = %+v", s.Rows)
+	}
+	for k, want := range map[string]int64{"orders": 2, "arrived": 1, "to_pack": 120, "to_ship": 240, "in_transit": 1440, "to_door": 1620, "failed": 1} {
+		same(t, k, s.Rows[0][k], want)
+	}
+}
+
+func TestFlashSessions(t *testing.T) {
+	f := setup(t)
+	sale, item, idle := utils.NewID(), utils.NewID(), utils.NewID()
+	for id, title := range map[string]string{sale: "Siang", idle: "Sepi"} {
+		f.exec("INSERT INTO flash_sales (id, title, starts_at, ends_at) VALUES (?, ?, '2026-12-05 12:00+07', '2026-12-05 14:00+07')", id, title)
+	}
+	f.exec("INSERT INTO flash_sale_items (id, flash_sale_id, variant_id, flash_price, quota) VALUES (?, ?, ?, 1000, 8)", item, sale, f.variant)
+	f.exec("INSERT INTO flash_sale_items (id, flash_sale_id, variant_id, flash_price, quota) VALUES (?, ?, ?, 1000, 5)", utils.NewID(), sale, f.free)
+	sold := f.order(entity.OrderPaid, "2026-12-05 12:30:00", 1000, 0, 400, nil)
+	gone := f.order(entity.OrderCancelled, "2026-12-05 12:30:00", 1000, 0, 400, "2026-12-06 10:00:00+07")
+	f.exec("UPDATE order_items SET flash_sale_item_id = ? WHERE order_id IN (?, ?)", item, sold, gone)
+	r := f.table("flash-sessions", "", 1)
+	if len(r.Rows) != 2 || r.Rows[0]["flash_sale"] != "Sepi" || r.Rows[0]["sold_share"] != "" || r.Rows[0]["items"] != "0" {
+		t.Fatalf("sessions = %+v", r.Rows)
+	}
+	// Two products do not double the quota or the sales.
+	for k, want := range map[string]int64{"products": 2, "quota": 13, "items": 1, "orders": 1, "sales": 1000, "gross_profit": 600} {
+		same(t, k, r.Rows[1][k], want)
+	}
+	if r.Rows[1]["sold_share"] != "7.7" {
+		t.Errorf("share = %q", r.Rows[1]["sold_share"])
+	}
+}
+
+func TestCustomerTables(t *testing.T) {
+	f := setup(t)
+	ani, budi := utils.NewID(), utils.NewID()
+	f.exec("INSERT INTO customers (id, email, name) VALUES (?, 'ani@b.c', 'Ani'), (?, 'budi@b.c', 'Budi')", ani, budi)
+	order := func(paid string, total int64, customer any, email string) string {
+		id := f.order(entity.OrderCompleted, paid, total, 0, 0, nil)
+		f.exec("UPDATE orders SET customer_id = ?, email = ? WHERE id = ?", customer, email, id)
+		return id
+	}
+	order("2026-10-01 10:00:00", 1, nil, "Ani@b.c") // as a guest, before her account
+	order("2026-12-01 10:00:00", 1000, ani, "ani@b.c")
+	first := order("2026-12-02 10:00:00", 2000, budi, "budi@b.c")
+	order("2026-12-09 10:00:00", 4000, budi, "budi@b.c")
+	order("2026-12-02 11:00:00", 8000, nil, "tamu@b.c")
+	f.order(entity.OrderCancelled, "2026-11-01 10:00:00", 1, 0, 0, nil)
+
+	r := f.table("customers-retention", "month", 1)
+	if len(r.Rows) != 1 {
+		t.Fatalf("months = %+v", r.Rows)
+	}
+	for k, want := range map[string]int64{"buyers": 3, "new_buyers": 2, "returning_buyers": 1, "orders": 4, "new_sales": 14000,
+		"returning_sales": 1000, "total": 15000} {
+		same(t, k, r.Rows[0][k], want)
+	}
+	// By day, the second day of a new buyer is a return.
+	if r := f.table("customers-retention", "day", 1); len(r.Rows) != 3 || r.Rows[0]["returning_buyers"] != "1" || r.Totals["new_buyers"] != "2" {
+		t.Errorf("days = %+v %v", r.Rows, r.Totals)
+	}
+
+	f.exec("INSERT INTO customer_points (customer_id, year, points) VALUES (?, 2026, 500), (?, 2026, 99), (?, 2025, 5000)", ani, budi, budi)
+	tiers := f.table("loyalty-tiers", "", 1)
+	if len(tiers.Rows) != 4 || !tiers.Snapshot {
+		t.Fatalf("tiers = %+v", tiers)
+	}
+	for i, want := range []int64{0, 1, 0, 1} { // platinum, gold, silver, bronze
+		same(t, tiers.Rows[i]["tier"], tiers.Rows[i]["customers"], want)
+	}
+	same(t, "points", tiers.Totals["points"], 599)
+	f.exec("INSERT INTO point_entries (id, customer_id, order_id, year, points, created_at) VALUES (?, ?, ?, 2026, 99, '2026-12-01 00:10+07')",
+		utils.NewID(), budi, first)
+	if p := f.table("loyalty-points", "day", 1); len(p.Rows) != 1 || p.Rows[0]["period"] != "2026-12-01" || p.Rows[0]["points"] != "99" {
+		t.Errorf("points = %+v", p.Rows)
+	}
+
+	f.exec(`INSERT INTO product_reviews (id, order_item_id, product_id, rating, reply, is_hidden, created_at)
+		SELECT gen_random_uuid(), i.id, i.product_id, CASE WHEN o.id = ?::uuid THEN 1 ELSE 4 END, CASE WHEN o.id = ?::uuid THEN 'Maaf' ELSE '' END,
+		       o.id = ?::uuid, '2026-12-10' FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.total IN (2000, 4000)`, first, first, first)
+	v := f.table("reviews-by-product", "", 1)
+	if len(v.Rows) != 1 || v.Rows[0]["rating"] != "2.5" {
+		t.Fatalf("reviews = %+v", v.Rows)
+	}
+	for k, want := range map[string]int64{"reviews": 2, "low": 1, "unanswered": 1, "hidden": 1} {
+		same(t, k, v.Rows[0][k], want)
 	}
 }

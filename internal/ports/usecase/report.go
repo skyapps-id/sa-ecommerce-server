@@ -17,7 +17,7 @@ type ReportUsecase interface {
 	Purchases(ctx context.Context, from, to *time.Time) (*entity.PurchaseReport, error)
 	GatewayFees(ctx context.Context, from, to *time.Time) (*entity.GatewayFeeReport, error)
 	// Table is one page of a report that is one table; NOT_FOUND for an unknown code.
-	Table(ctx context.Context, code string, from, to *time.Time, group string, page int) (*entity.TableReport, error)
+	Table(ctx context.Context, code string, from, to *time.Time, group string, page int, all bool) (*entity.TableReport, error)
 	// StockValue and PayableAging are as of now.
 	StockValue(ctx context.Context) (*entity.StockValueReport, error)
 	PayableAging(ctx context.Context) (*entity.PayableAgingReport, error)

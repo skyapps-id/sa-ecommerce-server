@@ -34,4 +34,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(refundAccountsMigration())
 	m.Register(emailsMigration())
 	m.Register(shipmentEventsMigration())
+	m.Register(reportIndexesMigration())
 }

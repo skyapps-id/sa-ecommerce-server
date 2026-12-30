@@ -64,22 +64,36 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 
 | Kelompok | Kode |
 |---|---|
-| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled` |
+| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled`, `sales-unpaid`, `delivery-speed`, `flash-sessions` (RFC 0009) |
 | Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat` |
-| Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname` |
+| Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname`, `stock-as-of` |
 | Pembelian | `purchases-by-product` |
-| Pelanggan | `top-customers` |
+| Pelanggan | `top-customers`, `customers-retention`, `loyalty-tiers`, `loyalty-points` (RFC 0015), `reviews-by-product` |
 
 - Penjualan memakai aturan yang sama dengan Laba Rugi: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
 - Laba kotor per produk, kategori, dan periode belum dikurangi selisih retur ke supplier. Kalau toko PKP, PPN sudah dikeluarkan.
 - `stock-movements`: stok akhir = stok sekarang − mutasi setelah periode, jadi mutasi lama tidak dibaca. Transfer antar gudang tidak dihitung.
 - `stock-low` dan `stock-expiry` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.
 - `tax-vat`: PPN masukan hanya dari pembelian yang diposting saat toko PKP. Retur pembelian belum mengurangi PPN masukan, karena retur tidak menyimpan PPN-nya.
-- `top-customers`: pesanan tamu digabung ke pelanggan dengan email yang sama.
+- `top-customers` dan `customers-retention`: pesanan tamu digabung ke pelanggan dengan email yang sama.
+- `sales-unpaid`: pesanan yang kedaluwarsa atau batal tanpa pernah dibayar, menurut tanggal dipesan.
+- `delivery-speed`: rata-rata waktu dari dibayar, dikemas, dikirim, sampai tiba, per kurir dan layanan. Ambil di toko tidak dihitung.
+- `flash-sessions`: sesi yang mulai di periode itu, termasuk yang tidak menjual apa pun.
+- `customers-retention`: pembeli **baru** di sebuah periode belum pernah membeli sebelumnya; selebihnya pembeli lama.
+- `loyalty-tiers`: hanya pelanggan yang mendapat poin tahun ini.
+- `stock-as-of`: stok dan nilainya pada akhir satu tanggal, dihitung mundur dari stok sekarang. Memakai `to`; jawabannya berisi `as_of`.
+
+### 7. Unduh Excel dan CSV
+
+Semua laporan dan halaman akuntansi (neraca saldo, neraca, arus kas, laba rugi, buku besar) punya tombol **Unduh**. Berkas dibuat di browser, jadi label dan status sama dengan yang tampil di layar.
+
+- Laporan tabel mengambil semua baris dengan `all=true`, paling banyak 50.000. Kalau lebih, `has_more` bernilai true dan admin diminta memperpendek periode; berkas yang terpotong tidak dibuat.
+- Di Excel, angka dan tanggal tetap angka dan tanggal, waktu dalam WIB, durasi dalam jam. CSV hanya berisi tabelnya.
+- Teks di CSV yang diawali `=`, `+`, `-`, atau `@` diberi tanda petik, supaya isian pembeli tidak dijalankan sebagai rumus.
 
 ## API
 
-`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `page`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
+`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `page`, `all`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
 
 Pesanan, pembelian, dan retur punya indeks tanggal, supaya laporan hanya membaca periodenya. Begitu juga pembayaran, refund, buku kas, opname, dan kedaluwarsa batch.
 
@@ -88,4 +102,3 @@ Pesanan, pembelian, dan retur punya indeks tanggal, supaya laporan hanya membaca
 - Status PKP dan tarif memakai **pengaturan saat ini**, juga untuk periode lama, karena pesanan belum menyimpan status PKP saat dibayar.
 - Potongan gateway masuk biaya pada tanggal dana cair, bukan tanggal penjualan.
 - Kalau uang pesanan batal hanya dikembalikan sebagian, sisanya tidak dihitung sebagai pendapatan.
-- Belum ada: ekspor ke Excel/CSV.

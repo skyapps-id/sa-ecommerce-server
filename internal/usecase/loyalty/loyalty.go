@@ -25,7 +25,7 @@ import (
 var _ usecase.LoyaltyUsecase = (*Usecase)(nil)
 
 const (
-	settingsKey = "loyalty"
+	settingsKey = entity.SettingLoyalty
 	maxTiers    = 10
 	maxNameLen  = 30
 	maxPoints   = 1_000_000_000
