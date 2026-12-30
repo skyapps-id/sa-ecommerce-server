@@ -20,6 +20,17 @@ type AuthUsecase interface {
 	CustomerLogin(ctx context.Context, email, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
 	CustomerAuthenticate(ctx context.Context, token string) (*entity.Authenticated[entity.Customer], error)
 
+	// ForgotPassword emails a link to set a new password. It answers the same
+	// for an address without an account.
+	ForgotPassword(ctx context.Context, email string, client entity.Client) error
+	// ResetPassword spends such a link and signs the customer out everywhere;
+	// LINK_INVALID when it cannot be used any more.
+	ResetPassword(ctx context.Context, link, password string) error
+	// SendVerification emails the customer a new link; nothing when already verified.
+	SendVerification(ctx context.Context, customerID string, client entity.Client) error
+	// VerifyEmail spends such a link. Opening it twice is fine.
+	VerifyEmail(ctx context.Context, link string) error
+
 	// Logout ends one session of either kind; unknown tokens are not an error.
 	Logout(ctx context.Context, token string) error
 }

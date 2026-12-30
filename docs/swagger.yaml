@@ -1784,6 +1784,52 @@ definitions:
       variant_label:
         type: string
     type: object
+  EmailListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/EmailResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  EmailResponse:
+    properties:
+      attempts:
+        type: integer
+      created_at:
+        type: string
+      error:
+        description: Error is why the last attempt failed, or why it was skipped.
+        type: string
+      id:
+        type: string
+      kind:
+        enum:
+        - verify_email
+        - reset_password
+        - order_placed
+        - order_paid
+        - order_shipped
+        - order_cancelled
+        - cancel_refused
+        - refund_due
+        - refund_sent
+        type: string
+      order_no:
+        type: string
+      sent_at:
+        type: string
+      status:
+        enum:
+        - pending
+        - sent
+        - failed
+        - skipped
+        type: string
+      to:
+        type: string
+    type: object
   ErrorBody:
     properties:
       code:
@@ -2011,6 +2057,14 @@ definitions:
         type: string
       variant_label:
         type: string
+    type: object
+  ForgotPasswordRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+    required:
+    - email
     type: object
   GatewayFeeReportResponse:
     properties:
@@ -2641,6 +2695,26 @@ definitions:
       min_points:
         type: integer
       name:
+        type: string
+    type: object
+  MailStatusResponse:
+    properties:
+      from_email:
+        type: string
+      from_name:
+        type: string
+      mailbox_url:
+        description: MailboxURL is where the sandbox shows its emails.
+        type: string
+      provider:
+        description: Provider is "sandbox" while emails are only kept to read, not
+          sent.
+        enum:
+        - sandbox
+        - mailjet
+        type: string
+      reply_to:
+        description: ReplyTo is the store's own address; empty when it has none.
         type: string
     type: object
   MessageData:
@@ -5524,6 +5598,19 @@ definitions:
         - cash_kind
         type: string
     type: object
+  ResetPasswordRequest:
+    properties:
+      password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      token:
+        maxLength: 200
+        type: string
+    required:
+    - password
+    - token
+    type: object
   ReviewReplyRequest:
     properties:
       reply:
@@ -6504,6 +6591,14 @@ definitions:
       tax_enabled:
         type: boolean
     type: object
+  TestEmailRequest:
+    properties:
+      to:
+        maxLength: 254
+        type: string
+    required:
+    - to
+    type: object
   TopProductResponse:
     properties:
       image_url:
@@ -6729,6 +6824,14 @@ definitions:
         type: string
       unit_name:
         type: string
+    type: object
+  VerifyEmailRequest:
+    properties:
+      token:
+        maxLength: 200
+        type: string
+    required:
+    - token
     type: object
   VoidRequest:
     properties:
@@ -7373,6 +7476,43 @@ paths:
       security:
       - BearerAuth: []
       summary: Change password
+      tags:
+      - Account
+  /v1/account/verify-email:
+    post:
+      description: Does nothing when the address is already verified. At most 3 an
+        hour.
+      parameters:
+      - description: 'Language of the email: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS, see Retry-After
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Send the verification email again
       tags:
       - Account
   /v1/account/vouchers:
@@ -8852,6 +8992,76 @@ paths:
       summary: Get a customer (admin)
       tags:
       - Admin Customers
+  /v1/admin/emails:
+    get:
+      description: Newest first.
+      parameters:
+      - collectionFormat: csv
+        description: pending, sent, failed and/or skipped, comma separated; empty
+          for all
+        in: query
+        items:
+          type: string
+        name: status
+        type: array
+      - description: Start of the address or order number
+        in: query
+        name: q
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/EmailListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Emails to customers
+      tags:
+      - Admin Settings
+  /v1/admin/emails/{id}/retry:
+    post:
+      parameters:
+      - description: Email id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "409":
+          description: EMAIL_NOT_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Send a failed email again
+      tags:
+      - Admin Settings
   /v1/admin/expense-categories:
     get:
       parameters:
@@ -12020,6 +12230,70 @@ paths:
       summary: Show or hide a review
       tags:
       - Admin Reviews
+  /v1/admin/settings/email:
+    get:
+      description: The provider and sender come from the server's environment; the
+        name and reply address from the store profile.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MailStatusResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Email settings
+      tags:
+      - Admin Settings
+  /v1/admin/settings/email/test:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 'Language of the email: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TestEmailRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "502":
+          description: 'MAIL_FAILED (details: reason)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Send a test email
+      tags:
+      - Admin Settings
   /v1/admin/settings/loyalty:
     get:
       produces:
@@ -14060,6 +14334,50 @@ paths:
       summary: Ship online orders from a warehouse
       tags:
       - Admin Inventory
+  /v1/auth/forgot-password:
+    post:
+      consumes:
+      - application/json
+      description: Emails a link that sets a new password, valid for an hour. The
+        answer is the same when the address has no account. At most 3 an hour per
+        address.
+      parameters:
+      - description: 'Language of the email: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      - description: Address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS, see Retry-After
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Ask for a password link
+      tags:
+      - Auth
   /v1/auth/login:
     post:
       consumes:
@@ -14126,6 +14444,13 @@ paths:
         Creates the account and signs it in. The front server keeps the
         token in its own httpOnly cookie.
       parameters:
+      - description: 'Language of the verification email: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
       - description: Account
         in: body
         name: body
@@ -14157,6 +14482,76 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Customer sign up
+      tags:
+      - Auth
+  /v1/auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      description: Spends the link from the email and signs the account out everywhere.
+      parameters:
+      - description: Link token and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "422":
+          description: LINK_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Set a new password
+      tags:
+      - Auth
+  /v1/auth/verify-email:
+    post:
+      consumes:
+      - application/json
+      description: Spends the link from the email; opening it again is fine.
+      parameters:
+      - description: Link token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VerifyEmailRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "422":
+          description: LINK_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Verify an email address
       tags:
       - Auth
   /v1/banks:

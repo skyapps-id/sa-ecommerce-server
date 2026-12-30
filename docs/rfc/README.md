@@ -42,3 +42,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0017](0017-general-ledger.md) | Akuntansi (Bagan Akun & Buku Besar) | Implemented |
 | [0018](0018-promotions-vouchers.md) | Promosi & Voucher | Implemented |
 | [0019](0019-refunds.md) | Pengembalian Dana (Refund) | Implemented |
+| [0020](0020-email.md) | Email Transaksi | Implemented |

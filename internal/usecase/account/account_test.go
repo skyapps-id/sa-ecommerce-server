@@ -35,7 +35,8 @@ func newEnv(t *testing.T) *env {
 		uc: NewUsecase(authfake.CustomerRepo{Store: s}, authfake.AddressRepo{Store: s}, regionfake.Repo{},
 			authfake.SessionRepo{Store: s}, nil, tm),
 		auth: auth.NewUsecase(authfake.AdminRepo{Store: s}, authfake.CustomerRepo{Store: s}, authfake.SessionRepo{Store: s},
-			tm, auth.TTL{Admin: time.Hour, Customer: time.Hour}, auth.DefaultLimits()),
+			tm, auth.TTL{Admin: time.Hour, Customer: time.Hour}, auth.DefaultLimits(),
+			auth.LinkDeps{Repo: authfake.LinkRepo{Store: s}, Mail: authfake.AccountMail{Store: s}, Secret: []byte("0123456789abcdef0123456789abcdef")}),
 		store: s,
 	}
 }

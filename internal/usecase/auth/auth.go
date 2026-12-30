@@ -17,6 +17,9 @@ type Limits struct {
 	LoginPerEmail *ratelimit.Limiter
 	LoginPerIP    *ratelimit.Limiter
 	RegisterPerIP *ratelimit.Limiter
+	// Emails with a link, per address and per client.
+	LinkPerEmail *ratelimit.Limiter
+	LinkPerIP    *ratelimit.Limiter
 }
 
 func DefaultLimits() Limits {
@@ -24,12 +27,22 @@ func DefaultLimits() Limits {
 		LoginPerEmail: ratelimit.New(5, 15*time.Minute),
 		LoginPerIP:    ratelimit.New(20, 15*time.Minute),
 		RegisterPerIP: ratelimit.New(10, time.Hour),
+		LinkPerEmail:  ratelimit.New(3, time.Hour),
+		LinkPerIP:     ratelimit.New(10, time.Hour),
 	}
 }
 
 type TTL struct {
 	Admin    time.Duration
 	Customer time.Duration
+}
+
+// LinkDeps is what the links sent by email need (RFC 0020).
+type LinkDeps struct {
+	Repo repository.CustomerLinkRepository
+	Mail usecase.AccountMail
+	// Secret signs the links.
+	Secret []byte
 }
 
 type Usecase struct {
@@ -39,9 +52,13 @@ type Usecase struct {
 	tm        usecase.TransactionManager
 	ttl       TTL
 	limits    Limits
+	links     repository.CustomerLinkRepository
+	mail      usecase.AccountMail
+	secret    []byte
 }
 
 func NewUsecase(admins repository.AdminRepository, customers repository.CustomerRepository,
-	sessions repository.SessionRepository, tm usecase.TransactionManager, ttl TTL, limits Limits) *Usecase {
-	return &Usecase{admins: admins, customers: customers, sessions: sessions, tm: tm, ttl: ttl, limits: limits}
+	sessions repository.SessionRepository, tm usecase.TransactionManager, ttl TTL, limits Limits, l LinkDeps) *Usecase {
+	return &Usecase{admins: admins, customers: customers, sessions: sessions, tm: tm, ttl: ttl, limits: limits,
+		links: l.Repo, mail: l.Mail, secret: l.Secret}
 }

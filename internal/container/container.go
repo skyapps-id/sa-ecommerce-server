@@ -9,9 +9,12 @@ import (
 
 	"sa-ecommerce/server/internal/config"
 	"sa-ecommerce/server/internal/driver"
+	"sa-ecommerce/server/internal/gateway/mail/mailjet"
+	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
+	"sa-ecommerce/server/internal/ports/mail"
 	"sa-ecommerce/server/internal/ports/payment"
 	"sa-ecommerce/server/internal/ports/shipping"
 	portsusecase "sa-ecommerce/server/internal/ports/usecase"
@@ -28,6 +31,7 @@ import (
 	repoinventory "sa-ecommerce/server/internal/repository/inventory"
 	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	repoloyalty "sa-ecommerce/server/internal/repository/loyalty"
+	repomail "sa-ecommerce/server/internal/repository/mail"
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
@@ -55,6 +59,7 @@ import (
 	usecaseinventory "sa-ecommerce/server/internal/usecase/inventory"
 	usecaseledger "sa-ecommerce/server/internal/usecase/ledger"
 	usecaseloyalty "sa-ecommerce/server/internal/usecase/loyalty"
+	usecasemail "sa-ecommerce/server/internal/usecase/mail"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
@@ -97,6 +102,9 @@ type Container struct {
 	LoyaltyUsecase     portsusecase.LoyaltyUsecase
 	NumberingUsecase   portsusecase.NumberingUsecase
 	OrderNumberUsecase portsusecase.OrderNumberUsecase
+	MailUsecase        portsusecase.MailUsecase
+	// MailSandbox is set only when emails are kept instead of sent.
+	MailSandbox *mailsandbox.Mailbox
 	// PaymentSandbox is set only when the sandbox gateway is in use: its
 	// payment page signs callbacks with it.
 	PaymentSandbox *paymentsandbox.Gateway
@@ -154,6 +162,14 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		return nil, err
 	}
 
+	sender, mailbox, err := mailSender(cfg)
+	if err != nil {
+		return nil, err
+	}
+	mailRepo, linkRepo := repomail.NewRepository(db), repomail.NewLinks(db)
+	mailQueue := usecasemail.NewQueue(mailRepo)
+	storeUC := usecasestore.NewUsecase(settingsRepo)
+
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
 		repobankaccount.NewRepository(db), tm)
 	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
@@ -162,8 +178,9 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
 	events := driver.NewOrderEvents(cfg.DatabaseURL())
 	productUC := usecaseproduct.NewUsecase(productRepo, categoryRepo, stockDocUC, tm)
+	orderRepo := repoorder.NewRepository(db)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
-		Orders:     repoorder.NewRepository(db),
+		Orders:     orderRepo,
 		Payments:   repopayment.NewRepository(db),
 		Carts:      cartRepo,
 		Stock:      usecasestockengine.NewOrders(engine),
@@ -178,6 +195,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Loyalty:    loyaltyUC,
 		Numbers:    orderNumbers,
 		Documents:  numbers,
+		Mail:       mailQueue,
 		TM:         tm,
 		Events:     events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
@@ -187,7 +205,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		ProductUsecase:  productUC,
 		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
 		AuthUsecase: usecaseauth.NewUsecase(repoadmin.NewRepository(db), customerRepo, sessionRepo, tm,
-			ttl, usecaseauth.DefaultLimits()),
+			ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret}),
 		AccountUsecase:     accountUC,
 		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
 		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),
@@ -202,16 +220,21 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		FinanceUsecase:     financeUC,
 		LedgerUsecase:      ledgerUC,
 		ShippingUsecase:    shippingUC,
-		StoreUsecase:       usecasestore.NewUsecase(settingsRepo),
+		StoreUsecase:       storeUC,
 		OrderUsecase:       orderUC,
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
 		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:     loyaltyUC,
 		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),
 		OrderNumberUsecase: orderNumbers,
-		PaymentSandbox:     sandboxGW,
-		ShippingSandbox:    sandboxCarrier,
-		OrderEvents:        events,
+		MailUsecase: usecasemail.NewUsecase(usecasemail.Deps{
+			Repo: mailRepo, Links: linkRepo, Customers: customerRepo, OrderRepo: orderRepo, Orders: orderUC,
+			Store: storeUC, Sender: sender,
+		}, usecasemail.Config{FromEmail: cfg.Mail.FromEmail, FrontURL: cfg.FrontURL, TokenSecret: secret}),
+		MailSandbox:     mailbox,
+		PaymentSandbox:  sandboxGW,
+		ShippingSandbox: sandboxCarrier,
+		OrderEvents:     events,
 	}, nil
 }
 
@@ -237,6 +260,23 @@ func shippingCarrier(cfg *config.Config) (shipping.Carrier, *shippingsandbox.Car
 		return c, c, nil
 	}
 	return nil, nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
+}
+
+func mailSender(cfg *config.Config) (mail.Sender, *mailsandbox.Mailbox, error) {
+	switch cfg.Mail.Provider {
+	case "sandbox":
+		if cfg.CookieSecure {
+			return nil, nil, fmt.Errorf("MAIL_PROVIDER=sandbox is for development only")
+		}
+		b := mailsandbox.New()
+		return b, b, nil
+	case "mailjet":
+		if cfg.Mail.MailjetAPIKeyPublic == "" || cfg.Mail.MailjetAPIKeyPrivate == "" || cfg.Mail.FromEmail == "" {
+			return nil, nil, fmt.Errorf("MAIL_PROVIDER=mailjet needs MAILJET_API_KEY_PUBLIC, MAILJET_API_KEY_PRIVATE and MAIL_FROM_EMAIL")
+		}
+		return mailjet.New(cfg.Mail.MailjetAPIKeyPublic, cfg.Mail.MailjetAPIKeyPrivate), nil, nil
+	}
+	return nil, nil, fmt.Errorf("unknown MAIL_PROVIDER %q", cfg.Mail.Provider)
 }
 
 func orderTokenSecret(cfg *config.Config) ([]byte, error) {

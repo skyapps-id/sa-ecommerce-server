@@ -89,8 +89,11 @@ func (u *Usecase) Ship(ctx context.Context, orderNo, adminID string, in usecase.
 		if tracking == "" && o.CourierCode != entity.CourierStore {
 			return invalid("tracking_no", "required")
 		}
-		return u.Orders.SaveShipment(ctx, tx, &entity.Shipment{OrderID: o.ID, CourierCode: o.CourierCode,
-			CourierName: o.CourierName, ServiceName: o.ServiceName, TrackingNo: tracking})
+		if err := u.Orders.SaveShipment(ctx, tx, &entity.Shipment{OrderID: o.ID, CourierCode: o.CourierCode,
+			CourierName: o.CourierName, ServiceName: o.ServiceName, TrackingNo: tracking}); err != nil {
+			return err
+		}
+		return u.Mail.Order(ctx, tx, entity.EmailOrderShipped, o, "")
 	})
 }
 
@@ -172,7 +175,10 @@ func (u *Usecase) RefundDone(ctx context.Context, orderNo, adminID string, in en
 		if in.Note != "" {
 			msg += ": " + in.Note
 		}
-		return u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, msg)
+		if err := u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, msg); err != nil {
+			return err
+		}
+		return u.Mail.Order(ctx, tx, entity.EmailRefundSent, cur, money.String(r.Amount))
 	})
 	if err != nil {
 		return nil, wrap(ctx, "failed to mark refund", err)

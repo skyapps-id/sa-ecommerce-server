@@ -34,9 +34,17 @@ const (
 	ReviewNotAllowed = "REVIEW_NOT_ALLOWED"
 
 	// Auth & account (RFC 0006)
-	InvalidCredentials  = "INVALID_CREDENTIALS"
-	EmailTaken          = "EMAIL_TAKEN"
-	TooManyAttempts     = "TOO_MANY_ATTEMPTS"
+	InvalidCredentials = "INVALID_CREDENTIALS"
+	EmailTaken         = "EMAIL_TAKEN"
+	TooManyAttempts    = "TOO_MANY_ATTEMPTS"
+	// LinkInvalid: a link from an email was used, has expired or is not ours.
+	LinkInvalid = "LINK_INVALID"
+
+	// Email (RFC 0020)
+	// MailFailed: details.reason is what the provider said.
+	MailFailed     = "MAIL_FAILED"
+	EmailNotFailed = "EMAIL_NOT_FAILED"
+
 	AddressNotFound     = "ADDRESS_NOT_FOUND"
 	AddressLimitReached = "ADDRESS_LIMIT_REACHED"
 
@@ -216,6 +224,9 @@ var codeMap = map[string]int{
 	InvalidCredentials:  http.StatusUnauthorized,
 	EmailTaken:          http.StatusConflict,
 	TooManyAttempts:     http.StatusTooManyRequests,
+	LinkInvalid:         http.StatusUnprocessableEntity,
+	MailFailed:          http.StatusBadGateway,
+	EmailNotFailed:      http.StatusConflict,
 	AddressNotFound:     http.StatusNotFound,
 	AddressLimitReached: http.StatusConflict,
 

@@ -93,6 +93,8 @@ const MaxAddresses = 20
 type Client struct {
 	IP        string
 	UserAgent string
+	// Locale is the language they read the store in, for emails.
+	Locale string
 }
 
 // SessionToken is handed to the client once, at sign-in.

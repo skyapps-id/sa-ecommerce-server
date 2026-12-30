@@ -81,6 +81,7 @@ func openShop(t *testing.T) *shop {
 	}
 	cfg := &config.Config{PublicURL: "http://localhost:8080", FrontURL: "http://localhost:5173"}
 	cfg.Payment.Provider, cfg.Shipping.Provider = "sandbox", "sandbox"
+	cfg.Mail.Provider = "sandbox"
 	cfg.Payment.SandboxSecret, cfg.Shipping.SandboxSecret = "test", "test"
 	cfg.Order.TokenSecret = strings.Repeat("x", 32)
 	c, err := container.New(cfg, db)

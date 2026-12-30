@@ -20,6 +20,19 @@ type RegisterRequest struct {
 	Phone    *string `json:"phone" validate:"omitempty,max=20"`
 }
 
+type ForgotPasswordRequest struct {
+	Email string `json:"email" validate:"required,email,max=254"`
+}
+
+type ResetPasswordRequest struct {
+	Token    string `json:"token" validate:"required,max=200"`
+	Password string `json:"password" validate:"required,min=8,max=72"`
+}
+
+type VerifyEmailRequest struct {
+	Token string `json:"token" validate:"required,max=200"`
+}
+
 type AdminResponse struct {
 	ID          string     `json:"id"`
 	Email       string     `json:"email"`

@@ -425,7 +425,7 @@ Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026
 - **Batal oleh admin setelah dibayar:** alasan wajib, pesanan ditandai `needs_refund` (uang dikembalikan manual), stok dikembalikan ke `stock_on_hand` hanya bila `restock` dicentang (ledger `order_restock`). Batal sebelum dibayar melepas reservasi seperti biasa.
 - **Worker** yang sama juga menyelesaikan pesanan DELIVERED lebih dari 3 hari (`FOR UPDATE SKIP LOCKED`, 100 per putaran).
 - Riwayat yang tidak mengubah status (refund selesai, koreksi resi) hanya terlihat di admin, tidak di halaman pembeli.
-- **Belum dikerjakan:** pembuatan order kurir & pelacakan otomatis (Biteship), email notifikasi.
+- **Belum dikerjakan:** pembuatan order kurir & pelacakan otomatis (Biteship). Email notifikasi: RFC 0020.
 
 ## Alternatif yang Dipertimbangkan
 
@@ -445,7 +445,7 @@ Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026
 
 1. Konfirmasi asumsi A1 sampai A8, terutama guest checkout (A4), Midtrans (A5), dan Biteship (A6).
 2. Object storage yang dipakai: S3, Cloudflare R2, atau MinIO self-hosted?
-3. Layanan email untuk konfirmasi pesanan (SMTP biasa, Resend, Mailgun)?
+3. ~~Layanan email untuk konfirmasi pesanan?~~ Mailjet (RFC 0020).
 4. Perlukah batas jumlah per produk per pesanan (mis. untuk barang promo)?
 5. Refund: cukup manual di dashboard Midtrans di MVP, atau perlu API refund?
 

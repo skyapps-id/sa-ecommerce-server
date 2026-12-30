@@ -49,8 +49,10 @@ func (u *Usecase) CustomerRegister(ctx context.Context, in entity.Customer, pw s
 			return err
 		}
 		var err error
-		tok, err = u.newSession(ctx, tx, entity.SubjectCustomer, c.ID, u.ttl.Customer, client)
-		return err
+		if tok, err = u.newSession(ctx, tx, entity.SubjectCustomer, c.ID, u.ttl.Customer, client); err != nil {
+			return err
+		}
+		return u.sendLink(ctx, tx, c, entity.LinkVerifyEmail, client.Locale)
 	})
 	if err != nil {
 		if isUniqueViolation(err, "uq_customers_email") {

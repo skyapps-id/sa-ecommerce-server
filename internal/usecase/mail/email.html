@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{.Subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;color:#18181b;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{.Preview}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+<tr><td style="padding:4px 4px 16px;">
+<a href="{{.HomeURL}}" style="color:#18181b;text-decoration:none;font-size:18px;font-weight:700;">{{if .LogoURL}}<img src="{{.LogoURL}}" alt="{{.Store}}" height="36" style="display:block;height:36px;max-width:220px;border:0;">{{else}}{{.Store}}{{end}}</a>
+</td></tr>
+<tr><td style="background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid {{.Brand}};border-radius:12px;padding:28px 24px;">
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">{{.Heading}}</h1>
+{{range .Paragraphs}}<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{.}}</p>
+{{end}}{{if .Rows}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 0;background:#fafafa;border-radius:8px;">
+{{range .Rows}}<tr><td valign="top" style="padding:10px 14px;font-size:14px;line-height:1.5;color:#52525b;width:42%;">{{.Label}}</td><td valign="top" align="right" style="padding:10px 14px;font-size:14px;line-height:1.5;font-weight:600;word-break:break-word;">{{.Value}}</td></tr>
+{{end}}</table>
+{{end}}{{with .Button}}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td style="background:{{$.Brand}};border-radius:8px;">
+<a href="{{.URL}}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:600;color:{{$.OnBrand}};text-decoration:none;">{{.Label}}</a>
+</td></tr></table>
+{{end}}{{if .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0 0;border-top:1px solid #e4e4e7;">
+{{range .Items}}<tr>
+{{if .ImageURL}}<td valign="top" width="56" style="padding:14px 12px 14px 0;border-bottom:1px solid #e4e4e7;"><img src="{{.ImageURL}}" alt="" width="56" height="56" style="display:block;width:56px;height:56px;border-radius:8px;object-fit:cover;border:0;"></td>{{end}}
+<td valign="top"{{if not .ImageURL}} colspan="2"{{end}} style="padding:14px 0;border-bottom:1px solid #e4e4e7;font-size:14px;line-height:1.5;"><strong>{{.Name}}</strong><br><span style="color:#52525b;">{{if .Label}}{{.Label}} · {{end}}{{.Qty}} x</span></td>
+<td valign="top" align="right" style="padding:14px 0 14px 12px;border-bottom:1px solid #e4e4e7;font-size:14px;line-height:1.5;white-space:nowrap;">{{.Total}}</td>
+</tr>
+{{end}}</table>
+{{end}}{{if .Total}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0 0;">
+{{range .Totals}}<tr><td style="padding:4px 0;font-size:14px;color:#52525b;">{{.Label}}</td><td align="right" style="padding:4px 0;font-size:14px;">{{.Value}}</td></tr>
+{{end}}<tr><td style="padding:10px 0 0;font-size:16px;font-weight:700;">{{.Total.Label}}</td><td align="right" style="padding:10px 0 0;font-size:16px;font-weight:700;">{{.Total.Value}}</td></tr>
+</table>
+{{end}}{{if .Note}}<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:#52525b;">{{.Note}}</p>
+{{end}}{{with .Button}}<p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#52525b;">{{$.FallbackText}}<br><a href="{{.URL}}" style="color:#52525b;word-break:break-all;">{{.URL}}</a></p>
+{{end}}</td></tr>
+<tr><td style="padding:20px 4px;font-size:12px;line-height:1.6;color:#52525b;">
+<strong>{{.Store}}</strong>{{if .Contact}}<br>{{.ContactText}} {{range $i, $c := .Contact}}{{if $i}} · {{end}}{{$c}}{{end}}{{end}}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

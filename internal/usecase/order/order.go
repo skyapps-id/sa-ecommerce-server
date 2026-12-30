@@ -66,8 +66,10 @@ type Deps struct {
 	Numbers usecase.OrderNumbers
 	// Documents numbers the invoices.
 	Documents usecase.DocNumbers
-	TM        usecase.TransactionManager
-	Events    usecase.OrderEvents
+	// Mail tells the shopper (RFC 0020).
+	Mail   usecase.OrderMail
+	TM     usecase.TransactionManager
+	Events usecase.OrderEvents
 }
 
 type Usecase struct {
@@ -209,6 +211,9 @@ func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to en
 		return err
 	}
 	if err := u.history(ctx, tx, o.ID, o.Status, to, actor, actorID, note); err != nil {
+		return err
+	}
+	if err := u.Mail.Order(ctx, tx, entity.EmailOrderCancelled, o, ""); err != nil {
 		return err
 	}
 	// Last: promotions are shared by every order.

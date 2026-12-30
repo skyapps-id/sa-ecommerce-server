@@ -16,6 +16,7 @@ import (
 // @Tags Auth
 // @Accept json
 // @Produce json
+// @Param locale query string false "Language of the verification email: id (default) or en" Enums(id, en)
 // @Param body body model.RegisterRequest true "Account"
 // @Success 201 {object} response.SuccessResponse{data=model.CustomerSessionResponse}
 // @Failure 400 {object} response.ErrorResponse

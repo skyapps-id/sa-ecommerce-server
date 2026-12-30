@@ -18,3 +18,22 @@ func TestNew(t *testing.T) {
 		t.Fatalf("hash %q does not match token", ha)
 	}
 }
+
+func TestSign(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	raw := Sign(key, "reset_password", "abc")
+	if id, ok := Open(key, "reset_password", raw); !ok || id != "abc" {
+		t.Fatalf("open = %q %v", id, ok)
+	}
+	for _, bad := range []string{"", "abc", "abc.", "abd" + raw[3:], raw + "x"} {
+		if _, ok := Open(key, "reset_password", bad); ok {
+			t.Errorf("%q opened", bad)
+		}
+	}
+	if _, ok := Open(key, "verify_email", raw); ok {
+		t.Error("opened for another purpose")
+	}
+	if _, ok := Open([]byte("other"), "reset_password", raw); ok {
+		t.Error("opened with another secret")
+	}
+}

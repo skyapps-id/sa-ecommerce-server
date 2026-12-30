@@ -331,7 +331,10 @@ func (u *Usecase) paid(ctx context.Context, tx *gorm.DB, o *entity.Order, note s
 	if !ok {
 		return fmt.Errorf("order %s changed while being paid", o.OrderNo)
 	}
-	return u.history(ctx, tx, o.ID, o.Status, entity.OrderPaid, entity.ActorSystem, nil, note)
+	if err := u.history(ctx, tx, o.ID, o.Status, entity.OrderPaid, entity.ActorSystem, nil, note); err != nil {
+		return err
+	}
+	return u.Mail.Order(ctx, tx, entity.EmailOrderPaid, o, "")
 }
 
 func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note string) error {
@@ -339,7 +342,10 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 	if err := u.needRefund(ctx, tx, o); err != nil {
 		return err
 	}
-	return u.history(ctx, tx, o.ID, o.Status, o.Status, entity.ActorSystem, nil, "needs refund: "+note)
+	if err := u.history(ctx, tx, o.ID, o.Status, o.Status, entity.ActorSystem, nil, "needs refund: "+note); err != nil {
+		return err
+	}
+	return u.Mail.Order(ctx, tx, entity.EmailRefundDue, o, "")
 }
 
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {

@@ -68,6 +68,12 @@ func (r *Repository) UpdatePassword(ctx context.Context, tx *gorm.DB, id, hash s
 		Updates(map[string]any{"password_hash": hash, "updated_at": gorm.Expr("now()")}).Error
 }
 
+func (r *Repository) SetEmailVerified(ctx context.Context, tx *gorm.DB, id, email string, at time.Time) error {
+	return tx.WithContext(ctx).Model(&model.Customer{}).
+		Where("id = ? AND email = ? AND email_verified_at IS NULL", id, email).
+		Updates(map[string]any{"email_verified_at": at, "updated_at": gorm.Expr("now()")}).Error
+}
+
 func (r *Repository) TouchLogin(ctx context.Context, id string, at time.Time) error {
 	return r.db.WithContext(ctx).Model(&model.Customer{}).
 		Where("id = ?", id).

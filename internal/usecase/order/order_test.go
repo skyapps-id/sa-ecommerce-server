@@ -50,6 +50,8 @@ type world struct {
 	vouchers map[string]entity.PromotionVoucherInput
 	claims   map[string]int
 	usedUp   bool
+	// mails logs the emails queued for the shopper.
+	mails []string
 	// snapshots by order item id.
 	snapshots map[string]*entity.ProductSnapshot
 }
@@ -76,6 +78,19 @@ func (f fakeCatalog) GetPublic(_ context.Context, id string) (*entity.Product, e
 type fakeTM struct{}
 
 func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) error { return fn(nil) }
+
+type fakeMail struct{ w *world }
+
+func (f fakeMail) Placed(_ context.Context, _ *gorm.DB, o *entity.Order, locale string) error {
+	if !o.Total.IsZero() {
+		f.w.mails = append(f.w.mails, "order_placed "+locale)
+	}
+	return nil
+}
+func (f fakeMail) Order(_ context.Context, _ *gorm.DB, kind entity.EmailKind, _ *entity.Order, detail string) error {
+	f.w.mails = append(f.w.mails, strings.TrimSpace(string(kind)+" "+detail))
+	return nil
+}
 
 type fakeLoyalty struct{ w *world }
 
@@ -526,7 +541,7 @@ func newFixture(t *testing.T) *fixture {
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},
 		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
-		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w},
+		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w}, Mail: fakeMail{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }

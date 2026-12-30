@@ -13,14 +13,14 @@ Terakhir diperbarui: 2026-12-29
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
-| M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
+| M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google |
 | MP | Promo, flash sale & voucher | 0009, 0018 | 🟡 harga coret, flash sale (tahap 1–2), promosi & voucher selesai, tinggal laporan per sesi flash sale |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
 | MC | Pelanggan & loyalty | 0015 | 🟢 selesai |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal adapter Biteship & hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
-| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & pelacakan kurir |
+| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal pelacakan kurir |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
 
 ## Keputusan yang Masih Terbuka
@@ -42,7 +42,7 @@ Terakhir diperbarui: 2026-12-29
 - [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
-- [ ] ❓ Layanan email (RFC 0004 no. 3)
+- [x] Layanan email: Mailjet, sandbox untuk development (RFC 0020)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
 - [ ] ❓ Hosting server, front, dan admin (RFC 0001 no. 6, RFC 0003 no. 3)
 
@@ -167,7 +167,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Front: redirect 301 bila slug milik bahasa lain
 - [x] Admin: toggle bahasa (disimpan di localStorage), seluruh teks id/en
 - [x] Admin: isian bahasa Inggris di form produk & kategori
-- [ ] Bahasa email transaksi (ikut M3/M5)
+- [x] Bahasa email transaksi mengikuti bahasa saat memesan atau mendaftar (RFC 0020)
 
 ## M2 — Auth (RFC 0006)
 
@@ -183,7 +183,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Skema siap login Google: `password_hash` boleh kosong, `customer_identities`, `email_verified_at`, `avatar_url`
 - [x] Test usecase auth & akun, middleware
 - [ ] ❓ Login/daftar dengan Google (RFC sendiri; aturan menautkan akun)
-- [ ] Verifikasi email & reset password (menunggu layanan email)
+- [x] Verifikasi email & lupa password (RFC 0020)
 - [ ] Rate limit di Redis saat server lebih dari satu instance
 
 ### UI
@@ -242,7 +242,8 @@ Terakhir diperbarui: 2026-12-29
 - [x] Refund ke rekening pembeli (RFC 0019): rekening tersimpan di akun, wajib saat batal setelah dibayar, status refund di halaman pesanan, daftar refund & tolak rekening di admin
 - [x] Admin: pesanan masuk dan berubah langsung tanpa refresh (`GET /v1/admin/orders/events`), notifikasi pesanan baru dibayar
 - [x] Admin: cetak invoice (A4) & label pengiriman 100 × 150 mm dengan barcode resi
-- [ ] Email konfirmasi pesanan, pembayaran diterima, pesanan dikirim
+- [x] Email pesanan (RFC 0020): menunggu bayar, dibayar, dikirim, batal, refund; antrean dengan percobaan ulang
+- [x] Pengaturan → Email: status pengirim, email uji, riwayat & kirim ulang
 - [x] Front: riwayat pesanan customer
 - [x] Front: detail pesanan dengan tampilan sendiri: kartu status, progres berikon, riwayat, ringkasan di kolom samping
 - [x] Front: no. resi di detail pesanan + tombol "Sudah saya terima"

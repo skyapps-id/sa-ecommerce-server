@@ -164,7 +164,10 @@ func (u *Usecase) RejectCancel(ctx context.Context, orderNo, adminID, answer str
 		if err := u.decideCancel(ctx, tx, cur, entity.CancelRejected, adminID, answer); err != nil {
 			return err
 		}
-		return u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, "cancel rejected: "+answer)
+		if err := u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, "cancel rejected: "+answer); err != nil {
+			return err
+		}
+		return u.Mail.Order(ctx, tx, entity.EmailCancelRefused, cur, answer)
 	})
 }
 
@@ -205,6 +208,9 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 		}
 	}
 	if err := u.history(ctx, tx, o.ID, o.Status, entity.OrderCancelled, actor, actorID, reason); err != nil {
+		return err
+	}
+	if err := u.Mail.Order(ctx, tx, entity.EmailOrderCancelled, o, ""); err != nil {
 		return err
 	}
 	return u.Promotions.Release(ctx, tx, o)

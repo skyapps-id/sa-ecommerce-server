@@ -28,6 +28,8 @@ type CustomerRepository interface {
 	Create(ctx context.Context, tx *gorm.DB, c *entity.Customer) error
 	UpdateProfile(ctx context.Context, c *entity.Customer) error
 	UpdatePassword(ctx context.Context, tx *gorm.DB, id, hash string) error
+	// SetEmailVerified does nothing when the address changed or already was.
+	SetEmailVerified(ctx context.Context, tx *gorm.DB, id, email string, at time.Time) error
 	TouchLogin(ctx context.Context, id string, at time.Time) error
 }
 

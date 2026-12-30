@@ -23,6 +23,7 @@ import (
 	handlerinventory "sa-ecommerce/server/internal/handler/inventory"
 	handlerledger "sa-ecommerce/server/internal/handler/ledger"
 	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
+	handlermail "sa-ecommerce/server/internal/handler/mail"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlernumbering "sa-ecommerce/server/internal/handler/numbering"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
@@ -75,6 +76,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	reviewH := handlerreview.NewReviewHandler(ctn.ReviewUsecase)
 	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
+	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase, cfg.Shipping.Provider)
 
 	e := echo.New()
@@ -127,11 +129,15 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	auth.POST("/register", authH.Register)
 	auth.POST("/login", authH.Login)
 	auth.POST("/logout", authH.Logout)
+	auth.POST("/forgot-password", authH.ForgotPassword)
+	auth.POST("/reset-password", authH.ResetPassword)
+	auth.POST("/verify-email", authH.VerifyEmail)
 
 	account := v1.Group("/account", middleware.RequireCustomer(ctn.AuthUsecase))
 	account.GET("", accountH.Get)
 	account.PUT("", accountH.Update)
 	account.PUT("/password", accountH.ChangePassword)
+	account.POST("/verify-email", authH.SendVerification)
 	account.GET("/addresses", accountH.ListAddresses)
 	account.POST("/addresses", accountH.CreateAddress)
 	account.PUT("/addresses/:id", accountH.UpdateAddress)
@@ -185,6 +191,12 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		// The sandbox courier's simulator (development only).
 		v1.GET("/sandbox/shipments", courierH.Simulator)
 		v1.POST("/sandbox/shipments", courierH.Act)
+	}
+
+	if ctn.MailSandbox != nil {
+		// Where a store that sends nothing keeps its emails (development only).
+		v1.GET("/sandbox/emails", mailH.SandboxList)
+		v1.GET("/sandbox/emails/:id", mailH.SandboxShow)
 	}
 
 	// Admin: session cookie, plus an Origin check against CSRF (RFC 0006)
@@ -285,6 +297,10 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/settings/store", storeH.PutProfile, signedIn)
 	admin.GET("/settings/seo", storeH.GetSEO, signedIn)
 	admin.PUT("/settings/seo", storeH.PutSEO, signedIn)
+	admin.GET("/settings/email", mailH.Status, signedIn)
+	admin.POST("/settings/email/test", mailH.Test, signedIn)
+	admin.GET("/emails", mailH.List, signedIn)
+	admin.POST("/emails/:id/retry", mailH.Retry, signedIn)
 	admin.GET("/settings/shipping", shippingH.Get, signedIn)
 	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
 

@@ -167,7 +167,10 @@ func (u *Usecase) RejectRefundAccount(ctx context.Context, orderNo, adminID, rea
 		if err := u.saveRefundAccount(ctx, tx, cur, &a); err != nil {
 			return err
 		}
-		return u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, "refund account refused: "+reason)
+		if err := u.history(ctx, tx, cur.ID, cur.Status, cur.Status, entity.ActorAdmin, &adminID, "refund account refused: "+reason); err != nil {
+			return err
+		}
+		return u.Mail.Order(ctx, tx, entity.EmailRefundDue, cur, "")
 	})
 }
 

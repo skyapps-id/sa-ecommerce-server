@@ -247,6 +247,9 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
 			return err
 		}
+		if err := u.Mail.Placed(ctx, tx, o, in.Locale); err != nil {
+			return err
+		}
 		if err := u.Carts.Delete(ctx, tx, locked.cart.ID); err != nil {
 			return err
 		}

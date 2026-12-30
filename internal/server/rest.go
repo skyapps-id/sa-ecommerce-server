@@ -37,6 +37,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	defer stopWorker()
 	go runOrderWorker(workerCtx, ctn)
 	go runLedgerWorker(workerCtx, ctn)
+	go runMailWorker(workerCtx, ctn)
 	// Ends with ctx, before Shutdown waits for open requests: that closes the
 	// order pages' event streams.
 	go ctn.OrderEvents.Run(workerCtx)
@@ -110,6 +111,29 @@ func runLedgerWorker(ctx context.Context, ctn *container.Container) {
 			for {
 				_, more, err := ctn.LedgerUsecase.Sync(ctx)
 				if err != nil || !more || ctx.Err() != nil {
+					break
+				}
+			}
+		}
+	}
+}
+
+// mailInterval is how soon a queued email is sent (RFC 0020).
+const mailInterval = 5 * time.Second
+
+// runMailWorker sends queued emails until ctx ends; several instances share
+// the queue.
+func runMailWorker(ctx context.Context, ctn *container.Container) {
+	t := time.NewTicker(mailInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			for {
+				n, err := ctn.MailUsecase.Deliver(ctx)
+				if err != nil || n == 0 || ctx.Err() != nil {
 					break
 				}
 			}

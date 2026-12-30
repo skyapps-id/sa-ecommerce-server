@@ -19,6 +19,8 @@ var client = entity.Client{IP: "203.0.113.7", UserAgent: "test"}
 
 const pw = "rahasia123"
 
+var secret = []byte("0123456789abcdef0123456789abcdef")
+
 type env struct {
 	uc    *Usecase
 	store *authfake.Store
@@ -34,7 +36,8 @@ func newEnv(t *testing.T) *env {
 	s := authfake.New()
 	uc := NewUsecase(authfake.AdminRepo{Store: s}, authfake.CustomerRepo{Store: s},
 		authfake.SessionRepo{Store: s}, authfake.TM{},
-		TTL{Admin: 12 * time.Hour, Customer: 30 * 24 * time.Hour}, DefaultLimits())
+		TTL{Admin: 12 * time.Hour, Customer: 30 * 24 * time.Hour}, DefaultLimits(),
+		LinkDeps{Repo: authfake.LinkRepo{Store: s}, Mail: authfake.AccountMail{Store: s}, Secret: secret})
 	return &env{uc: uc, store: s, now: &now}
 }
 

@@ -21,11 +21,22 @@ type Store struct {
 	Customers map[string]entity.Customer
 	Sessions  map[string]entity.Session
 	Addresses map[string]entity.Address
+	Links     map[string]entity.CustomerLink
+	// Mails are the queued links, oldest first, with their language.
+	Mails []Mail
+}
+
+// Mail is one email with a link.
+type Mail struct {
+	Kind   entity.EmailKind
+	Link   entity.CustomerLink
+	Locale string
 }
 
 func New() *Store {
 	return &Store{Admins: map[string]entity.Admin{}, Customers: map[string]entity.Customer{},
-		Sessions: map[string]entity.Session{}, Addresses: map[string]entity.Address{}}
+		Sessions: map[string]entity.Session{}, Addresses: map[string]entity.Address{},
+		Links: map[string]entity.CustomerLink{}}
 }
 
 type TM struct{}
@@ -128,6 +139,17 @@ func (r CustomerRepo) UpdatePassword(_ context.Context, _ *gorm.DB, id, hash str
 	return nil
 }
 
+func (r CustomerRepo) SetEmailVerified(_ context.Context, _ *gorm.DB, id, email string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.Customers[id]
+	if c.Email == email && c.EmailVerifiedAt == nil {
+		c.EmailVerifiedAt = &at
+		r.Customers[id] = c
+	}
+	return nil
+}
+
 func (r CustomerRepo) TouchLogin(_ context.Context, id string, at time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -199,6 +221,61 @@ func (r SessionRepo) DeleteExpired(_ context.Context, subjectType, subjectID str
 			delete(r.Sessions, id)
 		}
 	}
+	return nil
+}
+
+// Links
+
+type LinkRepo struct{ *Store }
+
+func (r LinkRepo) Create(_ context.Context, _ *gorm.DB, l *entity.CustomerLink) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l.ID = utils.NewID()
+	r.Links[l.ID] = *l
+	return nil
+}
+
+func (r LinkRepo) Find(_ context.Context, id string) (*entity.CustomerLink, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l, ok := r.Links[id]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &l, nil
+}
+
+func (r LinkRepo) Use(_ context.Context, _ *gorm.DB, id string, now time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l, ok := r.Links[id]
+	if !ok || l.UsedAt != nil || !now.Before(l.ExpiresAt) {
+		return false, nil
+	}
+	l.UsedAt = &now
+	r.Links[id] = l
+	return true, nil
+}
+
+func (r LinkRepo) UseAll(_ context.Context, _ *gorm.DB, customerID string, purpose entity.LinkPurpose, now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, l := range r.Links {
+		if l.CustomerID == customerID && l.Purpose == purpose && l.UsedAt == nil {
+			l.UsedAt = &now
+			r.Links[id] = l
+		}
+	}
+	return nil
+}
+
+type AccountMail struct{ *Store }
+
+func (m AccountMail) Link(_ context.Context, _ *gorm.DB, kind entity.EmailKind, l *entity.CustomerLink, locale string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Mails = append(m.Mails, Mail{kind, *l, locale})
 	return nil
 }
 
