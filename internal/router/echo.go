@@ -28,6 +28,7 @@ import (
 	handlerorder "sa-ecommerce/server/internal/handler/order"
 	handlerpayment "sa-ecommerce/server/internal/handler/payment"
 	handlerproduct "sa-ecommerce/server/internal/handler/product"
+	handlerpromotion "sa-ecommerce/server/internal/handler/promotion"
 	handlerpurchasing "sa-ecommerce/server/internal/handler/purchasing"
 	handlerregion "sa-ecommerce/server/internal/handler/region"
 	handlerreport "sa-ecommerce/server/internal/handler/report"
@@ -62,6 +63,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	stockDocH := handlerstockdoc.NewStockDocHandler(ctn.StockDocUsecase)
 	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
+	promotionH := handlerpromotion.NewPromotionHandler(ctn.PromotionUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	ledgerH := handlerledger.NewLedgerHandler(ctn.LedgerUsecase)
 	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
@@ -115,6 +117,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/products/:id/reviews", reviewH.PublicList)
 	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/flash-sales/current", flashH.Current)
+	v1.GET("/promotions", promotionH.Public, middleware.OptionalCustomer(ctn.AuthUsecase))
 	v1.GET("/regions", regionH.Provinces)
 	v1.GET("/regions/:code/children", regionH.Children)
 
@@ -134,6 +137,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	account.DELETE("/addresses/:id", accountH.DeleteAddress)
 	account.GET("/orders", orderH.ListMine)
 	account.GET("/loyalty", loyaltyH.Mine)
+	account.GET("/vouchers", promotionH.Mine)
+	account.POST("/vouchers", promotionH.Save)
 
 	// Cart: guest token (X-Cart-Token) and/or customer bearer token, both
 	// from the front server (RFC 0004 §3)
@@ -213,6 +218,21 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	flashSales.PUT("/:id", flashH.Update)
 	flashSales.DELETE("/:id", flashH.Delete)
 	admin.GET("/variants", flashH.SearchVariants, signedIn)
+
+	// Promotions & vouchers (RFC 0018).
+	promotions := admin.Group("/promotions", signedIn)
+	promotions.GET("", promotionH.List)
+	promotions.POST("", promotionH.Create)
+	promotions.GET("/:id", promotionH.Get)
+	promotions.PUT("/:id", promotionH.Update)
+	promotions.DELETE("/:id", promotionH.Delete)
+	promotions.POST("/:id/status", promotionH.SetStatus)
+	promotions.GET("/:id/orders", promotionH.Orders)
+	promotions.GET("/:id/vouchers", promotionH.Vouchers)
+	promotions.POST("/:id/vouchers", promotionH.AddVouchers)
+	promotions.PUT("/:id/vouchers/:voucher_id", promotionH.UpdateVoucher)
+	promotions.DELETE("/:id/vouchers/:voucher_id", promotionH.DeleteVoucher)
+
 	reports := admin.Group("/reports", signedIn)
 	reports.GET("/sales", reportH.Sales)
 	reports.GET("/profit", reportH.Profit)

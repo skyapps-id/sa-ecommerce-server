@@ -85,6 +85,19 @@ const (
 	// FlashSaleLoginRequired: an item with a per-customer limit needs a signed-in shopper.
 	FlashSaleLoginRequired = "FLASH_SALE_LOGIN_REQUIRED"
 
+	// Promotions & vouchers (RFC 0018)
+	PromotionNotFound = "PROMOTION_NOT_FOUND"
+	// PromotionInUse: orders used it; end it instead of deleting.
+	PromotionInUse         = "PROMOTION_IN_USE"
+	PromotionInvalidStatus = "PROMOTION_INVALID_STATUS"
+	// PromotionUsedUp: a limit was reached while the order was being placed.
+	PromotionUsedUp  = "PROMOTION_USED_UP"
+	VoucherNotFound  = "VOUCHER_NOT_FOUND"
+	VoucherCodeTaken = "VOUCHER_CODE_TAKEN"
+	VoucherInUse     = "VOUCHER_IN_USE"
+	// VoucherNotUsable: details.reason says why, as at checkout.
+	VoucherNotUsable = "VOUCHER_NOT_USABLE"
+
 	// Inventory (RFC 0010)
 	// InsufficientStock: details.lines lists each short variant with what was asked and what is there.
 	InsufficientStock   = "INSUFFICIENT_STOCK"
@@ -231,6 +244,15 @@ var codeMap = map[string]int{
 	FlashSaleSoldOut:       http.StatusConflict,
 	FlashSaleLimitExceeded: http.StatusConflict,
 	FlashSaleLoginRequired: http.StatusUnprocessableEntity,
+
+	PromotionNotFound:      http.StatusNotFound,
+	PromotionInUse:         http.StatusConflict,
+	PromotionInvalidStatus: http.StatusConflict,
+	PromotionUsedUp:        http.StatusConflict,
+	VoucherNotFound:        http.StatusNotFound,
+	VoucherCodeTaken:       http.StatusConflict,
+	VoucherInUse:           http.StatusConflict,
+	VoucherNotUsable:       http.StatusConflict,
 
 	InsufficientStock:        http.StatusConflict,
 	BatchRequired:            http.StatusBadRequest,

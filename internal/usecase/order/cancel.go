@@ -155,10 +155,16 @@ func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 			return err
 		}
 	}
-	if err := u.Orders.MarkNeedsRefund(ctx, tx, o.ID); err != nil {
+	// A free order received no money.
+	if o.Total.IsPositive() {
+		if err := u.Orders.MarkNeedsRefund(ctx, tx, o.ID); err != nil {
+			return err
+		}
+	}
+	if err := u.history(ctx, tx, o.ID, o.Status, entity.OrderCancelled, actor, actorID, reason); err != nil {
 		return err
 	}
-	return u.history(ctx, tx, o.ID, o.Status, entity.OrderCancelled, actor, actorID, reason)
+	return u.Promotions.Release(ctx, tx, o)
 }
 
 // adminChange runs change on the locked order and returns it as the admin sees it.

@@ -73,9 +73,9 @@ SELECT i.product_id::text                                                  AS pr
        (array_agg(i.product_slug ORDER BY o.paid_at DESC))[1]              AS slug,
        COALESCE((array_agg(i.image_url ORDER BY o.paid_at DESC))[1], '')   AS image_url,
        SUM(i.quantity)                                                     AS quantity,
-       SUM(i.line_total)                                                   AS revenue
+       SUM(i.line_total - d.off)                                           AS revenue
 FROM order_items i
-JOIN orders o ON o.id = i.order_id
+JOIN orders o ON o.id = i.order_id`+itemDiscount+`
 WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ?
 GROUP BY i.product_id
 ORDER BY quantity DESC, revenue DESC, name

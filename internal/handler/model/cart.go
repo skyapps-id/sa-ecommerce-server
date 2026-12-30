@@ -26,6 +26,8 @@ type CartResponse struct {
 	Subtotal    string `json:"subtotal" example:"150000"`
 	WeightGram  int    `json:"weight_gram"`
 	HasProblems bool   `json:"has_problems"`
+	// Promotions is null for a cart with nothing to buy.
+	Promotions *CartPromotionsResponse `json:"promotions"`
 }
 
 type CartItemResponse struct {
@@ -59,6 +61,7 @@ func ToCartResponse(v *entity.CartView, loc string) CartResponse {
 		Subtotal:    money.String(v.Subtotal()),
 		WeightGram:  v.WeightGram(),
 		HasProblems: v.HasProblems(),
+		Promotions:  toCartPromotions(v, loc),
 	}
 	if v.Token != "" {
 		out.Token = &v.Token

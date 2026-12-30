@@ -102,7 +102,7 @@ func (h *ReportHandler) PayableAging(c echo.Context) error {
 }
 
 // @Summary A report that is one table
-// @Description Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).
+// @Description Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).
 // @Tags Admin Reports
 // @Produce json
 // @Param code path string true "Report code"

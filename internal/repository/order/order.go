@@ -123,6 +123,13 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if inv.Number != "" {
 		o.Invoice = &entity.Invoice{OrderID: inv.OrderID, Number: inv.Number, IssuedAt: inv.IssuedAt}
 	}
+	var promos []model.OrderPromotion
+	if err := db.Where("order_id = ?", o.ID).Order("promotion_id").Find(&promos).Error; err != nil {
+		return nil, err
+	}
+	for i := range promos {
+		o.Promotions = append(o.Promotions, promos[i].ToEntity())
+	}
 	if lock {
 		// Locked to change it: the history is not needed.
 		return o, nil

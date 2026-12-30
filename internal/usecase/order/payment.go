@@ -89,6 +89,10 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 	if o.ShippingCost.IsPositive() {
 		items = append(items, payment.Item{Name: "Ongkos kirim", Price: o.ShippingCost, Quantity: 1})
 	}
+	if o.Discount.IsPositive() {
+		// Gateways want the items to add up to the amount.
+		items = append(items, payment.Item{Name: "Potongan", Price: o.Discount.Neg(), Quantity: 1})
+	}
 	co, err := u.Gateway.CreateCheckout(ctx, payment.CheckoutRequest{
 		Method:    method,
 		InvoiceNo: p.InvoiceNo,
@@ -297,7 +301,11 @@ func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *ent
 		if err := u.Stock.Issue(ctx, tx, o); err != nil {
 			return false, err
 		}
-		return true, u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo)
+		if err := u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo); err != nil {
+			return false, err
+		}
+		// Its promotions went back when it expired; the price it paid stands.
+		return true, u.Promotions.Reclaim(ctx, tx, o)
 	default:
 		// Cancelled, or already paid by another attempt.
 		return false, u.refund(ctx, tx, o, "payment for a "+string(o.Status)+" order: "+p.InvoiceNo)
@@ -335,25 +343,34 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {
 	n := 0
-	err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		ids, err := u.Orders.DueForExpiry(ctx, tx, clock.Now(), expireBatch)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			o, err := u.Orders.Lock(ctx, tx, id)
+	for n < expireBatch {
+		done := 0
+		// One order per transaction: each gives back promotions that every
+		// checkout wants, so they are held for as short as possible.
+		err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
+			ids, err := u.Orders.DueForExpiry(ctx, tx, clock.Now(), 1)
 			if err != nil {
 				return err
 			}
-			if err := u.close(ctx, tx, o, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time"); err != nil {
-				return err
+			for _, id := range ids {
+				o, err := u.Orders.Lock(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				if err := u.close(ctx, tx, o, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time"); err != nil {
+					return err
+				}
+				done++
 			}
-			n++
+			return nil
+		})
+		if err != nil {
+			return n, internal(ctx, "failed to expire orders", err)
 		}
-		return nil
-	})
-	if err != nil {
-		return 0, internal(ctx, "failed to expire orders", err)
+		if done == 0 {
+			break
+		}
+		n += done
 	}
 	return n, nil
 }

@@ -48,6 +48,8 @@ func (r DestinationRequest) Destination() *usecase.Destination {
 
 type CheckoutQuoteRequest struct {
 	DestinationRequest
+	// VoucherCodes the shopper entered, at most 5; pricing says which apply.
+	VoucherCodes []string `json:"voucher_codes" validate:"max=5,dive,max=60" example:"HEMAT50"`
 }
 
 type ShippingOptionResponse struct {
@@ -60,6 +62,8 @@ type ShippingOptionResponse struct {
 	Etd string `json:"etd" example:"2-3"`
 	// Kind is provider, store (the store's own courier) or pickup.
 	Kind string `json:"kind" enums:"provider,store,pickup"`
+	// Pricing is the cart's price with this delivery and promotions; absent in settings.
+	Pricing *PromotionPricingResponse `json:"pricing,omitempty"`
 }
 
 type PickupResponse struct {
@@ -73,6 +77,10 @@ type CheckoutQuoteResponse struct {
 	Subtotal   string                   `json:"subtotal" example:"150000"`
 	WeightGram int                      `json:"weight_gram"`
 	Options    []ShippingOptionResponse `json:"options"`
+	// Pricing is the price before a delivery is chosen.
+	Pricing PromotionPricingResponse `json:"pricing"`
+	// Vouchers the shopper could pick, the best usable one first.
+	Vouchers []VoucherChoiceResponse `json:"vouchers"`
 	// Pickup is set when collecting at the store is offered.
 	Pickup *PickupResponse `json:"pickup"`
 }
@@ -93,9 +101,12 @@ func ToShippingOptions(rates []entity.ShippingRate) []ShippingOptionResponse {
 	return out
 }
 
-func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSettings) CheckoutQuoteResponse {
+func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSettings, loc string) CheckoutQuoteResponse {
 	out := CheckoutQuoteResponse{Subtotal: money.String(q.Subtotal), WeightGram: q.WeightGram,
-		Options: ToShippingOptions(q.Options)}
+		Options: ToShippingOptions(q.Options), Pricing: toPromotionPricing(q, nil, loc), Vouchers: toVoucherChoices(q.Promotions, loc)}
+	for i := range q.Options {
+		out.Options[i].Pricing = new(toPromotionPricing(q, &q.Options[i], loc))
+	}
 	if s != nil && s.Pickup.Enabled {
 		out.Pickup = &PickupResponse{Name: s.Pickup.Name, Address: s.Pickup.Address,
 			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions}
@@ -115,12 +126,15 @@ type PlaceOrderRequest struct {
 	Note          string `json:"note" validate:"max=300"`
 	// PaymentMethod is one of /v1/checkout/payment-methods; empty leaves the choice for the order page.
 	PaymentMethod string `json:"payment_method" validate:"max=50" example:"SANDBOX_QRIS"`
+	// VoucherCodes as sent to the quote. One that no longer applies is left out: expected_total guards the price.
+	VoucherCodes []string `json:"voucher_codes" validate:"max=5,dive,max=60"`
 }
 
 func (r PlaceOrderRequest) Input() (usecase.CheckoutInput, error) {
 	var dec DecimalFields
 	in := usecase.CheckoutInput{ContactName: r.ContactName, Email: r.Email, Phone: r.Phone,
 		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note, PaymentMethod: r.PaymentMethod,
+		VoucherCodes:  r.VoucherCodes,
 		ExpectedTotal: dec.Parse("expected_total", r.ExpectedTotal)}
 	if d := r.Destination(); d != nil {
 		in.Destination = *d
@@ -196,13 +210,15 @@ type OrderResponse struct {
 	ProcessingAt    *time.Time `json:"processing_at"`
 	ShippedAt       *time.Time `json:"shipped_at"`
 	// DeliveredAt is also when a pick-up order was collected.
-	DeliveredAt  *time.Time          `json:"delivered_at"`
-	CompletedAt  *time.Time          `json:"completed_at"`
-	CancelledAt  *time.Time          `json:"cancelled_at"`
-	CancelReason string              `json:"cancel_reason"`
-	CreatedAt    time.Time           `json:"created_at"`
-	Shipment     *ShipmentResponse   `json:"shipment"`
-	Items        []OrderItemResponse `json:"items"`
+	DeliveredAt  *time.Time `json:"delivered_at"`
+	CompletedAt  *time.Time `json:"completed_at"`
+	CancelledAt  *time.Time `json:"cancelled_at"`
+	CancelReason string     `json:"cancel_reason"`
+	CreatedAt    time.Time  `json:"created_at"`
+	// Promotions are already in discount and shipping_cost; empty in lists.
+	Promotions []OrderPromotionResponse `json:"promotions"`
+	Shipment   *ShipmentResponse        `json:"shipment"`
+	Items      []OrderItemResponse      `json:"items"`
 	// Payment is the latest attempt, if any.
 	Payment *PaymentResponse `json:"payment"`
 	// Invoice is null until the order is paid, and in lists.
@@ -277,7 +293,8 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, ProcessingAt: o.ProcessingAt,
 		ShippedAt: o.ShippedAt, DeliveredAt: o.DeliveredAt, CompletedAt: o.CompletedAt,
 		CancelledAt: o.CancelledAt, CancelReason: o.CancelReason, CreatedAt: o.CreatedAt,
-		Items: make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
+		Promotions: toOrderPromotions(o.Promotions),
+		Items:      make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
 	}
 	if sh := o.Shipment; sh != nil {
 		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,

@@ -121,12 +121,14 @@ func (l CartLine) Total() decimal.Decimal {
 type CartView struct {
 	Cart  *Cart
 	Lines []CartLine
+	// Promotions prices the lines; nil when there is no cart.
+	Promotions *PromotionCart
 	// Token is set only when a guest cart was just created: the caller must keep it.
 	Token string
 }
 
-// Ready lines are those without a problem; totals count only them.
-func (v CartView) ready() []CartLine {
+// Ready are the lines without a problem; totals count only them.
+func (v CartView) Ready() []CartLine {
 	out := make([]CartLine, 0, len(v.Lines))
 	for _, l := range v.Lines {
 		if l.Problem() == CartProblemNone {
@@ -147,7 +149,7 @@ func (v CartView) ItemCount() int {
 
 func (v CartView) Subtotal() decimal.Decimal {
 	sum := decimal.Zero
-	for _, l := range v.ready() {
+	for _, l := range v.Ready() {
 		sum = sum.Add(l.Total())
 	}
 	return sum
@@ -155,7 +157,7 @@ func (v CartView) Subtotal() decimal.Decimal {
 
 func (v CartView) WeightGram() int {
 	n := 0
-	for _, l := range v.ready() {
+	for _, l := range v.Ready() {
 		n += l.Variant.WeightGram * l.Item.Quantity
 	}
 	return n

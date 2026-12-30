@@ -171,6 +171,9 @@ type Order struct {
 	Invoice *Invoice
 	// History is every status change, oldest first, when loaded.
 	History []OrderStatusHistory
+	// Promotions are what it got off, already in Discount and ShippingCost; not
+	// loaded in lists.
+	Promotions []OrderPromotion
 	// Money is what it received and gave back; only loaded for the admin.
 	Money *OrderMoney
 }

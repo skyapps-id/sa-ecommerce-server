@@ -44,6 +44,12 @@ type world struct {
 	awarded []string
 	// flash holds the flash sale items by id; variants carry their live offer.
 	flash map[string]*entity.FlashSaleItem
+	// autos and vouchers are the promotions; claims counts the uses held by
+	// promotion id, usedUp refuses the next claim.
+	autos    []entity.Promotion
+	vouchers map[string]entity.PromotionVoucherInput
+	claims   map[string]int
+	usedUp   bool
 	// snapshots by order item id.
 	snapshots map[string]*entity.ProductSnapshot
 }
@@ -484,8 +490,9 @@ func newFixture(t *testing.T) *fixture {
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
-		Catalog:  fakeCatalog{w: w},
-		Accounts: fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
+		Promotions: fakePromotions{w},
+		Catalog:    fakeCatalog{w: w},
+		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},
 		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f

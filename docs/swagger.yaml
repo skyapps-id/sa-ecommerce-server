@@ -28,6 +28,30 @@ definitions:
       is_active:
         type: boolean
     type: object
+  AddVouchersRequest:
+    properties:
+      code:
+        description: Code adds one; leave it empty and set Count for random codes.
+        example: IG50
+        maxLength: 30
+        type: string
+      count:
+        description: Count random codes, at most 1000, each after Prefix.
+        maximum: 1000
+        minimum: 0
+        type: integer
+      prefix:
+        example: VIP-
+        maxLength: 20
+        type: string
+      usage_limit:
+        type: integer
+    type: object
+  AddVouchersResponse:
+    properties:
+      added:
+        type: integer
+    type: object
   AddressListResponse:
     properties:
       list:
@@ -417,6 +441,12 @@ definitions:
           details); only on the order page.
       processing_at:
         type: string
+      promotions:
+        description: Promotions are already in discount and shipping_cost; empty in
+          lists.
+        items:
+          $ref: '#/definitions/OrderPromotionResponse'
+        type: array
       service_code:
         type: string
       service_name:
@@ -445,6 +475,134 @@ definitions:
       total:
         type: string
       total_weight_gram:
+        type: integer
+    type: object
+  AdminPromotionListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/AdminPromotionResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  AdminPromotionResponse:
+    properties:
+      amount:
+        type: string
+      audience:
+        enum:
+        - everyone
+        - members
+        - new_customers
+        - tiers
+        - customers
+        type: string
+      buy_quantity:
+        type: integer
+      categories:
+        description: The targets are empty in the list.
+        items:
+          $ref: '#/definitions/PromotionTargetResponse'
+        type: array
+      code:
+        description: Code is the first code; VoucherCount stops at 1000. Only in the
+          list.
+        type: string
+      created_at:
+        type: string
+      customers:
+        items:
+          $ref: '#/definitions/PromotionTargetResponse'
+        type: array
+      description:
+        type: string
+      discount_total:
+        type: string
+      ends_at:
+        type: string
+      excluded:
+        items:
+          $ref: '#/definitions/PromotionTargetResponse'
+        type: array
+      get_quantity:
+        type: integer
+      id:
+        type: string
+      is_combinable:
+        type: boolean
+      is_listed:
+        type: boolean
+      kind:
+        enum:
+        - auto
+        - voucher
+        type: string
+      max_discount:
+        type: string
+      min_quantity:
+        type: integer
+      min_spend:
+        type: string
+      name:
+        type: string
+      per_customer_limit:
+        type: integer
+      percent:
+        type: string
+      priority:
+        type: integer
+      products:
+        items:
+          $ref: '#/definitions/PromotionTargetResponse'
+        type: array
+      reward:
+        enum:
+        - percentage
+        - fixed_amount
+        - buy_x_get_y
+        - free_shipping
+        type: string
+      scope:
+        enum:
+        - all
+        - categories
+        - products
+        type: string
+      starts_at:
+        type: string
+      state:
+        description: State is the status with the schedule taken into account.
+        enum:
+        - draft
+        - scheduled
+        - live
+        - paused
+        - ended
+        type: string
+      status:
+        description: 'Status: ended cannot change any more; one past its schedule
+          still can.'
+        enum:
+        - draft
+        - active
+        - paused
+        - ended
+        type: string
+      tier_ids:
+        items:
+          type: string
+        type: array
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/PromotionTranslation'
+        type: object
+      usage_limit:
+        type: integer
+      used:
+        description: Used counts orders, not those that expired or were cancelled.
+        type: integer
+      voucher_count:
         type: integer
     type: object
   AdminResponse:
@@ -494,6 +652,24 @@ definitions:
       reply:
         type: string
       variant_label:
+        type: string
+    type: object
+  AppliedPromotionResponse:
+    properties:
+      code:
+        description: Code is empty for an automatic promotion.
+        type: string
+      discount:
+        description: Discount is off the goods, ShippingDiscount off the shipping
+          cost.
+        example: "15000"
+        type: string
+      name:
+        type: string
+      promotion_id:
+        type: string
+      shipping_discount:
+        example: "0"
         type: string
     type: object
   ApproveCancelRequest:
@@ -822,6 +998,29 @@ definitions:
         example: M / Merah
         type: string
     type: object
+  CartPromotionsResponse:
+    properties:
+      applied:
+        items:
+          $ref: '#/definitions/AppliedPromotionResponse'
+        type: array
+      discount:
+        example: "15000"
+        type: string
+      free_shipping:
+        allOf:
+        - $ref: '#/definitions/PublicPromotionResponse'
+        description: FreeShipping is the automatic cut on shipping the cart already
+          earned.
+      hint:
+        allOf:
+        - $ref: '#/definitions/PromotionHintResponse'
+        description: Hint is the automatic promotion the cart is closest to.
+      total:
+        description: Total is the subtotal less Discount.
+        example: "135000"
+        type: string
+    type: object
   CartResponse:
     properties:
       has_problems:
@@ -834,6 +1033,10 @@ definitions:
         items:
           $ref: '#/definitions/CartItemResponse'
         type: array
+      promotions:
+        allOf:
+        - $ref: '#/definitions/CartPromotionsResponse'
+        description: Promotions is null for a cart with nothing to buy.
       subtotal:
         description: Subtotal and WeightGram count only lines without a problem.
         example: "150000"
@@ -1277,6 +1480,15 @@ definitions:
         $ref: '#/definitions/CheckoutAddressRequest'
       address_id:
         type: string
+      voucher_codes:
+        description: VoucherCodes the shopper entered, at most 5; pricing says which
+          apply.
+        example:
+        - HEMAT50
+        items:
+          type: string
+        maxItems: 5
+        type: array
     type: object
   CheckoutQuoteResponse:
     properties:
@@ -1288,9 +1500,18 @@ definitions:
         allOf:
         - $ref: '#/definitions/PickupResponse'
         description: Pickup is set when collecting at the store is offered.
+      pricing:
+        allOf:
+        - $ref: '#/definitions/PromotionPricingResponse'
+        description: Pricing is the price before a delivery is chosen.
       subtotal:
         example: "150000"
         type: string
+      vouchers:
+        description: Vouchers the shopper could pick, the best usable one first.
+        items:
+          $ref: '#/definitions/VoucherChoiceResponse'
+        type: array
       weight_gram:
         type: integer
     type: object
@@ -2685,6 +2906,20 @@ definitions:
         minimum: 5
         type: integer
     type: object
+  OrderPromotionResponse:
+    properties:
+      code:
+        type: string
+      discount:
+        type: string
+      name:
+        type: string
+      promotion_id:
+        type: string
+      shipping_discount:
+        description: ShippingDiscount is already taken off shipping_cost.
+        type: string
+    type: object
   OrderRefundResponse:
     properties:
       amount:
@@ -2774,6 +3009,12 @@ definitions:
           details); only on the order page.
       processing_at:
         type: string
+      promotions:
+        description: Promotions are already in discount and shipping_cost; empty in
+          lists.
+        items:
+          $ref: '#/definitions/OrderPromotionResponse'
+        type: array
       service_code:
         type: string
       service_name:
@@ -3118,6 +3359,13 @@ definitions:
       service_code:
         maxLength: 50
         type: string
+      voucher_codes:
+        description: 'VoucherCodes as sent to the quote. One that no longer applies
+          is left out: expected_total guards the price.'
+        items:
+          type: string
+        maxItems: 5
+        type: array
     required:
     - contact_name
     - courier_code
@@ -3635,6 +3883,287 @@ definitions:
         description: 'TaxEnabled: the store is PKP, so output_tax is taken out.'
         type: boolean
     type: object
+  PromotionHintResponse:
+    properties:
+      amount:
+        example: "25000"
+        type: string
+      audience:
+        enum:
+        - everyone
+        - members
+        - new_customers
+        - tiers
+        - customers
+        type: string
+      buy_quantity:
+        type: integer
+      code:
+        description: Code is set for a voucher.
+        example: HEMAT50
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      get_quantity:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - auto
+        - voucher
+        type: string
+      login_required:
+        description: 'LoginRequired: the shopper is a guest, and this is for customers
+          only.'
+        type: boolean
+      max_discount:
+        description: MaxDiscount caps percentage and free_shipping; null for no cap.
+        example: "50000"
+        type: string
+      min_quantity:
+        type: integer
+      min_spend:
+        description: MinSpend and MinQuantity count only the items in scope; 0 for
+          none.
+        example: "100000"
+        type: string
+      missing_amount:
+        description: One of the two is above 0.
+        example: "20000"
+        type: string
+      missing_quantity:
+        type: integer
+      name:
+        example: Diskon Akhir Tahun
+        type: string
+      per_customer_limit:
+        type: integer
+      percent:
+        description: Percent goes with percentage, Amount with fixed_amount, the quantities
+          with buy_x_get_y.
+        example: "10"
+        type: string
+      reward:
+        enum:
+        - percentage
+        - fixed_amount
+        - buy_x_get_y
+        - free_shipping
+        type: string
+      scope:
+        enum:
+        - all
+        - categories
+        - products
+        type: string
+      used_percent:
+        description: UsedPercent of the limit, 0 to 100; null without one.
+        type: integer
+    type: object
+  PromotionOrderListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PromotionOrderResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PromotionOrderResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      customer:
+        type: string
+      discount:
+        type: string
+      is_released:
+        description: 'IsReleased: the order fell through, so it no longer counts as
+          a use.'
+        type: boolean
+      order_no:
+        type: string
+      order_status:
+        type: string
+      order_total:
+        type: string
+      shipping_discount:
+        type: string
+    type: object
+  PromotionPricingResponse:
+    properties:
+      applied:
+        items:
+          $ref: '#/definitions/AppliedPromotionResponse'
+        type: array
+      discount:
+        example: "15000"
+        type: string
+      rejected:
+        items:
+          $ref: '#/definitions/RejectedVoucherResponse'
+        type: array
+      shipping_discount:
+        example: "10000"
+        type: string
+      total:
+        description: 'Total is what the shopper pays: send it as expected_total.'
+        example: "143000"
+        type: string
+    type: object
+  PromotionRequest:
+    properties:
+      activate:
+        type: boolean
+      amount:
+        example: "25000"
+        type: string
+      audience:
+        enum:
+        - everyone
+        - members
+        - new_customers
+        - tiers
+        - customers
+        type: string
+      buy_quantity:
+        type: integer
+      category_ids:
+        items:
+          type: string
+        type: array
+      code:
+        description: Code and Activate are read only when creating.
+        example: HEMAT50
+        maxLength: 30
+        type: string
+      customer_ids:
+        items:
+          type: string
+        type: array
+      description:
+        maxLength: 500
+        type: string
+      ends_at:
+        description: 'EndsAt null: until it is ended by hand.'
+        type: string
+      excluded_ids:
+        description: ExcludedIDs are products left out of all or categories.
+        items:
+          type: string
+        type: array
+      get_quantity:
+        type: integer
+      is_combinable:
+        type: boolean
+      is_listed:
+        description: IsListed shows a voucher in the store; without it only who knows
+          the code can use it.
+        type: boolean
+      kind:
+        enum:
+        - auto
+        - voucher
+        type: string
+      max_discount:
+        example: "50000"
+        type: string
+      min_quantity:
+        type: integer
+      min_spend:
+        example: "100000"
+        type: string
+      name:
+        example: Diskon Akhir Tahun
+        maxLength: 100
+        type: string
+      per_customer_limit:
+        type: integer
+      percent:
+        example: "10"
+        type: string
+      priority:
+        maximum: 1000
+        minimum: 0
+        type: integer
+      product_ids:
+        items:
+          type: string
+        type: array
+      reward:
+        enum:
+        - percentage
+        - fixed_amount
+        - buy_x_get_y
+        - free_shipping
+        type: string
+      scope:
+        enum:
+        - all
+        - categories
+        - products
+        type: string
+      starts_at:
+        type: string
+      tier_ids:
+        items:
+          type: string
+        type: array
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/PromotionTranslationRequest'
+        description: 'Translations by language, e.g. {"en": {"name": "Year End Sale"}}.'
+        type: object
+      usage_limit:
+        description: Limits are null for none.
+        type: integer
+    required:
+    - audience
+    - kind
+    - name
+    - reward
+    - scope
+    - starts_at
+    type: object
+  PromotionStatusRequest:
+    properties:
+      action:
+        enum:
+        - activate
+        - pause
+        - end
+        type: string
+    required:
+    - action
+    type: object
+  PromotionTargetResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  PromotionTranslation:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  PromotionTranslationRequest:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        type: string
+    type: object
   PublicBannerListResponse:
     properties:
       list:
@@ -3865,6 +4394,87 @@ definitions:
       sku:
         type: string
       weight_gram:
+        type: integer
+    type: object
+  PublicPromotionListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PublicPromotionResponse'
+        type: array
+    type: object
+  PublicPromotionResponse:
+    properties:
+      amount:
+        example: "25000"
+        type: string
+      audience:
+        enum:
+        - everyone
+        - members
+        - new_customers
+        - tiers
+        - customers
+        type: string
+      buy_quantity:
+        type: integer
+      code:
+        description: Code is set for a voucher.
+        example: HEMAT50
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      get_quantity:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - auto
+        - voucher
+        type: string
+      login_required:
+        description: 'LoginRequired: the shopper is a guest, and this is for customers
+          only.'
+        type: boolean
+      max_discount:
+        description: MaxDiscount caps percentage and free_shipping; null for no cap.
+        example: "50000"
+        type: string
+      min_quantity:
+        type: integer
+      min_spend:
+        description: MinSpend and MinQuantity count only the items in scope; 0 for
+          none.
+        example: "100000"
+        type: string
+      name:
+        example: Diskon Akhir Tahun
+        type: string
+      per_customer_limit:
+        type: integer
+      percent:
+        description: Percent goes with percentage, Amount with fixed_amount, the quantities
+          with buy_x_get_y.
+        example: "10"
+        type: string
+      reward:
+        enum:
+        - percentage
+        - fixed_amount
+        - buy_x_get_y
+        - free_shipping
+        type: string
+      scope:
+        enum:
+        - all
+        - categories
+        - products
+        type: string
+      used_percent:
+        description: UsedPercent of the limit, 0 to 100; null without one.
         type: integer
     type: object
   PublicReviewListResponse:
@@ -4665,6 +5275,38 @@ definitions:
     required:
     - reason
     type: object
+  RejectedVoucherResponse:
+    properties:
+      code:
+        type: string
+      missing_amount:
+        description: MissingAmount goes with min_spend, MissingQuantity with min_quantity.
+        example: "0"
+        type: string
+      missing_quantity:
+        type: integer
+      name:
+        description: Name is empty when the code is not_found.
+        type: string
+      reason:
+        enum:
+        - not_found
+        - not_started
+        - ended
+        - used_up
+        - customer_limit
+        - login_required
+        - not_for_you
+        - no_items
+        - min_spend
+        - min_quantity
+        - needs_delivery
+        - no_shipping_fee
+        - one_per_kind
+        - not_combinable
+        - better_promo
+        type: string
+    type: object
   ReportColumnResponse:
     properties:
       key:
@@ -4771,6 +5413,15 @@ definitions:
         example: "1250000"
         type: string
     type: object
+  SaveVoucherRequest:
+    properties:
+      code:
+        example: HEMAT50
+        maxLength: 30
+        type: string
+    required:
+    - code
+    type: object
   ShipOrderRequest:
     properties:
       note:
@@ -4817,6 +5468,11 @@ definitions:
       price:
         example: "18000"
         type: string
+      pricing:
+        allOf:
+        - $ref: '#/definitions/PromotionPricingResponse'
+        description: Pricing is the cart's price with this delivery and promotions;
+          absent in settings.
       service_code:
         example: REG
         type: string
@@ -5826,6 +6482,13 @@ definitions:
         maxLength: 60
         type: string
     type: object
+  UpdateVoucherRequest:
+    properties:
+      is_active:
+        type: boolean
+      usage_limit:
+        type: integer
+    type: object
   VariantUnitRequest:
     properties:
       factor:
@@ -5860,6 +6523,128 @@ definitions:
         type: string
     required:
     - reason
+    type: object
+  VoucherChoiceResponse:
+    properties:
+      amount:
+        example: "25000"
+        type: string
+      audience:
+        enum:
+        - everyone
+        - members
+        - new_customers
+        - tiers
+        - customers
+        type: string
+      buy_quantity:
+        type: integer
+      code:
+        description: Code is set for a voucher.
+        example: HEMAT50
+        type: string
+      description:
+        type: string
+      ends_at:
+        type: string
+      get_quantity:
+        type: integer
+      id:
+        type: string
+      kind:
+        enum:
+        - auto
+        - voucher
+        type: string
+      login_required:
+        description: 'LoginRequired: the shopper is a guest, and this is for customers
+          only.'
+        type: boolean
+      max_discount:
+        description: MaxDiscount caps percentage and free_shipping; null for no cap.
+        example: "50000"
+        type: string
+      min_quantity:
+        type: integer
+      min_spend:
+        description: MinSpend and MinQuantity count only the items in scope; 0 for
+          none.
+        example: "100000"
+        type: string
+      missing_amount:
+        example: "20000"
+        type: string
+      missing_quantity:
+        type: integer
+      name:
+        example: Diskon Akhir Tahun
+        type: string
+      per_customer_limit:
+        type: integer
+      percent:
+        description: Percent goes with percentage, Amount with fixed_amount, the quantities
+          with buy_x_get_y.
+        example: "10"
+        type: string
+      reason:
+        description: |-
+          Reason it does not apply; empty when it does. needs_delivery can be
+          picked: its saving is known once a delivery is chosen.
+        enum:
+        - ""
+        - used_up
+        - customer_limit
+        - login_required
+        - not_for_you
+        - no_items
+        - min_spend
+        - min_quantity
+        - needs_delivery
+        type: string
+      reward:
+        enum:
+        - percentage
+        - fixed_amount
+        - buy_x_get_y
+        - free_shipping
+        type: string
+      saving:
+        description: Saving is what it takes off on its own.
+        example: "25000"
+        type: string
+      scope:
+        enum:
+        - all
+        - categories
+        - products
+        type: string
+      used_percent:
+        description: UsedPercent of the limit, 0 to 100; null without one.
+        type: integer
+    type: object
+  VoucherListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/VoucherResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  VoucherResponse:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      usage_limit:
+        type: integer
+      used:
+        type: integer
     type: object
   WarehouseRequest:
     properties:
@@ -6244,6 +7029,70 @@ paths:
       security:
       - BearerAuth: []
       summary: Change password
+      tags:
+      - Account
+  /v1/account/vouchers:
+    get:
+      description: 'Vouchers the customer can use: given to them, shown by the store,
+        or saved by code.'
+      parameters:
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicPromotionListResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: My vouchers
+      tags:
+      - Account
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Voucher code
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SaveVoucherRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: VOUCHER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'VOUCHER_NOT_USABLE (details: reason)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a voucher
       tags:
       - Account
   /v1/admin/auth/login:
@@ -9366,6 +10215,402 @@ paths:
       summary: Update product
       tags:
       - Admin Products
+  /v1/admin/promotions:
+    get:
+      description: Newest first, without targets.
+      parameters:
+      - description: Name or the start of a code
+        in: query
+        name: q
+        type: string
+      - description: 'Comma separated: live, scheduled, draft, paused, ended'
+        in: query
+        name: state
+        type: string
+      - description: 'Comma separated: auto, voucher'
+        in: query
+        name: kind
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPromotionListResponse'
+              type: object
+      summary: List promotions (admin)
+      tags:
+      - Admin Promotions
+    post:
+      consumes:
+      - application/json
+      description: A draft unless activate is set. A voucher needs a code before it
+        can start.
+      parameters:
+      - description: Promotion
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PromotionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPromotionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: VOUCHER_CODE_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create promotion
+      tags:
+      - Admin Promotions
+  /v1/admin/promotions/{id}:
+    delete:
+      description: Only one no order used (PROMOTION_IN_USE); end it instead.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete promotion
+      tags:
+      - Admin Promotions
+    get:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPromotionResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get promotion (admin)
+      tags:
+      - Admin Promotions
+    put:
+      consumes:
+      - application/json
+      description: Changes count for orders placed from now on. The kind is fixed
+        once orders used it; an ended promotion cannot change.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Promotion
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PromotionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPromotionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: PROMOTION_IN_USE or PROMOTION_INVALID_STATUS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update promotion
+      tags:
+      - Admin Promotions
+  /v1/admin/promotions/{id}/orders:
+    get:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PromotionOrderListResponse'
+              type: object
+      summary: Orders that used a promotion
+      tags:
+      - Admin Promotions
+  /v1/admin/promotions/{id}/status:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Action
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PromotionStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminPromotionResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: PROMOTION_INVALID_STATUS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start, pause or end a promotion
+      tags:
+      - Admin Promotions
+  /v1/admin/promotions/{id}/vouchers:
+    get:
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Start of a code
+        in: query
+        name: q
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/VoucherListResponse'
+              type: object
+      summary: List voucher codes
+      tags:
+      - Admin Promotions
+    post:
+      consumes:
+      - application/json
+      description: One code, or count random ones.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Codes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AddVouchersRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AddVouchersResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: VOUCHER_CODE_TAKEN or PROMOTION_INVALID_STATUS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add voucher codes
+      tags:
+      - Admin Promotions
+  /v1/admin/promotions/{id}/vouchers/{voucher_id}:
+    delete:
+      description: Only one no order used (VOUCHER_IN_USE); switch it off instead.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Voucher ID
+        in: path
+        name: voucher_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a voucher code
+      tags:
+      - Admin Promotions
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Voucher ID
+        in: path
+        name: voucher_id
+        required: true
+        type: string
+      - description: Limit and whether it works
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateVoucherRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/VoucherResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Update a voucher code
+      tags:
+      - Admin Promotions
   /v1/admin/purchase-returns:
     get:
       parameters:
@@ -10098,8 +11343,8 @@ paths:
     get:
       description: 'Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category,
         sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash,
-        sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses,
-        tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
+        sales-promotions, sales-cancelled, top-customers, payments, cash-book, cash-flow,
+        expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
         purchases-by-product (RFC 0014 §6).'
       parameters:
       - description: Report code
@@ -12764,7 +14009,8 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "409":
           description: 'CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total),
-            SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT'
+            SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP
+            (details: promotion, code) or IDEMPOTENCY_CONFLICT'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "422":
@@ -12802,11 +14048,19 @@ paths:
       - application/json
       description: 'Prices every way to deliver the cart: provider couriers the store
         offers, the store''s own courier inside its areas, and pick-up. Without an
-        address only pick-up is quoted.'
+        address only pick-up is quoted. Each option carries the total with promotions
+        and the vouchers given.'
       parameters:
       - description: Guest cart token
         in: header
         name: X-Cart-Token
+        type: string
+      - description: 'Language of promotion names: id (default) or en'
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
         type: string
       - description: Saved address id (signed in) or a typed address; empty for pick-up
         in: body
@@ -13367,6 +14621,40 @@ paths:
       summary: Get product by slug
       tags:
       - Products
+  /v1/promotions:
+    get:
+      description: 'Automatic promotions and the vouchers the store shows, for whoever
+        asks: signed in, those that are not for this customer are left out. With product_id
+        only those the product counts for.'
+      parameters:
+      - description: Product ID
+        in: query
+        name: product_id
+        type: string
+      - description: id (default) or en
+        enum:
+        - id
+        - en
+        in: query
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PublicPromotionListResponse'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: Running promotions
+      tags:
+      - Promotions
   /v1/regions:
     get:
       produces:

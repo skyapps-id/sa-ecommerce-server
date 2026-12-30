@@ -41,12 +41,13 @@ func private(c echo.Context) {
 }
 
 // @Summary Delivery options for the cart
-// @Description Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted.
+// @Description Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. Each option carries the total with promotions and the vouchers given.
 // @Tags Checkout
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param X-Cart-Token header string false "Guest cart token"
+// @Param locale query string false "Language of promotion names: id (default) or en" Enums(id, en)
 // @Param body body model.CheckoutQuoteRequest true "Saved address id (signed in) or a typed address; empty for pick-up"
 // @Success 200 {object} response.SuccessResponse{data=model.CheckoutQuoteResponse}
 // @Failure 400 {object} response.ErrorResponse
@@ -59,7 +60,7 @@ func (h *CheckoutHandler) Quote(c echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	q, err := h.orders.Quote(ctx, owner(c), req.Destination())
+	q, err := h.orders.Quote(ctx, owner(c), req.Destination(), req.VoucherCodes)
 	if err != nil {
 		return err
 	}
@@ -68,7 +69,7 @@ func (h *CheckoutHandler) Quote(c echo.Context) error {
 		return err
 	}
 	private(c)
-	return response.OK(c, model.ToCheckoutQuoteResponse(q, s))
+	return response.OK(c, model.ToCheckoutQuoteResponse(q, s, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Payment methods
@@ -94,7 +95,7 @@ func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.PlaceOrderResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 404 {object} response.ErrorResponse "ADDRESS_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT"
+// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT"
 // @Failure 422 {object} response.ErrorResponse "ADDRESS_PIN_REQUIRED (details: address_id): the saved address has no map pin"
 // @Router /v1/checkout/orders [post]
 func (h *CheckoutHandler) Place(c echo.Context) error {

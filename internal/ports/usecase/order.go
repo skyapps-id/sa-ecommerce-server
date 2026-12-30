@@ -28,6 +28,8 @@ type ShippingQuote struct {
 	Subtotal   decimal.Decimal
 	WeightGram int
 	Options    []entity.ShippingRate
+	// Promotions prices the cart for each option.
+	Promotions *entity.PromotionCart
 }
 
 type CheckoutInput struct {
@@ -47,6 +49,9 @@ type CheckoutInput struct {
 	Locale string
 	// PaymentMethod is one of PaymentOptions; empty leaves the choice for the order page.
 	PaymentMethod string
+	// VoucherCodes the shopper entered; those that do not apply are left out,
+	// ExpectedTotal guards the result.
+	VoucherCodes []string
 }
 
 // PlacedOrder: RedirectURL is empty when the order page has what the shopper
@@ -101,7 +106,7 @@ type OrderedItem struct {
 
 type OrderUsecase interface {
 	// Quote prices the cart's delivery options to a destination (nil: pick-up only).
-	Quote(ctx context.Context, owner CartOwner, dest *Destination) (*ShippingQuote, error)
+	Quote(ctx context.Context, owner CartOwner, dest *Destination, voucherCodes []string) (*ShippingQuote, error)
 	// Place turns the cart into an order, reserving its stock, and starts a payment.
 	// The same IdempotencyKey returns the same order.
 	Place(ctx context.Context, in CheckoutInput) (*PlacedOrder, error)

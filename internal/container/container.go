@@ -30,6 +30,7 @@ import (
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
+	repopromotion "sa-ecommerce/server/internal/repository/promotion"
 	repopurchasing "sa-ecommerce/server/internal/repository/purchasing"
 	reporegion "sa-ecommerce/server/internal/repository/region"
 	reporeport "sa-ecommerce/server/internal/repository/report"
@@ -57,6 +58,7 @@ import (
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
 	usecaseproduct "sa-ecommerce/server/internal/usecase/product"
+	usecasepromotion "sa-ecommerce/server/internal/usecase/promotion"
 	usecasepurchasing "sa-ecommerce/server/internal/usecase/purchasing"
 	usecaseregion "sa-ecommerce/server/internal/usecase/region"
 	usecasereport "sa-ecommerce/server/internal/usecase/report"
@@ -78,6 +80,7 @@ type Container struct {
 	CartUsecase        portsusecase.CartUsecase
 	BannerUsecase      portsusecase.BannerUsecase
 	FlashSaleUsecase   portsusecase.FlashSaleUsecase
+	PromotionUsecase   portsusecase.PromotionUsecase
 	ReportUsecase      portsusecase.ReportUsecase
 	InventoryUsecase   portsusecase.InventoryUsecase
 	StockDocUsecase    portsusecase.StockDocUsecase
@@ -153,26 +156,28 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo, tm)
 	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, carrier)
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
+	promotionUC := usecasepromotion.NewUsecase(repopromotion.NewRepository(db), loyaltyUC, tm)
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
 	events := driver.NewOrderEvents(cfg.DatabaseURL())
 	productUC := usecaseproduct.NewUsecase(productRepo, categoryRepo, stockDocUC, tm)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
-		Orders:    repoorder.NewRepository(db),
-		Payments:  repopayment.NewRepository(db),
-		Carts:     cartRepo,
-		Stock:     usecasestockengine.NewOrders(engine),
-		Flash:     flashRepo,
-		Catalog:   productUC,
-		Accounts:  accountUC,
-		Shipping:  shippingUC,
-		Gateway:   gateway,
-		Carrier:   carrier,
-		Money:     financeUC,
-		Loyalty:   loyaltyUC,
-		Numbers:   orderNumbers,
-		Documents: numbers,
-		TM:        tm,
-		Events:    events,
+		Orders:     repoorder.NewRepository(db),
+		Payments:   repopayment.NewRepository(db),
+		Carts:      cartRepo,
+		Stock:      usecasestockengine.NewOrders(engine),
+		Flash:      flashRepo,
+		Promotions: promotionUC,
+		Catalog:    productUC,
+		Accounts:   accountUC,
+		Shipping:   shippingUC,
+		Gateway:    gateway,
+		Carrier:    carrier,
+		Money:      financeUC,
+		Loyalty:    loyaltyUC,
+		Numbers:    orderNumbers,
+		Documents:  numbers,
+		TM:         tm,
+		Events:     events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
 	return &Container{
@@ -183,9 +188,10 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 			ttl, usecaseauth.DefaultLimits()),
 		AccountUsecase:     accountUC,
 		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:        usecasecart.NewUsecase(cartRepo, tm),
+		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),
 		BannerUsecase:      usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
 		FlashSaleUsecase:   usecaseflashsale.NewUsecase(flashRepo, tm),
+		PromotionUsecase:   promotionUC,
 		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
 		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, tm),
 		StockDocUsecase:    stockDocUC,

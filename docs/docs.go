@@ -569,6 +569,115 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/account/vouchers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Vouchers the customer can use: given to them, shown by the store, or saved by code.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "My vouchers",
+                "parameters": [
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PublicPromotionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Account"
+                ],
+                "summary": "Save a voucher",
+                "parameters": [
+                    {
+                        "description": "Voucher code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SaveVoucherRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MessageData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "VOUCHER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "VOUCHER_NOT_USABLE (details: reason)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/auth/login": {
             "post": {
                 "description": "Sets the httpOnly cookie sa_admin_session (path /v1/admin); call\nadmin endpoints with credentials included.",
@@ -5683,6 +5792,652 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/promotions": {
+            "get": {
+                "description": "Newest first, without targets.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "List promotions (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Name or the start of a code",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma separated: live, scheduled, draft, paused, ended",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma separated: auto, voucher",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPromotionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "A draft unless activate is set. A voucher needs a code before it can start.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Create promotion",
+                "parameters": [
+                    {
+                        "description": "Promotion",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PromotionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPromotionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "VOUCHER_CODE_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/promotions/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Get promotion (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPromotionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Changes count for orders placed from now on. The kind is fixed once orders used it; an ended promotion cannot change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Update promotion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Promotion",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PromotionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPromotionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "PROMOTION_IN_USE or PROMOTION_INVALID_STATUS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Only one no order used (PROMOTION_IN_USE); end it instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Delete promotion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MessageData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/promotions/{id}/orders": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Orders that used a promotion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PromotionOrderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/promotions/{id}/status": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Start, pause or end a promotion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Action",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PromotionStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminPromotionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "PROMOTION_INVALID_STATUS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/promotions/{id}/vouchers": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "List voucher codes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start of a code",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/VoucherListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "One code, or count random ones.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Add voucher codes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Codes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AddVouchersRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AddVouchersResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "VOUCHER_CODE_TAKEN or PROMOTION_INVALID_STATUS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/promotions/{id}/vouchers/{voucher_id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Update a voucher code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Voucher ID",
+                        "name": "voucher_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Limit and whether it works",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateVoucherRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/VoucherResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Only one no order used (VOUCHER_IN_USE); switch it off instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Promotions"
+                ],
+                "summary": "Delete a voucher code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Promotion ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Voucher ID",
+                        "name": "voucher_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MessageData"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/purchase-returns": {
             "get": {
                 "produces": [
@@ -6863,7 +7618,7 @@ const docTemplate = `{
         },
         "/v1/admin/reports/tables/{code}": {
             "get": {
-                "description": "Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).",
+                "description": "Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, top-customers, payments, cash-book, cash-flow, expenses, tax-vat, stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).",
                 "produces": [
                     "application/json"
                 ],
@@ -11201,7 +11956,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id) or IDEMPOTENCY_CONFLICT",
+                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -11254,7 +12009,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted.",
+                "description": "Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. Each option carries the total with promotions and the vouchers given.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11271,6 +12026,16 @@ const docTemplate = `{
                         "description": "Guest cart token",
                         "name": "X-Cart-Token",
                         "in": "header"
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "Language of promotion names: id (default) or en",
+                        "name": "locale",
+                        "in": "query"
                     },
                     {
                         "description": "Saved address id (signed in) or a typed address; empty for pick-up",
@@ -12150,6 +12915,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/promotions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Automatic promotions and the vouchers the store shows, for whoever asks: signed in, those that are not for this customer are left out. With product_id only those the product counts for.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Promotions"
+                ],
+                "summary": "Running promotions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Product ID",
+                        "name": "product_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PublicPromotionListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/regions": {
             "get": {
                 "produces": [
@@ -12415,6 +13235,39 @@ const docTemplate = `{
             "properties": {
                 "is_active": {
                     "type": "boolean"
+                }
+            }
+        },
+        "AddVouchersRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code adds one; leave it empty and set Count for random codes.",
+                    "type": "string",
+                    "maxLength": 30,
+                    "example": "IG50"
+                },
+                "count": {
+                    "description": "Count random codes, at most 1000, each after Prefix.",
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 0
+                },
+                "prefix": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "example": "VIP-"
+                },
+                "usage_limit": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AddVouchersResponse": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer"
                 }
             }
         },
@@ -12971,6 +13824,13 @@ const docTemplate = `{
                 "processing_at": {
                     "type": "string"
                 },
+                "promotions": {
+                    "description": "Promotions are already in discount and shipping_cost; empty in lists.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderPromotionResponse"
+                    }
+                },
                 "service_code": {
                     "type": "string"
                 },
@@ -13009,6 +13869,185 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "total_weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "AdminPromotionListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AdminPromotionResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "AdminPromotionResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "members",
+                        "new_customers",
+                        "tiers",
+                        "customers"
+                    ]
+                },
+                "buy_quantity": {
+                    "type": "integer"
+                },
+                "categories": {
+                    "description": "The targets are empty in the list.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PromotionTargetResponse"
+                    }
+                },
+                "code": {
+                    "description": "Code is the first code; VoucherCount stops at 1000. Only in the list.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "customers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PromotionTargetResponse"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "discount_total": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "excluded": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PromotionTargetResponse"
+                    }
+                },
+                "get_quantity": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_combinable": {
+                    "type": "boolean"
+                },
+                "is_listed": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "voucher"
+                    ]
+                },
+                "max_discount": {
+                    "type": "string"
+                },
+                "min_quantity": {
+                    "type": "integer"
+                },
+                "min_spend": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PromotionTargetResponse"
+                    }
+                },
+                "reward": {
+                    "type": "string",
+                    "enum": [
+                        "percentage",
+                        "fixed_amount",
+                        "buy_x_get_y",
+                        "free_shipping"
+                    ]
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "categories",
+                        "products"
+                    ]
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the status with the schedule taken into account.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "scheduled",
+                        "live",
+                        "paused",
+                        "ended"
+                    ]
+                },
+                "status": {
+                    "description": "Status: ended cannot change any more; one past its schedule still can.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "active",
+                        "paused",
+                        "ended"
+                    ]
+                },
+                "tier_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "translations": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/PromotionTranslation"
+                    }
+                },
+                "usage_limit": {
+                    "type": "integer"
+                },
+                "used": {
+                    "description": "Used counts orders, not those that expired or were cancelled.",
+                    "type": "integer"
+                },
+                "voucher_count": {
                     "type": "integer"
                 }
             }
@@ -13085,6 +14124,30 @@ const docTemplate = `{
                 },
                 "variant_label": {
                     "type": "string"
+                }
+            }
+        },
+        "AppliedPromotionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is empty for an automatic promotion.",
+                    "type": "string"
+                },
+                "discount": {
+                    "description": "Discount is off the goods, ShippingDiscount off the shipping cost.",
+                    "type": "string",
+                    "example": "15000"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "shipping_discount": {
+                    "type": "string",
+                    "example": "0"
                 }
             }
         },
@@ -13548,6 +14611,42 @@ const docTemplate = `{
                 }
             }
         },
+        "CartPromotionsResponse": {
+            "type": "object",
+            "properties": {
+                "applied": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AppliedPromotionResponse"
+                    }
+                },
+                "discount": {
+                    "type": "string",
+                    "example": "15000"
+                },
+                "free_shipping": {
+                    "description": "FreeShipping is the automatic cut on shipping the cart already earned.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PublicPromotionResponse"
+                        }
+                    ]
+                },
+                "hint": {
+                    "description": "Hint is the automatic promotion the cart is closest to.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PromotionHintResponse"
+                        }
+                    ]
+                },
+                "total": {
+                    "description": "Total is the subtotal less Discount.",
+                    "type": "string",
+                    "example": "135000"
+                }
+            }
+        },
         "CartResponse": {
             "type": "object",
             "properties": {
@@ -13563,6 +14662,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/CartItemResponse"
                     }
+                },
+                "promotions": {
+                    "description": "Promotions is null for a cart with nothing to buy.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/CartPromotionsResponse"
+                        }
+                    ]
                 },
                 "subtotal": {
                     "description": "Subtotal and WeightGram count only lines without a problem.",
@@ -14183,6 +15290,17 @@ const docTemplate = `{
                 },
                 "address_id": {
                     "type": "string"
+                },
+                "voucher_codes": {
+                    "description": "VoucherCodes the shopper entered, at most 5; pricing says which apply.",
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "HEMAT50"
+                    ]
                 }
             }
         },
@@ -14203,9 +15321,24 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "pricing": {
+                    "description": "Pricing is the price before a delivery is chosen.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PromotionPricingResponse"
+                        }
+                    ]
+                },
                 "subtotal": {
                     "type": "string",
                     "example": "150000"
+                },
+                "vouchers": {
+                    "description": "Vouchers the shopper could pick, the best usable one first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/VoucherChoiceResponse"
+                    }
                 },
                 "weight_gram": {
                     "type": "integer"
@@ -16183,6 +17316,27 @@ const docTemplate = `{
                 }
             }
         },
+        "OrderPromotionResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "discount": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "shipping_discount": {
+                    "description": "ShippingDiscount is already taken off shipping_cost.",
+                    "type": "string"
+                }
+            }
+        },
         "OrderRefundResponse": {
             "type": "object",
             "properties": {
@@ -16315,6 +17469,13 @@ const docTemplate = `{
                 },
                 "processing_at": {
                     "type": "string"
+                },
+                "promotions": {
+                    "description": "Promotions are already in discount and shipping_cost; empty in lists.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderPromotionResponse"
+                    }
                 },
                 "service_code": {
                     "type": "string"
@@ -16802,6 +17963,14 @@ const docTemplate = `{
                 "service_code": {
                     "type": "string",
                     "maxLength": 50
+                },
+                "voucher_codes": {
+                    "description": "VoucherCodes as sent to the quote. One that no longer applies is left out: expected_total guards the price.",
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -17494,6 +18663,392 @@ const docTemplate = `{
                 }
             }
         },
+        "PromotionHintResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "25000"
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "members",
+                        "new_customers",
+                        "tiers",
+                        "customers"
+                    ]
+                },
+                "buy_quantity": {
+                    "type": "integer"
+                },
+                "code": {
+                    "description": "Code is set for a voucher.",
+                    "type": "string",
+                    "example": "HEMAT50"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "get_quantity": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "voucher"
+                    ]
+                },
+                "login_required": {
+                    "description": "LoginRequired: the shopper is a guest, and this is for customers only.",
+                    "type": "boolean"
+                },
+                "max_discount": {
+                    "description": "MaxDiscount caps percentage and free_shipping; null for no cap.",
+                    "type": "string",
+                    "example": "50000"
+                },
+                "min_quantity": {
+                    "type": "integer"
+                },
+                "min_spend": {
+                    "description": "MinSpend and MinQuantity count only the items in scope; 0 for none.",
+                    "type": "string",
+                    "example": "100000"
+                },
+                "missing_amount": {
+                    "description": "One of the two is above 0.",
+                    "type": "string",
+                    "example": "20000"
+                },
+                "missing_quantity": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Diskon Akhir Tahun"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "description": "Percent goes with percentage, Amount with fixed_amount, the quantities with buy_x_get_y.",
+                    "type": "string",
+                    "example": "10"
+                },
+                "reward": {
+                    "type": "string",
+                    "enum": [
+                        "percentage",
+                        "fixed_amount",
+                        "buy_x_get_y",
+                        "free_shipping"
+                    ]
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "categories",
+                        "products"
+                    ]
+                },
+                "used_percent": {
+                    "description": "UsedPercent of the limit, 0 to 100; null without one.",
+                    "type": "integer"
+                }
+            }
+        },
+        "PromotionOrderListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PromotionOrderResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "PromotionOrderResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "customer": {
+                    "type": "string"
+                },
+                "discount": {
+                    "type": "string"
+                },
+                "is_released": {
+                    "description": "IsReleased: the order fell through, so it no longer counts as a use.",
+                    "type": "boolean"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "order_status": {
+                    "type": "string"
+                },
+                "order_total": {
+                    "type": "string"
+                },
+                "shipping_discount": {
+                    "type": "string"
+                }
+            }
+        },
+        "PromotionPricingResponse": {
+            "type": "object",
+            "properties": {
+                "applied": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AppliedPromotionResponse"
+                    }
+                },
+                "discount": {
+                    "type": "string",
+                    "example": "15000"
+                },
+                "rejected": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RejectedVoucherResponse"
+                    }
+                },
+                "shipping_discount": {
+                    "type": "string",
+                    "example": "10000"
+                },
+                "total": {
+                    "description": "Total is what the shopper pays: send it as expected_total.",
+                    "type": "string",
+                    "example": "143000"
+                }
+            }
+        },
+        "PromotionRequest": {
+            "type": "object",
+            "required": [
+                "audience",
+                "kind",
+                "name",
+                "reward",
+                "scope",
+                "starts_at"
+            ],
+            "properties": {
+                "activate": {
+                    "type": "boolean"
+                },
+                "amount": {
+                    "type": "string",
+                    "example": "25000"
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "members",
+                        "new_customers",
+                        "tiers",
+                        "customers"
+                    ]
+                },
+                "buy_quantity": {
+                    "type": "integer"
+                },
+                "category_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "code": {
+                    "description": "Code and Activate are read only when creating.",
+                    "type": "string",
+                    "maxLength": 30,
+                    "example": "HEMAT50"
+                },
+                "customer_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "ends_at": {
+                    "description": "EndsAt null: until it is ended by hand.",
+                    "type": "string"
+                },
+                "excluded_ids": {
+                    "description": "ExcludedIDs are products left out of all or categories.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "get_quantity": {
+                    "type": "integer"
+                },
+                "is_combinable": {
+                    "type": "boolean"
+                },
+                "is_listed": {
+                    "description": "IsListed shows a voucher in the store; without it only who knows the code can use it.",
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "voucher"
+                    ]
+                },
+                "max_discount": {
+                    "type": "string",
+                    "example": "50000"
+                },
+                "min_quantity": {
+                    "type": "integer"
+                },
+                "min_spend": {
+                    "type": "string",
+                    "example": "100000"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Diskon Akhir Tahun"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "type": "string",
+                    "example": "10"
+                },
+                "priority": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 0
+                },
+                "product_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reward": {
+                    "type": "string",
+                    "enum": [
+                        "percentage",
+                        "fixed_amount",
+                        "buy_x_get_y",
+                        "free_shipping"
+                    ]
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "categories",
+                        "products"
+                    ]
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "tier_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "translations": {
+                    "description": "Translations by language, e.g. {\"en\": {\"name\": \"Year End Sale\"}}.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/PromotionTranslationRequest"
+                    }
+                },
+                "usage_limit": {
+                    "description": "Limits are null for none.",
+                    "type": "integer"
+                }
+            }
+        },
+        "PromotionStatusRequest": {
+            "type": "object",
+            "required": [
+                "action"
+            ],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "activate",
+                        "pause",
+                        "end"
+                    ]
+                }
+            }
+        },
+        "PromotionTargetResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "PromotionTranslation": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "PromotionTranslationRequest": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
         "PublicBannerListResponse": {
             "type": "object",
             "properties": {
@@ -17833,6 +19388,113 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "PublicPromotionListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PublicPromotionResponse"
+                    }
+                }
+            }
+        },
+        "PublicPromotionResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "25000"
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "members",
+                        "new_customers",
+                        "tiers",
+                        "customers"
+                    ]
+                },
+                "buy_quantity": {
+                    "type": "integer"
+                },
+                "code": {
+                    "description": "Code is set for a voucher.",
+                    "type": "string",
+                    "example": "HEMAT50"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "get_quantity": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "voucher"
+                    ]
+                },
+                "login_required": {
+                    "description": "LoginRequired: the shopper is a guest, and this is for customers only.",
+                    "type": "boolean"
+                },
+                "max_discount": {
+                    "description": "MaxDiscount caps percentage and free_shipping; null for no cap.",
+                    "type": "string",
+                    "example": "50000"
+                },
+                "min_quantity": {
+                    "type": "integer"
+                },
+                "min_spend": {
+                    "description": "MinSpend and MinQuantity count only the items in scope; 0 for none.",
+                    "type": "string",
+                    "example": "100000"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Diskon Akhir Tahun"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "description": "Percent goes with percentage, Amount with fixed_amount, the quantities with buy_x_get_y.",
+                    "type": "string",
+                    "example": "10"
+                },
+                "reward": {
+                    "type": "string",
+                    "enum": [
+                        "percentage",
+                        "fixed_amount",
+                        "buy_x_get_y",
+                        "free_shipping"
+                    ]
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "categories",
+                        "products"
+                    ]
+                },
+                "used_percent": {
+                    "description": "UsedPercent of the limit, 0 to 100; null without one.",
                     "type": "integer"
                 }
             }
@@ -18956,6 +20618,46 @@ const docTemplate = `{
                 }
             }
         },
+        "RejectedVoucherResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "missing_amount": {
+                    "description": "MissingAmount goes with min_spend, MissingQuantity with min_quantity.",
+                    "type": "string",
+                    "example": "0"
+                },
+                "missing_quantity": {
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name is empty when the code is not_found.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "not_found",
+                        "not_started",
+                        "ended",
+                        "used_up",
+                        "customer_limit",
+                        "login_required",
+                        "not_for_you",
+                        "no_items",
+                        "min_spend",
+                        "min_quantity",
+                        "needs_delivery",
+                        "no_shipping_fee",
+                        "one_per_kind",
+                        "not_combinable",
+                        "better_promo"
+                    ]
+                }
+            }
+        },
         "ReportColumnResponse": {
             "type": "object",
             "properties": {
@@ -19104,6 +20806,19 @@ const docTemplate = `{
                 }
             }
         },
+        "SaveVoucherRequest": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 30,
+                    "example": "HEMAT50"
+                }
+            }
+        },
         "ShipOrderRequest": {
             "type": "object",
             "properties": {
@@ -19166,6 +20881,14 @@ const docTemplate = `{
                 "price": {
                     "type": "string",
                     "example": "18000"
+                },
+                "pricing": {
+                    "description": "Pricing is the cart's price with this delivery and promotions; absent in settings.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PromotionPricingResponse"
+                        }
+                    ]
                 },
                 "service_code": {
                     "type": "string",
@@ -20598,6 +22321,17 @@ const docTemplate = `{
                 }
             }
         },
+        "UpdateVoucherRequest": {
+            "type": "object",
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "usage_limit": {
+                    "type": "integer"
+                }
+            }
+        },
         "VariantUnitRequest": {
             "type": "object",
             "required": [
@@ -20645,6 +22379,166 @@ const docTemplate = `{
                 "reason": {
                     "type": "string",
                     "maxLength": 500
+                }
+            }
+        },
+        "VoucherChoiceResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "25000"
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "everyone",
+                        "members",
+                        "new_customers",
+                        "tiers",
+                        "customers"
+                    ]
+                },
+                "buy_quantity": {
+                    "type": "integer"
+                },
+                "code": {
+                    "description": "Code is set for a voucher.",
+                    "type": "string",
+                    "example": "HEMAT50"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "get_quantity": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "voucher"
+                    ]
+                },
+                "login_required": {
+                    "description": "LoginRequired: the shopper is a guest, and this is for customers only.",
+                    "type": "boolean"
+                },
+                "max_discount": {
+                    "description": "MaxDiscount caps percentage and free_shipping; null for no cap.",
+                    "type": "string",
+                    "example": "50000"
+                },
+                "min_quantity": {
+                    "type": "integer"
+                },
+                "min_spend": {
+                    "description": "MinSpend and MinQuantity count only the items in scope; 0 for none.",
+                    "type": "string",
+                    "example": "100000"
+                },
+                "missing_amount": {
+                    "type": "string",
+                    "example": "20000"
+                },
+                "missing_quantity": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Diskon Akhir Tahun"
+                },
+                "per_customer_limit": {
+                    "type": "integer"
+                },
+                "percent": {
+                    "description": "Percent goes with percentage, Amount with fixed_amount, the quantities with buy_x_get_y.",
+                    "type": "string",
+                    "example": "10"
+                },
+                "reason": {
+                    "description": "Reason it does not apply; empty when it does. needs_delivery can be\npicked: its saving is known once a delivery is chosen.",
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "used_up",
+                        "customer_limit",
+                        "login_required",
+                        "not_for_you",
+                        "no_items",
+                        "min_spend",
+                        "min_quantity",
+                        "needs_delivery"
+                    ]
+                },
+                "reward": {
+                    "type": "string",
+                    "enum": [
+                        "percentage",
+                        "fixed_amount",
+                        "buy_x_get_y",
+                        "free_shipping"
+                    ]
+                },
+                "saving": {
+                    "description": "Saving is what it takes off on its own.",
+                    "type": "string",
+                    "example": "25000"
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "categories",
+                        "products"
+                    ]
+                },
+                "used_percent": {
+                    "description": "UsedPercent of the limit, 0 to 100; null without one.",
+                    "type": "integer"
+                }
+            }
+        },
+        "VoucherListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/VoucherResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "VoucherResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "usage_limit": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
                 }
             }
         },

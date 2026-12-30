@@ -25,10 +25,12 @@ var _ usecase.CartUsecase = (*Usecase)(nil)
 type Usecase struct {
 	carts repository.CartRepository
 	tm    usecase.TransactionManager
+	// promotions prices what is shown (RFC 0018).
+	promotions usecase.OrderPromotions
 }
 
-func NewUsecase(carts repository.CartRepository, tm usecase.TransactionManager) *Usecase {
-	return &Usecase{carts: carts, tm: tm}
+func NewUsecase(carts repository.CartRepository, promotions usecase.OrderPromotions, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{carts: carts, promotions: promotions, tm: tm}
 }
 
 func (u *Usecase) Get(ctx context.Context, owner usecase.CartOwner) (*entity.CartView, error) {
@@ -264,7 +266,17 @@ func (u *Usecase) view(ctx context.Context, cart *entity.Cart, newToken string) 
 	if err != nil {
 		return nil, internal(ctx, "failed to load cart", err)
 	}
-	return &entity.CartView{Cart: cart, Lines: lines, Token: newToken}, nil
+	out := &entity.CartView{Cart: cart, Lines: lines, Token: newToken}
+	in := usecase.PromotionCartInput{Lines: out.Ready()}
+	if cart.CustomerID != nil {
+		in.CustomerID = *cart.CustomerID
+	}
+	if len(in.Lines) > 0 {
+		if out.Promotions, err = u.promotions.Cart(ctx, nil, in); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // expiry is a guest cart's new expiry after a change; customer carts keep none.

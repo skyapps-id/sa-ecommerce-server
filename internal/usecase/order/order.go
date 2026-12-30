@@ -49,6 +49,8 @@ type Deps struct {
 	Carts    repository.CartRepository
 	Stock    usecase.OrderStock
 	Flash    repository.FlashSaleRepository
+	// Promotions price the cart and count their use (RFC 0018).
+	Promotions usecase.OrderPromotions
 	// Catalog shows what an ordered product is today.
 	Catalog  usecase.ProductUsecase
 	Accounts usecase.AccountUsecase
@@ -183,7 +185,11 @@ func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to en
 	if err := u.Payments.ExpirePending(ctx, tx, o.ID, now); err != nil {
 		return err
 	}
-	return u.history(ctx, tx, o.ID, o.Status, to, actor, actorID, note)
+	if err := u.history(ctx, tx, o.ID, o.Status, to, actor, actorID, note); err != nil {
+		return err
+	}
+	// Last: promotions are shared by every order.
+	return u.Promotions.Release(ctx, tx, o)
 }
 
 // releaseFlash gives back the flash sale quota of an order that will not be

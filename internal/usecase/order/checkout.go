@@ -110,7 +110,7 @@ func location(a *entity.Address) *shipping.Location {
 	return &shipping.Location{PostalCode: a.PostalCode, RegionCode: a.RegionCode, Latitude: a.Latitude, Longitude: a.Longitude}
 }
 
-func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination) (*usecase.ShippingQuote, error) {
+func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination, codes []string) (*usecase.ShippingQuote, error) {
 	cs, err := u.loadCart(ctx, nil, owner)
 	if err != nil {
 		return nil, wrap(ctx, "failed to read cart", err)
@@ -123,7 +123,12 @@ func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usec
 	if err != nil {
 		return nil, err
 	}
-	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts}, nil
+	promos, err := u.Promotions.Cart(ctx, nil, usecase.PromotionCartInput{CustomerID: owner.CustomerID,
+		Lines: cs.lines, Codes: codes, WithOffers: true})
+	if err != nil {
+		return nil, err
+	}
+	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts, Promotions: promos}, nil
 }
 
 func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
@@ -172,13 +177,18 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		return nil, apperror.New(apperror.ShippingUnavailable, "this delivery option is not available; choose another")
 	}
 
-	total := cs.subtotal.Add(rate.Price)
+	promoIn := usecase.PromotionCartInput{CustomerID: in.Owner.CustomerID, Lines: cs.lines, Codes: in.VoucherCodes}
+	promos, err := u.Promotions.Cart(ctx, nil, promoIn)
+	if err != nil {
+		return nil, err
+	}
+	pricing := promos.Price(&rate.Price)
+	total := discounted(cs.subtotal, rate.Price, &pricing)
 	if !total.Equal(in.ExpectedTotal) {
 		return nil, priceChanged(total)
 	}
 
 	now := clock.Now()
-	o.Status = entity.OrderPendingPayment
 	if in.Owner.CustomerID != "" {
 		id := in.Owner.CustomerID
 		o.CustomerID = &id
@@ -189,9 +199,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 	o.CourierCode, o.CourierName = rate.CourierCode, rate.CourierName
 	o.CourierService, o.ServiceName, o.ShippingEtd = rate.ServiceCode, rate.ServiceName, rate.Etd
-	o.ShippingCost, o.Discount = rate.Price, decimal.Zero
 	o.IdempotencyKey = in.IdempotencyKey
-	o.ExpiresAt = now.Add(u.cfg.PaymentTTL)
 
 	place := func(tx *gorm.DB) error {
 		// Read again under the cart's lock: what is reserved is what was priced.
@@ -199,11 +207,20 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		if err != nil {
 			return err
 		}
-		if !locked.subtotal.Equal(cs.subtotal) || locked.weight != cs.weight {
-			return priceChanged(locked.subtotal.Add(rate.Price))
+		promoIn.Lines, promoIn.Before = locked.lines, promos
+		cart, err := u.Promotions.Cart(ctx, tx, promoIn)
+		if err != nil {
+			return err
+		}
+		final := cart.Price(&rate.Price)
+		if !locked.subtotal.Equal(cs.subtotal) || locked.weight != cs.weight || !final.SamePrice(&pricing) {
+			return priceChanged(discounted(locked.subtotal, rate.Price, &final))
 		}
 		o.Subtotal = locked.subtotal
-		o.Total = locked.subtotal.Add(rate.Price)
+		o.Discount = final.Discount
+		o.ShippingCost = rate.Price.Sub(final.ShippingDiscount)
+		o.Total = discounted(locked.subtotal, rate.Price, &final)
+		o.Promotions = promotionsFrom(&final)
 		o.TotalWeightGram = locked.weight
 		o.Items = itemsFrom(locked.lines)
 		if o.HasFlashItems() {
@@ -226,9 +243,30 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
 			return err
 		}
-		return u.Carts.Delete(ctx, tx, locked.cart.ID)
+		if err := u.Carts.Delete(ctx, tx, locked.cart.ID); err != nil {
+			return err
+		}
+		free := o.Total.IsZero()
+		if free {
+			// Nothing to pay: the reservation is a sale at once.
+			if err := u.Stock.Issue(ctx, tx, o); err != nil {
+				return err
+			}
+			if err := u.paid(ctx, tx, o, "nothing to pay"); err != nil {
+				return err
+			}
+		}
+		// Last: promotions and the invoice counter are shared by every order.
+		if err := u.Promotions.Claim(ctx, tx, o); err != nil {
+			return err
+		}
+		if !free {
+			return nil
+		}
+		return u.invoice(ctx, tx, o, clock.Now())
 	}
 	for range maxNumberTries {
+		o.Status, o.ExpiresAt = entity.OrderPendingPayment, now.Add(u.cfg.PaymentTTL)
 		if o.OrderNo, err = u.Numbers.NextOrder(ctx, now.In(jakarta)); err != nil {
 			return nil, wrap(ctx, "failed to number order", err)
 		}
@@ -246,6 +284,12 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		return nil, wrap(ctx, "failed to place order", err)
 	}
 
+	if o.Total.IsZero() {
+		if o, err = u.Orders.FindByNo(ctx, nil, o.OrderNo); err != nil {
+			return nil, internal(ctx, "failed to load order", err)
+		}
+		return &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}, nil
+	}
 	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
 	if in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
 		// The order page asks how to pay.
@@ -356,6 +400,25 @@ func itemsFrom(lines []entity.CartLine) []entity.OrderItem {
 		if f := l.Flash(); f != nil {
 			id := f.ItemID
 			out[i].FlashSaleItemID = &id
+		}
+	}
+	return out
+}
+
+// discounted is what the shopper pays: goods and delivery less promotions.
+func discounted(subtotal, shipping decimal.Decimal, p *entity.PromotionPricing) decimal.Decimal {
+	return subtotal.Add(shipping).Sub(p.Discount).Sub(p.ShippingDiscount)
+}
+
+// promotionsFrom copies what applied, in the store's default language.
+func promotionsFrom(p *entity.PromotionPricing) []entity.OrderPromotion {
+	out := make([]entity.OrderPromotion, len(p.Applied))
+	for i, a := range p.Applied {
+		out[i] = entity.OrderPromotion{PromotionID: a.Promotion.ID, Name: a.Promotion.Name,
+			Discount: a.Discount, ShippingDiscount: a.Shipping, Items: a.Items}
+		if a.Voucher != nil {
+			id := a.Voucher.ID
+			out[i].VoucherID, out[i].Code = &id, a.Voucher.Code
 		}
 	}
 	return out

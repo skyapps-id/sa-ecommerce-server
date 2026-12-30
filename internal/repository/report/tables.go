@@ -36,6 +36,9 @@ const (
 	allWarehouses = `'00000000-0000-0000-0000-000000000000'`
 	variantName   = `p.name || COALESCE(' · ' || NULLIF(` + model.VariantLabelSQL + `, ''), '')`
 	itemName      = `i.product_name || COALESCE(' · ' || NULLIF(i.variant_label, ''), '')`
+	// itemDiscount is d.off, what promotions took off item i (RFC 0018).
+	itemDiscount = `
+JOIN LATERAL (SELECT COALESCE(sum(amount), 0) AS off FROM order_item_discounts WHERE order_item_id = i.id) d ON true`
 	// beforeTax takes the VAT out of a price x: beforeTax + "(x)" + afterTax.
 	beforeTax = `round(100 * (`
 	afterTax  = `) / (100 + CAST(@tax AS numeric)))`
@@ -70,20 +73,20 @@ FROM orders o WHERE` + sold},
 			col("orders", entity.ColInt), sum("sales", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
 		query: `
 SELECT (array_agg(` + itemName + ` ORDER BY o.paid_at DESC))[1] AS product, (array_agg(i.sku ORDER BY o.paid_at DESC))[1] AS sku,
-       sum(i.quantity) AS items, count(DISTINCT o.id) AS orders, sum(i.line_total) AS sales,
+       sum(i.quantity) AS items, count(DISTINCT o.id) AS orders, sum(i.line_total - d.off) AS sales,
        round(COALESCE(sum(i.cogs_amount), 0)) AS cogs,
-       ` + beforeTax + `sum(i.line_total)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
-FROM orders o JOIN order_items i ON i.order_id = o.id
+       ` + beforeTax + `sum(i.line_total - d.off)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
+FROM orders o JOIN order_items i ON i.order_id = o.id` + itemDiscount + `
 WHERE` + sold + `GROUP BY COALESCE(i.variant_id::text, i.sku)`},
 
 	"sales-by-category": {order: "sales DESC, category",
 		columns: []entity.ReportColumn{col("category", entity.ColText), col("parent", entity.ColText), sum("items", entity.ColInt),
 			sum("sales", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
 		query: `
-SELECT COALESCE(c.name, '') AS category, COALESCE(up.name, '') AS parent, sum(i.quantity) AS items, sum(i.line_total) AS sales,
+SELECT COALESCE(c.name, '') AS category, COALESCE(up.name, '') AS parent, sum(i.quantity) AS items, sum(i.line_total - d.off) AS sales,
        round(COALESCE(sum(i.cogs_amount), 0)) AS cogs,
-       ` + beforeTax + `sum(i.line_total)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
-FROM orders o JOIN order_items i ON i.order_id = o.id
+       ` + beforeTax + `sum(i.line_total - d.off)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
+FROM orders o JOIN order_items i ON i.order_id = o.id` + itemDiscount + `
 LEFT JOIN products p ON p.id = i.product_id
 LEFT JOIN categories c ON c.id = p.category_id
 LEFT JOIN categories up ON up.id = c.parent_id
@@ -134,6 +137,15 @@ FROM orders o JOIN order_items i ON i.order_id = o.id AND i.flash_sale_item_id I
 LEFT JOIN flash_sale_items s ON s.id = i.flash_sale_item_id
 LEFT JOIN flash_sales f ON f.id = s.flash_sale_id
 WHERE` + sold + `GROUP BY i.flash_sale_item_id, f.id`},
+
+	"sales-promotions": {order: "discount + shipping_discount DESC, promotion, code",
+		columns: []entity.ReportColumn{col("promotion", entity.ColText), col("code", entity.ColText), col("orders", entity.ColInt),
+			sum("discount", entity.ColMoney), sum("shipping_discount", entity.ColMoney), col("sales", entity.ColMoney)},
+		query: `
+SELECT p.name AS promotion, op.code, count(*) AS orders, sum(op.discount) AS discount, sum(op.shipping_discount) AS shipping_discount,
+       sum(o.subtotal - o.discount) AS sales
+FROM orders o JOIN order_promotions op ON op.order_id = o.id JOIN promotions p ON p.id = op.promotion_id
+WHERE` + sold + `GROUP BY p.id, op.code`},
 
 	// Only orders that were paid: the others never moved money.
 	"sales-cancelled": {order: "cancelled_at DESC, order_no",

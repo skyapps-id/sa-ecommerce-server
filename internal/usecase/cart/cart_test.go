@@ -136,9 +136,16 @@ func wantCode(t *testing.T, err error, code string) *apperror.AppError {
 	return appErr
 }
 
+// noPromotions prices every cart as it is.
+type noPromotions struct{ usecase.OrderPromotions }
+
+func (noPromotions) Cart(context.Context, *gorm.DB, usecase.PromotionCartInput) (*entity.PromotionCart, error) {
+	return &entity.PromotionCart{}, nil
+}
+
 func setup() (*Usecase, *fakeRepo) {
 	f := newFake()
-	return NewUsecase(f, authfake.TM{}), f
+	return NewUsecase(f, noPromotions{}, authfake.TM{}), f
 }
 
 func TestEmptyCartIsNotCreated(t *testing.T) {
