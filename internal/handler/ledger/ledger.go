@@ -4,6 +4,7 @@ package ledger
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -114,6 +115,54 @@ func (h *LedgerHandler) Close(c echo.Context) error {
 func (h *LedgerHandler) Reopen(c echo.Context) error {
 	out, err := h.uc.Reopen(c.Request().Context())
 	return reply(c, http.StatusOK, out, err, model.ToLedgerStateResponse)
+}
+
+func years(c echo.Context, out []entity.LedgerYear, err error) error {
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.Each(out, model.ToLedgerYearResponse))
+}
+
+// year is 0, which no usecase accepts, when the path is not a number.
+func year(c echo.Context) int {
+	y, _ := strconv.Atoi(c.Param("year"))
+	return y
+}
+
+// @Summary Years of the books with their profit, newest first
+// @Tags Admin Accounting
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=[]model.LedgerYearResponse}
+// @Router /v1/admin/ledger/years [get]
+func (h *LedgerHandler) Years(c echo.Context) error {
+	out, err := h.uc.Years(c.Request().Context())
+	return years(c, out, err)
+}
+
+// @Summary Close a year: move its profit to retained earnings
+// @Tags Admin Accounting
+// @Produce json
+// @Param year path int true "Year"
+// @Success 200 {object} response.SuccessResponse{data=[]model.LedgerYearResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Router /v1/admin/ledger/years/{year}/close [post]
+func (h *LedgerHandler) CloseYear(c echo.Context) error {
+	out, err := h.uc.CloseYear(c.Request().Context(), actor(c), year(c))
+	return years(c, out, err)
+}
+
+// @Summary Reopen the last closed year
+// @Tags Admin Accounting
+// @Produce json
+// @Param year path int true "Year"
+// @Success 200 {object} response.SuccessResponse{data=[]model.LedgerYearResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Router /v1/admin/ledger/years/{year}/reopen [post]
+func (h *LedgerHandler) ReopenYear(c echo.Context) error {
+	out, err := h.uc.ReopenYear(c.Request().Context(), actor(c), year(c))
+	return years(c, out, err)
 }
 
 // @Summary Chart of accounts with balances

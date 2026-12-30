@@ -11,7 +11,8 @@ import (
 // financial statements. actor is the signed-in admin.
 type LedgerUsecase interface {
 	State(ctx context.Context) (*entity.LedgerState, error)
-	// SetStart chooses the day bookkeeping starts (nil: off), until it has.
+	// SetStart chooses the day bookkeeping starts (nil: off), until it has. From
+	// a day in the past, the documents since then get their journals too.
 	SetStart(ctx context.Context, day *time.Time) (*entity.LedgerState, error)
 	// CheckClose looks at the month that closes next.
 	CheckClose(ctx context.Context) (*entity.CloseCheck, error)
@@ -19,6 +20,12 @@ type LedgerUsecase interface {
 	Close(ctx context.Context, day time.Time) (*entity.LedgerState, error)
 	// Reopen opens the last closed month again.
 	Reopen(ctx context.Context) (*entity.LedgerState, error)
+	// Years are the years of the books, newest first.
+	Years(ctx context.Context) ([]entity.LedgerYear, error)
+	// CloseYear moves the year's profit to retained earnings.
+	CloseYear(ctx context.Context, actor string, year int) ([]entity.LedgerYear, error)
+	// ReopenYear undoes the last yearly closing.
+	ReopenYear(ctx context.Context, actor string, year int) ([]entity.LedgerYear, error)
 
 	Accounts(ctx context.Context) ([]entity.LedgerAccount, error)
 	// SaveAccount creates (id "") or edits an account.

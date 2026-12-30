@@ -4330,6 +4330,144 @@
                 }
             }
         },
+        "/v1/admin/ledger/years": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Years of the books with their profit, newest first",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerYearResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/years/{year}/close": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Close a year: move its profit to retained earnings",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Year",
+                        "name": "year",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerYearResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/ledger/years/{year}/reopen": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Accounting"
+                ],
+                "summary": "Reopen the last closed year",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Year",
+                        "name": "year",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/LedgerYearResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders": {
             "get": {
                 "produces": [
@@ -14875,7 +15013,8 @@
                         "cash_transaction",
                         "cash_opening",
                         "stock_adjustment",
-                        "stock_opname"
+                        "stock_opname",
+                        "year_closing"
                     ]
                 },
                 "source_id": {
@@ -15324,6 +15463,35 @@
                 },
                 "started_at": {
                     "type": "string"
+                }
+            }
+        },
+        "LedgerYearResponse": {
+            "type": "object",
+            "properties": {
+                "closed_at": {
+                    "type": "string"
+                },
+                "closed_by_name": {
+                    "type": "string"
+                },
+                "journal_id": {
+                    "description": "JournalID is null when a closed year had nothing to move.",
+                    "type": "string"
+                },
+                "journal_number": {
+                    "type": "string"
+                },
+                "profit": {
+                    "description": "Profit is before closing: it stays after the closing has moved it.",
+                    "type": "string"
+                },
+                "ready": {
+                    "description": "Ready to close: its months and the years before are closed.",
+                    "type": "boolean"
+                },
+                "year": {
+                    "type": "integer"
                 }
             }
         },

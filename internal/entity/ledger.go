@@ -10,6 +10,9 @@ import (
 
 const DocJournal DocType = "JOURNAL"
 
+// MaxBackfillDays is how far back bookkeeping may start.
+const MaxBackfillDays = 366
+
 // MaxJournalLines bounds a manual journal.
 const MaxJournalLines = 100
 
@@ -87,6 +90,7 @@ const (
 	LedgerKeyCapital            = "capital"
 	LedgerKeyDraw               = "owner_draw"
 	LedgerKeyOpening            = "opening_equity"
+	LedgerKeyRetained           = "retained_earnings"
 	LedgerKeySales              = "sales"
 	LedgerKeyDiscount           = "sales_discount"
 	LedgerKeyShipping           = "shipping_income"
@@ -176,12 +180,13 @@ const (
 	LedgerCashOpening     = "cash_opening"
 	LedgerStockAdjustment = "stock_adjustment"
 	LedgerStockOpname     = "stock_opname"
+	LedgerYearClosing     = "year_closing"
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
 	LedgerOrderCompleted, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
-	LedgerStockOpname}
+	LedgerStockOpname, LedgerYearClosing}
 
 type Journal struct {
 	ID           string
@@ -449,4 +454,17 @@ type CloseCheck struct {
 
 func (c *CloseCheck) Ready() bool {
 	return c.Month != nil && c.Ended && !c.Waiting && len(c.Banks) == 0
+}
+
+// LedgerYear is one year of the books. A closed year's profit has been moved to
+// retained earnings by its closing journal.
+type LedgerYear struct {
+	Year          int
+	Profit        decimal.Decimal
+	ClosedAt      *time.Time
+	ClosedByName  string
+	JournalID     *string
+	JournalNumber string
+	// Ready: every month is closed and so is every year before.
+	Ready bool `gorm:"-"`
 }

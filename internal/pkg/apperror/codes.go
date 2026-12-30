@@ -158,7 +158,11 @@ const (
 	// LedgerPeriodClosed: the date is in a closed month.
 	LedgerPeriodClosed = "LEDGER_PERIOD_CLOSED"
 	// LedgerCloseBlocked: see the closing check.
-	LedgerCloseBlocked     = "LEDGER_CLOSE_BLOCKED"
+	LedgerCloseBlocked = "LEDGER_CLOSE_BLOCKED"
+	// LedgerYearBlocked: a month of the year is still open.
+	LedgerYearBlocked = "LEDGER_YEAR_BLOCKED"
+	// LedgerYearClosed: reopen the year before its months.
+	LedgerYearClosed       = "LEDGER_YEAR_CLOSED"
 	LedgerAlreadyReversed  = "LEDGER_ALREADY_REVERSED"
 	LedgerJournalAutomatic = "LEDGER_JOURNAL_AUTOMATIC"
 )
@@ -279,6 +283,8 @@ var codeMap = map[string]int{
 	LedgerStarted:             http.StatusConflict,
 	LedgerUnbalanced:          http.StatusBadRequest,
 	LedgerPeriodClosed:        http.StatusConflict,
+	LedgerYearBlocked:         http.StatusConflict,
+	LedgerYearClosed:          http.StatusConflict,
 	LedgerCloseBlocked:        http.StatusConflict,
 	LedgerAlreadyReversed:     http.StatusConflict,
 	LedgerJournalAutomatic:    http.StatusConflict,

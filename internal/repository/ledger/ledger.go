@@ -260,6 +260,37 @@ GROUP BY a.id
 ORDER BY a.code`, map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout)}).Scan(&out).Error
 }
 
+func (r *Repository) ClosingSums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error) {
+	out := []entity.LedgerSum{}
+	return out, r.db.WithContext(ctx).Raw(`
+SELECT l.account_id, sum(l.debit) AS debit, sum(l.credit) AS credit
+FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id
+WHERE j.source = ? AND j.entry_date BETWEEN CAST(? AS date) AND CAST(? AS date)
+GROUP BY l.account_id`, entity.LedgerYearClosing, day(&p.From), day(&p.To)).Scan(&out).Error
+}
+
+func (r *Repository) Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error) {
+	out := []entity.LedgerYear{}
+	return out, r.conn(ctx, tx).Raw(`
+SELECT y.year, y.closed_at, y.journal_id, COALESCE(j.number, '') AS journal_number, COALESCE(u.name, '') AS closed_by_name,
+       COALESCE(y.profit, (SELECT sum(d.credit - d.debit) FROM ledger_accounts a JOIN ledger_daily d ON d.account_id = a.id
+        WHERE a.type IN `+profitTypes+` AND d.day BETWEEN make_date(y.year, 1, 1) AND make_date(y.year, 12, 31)), 0) AS profit
+FROM (SELECT g.year, c.closed_at, c.journal_id, c.closed_by, c.profit
+      FROM generate_series(CAST(? AS integer), CAST(? AS integer)) AS g(year) LEFT JOIN ledger_years c ON c.year = g.year) y
+LEFT JOIN ledger_journals j ON j.id = y.journal_id
+LEFT JOIN admins u ON u.id = y.closed_by
+ORDER BY y.year DESC`, from, to).Scan(&out).Error
+}
+
+func (r *Repository) AddYear(ctx context.Context, tx *gorm.DB, y entity.LedgerYear, by *string) error {
+	return tx.WithContext(ctx).Exec("INSERT INTO ledger_years (year, journal_id, profit, closed_by, closed_at) VALUES (?, ?, ?, ?, ?)",
+		y.Year, y.JournalID, y.Profit, by, y.ClosedAt).Error
+}
+
+func (r *Repository) DeleteYear(ctx context.Context, tx *gorm.DB, year int) error {
+	return tx.WithContext(ctx).Exec("DELETE FROM ledger_years WHERE year = ?", year).Error
+}
+
 func (r *Repository) ProfitBefore(ctx context.Context, d time.Time) (entity.LedgerSum, error) {
 	s, err := one[entity.LedgerSum](r.db.WithContext(ctx).Raw(`
 SELECT COALESCE(sum(d.debit), 0) AS debit, COALESCE(sum(d.credit), 0) AS credit

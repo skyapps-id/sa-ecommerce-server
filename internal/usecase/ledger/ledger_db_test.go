@@ -356,7 +356,7 @@ func TestOpeningBalanceCoversEarlierDocuments(t *testing.T) {
 
 	// Off or not there yet: the queue is only emptied.
 	f.sync()
-	_, err := f.uc.SetStart(ctx, date("2027-01-04"))
+	_, err := f.uc.SetStart(ctx, date("2026-01-01"))
 	wantCode(t, err, apperror.ValidationFailed)
 	_, err = f.uc.SetStart(ctx, date("2027-01-06"))
 	f.must(err)
@@ -770,4 +770,148 @@ func TestStartWhileBusy(t *testing.T) {
 	if b := f.balances(); !b["opening_equity"].Add(b["other_income"]).Equal(rp(1110000)) {
 		t.Errorf("opening %s + income %s", b["opening_equity"], b["other_income"])
 	}
+}
+
+// Starting in the past gives the same books as having started then.
+func TestStartInThePast(t *testing.T) {
+	scenario := func(f *fixture, start, each func()) {
+		step := func(day string, do func()) {
+			setClock(t, day)
+			do()
+			each()
+		}
+		cost := func(avg int64) {
+			f.exec("UPDATE stock_balances SET avg_cost = ? WHERE variant_id = ?", avg, f.variant)
+		}
+		f.exec("INSERT INTO stock_balances (id, variant_id, warehouse_id, qty_on_hand, avg_cost) VALUES (?, ?, ?, 10, 2500)", utils.NewID(), f.variant, f.store)
+		early := f.order(50000, 5000, 10000)
+		f.pay(early, 20001)
+		setClock(t, "2027-01-10")
+		start()
+		var late order
+		var rent *entity.CashTransaction
+		step("2027-01-12", func() { f.complete(early) })
+		step("2027-01-13", func() {
+			late = f.order(30000, 0, 0)
+			f.pay(late, 12000)
+			cost(1300)
+			rent = f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.till, Amount: rp(700), ExpenseCategoryID: f.category("rent")})
+			f.account("KECIL", entity.CashTypeCash, 2500)
+		})
+		step("2027-01-14", func() {
+			f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, amount, via, refund_date)
+				VALUES (?, ?, ?, ?, 500, 'gateway', ?)`, utils.NewID(), late.id, late.payment, f.channel, clock.Today())
+			f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(40)})
+		})
+		step("2027-01-20", func() {
+			_, err := f.fin.VoidTransaction(ctx, "", rent.ID, "salah")
+			f.must(err)
+			f.exec("UPDATE ledger_queue SET created_at = ?", clock.Now())
+			// The till ends empty, so only its journals know it.
+			f.record(entity.CashTransactionInput{Type: entity.CashTxTransfer, CashAccountID: f.till, ToCashAccountID: &f.bank, Amount: rp(100000)})
+		})
+	}
+	daily := func(f *fixture) string {
+		f.checkBooks()
+		var out string
+		f.get(&out, `SELECT string_agg(a.name || ' ' || d.day || ' ' || d.debit || ' ' || d.credit, E'\n' ORDER BY a.name, d.day)
+			FROM ledger_daily d JOIN ledger_accounts a ON a.id = d.account_id`)
+		return out
+	}
+	live := setup(t)
+	scenario(live, live.start, live.sync)
+
+	past := setup(t)
+	scenario(past, func() {}, func() {})
+	_, err := past.uc.SetStart(ctx, date("2027-01-10"))
+	past.must(err)
+	past.sync()
+	if a, b := daily(live), daily(past); a != b {
+		t.Errorf("started then:\n%s\n\nstarted later:\n%s", a, b)
+	}
+	past.want(map[string]int64{"LACI": 0, "BCA": 1100040, "KECIL": 2500, "inventory": 13000, "opening_equity": 1147501})
+	var first string
+	past.get(&first, "SELECT source FROM ledger_journals ORDER BY number LIMIT 1")
+	if first != entity.LedgerOpeningBalance {
+		t.Errorf("the first journal is %s", first)
+	}
+	// What comes next follows as usual.
+	past.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: past.bank, Amount: rp(10)})
+	past.sync()
+	past.want(map[string]int64{"other_income": 50})
+}
+
+func TestYearClosing(t *testing.T) {
+	f := setup(t)
+	f.start()
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(7000)})
+	f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.till, Amount: rp(2000), ExpenseCategoryID: f.category("rent")})
+	f.sync()
+	setClock(t, "2028-01-15")
+	f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(300)})
+	f.sync()
+
+	_, err := f.uc.CloseYear(ctx, "", 2028)
+	wantCode(t, err, apperror.ValidationFailed) // 2027 comes first
+	_, err = f.uc.CloseYear(ctx, "", 2027)
+	wantCode(t, err, apperror.LedgerYearBlocked)
+	f.exec("UPDATE ledger_state SET closed_through = '2027-12-31'")
+	years, err := f.uc.Years(ctx)
+	f.must(err)
+	if len(years) != 2 || !years[1].Ready || years[0].Ready || !years[1].Profit.Equal(rp(5000)) {
+		t.Fatalf("years = %+v", years)
+	}
+
+	check := func(retained, account int64) {
+		t.Helper()
+		f.checkBooks()
+		bs, err := f.uc.BalanceSheet(ctx, nil)
+		f.must(err)
+		if !bs.Retained.Equal(rp(retained)) || !bs.CurrentEarnings.Equal(rp(300)) {
+			t.Errorf("retained %s, current %s", bs.Retained, bs.CurrentEarnings)
+		}
+		if got := f.balances()["retained_earnings"]; !got.Equal(rp(account)) {
+			t.Errorf("retained earnings account = %s, want %d", got, account)
+		}
+		// The year's statement keeps its profit either way.
+		is, err := f.uc.IncomeStatement(ctx, date("2027-01-01"), date("2027-12-31"))
+		f.must(err)
+		if !is.NetProfit.Equal(rp(5000)) {
+			t.Errorf("2027 profit = %s", is.NetProfit)
+		}
+	}
+	check(5000, 0)
+	years, err = f.uc.CloseYear(ctx, "", 2027)
+	f.must(err)
+	if y := years[1]; y.ClosedAt == nil || y.JournalID == nil || !y.Profit.Equal(rp(5000)) || years[0].Ready {
+		t.Errorf("years = %+v", years)
+	}
+	check(0, 5000)
+	_, err = f.uc.CloseYear(ctx, "", 2027)
+	wantCode(t, err, apperror.ValidationFailed)
+	_, err = f.uc.Reopen(ctx) // December holds the closing journal
+	wantCode(t, err, apperror.LedgerYearClosed)
+	_, err = f.uc.ReverseJournal(ctx, "", *years[1].JournalID, "x")
+	wantCode(t, err, apperror.LedgerJournalAutomatic)
+
+	_, err = f.uc.ReopenYear(ctx, "", 2028)
+	wantCode(t, err, apperror.ValidationFailed)
+	_, err = f.uc.ReopenYear(ctx, "", 2027)
+	f.must(err)
+	check(5000, 0)
+	_, err = f.uc.CloseYear(ctx, "", 2027)
+	f.must(err)
+	check(0, 5000)
+
+	// A year with nothing to move closes too.
+	setClock(t, "2030-01-02")
+	f.exec("UPDATE ledger_state SET closed_through = '2029-12-31'")
+	_, err = f.uc.CloseYear(ctx, "", 2028)
+	f.must(err)
+	years, err = f.uc.CloseYear(ctx, "", 2029)
+	f.must(err)
+	if y := years[1]; y.ClosedAt == nil || y.JournalID != nil {
+		t.Errorf("2029 = %+v", y)
+	}
+	f.checkBooks()
 }

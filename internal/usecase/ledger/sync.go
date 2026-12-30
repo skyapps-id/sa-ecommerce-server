@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -78,8 +82,12 @@ func (u *Usecase) Sync(ctx context.Context) (posted int, more bool, err error) {
 }
 
 // start writes the opening balance. Everything is read as of one moment: a
-// document committed before it is in the balance and leaves the queue, one
+// document committed before it is in the books and leaves the queue, one
 // committed after it stays queued and gets its own journal.
+//
+// When the chosen day has passed, the documents since then get their journals
+// as well, and the opening balance is what the books hold now less what those
+// journals booked.
 func (u *Usecase) start(ctx context.Context) error {
 	return u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		if err := u.repo.Freeze(ctx, tx); err != nil {
@@ -89,32 +97,34 @@ func (u *Usecase) start(ctx context.Context) error {
 		if err != nil || !ok || s.StartedAt != nil || s.StartDate == nil {
 			return err
 		}
-		// A server that was off on the chosen day starts on the day it is.
-		today := clock.Today()
-		if err := u.repo.SetStartDate(ctx, tx, &today); err != nil {
-			return err
-		}
-		s.StartDate = &today
 		if err := u.ensureLinks(ctx, tx); err != nil {
 			return err
+		}
+		b, err := u.book(ctx, tx, s)
+		if err != nil {
+			return err
+		}
+		if err := u.repo.ClearQueue(ctx, tx); err != nil {
+			return err
+		}
+		var past []*entity.Journal
+		if s.StartDate.Before(clock.Today()) {
+			if past, err = u.replay(ctx, tx, b, *s.StartDate); err != nil {
+				return err
+			}
 		}
 		o, err := u.repo.Opening(ctx, tx)
 		if err != nil {
 			return err
 		}
-		ps, err := openingParts(o)
-		if err != nil {
+		opening := &entity.Journal{ID: utils.NewID(), EntryDate: *s.StartDate, Source: entity.LedgerOpeningBalance}
+		if opening.Lines, err = b.opening(o, past); err != nil {
 			return err
 		}
-		if len(ps) > 0 {
-			b, err := u.book(ctx, tx, s)
-			if err != nil {
-				return err
-			}
-			j := &entity.Journal{ID: utils.NewID(), EntryDate: today, Source: entity.LedgerOpeningBalance}
-			if j.Lines, err = b.lines(ps); err != nil {
-				return err
-			}
+		if len(opening.Lines) > 0 {
+			past = append([]*entity.Journal{opening}, past...)
+		}
+		for _, j := range past {
 			if err := u.write(ctx, tx, j); err != nil {
 				return err
 			}
@@ -126,6 +136,72 @@ func (u *Usecase) start(ctx context.Context) error {
 	})
 }
 
+// replay builds the journals of every document since day, by date.
+func (u *Usecase) replay(ctx context.Context, tx *gorm.DB, b *book, day time.Time) ([]*entity.Journal, error) {
+	if err := u.repo.Requeue(ctx, tx, day); err != nil {
+		return nil, err
+	}
+	events, _, err := u.repo.Due(ctx, tx, clock.Now(), math.MaxInt32)
+	if err != nil {
+		return nil, err
+	}
+	b.built = map[string]*entity.Journal{}
+	out := make([]*entity.Journal, 0, len(events))
+	for i := range events {
+		j, err := b.journal(ctx, tx, &events[i])
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", events[i].Source, events[i].SourceID, err)
+		}
+		if j == nil {
+			continue
+		}
+		if !j.IsVoid {
+			b.built[j.Source+*j.SourceID] = j
+		}
+		out = append(out, j)
+	}
+	slices.SortStableFunc(out, func(x, y *entity.Journal) int { return x.EntryDate.Compare(y.EntryDate) })
+	return out, nil
+}
+
+// opening are the lines that, together with the journals since, bring every
+// controlled account to what its own book says.
+func (b *book) opening(o *entity.LedgerOpening, since []*entity.Journal) ([]entity.JournalLine, error) {
+	for _, c := range o.Cash {
+		if b.cash[c.CashAccountID] == "" {
+			return nil, fmt.Errorf("no account for cash account %s", c.CashAccountID)
+		}
+	}
+	moved := map[string]decimal.Decimal{}
+	for _, j := range since {
+		for _, l := range j.Lines {
+			moved[l.AccountID] = moved[l.AccountID].Add(l.Debit).Sub(l.Credit)
+		}
+	}
+	// An account emptied since then is not in the books' state, but had a balance.
+	held := map[string]bool{}
+	for i, c := range o.Cash {
+		held[c.CashAccountID] = true
+		o.Cash[i].Amount = c.Amount.Sub(moved[b.cash[c.CashAccountID]])
+	}
+	for _, id := range slices.Sorted(maps.Keys(b.cash)) {
+		if m := moved[b.cash[id]]; !held[id] && !m.IsZero() {
+			o.Cash = append(o.Cash, entity.LedgerPart{CashAccountID: id, Amount: m.Neg()})
+		}
+	}
+	o.Clearing = o.Clearing.Sub(moved[b.keys[entity.LedgerKeyClearing]])
+	o.Inventory = o.Inventory.Sub(moved[b.keys[entity.LedgerKeyInventory]])
+	o.GoodsInProgress = o.GoodsInProgress.Sub(moved[b.keys[entity.LedgerKeyGoodsInProgress]])
+	// Credit balances.
+	o.Payable = o.Payable.Add(moved[b.keys[entity.LedgerKeyPayable]])
+	o.Deposits = o.Deposits.Add(moved[b.keys[entity.LedgerKeyDeposits]])
+	ps, err := openingParts(o)
+	if err != nil {
+		return nil, err
+	}
+	return b.lines(ps)
+}
+
 // book resolves accounts for one round of posting.
 type book struct {
 	u        *Usecase
@@ -135,6 +211,8 @@ type book struct {
 	category map[string]string
 	// taxRate is above 0 while the store is PKP: prices include VAT.
 	taxRate decimal.Decimal
+	// built are journals not written yet, by source and document.
+	built map[string]*entity.Journal
 }
 
 func (u *Usecase) book(ctx context.Context, tx *gorm.DB, s *entity.LedgerState) (*book, error) {
@@ -201,9 +279,30 @@ func (b *book) lines(ps []entity.LedgerPart) ([]entity.JournalLine, error) {
 }
 
 func (b *book) post(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) error {
+	j, err := b.journal(ctx, tx, ev)
+	if err != nil || j == nil {
+		return err
+	}
+	return b.u.write(ctx, tx, j)
+}
+
+// original is the journal a void undoes, nil without one.
+func (b *book) original(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (*entity.Journal, error) {
+	if j := b.built[ev.Source+ev.SourceID]; j != nil {
+		return j, nil
+	}
+	j, err := b.u.repo.JournalOf(ctx, tx, ev.Source, ev.SourceID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return j, err
+}
+
+// journal builds a document's journal, nil when it has nothing to book.
+func (b *book) journal(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (*entity.Journal, error) {
 	f, err := b.u.repo.Facts(ctx, tx, ev)
 	if err != nil {
-		return fmt.Errorf("read document: %w", err)
+		return nil, fmt.Errorf("read document: %w", err)
 	}
 	if ev.Source == entity.LedgerOrderCompleted && b.taxRate.IsPositive() {
 		f.Tax = taxInside(f.Goods.Sub(f.Discount), b.taxRate)
@@ -212,29 +311,29 @@ func (b *book) post(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) er
 		SourceNumber: f.Number, IsVoid: ev.IsVoid, Description: f.Note, CreatedBy: f.UserID}
 	if ev.IsVoid {
 		j.EntryDate = ev.Date
-		orig, err := b.u.repo.JournalOf(ctx, tx, ev.Source, ev.SourceID)
-		switch {
-		case err == nil:
+		orig, err := b.original(ctx, tx, ev)
+		if err != nil {
+			return nil, err
+		}
+		if orig != nil {
 			// Undo what was booked, wherever the document's category points now.
 			j.ReversesID, j.Lines = &orig.ID, opposite(orig.Lines)
-		case !errors.Is(err, gorm.ErrRecordNotFound):
-			return err
 		}
 	}
 	if j.Lines == nil {
 		ps, err := parts(ev.Source, f)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if j.Lines, err = b.lines(ps); err != nil {
-			return err
+			return nil, err
 		}
 		if ev.IsVoid {
 			j.Lines = opposite(j.Lines)
 		}
 	}
 	if len(j.Lines) == 0 {
-		return nil
+		return nil, nil
 	}
 	// Documents older than the books, or that slipped past a closing, are
 	// booked on the first open day.
@@ -244,5 +343,5 @@ func (b *book) post(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) er
 	if closed(b.state, j.EntryDate) {
 		j.EntryDate = b.state.ClosedThrough.AddDate(0, 0, 1)
 	}
-	return b.u.write(ctx, tx, j)
+	return j, nil
 }

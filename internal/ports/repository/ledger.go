@@ -39,6 +39,8 @@ type LedgerRepository interface {
 	Done(ctx context.Context, tx *gorm.DB, ids []int64) error
 	Fail(ctx context.Context, tx *gorm.DB, ids []int64, reason string, now time.Time) error
 	ClearQueue(ctx context.Context, tx *gorm.DB) error
+	// Requeue queues every document dated on or after day again.
+	Requeue(ctx context.Context, tx *gorm.DB, day time.Time) error
 
 	Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (*entity.LedgerFacts, error)
 	Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOpening, error)
@@ -53,6 +55,12 @@ type LedgerRepository interface {
 	// Sums is every account's movement before from (P&L accounts since the
 	// year of from began) and from there to to.
 	Sums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
+	// ClosingSums is what yearly closings booked in the period, by account.
+	ClosingSums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
+	// Years are the years from..to with their profit before closing.
+	Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error)
+	AddYear(ctx context.Context, tx *gorm.DB, y entity.LedgerYear, by *string) error
+	DeleteYear(ctx context.Context, tx *gorm.DB, year int) error
 	// ProfitBefore is all profit up to day (excluded), credits less debits.
 	ProfitBefore(ctx context.Context, day time.Time) (entity.LedgerSum, error)
 	// CashCounterparts is what was on the other side of cash & bank lines, by

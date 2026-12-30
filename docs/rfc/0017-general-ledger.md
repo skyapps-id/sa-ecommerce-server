@@ -12,13 +12,13 @@ Toko punya bagan akun (COA), jurnal, buku besar, neraca saldo, laba rugi, neraca
 
 | # | Keputusan | Alasan |
 |---|---|---|
-| A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (hari ini atau nanti). Hari itu saldo kas, dana gateway, stok, hutang, dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen lama tidak perlu dijurnal ulang. |
+| A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (nanti, hari ini, atau sampai 366 hari ke belakang). Pada tanggal itu saldo kas, dana gateway, stok, hutang, dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen sebelum tanggal itu tidak perlu dijurnal ulang. |
 | A2 | Penjualan diakui saat pesanan **selesai**, bukan saat dibayar. Sebelum itu uangnya adalah uang muka pelanggan. | Uang pesanan yang batal bukan pendapatan. |
 | A3 | Jurnal ditulis worker dari **antrean**, bukan di transaksi dokumennya. | Pembayaran pembeli tidak pernah menunggu atau gagal karena pembukuan. |
 | A4 | Jurnal tidak bisa diubah atau dihapus. Koreksi = jurnal kebalikan. | Jejaknya utuh. |
 | A5 | Akun yang nilainya dijaga buku lain (kas & bank, dana gateway, persediaan, barang dalam proses, hutang usaha, uang muka) menolak jurnal manual. | Buku besar selalu sama dengan buku kas, stok, dan hutang. |
 | A6 | Laporan membaca **total per akun per hari** (`ledger_daily`), dijaga trigger. | Tidak menjumlah seluruh baris jurnal. |
-| A7 | Tidak ada jurnal penutup tahunan. Akun laba rugi dihitung dari 1 Januari; laba tahun sebelumnya tampil sebagai laba ditahan. | Tidak ada langkah akhir tahun yang bisa lupa. |
+| A7 | Tahun ditutup dengan **jurnal penutup** ke Laba Ditahan. Selama belum ditutup, akun laba rugi tetap dihitung dari 1 Januari dan laba tahun lalu tampil di baris sendiri. | Laporan tetap benar walau tutup tahun terlambat. |
 
 **Tidak dikerjakan:** cabang, pusat biaya, anggaran, giro, aset tetap dengan penyusutan otomatis, dan ekspor.
 
@@ -39,6 +39,8 @@ Kode `1-xxxx` aset, `2-` kewajiban, `3-` ekuitas, `4-` pendapatan, `5-` HPP, `6-
 Trigger di tabel dokumen memasukkan baris ke `ledger_queue` **dalam transaksi dokumen itu**, jadi tidak ada dokumen yang terlewat. Worker berjalan tiap 5 detik. Dokumen yang gagal dicoba lagi dengan jeda makin panjang dan tampil di Pengaturan → Akuntansi; dokumen lain tetap jalan. Satu baris `ledger_state` dikunci selama menulis, sehingga dua server tidak menjurnal dokumen yang sama.
 
 Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snapshot masuk saldo awal, sesudahnya mendapat jurnal sendiri.
+
+**Mulai mundur:** dokumen sejak tanggal mulai dimasukkan lagi ke antrean dan dijurnal dengan tanggal aslinya, dalam satu transaksi. Saldo awal = isi buku sekarang dikurangi mutasi jurnal-jurnal itu, sehingga hasilnya sama dengan pembukuan yang berjalan sejak tanggal tersebut.
 
 ## 4. Aturan jurnal
 
@@ -70,6 +72,10 @@ Neraca saldo, laba rugi, neraca, dan arus kas (metode langsung, menurut akun law
 
 Bulan ditutup berurutan, setelah bulannya lewat, bila semua dokumen sudah dijurnal dan setiap rekening bank sudah direkonsiliasi sampai akhir bulan. Dana gateway yang belum cair hanya peringatan. Setelah tutup, kas, pembelian, stok, dan jurnal bertanggal di bulan itu ditolak (`LEDGER_PERIOD_CLOSED`). Bulan terakhir bisa dibuka lagi.
 
+## 7. Tutup tahun
+
+Tahun ditutup berurutan, setelah Desember ditutup. Jurnal penutup bertanggal 31 Desember menolkan semua akun pendapatan, HPP, dan beban; selisihnya masuk **Laba Ditahan** (`3-1002`). Laporan laba rugi mengabaikan jurnal penutup, jadi laba tahun itu tetap tampil. Tahun terakhir bisa dibuka lagi: jurnal penutupnya dibalik. Desember tidak bisa dibuka selama tahunnya tertutup.
+
 ## API
 
 Semua di `/v1/admin/ledger`:
@@ -77,6 +83,7 @@ Semua di `/v1/admin/ledger`:
 | Endpoint | Untuk |
 |---|---|
 | `GET /state`, `PUT /start`, `GET /close-check`, `POST /close`, `POST /reopen` | Mulai pembukuan, tutup/buka bulan |
+| `GET /years`, `POST /years/:year/close`, `POST /years/:year/reopen` | Tutup/buka tahun |
 | `GET`/`POST /accounts`, `PUT`/`DELETE /accounts/:id`, `GET /accounts/:id/entries` | Bagan akun, buku besar satu akun |
 | `GET`/`PUT /links` | Akun tiap kategori biaya |
 | `GET`/`POST /journals`, `GET /journals/:id`, `POST /journals/:id/reverse` | Jurnal |

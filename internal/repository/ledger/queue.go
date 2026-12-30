@@ -70,6 +70,55 @@ func (r *Repository) ClearQueue(ctx context.Context, tx *gorm.DB) error {
 	return tx.WithContext(ctx).Exec("DELETE FROM ledger_queue").Error
 }
 
+// Requeue mirrors the triggers that fill the queue, for documents already there.
+// Movements of one transaction share occurred_at, and so a journal.
+func (r *Repository) Requeue(ctx context.Context, tx *gorm.DB, d time.Time) error {
+	return tx.WithContext(ctx).Exec(`
+INSERT INTO ledger_queue (source, source_id, is_void, movement_id, tx_id, created_at)
+SELECT source, id, is_void, movement_id, -dense_rank() OVER (ORDER BY at, source, id, is_void), at
+FROM (SELECT source, id, is_void, movement_id, day,
+             COALESCE(at, CAST(day AS timestamp) AT TIME ZONE 'Asia/Jakarta') AS at FROM (
+    SELECT 'order_payment' AS source, id, false AS is_void, CAST(NULL AS uuid) AS movement_id, COALESCE(paid_at, created_at) AS at, paid_date AS day
+    FROM payments WHERE status = 'paid'
+    UNION ALL
+    SELECT 'order_completed', id, false, NULL, completed_at, CAST(completed_at AT TIME ZONE 'Asia/Jakarta' AS date)
+    FROM orders WHERE status = 'COMPLETED'
+    UNION ALL
+    SELECT 'order_cancelled', id, false, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date)
+    FROM orders WHERE status = 'CANCELLED' AND paid_at IS NOT NULL
+    UNION ALL
+    SELECT 'order_refund', id, false, NULL, created_at, refund_date FROM order_refunds
+    UNION ALL
+    SELECT 'purchase', id, false, NULL, posted_at, business_date FROM purchases WHERE status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'purchase', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM purchases WHERE status = 'voided'
+    UNION ALL
+    SELECT 'purchase_return', id, false, NULL, posted_at, business_date FROM purchase_returns WHERE status = 'posted'
+    UNION ALL
+    SELECT 'supplier_payment', id, false, NULL, created_at, business_date FROM supplier_payments
+    WHERE cash_account_id IS NOT NULL AND status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'supplier_payment', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM supplier_payments
+    WHERE cash_account_id IS NOT NULL AND status = 'voided'
+    UNION ALL
+    SELECT 'cash_transaction', id, false, NULL, created_at, business_date FROM cash_transactions WHERE status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'cash_transaction', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM cash_transactions
+    WHERE status = 'voided'
+    UNION ALL
+    SELECT 'clearing_settlement', id, false, NULL, created_at, received_date FROM clearing_settlements
+    UNION ALL
+    SELECT 'clearing_settlement', id, true, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM clearing_settlements
+    WHERE status = 'cancelled'
+    UNION ALL
+    SELECT 'cash_opening', id, false, NULL, occurred_at, business_date FROM cash_account_entries WHERE entry_type = 'opening'
+    UNION ALL
+    SELECT CASE reference_type WHEN 'order' THEN 'order_stock' ELSE reference_type END, reference_id, false, id, occurred_at, business_date
+    FROM stock_movements WHERE reference_type IN ('order', 'stock_adjustment', 'stock_opname') AND total_cost <> 0
+) raw WHERE day >= CAST(? AS date)) e
+ORDER BY at, is_void`, day(&d)).Error
+}
+
 // facts are the queries behind each source; @id is the document, @moves its
 // stock movements.
 var facts = map[string]string{

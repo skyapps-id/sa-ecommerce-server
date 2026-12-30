@@ -197,7 +197,7 @@ type JournalResponse struct {
 	ID        string `json:"id"`
 	Number    string `json:"number"`
 	EntryDate string `json:"entry_date"`
-	Source    string `json:"source" enums:"manual,opening_balance,order_payment,order_stock,order_completed,order_cancelled,order_refund,clearing_settlement,purchase,purchase_return,supplier_payment,cash_transaction,cash_opening,stock_adjustment,stock_opname"`
+	Source    string `json:"source" enums:"manual,opening_balance,order_payment,order_stock,order_completed,order_cancelled,order_refund,clearing_settlement,purchase,purchase_return,supplier_payment,cash_transaction,cash_opening,stock_adjustment,stock_opname,year_closing"`
 	// SourceID and SourceNumber are the document's.
 	SourceID     *string `json:"source_id"`
 	SourceNumber string  `json:"source_number"`
@@ -392,4 +392,22 @@ func ToLedgerCashFlowResponse(c *entity.CashFlow) LedgerCashFlowResponse {
 	}
 	return LedgerCashFlowResponse{Period: toPeriod(c.Period), Opening: c.Opening.String(), Operating: group(&c.Operating),
 		Investing: group(&c.Investing), Financing: group(&c.Financing), Net: c.Net.String(), Closing: c.Closing.String()}
+}
+
+type LedgerYearResponse struct {
+	Year int `json:"year"`
+	// Profit is before closing: it stays after the closing has moved it.
+	Profit       string     `json:"profit"`
+	ClosedAt     *time.Time `json:"closed_at"`
+	ClosedByName string     `json:"closed_by_name"`
+	// JournalID is null when a closed year had nothing to move.
+	JournalID     *string `json:"journal_id"`
+	JournalNumber string  `json:"journal_number"`
+	// Ready to close: its months and the years before are closed.
+	Ready bool `json:"ready"`
+}
+
+func ToLedgerYearResponse(y *entity.LedgerYear) LedgerYearResponse {
+	return LedgerYearResponse{Year: y.Year, Profit: y.Profit.String(), ClosedAt: y.ClosedAt, ClosedByName: y.ClosedByName,
+		JournalID: y.JournalID, JournalNumber: y.JournalNumber, Ready: y.Ready}
 }

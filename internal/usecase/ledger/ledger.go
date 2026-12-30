@@ -116,8 +116,8 @@ func (u *Usecase) State(ctx context.Context) (*entity.LedgerState, error) {
 }
 
 func (u *Usecase) SetStart(ctx context.Context, day *time.Time) (*entity.LedgerState, error) {
-	if day != nil && day.Before(clock.Today()) {
-		return nil, invalid("start_date", "today or later")
+	if day != nil && day.Before(clock.Today().AddDate(0, 0, -entity.MaxBackfillDays)) {
+		return nil, invalid("start_date", fmt.Sprintf("at most %d days back", entity.MaxBackfillDays))
 	}
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		s, _, err := u.repo.LockState(ctx, tx, false)
@@ -132,9 +132,9 @@ func (u *Usecase) SetStart(ctx context.Context, day *time.Time) (*entity.LedgerS
 	if err != nil {
 		return nil, wrap(ctx, "failed to save the start date", err)
 	}
-	// Starting today: at once rather than at the worker's next round.
+	// Today or earlier: at once rather than at the worker's next round.
 	if _, _, err := u.Sync(ctx); err != nil {
-		logger.WarnCtx(ctx, "ledger start left to the worker", "error", err)
+		return nil, err // the date is saved: the worker tries again
 	}
 	return u.State(ctx)
 }
@@ -230,6 +230,16 @@ func (u *Usecase) Reopen(ctx context.Context) (*entity.LedgerState, error) {
 			return invalid("month", "no month is closed")
 		}
 		before := monthStart(*s.ClosedThrough).AddDate(0, 0, -1)
+		if s.ClosedThrough.Month() == time.December {
+			years, err := u.repo.Years(ctx, tx, s.ClosedThrough.Year(), s.ClosedThrough.Year())
+			if err != nil {
+				return err
+			}
+			if years[0].ClosedAt != nil {
+				return apperror.New(apperror.LedgerYearClosed, "reopen the year first").
+					WithDetails(map[string]string{"year": fmt.Sprint(years[0].Year)})
+			}
+		}
 		if before.Before(monthStart(*s.StartDate)) {
 			return u.repo.SetClosedThrough(ctx, tx, nil)
 		}

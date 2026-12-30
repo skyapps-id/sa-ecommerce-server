@@ -140,6 +140,18 @@ func (u *Usecase) IncomeStatement(ctx context.Context, from, to *time.Time) (*en
 	if err != nil {
 		return nil, internal(ctx, "failed to build income statement", err)
 	}
+	// A yearly closing empties these accounts; the year still earned its profit.
+	closings, err := u.repo.ClosingSums(ctx, p)
+	if err != nil {
+		return nil, internal(ctx, "failed to build income statement", err)
+	}
+	for _, c := range closings {
+		for i := range sums {
+			if sums[i].AccountID == c.AccountID {
+				sums[i].Debit, sums[i].Credit = sums[i].Debit.Sub(c.Debit), sums[i].Credit.Sub(c.Credit)
+			}
+		}
+	}
 	g := groups(sums, []entity.LedgerType{entity.LedgerIncome, entity.LedgerCOGS, entity.LedgerExpense,
 		entity.LedgerOtherIncome, entity.LedgerOtherExpense}, moved)
 	out := &entity.IncomeStatement{Period: p, Groups: g, NetSales: g[0].Total}

@@ -1926,6 +1926,7 @@ definitions:
         - cash_opening
         - stock_adjustment
         - stock_opname
+        - year_closing
         type: string
       source_id:
         description: SourceID and SourceNumber are the document's.
@@ -2248,6 +2249,27 @@ definitions:
         type: string
       started_at:
         type: string
+    type: object
+  LedgerYearResponse:
+    properties:
+      closed_at:
+        type: string
+      closed_by_name:
+        type: string
+      journal_id:
+        description: JournalID is null when a closed year had nothing to move.
+        type: string
+      journal_number:
+        type: string
+      profit:
+        description: 'Profit is before closing: it stays after the closing has moved
+          it.'
+        type: string
+      ready:
+        description: 'Ready to close: its months and the years before are closed.'
+        type: boolean
+      year:
+        type: integer
     type: object
   LiveProductResponse:
     properties:
@@ -8480,6 +8502,87 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Trial balance
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/years:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerYearResponse'
+                  type: array
+              type: object
+      summary: Years of the books with their profit, newest first
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/years/{year}/close:
+    post:
+      parameters:
+      - description: Year
+        in: path
+        name: year
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerYearResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: 'Close a year: move its profit to retained earnings'
+      tags:
+      - Admin Accounting
+  /v1/admin/ledger/years/{year}/reopen:
+    post:
+      parameters:
+      - description: Year
+        in: path
+        name: year
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/LedgerYearResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reopen the last closed year
       tags:
       - Admin Accounting
   /v1/admin/orders:
