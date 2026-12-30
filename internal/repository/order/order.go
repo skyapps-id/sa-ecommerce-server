@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
@@ -235,7 +236,7 @@ func (r *Repository) CreateInvoice(ctx context.Context, tx *gorm.DB, inv *entity
 }
 
 func (r *Repository) SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	m := &model.Shipment{ID: utils.NewID(), OrderID: s.OrderID, CourierCode: s.CourierCode,
 		CourierName: s.CourierName, ServiceName: s.ServiceName, TrackingNo: s.TrackingNo,
 		CreatedAt: now, UpdatedAt: now}
@@ -288,12 +289,12 @@ func (r *Repository) SetCancelReason(ctx context.Context, tx *gorm.DB, id, reaso
 
 func (r *Repository) ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error {
 	return tx.WithContext(ctx).Model(&model.Order{}).Where("id = ?", id).
-		Updates(map[string]any{"needs_refund": false, "updated_at": time.Now().UTC()}).Error
+		Updates(map[string]any{"needs_refund": false, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) MarkNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error {
 	return tx.WithContext(ctx).Model(&model.Order{}).Where("id = ?", id).
-		Updates(map[string]any{"needs_refund": true, "updated_at": time.Now().UTC()}).Error
+		Updates(map[string]any{"needs_refund": true, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) AddHistory(ctx context.Context, tx *gorm.DB, h *entity.OrderStatusHistory) error {

@@ -4,17 +4,17 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/repository/model"
 )
 
 func (r *Repository) SaveRefundAccount(ctx context.Context, tx *gorm.DB, a *entity.RefundBankAccount) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = now
 	}

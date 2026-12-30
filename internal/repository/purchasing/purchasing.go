@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -106,7 +107,7 @@ func supplierModel(s *entity.Supplier) model.Supplier {
 
 func (r *Repository) CreateSupplier(ctx context.Context, tx *gorm.DB, s *entity.Supplier) error {
 	m := supplierModel(s)
-	m.CreatedAt, m.UpdatedAt = time.Now(), time.Now()
+	m.CreatedAt, m.UpdatedAt = clock.Now(), clock.Now()
 	return r.conn(ctx, tx).Create(&m).Error
 }
 
@@ -115,13 +116,13 @@ func (r *Repository) UpdateSupplier(ctx context.Context, tx *gorm.DB, s *entity.
 		"code": s.Code, "name": s.Name, "contact_name": s.ContactName, "phone": s.Phone, "email": s.Email,
 		"address": s.Address, "tax_id": s.TaxID, "payment_term_days": s.PaymentTermDays, "bank_name": s.BankName,
 		"bank_account_no": s.BankAccountNo, "bank_account_name": s.BankAccountName, "notes": s.Notes,
-		"updated_at": time.Now(),
+		"updated_at": clock.Now(),
 	}).Error
 }
 
 func (r *Repository) SetSupplierActive(ctx context.Context, tx *gorm.DB, id string, active bool) error {
 	return r.conn(ctx, tx).Model(&model.Supplier{}).Where("id = ?", id).
-		Updates(map[string]any{"is_active": active, "updated_at": time.Now()}).Error
+		Updates(map[string]any{"is_active": active, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) DeleteSupplier(ctx context.Context, tx *gorm.DB, id string) error {
@@ -300,7 +301,7 @@ func purchaseFields(p *entity.Purchase) map[string]any {
 		"tax_invoice_amount": p.TaxInvoiceAmount, "tax_adjustment": p.TaxAdjustment,
 		"subtotal_amount": p.SubtotalAmount, "discount_amount": p.DiscountAmount, "tax_amount": p.TaxAmount,
 		"total_amount": p.TotalAmount, "payment_type": string(p.PaymentType), "cash_account_id": p.CashAccountID,
-		"due_date": p.DueDate, "notes": p.Notes, "updated_at": time.Now(),
+		"due_date": p.DueDate, "notes": p.Notes, "updated_at": clock.Now(),
 	}
 }
 
@@ -318,7 +319,7 @@ func (r *Repository) replaceLines(db *gorm.DB, p *entity.Purchase) error {
 func (r *Repository) SavePurchase(ctx context.Context, tx *gorm.DB, p *entity.Purchase, create bool) error {
 	db := tx.WithContext(ctx)
 	if create {
-		now := time.Now()
+		now := clock.Now()
 		if err := db.Create(&model.Purchase{ID: p.ID, SupplierID: p.SupplierID, WarehouseID: p.WarehouseID,
 			BusinessDate: p.BusinessDate, Status: string(entity.PurchaseDraft), DiscountKind: string(p.DiscountKind),
 			TaxMode: string(p.TaxMode), PaymentType: string(p.PaymentType), CashAccountID: p.CashAccountID,
@@ -346,7 +347,7 @@ func (r *Repository) SetPurchasePosted(ctx context.Context, tx *gorm.DB, p *enti
 func (r *Repository) SetPurchaseStatus(ctx context.Context, tx *gorm.DB, p *entity.Purchase) error {
 	return tx.WithContext(ctx).Model(&model.Purchase{}).Where("id = ?", p.ID).Updates(map[string]any{
 		"status": string(p.Status), "voided_by": p.VoidedBy, "voided_at": p.VoidedAt, "void_reason": p.VoidReason,
-		"paid_amount": p.PaidAmount, "updated_at": time.Now(),
+		"paid_amount": p.PaidAmount, "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -382,7 +383,7 @@ func (r *Repository) LockOpenPurchases(ctx context.Context, tx *gorm.DB, supplie
 
 func (r *Repository) AddPaid(ctx context.Context, tx *gorm.DB, purchaseID string, amount decimal.Decimal) error {
 	return tx.WithContext(ctx).Model(&model.Purchase{}).Where("id = ?", purchaseID).Updates(map[string]any{
-		"paid_amount": gorm.Expr("paid_amount + ?", amount), "updated_at": time.Now(),
+		"paid_amount": gorm.Expr("paid_amount + ?", amount), "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -544,7 +545,7 @@ func (r *Repository) CreatePayment(ctx context.Context, tx *gorm.DB, p *entity.S
 	if err := db.Create(&model.SupplierPayment{ID: p.ID, ClientID: p.ClientID, Number: p.Number,
 		SupplierID: p.SupplierID, BusinessDate: p.BusinessDate, Method: string(p.Method), Reference: p.Reference,
 		Amount: p.Amount, CashAccountID: p.CashAccountID, Status: string(entity.PaymentPosted), Notes: p.Notes,
-		CreatedBy: p.CreatedBy, CreatedAt: time.Now()}).Error; err != nil {
+		CreatedBy: p.CreatedBy, CreatedAt: clock.Now()}).Error; err != nil {
 		return err
 	}
 	if len(p.Allocations) == 0 {
@@ -686,7 +687,7 @@ func returnFields(x *entity.PurchaseReturn) map[string]any {
 		"supplier_id": x.SupplierID, "warehouse_id": x.WarehouseID, "purchase_id": x.PurchaseID,
 		"business_date": x.BusinessDate, "settlement": string(x.Settlement),
 		"refund_cash_account_id": x.RefundCashAccountID, "total_amount": x.TotalAmount, "notes": x.Notes,
-		"updated_at": time.Now(),
+		"updated_at": clock.Now(),
 	}
 }
 
@@ -709,7 +710,7 @@ func (r *Repository) replaceReturnLines(db *gorm.DB, x *entity.PurchaseReturn) e
 func (r *Repository) SaveReturn(ctx context.Context, tx *gorm.DB, x *entity.PurchaseReturn, create bool) error {
 	db := tx.WithContext(ctx)
 	if create {
-		now := time.Now()
+		now := clock.Now()
 		if err := db.Create(&model.PurchaseReturn{ID: x.ID, SupplierID: x.SupplierID, WarehouseID: x.WarehouseID,
 			BusinessDate: x.BusinessDate, Settlement: string(x.Settlement), RefundCashAccountID: x.RefundCashAccountID,
 			Status: string(entity.DocDraft), CreatedBy: x.CreatedBy, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
@@ -735,7 +736,7 @@ func (r *Repository) SetReturnPosted(ctx context.Context, tx *gorm.DB, x *entity
 
 func (r *Repository) SetReturnStatus(ctx context.Context, tx *gorm.DB, id string, status entity.DocStatus) error {
 	return tx.WithContext(ctx).Model(&model.PurchaseReturn{}).Where("id = ?", id).
-		Updates(map[string]any{"status": string(status), "updated_at": time.Now()}).Error
+		Updates(map[string]any{"status": string(status), "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) DeleteReturn(ctx context.Context, tx *gorm.DB, id string) error {

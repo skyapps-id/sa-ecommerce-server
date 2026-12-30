@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -43,5 +43,5 @@ func (r *Repository) Put(ctx context.Context, key string, value any) error {
 	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
-	}).Create(&model.StoreSetting{Key: key, Value: string(b), UpdatedAt: time.Now().UTC()}).Error
+	}).Create(&model.StoreSetting{Key: key, Value: string(b), UpdatedAt: clock.Now()}).Error
 }

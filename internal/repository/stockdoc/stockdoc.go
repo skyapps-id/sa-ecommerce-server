@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -174,7 +175,7 @@ func (r *Repository) GetAdjustment(ctx context.Context, tx *gorm.DB, id string, 
 
 func (r *Repository) SaveAdjustment(ctx context.Context, tx *gorm.DB, a *entity.StockAdjustment, create bool) error {
 	db := tx.WithContext(ctx)
-	now := time.Now()
+	now := clock.Now()
 	if create {
 		m := model.StockAdjustment{ID: a.ID, WarehouseID: a.WarehouseID, BusinessDate: a.BusinessDate,
 			Status: string(a.Status), Notes: a.Notes, CreatedBy: a.CreatedBy, CreatedAt: now, UpdatedAt: now}
@@ -205,7 +206,7 @@ func (r *Repository) SaveAdjustment(ctx context.Context, tx *gorm.DB, a *entity.
 
 func setStatus(ctx context.Context, tx *gorm.DB, table, id string, number *string, status entity.DocStatus, postedBy *string, postedAt *time.Time) error {
 	return tx.WithContext(ctx).Table(table).Where("id = ?", id).Updates(map[string]any{
-		"number": number, "status": string(status), "posted_by": postedBy, "posted_at": postedAt, "updated_at": time.Now(),
+		"number": number, "status": string(status), "posted_by": postedBy, "posted_at": postedAt, "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -259,7 +260,7 @@ func (r *Repository) GetOpname(ctx context.Context, tx *gorm.DB, id string, lock
 }
 
 func (r *Repository) CreateOpname(ctx context.Context, tx *gorm.DB, o *entity.StockOpname) error {
-	now := time.Now()
+	now := clock.Now()
 	return tx.WithContext(ctx).Create(&model.StockOpname{ID: o.ID, WarehouseID: o.WarehouseID,
 		BusinessDate: o.BusinessDate, Scope: string(o.Scope), CategoryID: o.CategoryID, Status: string(o.Status),
 		Notes: o.Notes, CreatedBy: o.CreatedBy, CreatedAt: now, UpdatedAt: now}).Error
@@ -267,7 +268,7 @@ func (r *Repository) CreateOpname(ctx context.Context, tx *gorm.DB, o *entity.St
 
 func (r *Repository) UpdateOpname(ctx context.Context, tx *gorm.DB, o *entity.StockOpname) error {
 	return tx.WithContext(ctx).Model(&model.StockOpname{}).Where("id = ?", o.ID).Updates(map[string]any{
-		"business_date": o.BusinessDate, "notes": o.Notes, "updated_at": time.Now(),
+		"business_date": o.BusinessDate, "notes": o.Notes, "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -396,7 +397,7 @@ func (r *Repository) GetTransfer(ctx context.Context, tx *gorm.DB, id string, lo
 
 func (r *Repository) SaveTransfer(ctx context.Context, tx *gorm.DB, t *entity.StockTransfer, create bool) error {
 	db := tx.WithContext(ctx)
-	now := time.Now()
+	now := clock.Now()
 	if create {
 		if err := db.Create(&model.StockTransfer{ID: t.ID, SourceWarehouseID: t.SourceID, DestWarehouseID: t.DestID,
 			BusinessDate: t.BusinessDate, Status: string(t.Status), Notes: t.Notes, CreatedBy: t.CreatedBy,

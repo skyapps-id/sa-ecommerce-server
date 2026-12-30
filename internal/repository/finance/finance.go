@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/utils"
 )
@@ -208,7 +209,7 @@ func (r *Repository) EnsureChannel(ctx context.Context, tx *gorm.DB, provider, m
 func (r *Repository) UpdateChannel(ctx context.Context, tx *gorm.DB, c *entity.PaymentChannel) error {
 	return r.conn(ctx, tx).Table("payment_channels").Where("id = ?", c.ID).Updates(map[string]any{
 		"label": c.Label, "requires_clearing": c.RequiresClearing, "mdr_percent": c.MdrPercent, "mdr_flat": c.MdrFlat,
-		"cash_account_id": c.CashAccountID, "updated_at": time.Now()}).Error
+		"cash_account_id": c.CashAccountID, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) SetPaymentChannel(ctx context.Context, tx *gorm.DB, paymentID, channelID string, requiresClearing bool, paid time.Time) error {

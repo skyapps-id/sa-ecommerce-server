@@ -13,6 +13,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/barcode"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -347,31 +348,31 @@ func (r *Repository) WarehouseCodeTaken(ctx context.Context, tx *gorm.DB, code, 
 }
 
 func (r *Repository) CreateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
-	now := time.Now()
+	now := clock.Now()
 	return r.conn(ctx, tx).Create(&model.Warehouse{ID: w.ID, Code: w.Code, Name: w.Name, Address: w.Address,
 		IsActive: w.IsActive, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 func (r *Repository) UpdateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
 	return r.conn(ctx, tx).Model(&model.Warehouse{}).Where("id = ?", w.ID).Updates(map[string]any{
-		"code": w.Code, "name": w.Name, "address": w.Address, "updated_at": time.Now(),
+		"code": w.Code, "name": w.Name, "address": w.Address, "updated_at": clock.Now(),
 	}).Error
 }
 
 func (r *Repository) SetWarehouseActive(ctx context.Context, tx *gorm.DB, id string, active bool) error {
 	return r.conn(ctx, tx).Model(&model.Warehouse{}).Where("id = ?", id).
-		Updates(map[string]any{"is_active": active, "updated_at": time.Now()}).Error
+		Updates(map[string]any{"is_active": active, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) SetOnlineWarehouse(ctx context.Context, tx *gorm.DB, id string) error {
 	db := r.conn(ctx, tx)
 	// Clear first: the partial unique index allows only one online warehouse.
 	if err := db.Model(&model.Warehouse{}).Where("is_online AND id <> ?", id).
-		Updates(map[string]any{"is_online": false, "updated_at": time.Now()}).Error; err != nil {
+		Updates(map[string]any{"is_online": false, "updated_at": clock.Now()}).Error; err != nil {
 		return err
 	}
 	return db.Model(&model.Warehouse{}).Where("id = ?", id).
-		Updates(map[string]any{"is_online": true, "updated_at": time.Now()}).Error
+		Updates(map[string]any{"is_online": true, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) WarehouseReserved(ctx context.Context, tx *gorm.DB, id string) (bool, error) {
@@ -432,7 +433,7 @@ func (r *Repository) UnitCodeTaken(ctx context.Context, tx *gorm.DB, code, excep
 }
 
 func (r *Repository) CreateUnit(ctx context.Context, tx *gorm.DB, u *entity.Unit) error {
-	now := time.Now()
+	now := clock.Now()
 	return r.conn(ctx, tx).Create(&model.Unit{ID: u.ID, Code: u.Code, Name: u.Name, AllowDecimal: u.AllowDecimal,
 		IsActive: u.IsActive, CreatedAt: now, UpdatedAt: now}).Error
 }
@@ -440,6 +441,6 @@ func (r *Repository) CreateUnit(ctx context.Context, tx *gorm.DB, u *entity.Unit
 func (r *Repository) UpdateUnit(ctx context.Context, tx *gorm.DB, u *entity.Unit) error {
 	return r.conn(ctx, tx).Model(&model.Unit{}).Where("id = ?", u.ID).Updates(map[string]any{
 		"code": u.Code, "name": u.Name, "allow_decimal": u.AllowDecimal, "is_active": u.IsActive,
-		"updated_at": time.Now(),
+		"updated_at": clock.Now(),
 	}).Error
 }

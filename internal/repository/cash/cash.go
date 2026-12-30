@@ -3,13 +3,13 @@ package cash
 
 import (
 	"context"
-	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -72,7 +72,7 @@ func (r *Repository) GetAccount(ctx context.Context, tx *gorm.DB, id string) (*e
 }
 
 func (r *Repository) CreateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error {
-	now := time.Now()
+	now := clock.Now()
 	return r.conn(ctx, tx).Create(&model.CashAccount{ID: a.ID, Code: a.Code, Name: a.Name, Type: string(a.Type),
 		BankName: a.BankName, AccountNumber: a.AccountNumber, AccountHolder: a.AccountHolder, Balance: decimal.Zero,
 		IsActive: true, CreatedAt: now, UpdatedAt: now}).Error
@@ -81,13 +81,13 @@ func (r *Repository) CreateAccount(ctx context.Context, tx *gorm.DB, a *entity.C
 func (r *Repository) UpdateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error {
 	return r.conn(ctx, tx).Model(&model.CashAccount{}).Where("id = ?", a.ID).Updates(map[string]any{
 		"code": a.Code, "name": a.Name, "type": string(a.Type), "bank_name": a.BankName,
-		"account_number": a.AccountNumber, "account_holder": a.AccountHolder, "updated_at": time.Now(),
+		"account_number": a.AccountNumber, "account_holder": a.AccountHolder, "updated_at": clock.Now(),
 	}).Error
 }
 
 func (r *Repository) SetAccountActive(ctx context.Context, tx *gorm.DB, id string, active bool) error {
 	return r.conn(ctx, tx).Model(&model.CashAccount{}).Where("id = ?", id).
-		Updates(map[string]any{"is_active": active, "updated_at": time.Now()}).Error
+		Updates(map[string]any{"is_active": active, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) LockAccounts(ctx context.Context, tx *gorm.DB, ids []string) (map[string]*entity.CashAccount, error) {
@@ -109,7 +109,7 @@ func (r *Repository) LockAccounts(ctx context.Context, tx *gorm.DB, ids []string
 
 func (r *Repository) SetBalance(ctx context.Context, tx *gorm.DB, id string, balance decimal.Decimal) error {
 	return tx.WithContext(ctx).Model(&model.CashAccount{}).Where("id = ?", id).
-		Updates(map[string]any{"balance": balance, "updated_at": time.Now()}).Error
+		Updates(map[string]any{"balance": balance, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) CreateEntry(ctx context.Context, tx *gorm.DB, e *entity.CashEntry) error {

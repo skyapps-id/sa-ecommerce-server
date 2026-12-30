@@ -2,12 +2,12 @@ package product
 
 import (
 	"context"
-	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/repository/model"
 	"sa-ecommerce/server/internal/utils"
 )
@@ -105,7 +105,7 @@ func (r *Repository) ReplaceVariantUnits(ctx context.Context, tx *gorm.DB, varia
 	if len(units) == 0 {
 		return nil
 	}
-	now := time.Now()
+	now := clock.Now()
 	rows := make([]model.VariantUnit, len(units))
 	for i, u := range units {
 		rows[i] = model.VariantUnit{ID: utils.NewID(), VariantID: variantID, UomID: u.UnitID, Factor: u.Factor,

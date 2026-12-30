@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 	"sa-ecommerce/server/internal/utils"
@@ -157,7 +158,7 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, p *entity.Promotio
 
 func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Promotion) error {
 	db := tx.WithContext(ctx)
-	p.UpdatedAt = time.Now().UTC()
+	p.UpdatedAt = clock.Now()
 	err := db.Model(&model.Promotion{ID: p.ID}).Select("*").
 		Omit("id", "status", "used", "discount_total", "created_at").Updates(model.ToPromotionModel(p)).Error
 	if err != nil {

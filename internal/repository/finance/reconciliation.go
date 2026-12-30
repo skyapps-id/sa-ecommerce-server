@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 )
 
 func reconciliations(db *gorm.DB) *gorm.DB {
@@ -62,7 +63,7 @@ func (r *Repository) CreateReconciliation(ctx context.Context, tx *gorm.DB, b *e
 func (r *Repository) SaveReconciliation(ctx context.Context, tx *gorm.DB, b *entity.BankReconciliation) error {
 	return tx.WithContext(ctx).Table("bank_reconciliations").Where("id = ?", b.ID).Updates(map[string]any{
 		"statement_date": b.StatementDate, "statement_balance": b.StatementBalance, "notes": b.Notes,
-		"status": b.Status, "completed_by": b.CompletedBy, "completed_at": b.CompletedAt, "updated_at": time.Now()}).Error
+		"status": b.Status, "completed_by": b.CompletedBy, "completed_at": b.CompletedAt, "updated_at": clock.Now()}).Error
 }
 
 func (r *Repository) DeleteReconciliation(ctx context.Context, tx *gorm.DB, id string) error {

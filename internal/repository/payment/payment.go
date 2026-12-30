@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 	"sa-ecommerce/server/internal/utils"
@@ -98,7 +99,7 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Payment)
 		"redirect_url": p.RedirectURL,
 		"expires_at":   p.ExpiresAt,
 		"paid_at":      p.PaidAt,
-		"updated_at":   time.Now().UTC(),
+		"updated_at":   clock.Now(),
 	}).Error
 }
 
