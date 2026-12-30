@@ -42,8 +42,10 @@ type CheckoutInput struct {
 	CourierCode string
 	ServiceCode string
 	// ExpectedTotal is the total the shopper saw; PRICE_CHANGED when it differs.
-	ExpectedTotal  decimal.Decimal
-	Note           string
+	ExpectedTotal decimal.Decimal
+	Note          string
+	// ItemNotes by variant id win over the notes in the cart; empty removes one.
+	ItemNotes      map[string]string
 	IdempotencyKey string
 	// Locale picks the language of the page the shopper returns to after paying.
 	Locale string

@@ -11736,6 +11736,92 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/carts/current/items/{variant_id}/note": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the shopper asks of the product; copied to the order. Empty removes it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Cart"
+                ],
+                "summary": "Set a cart item's note",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest cart token",
+                        "name": "X-Cart-Token",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Variant ID",
+                        "name": "variant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "en"
+                        ],
+                        "type": "string",
+                        "description": "id (default) or en",
+                        "name": "locale",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Note",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CartNoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CartResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "VARIANT_NOT_FOUND: not in the cart",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/categories": {
             "get": {
                 "produces": [
@@ -14566,6 +14652,11 @@ const docTemplate = `{
                     "description": "MaxQuantity is the most this line may hold now (stock, at most 99); 0 when it cannot be bought.",
                     "type": "integer"
                 },
+                "note": {
+                    "description": "Note is what the shopper asks of this product.",
+                    "type": "string",
+                    "example": "Warna hitam"
+                },
                 "options": {
                     "type": "object",
                     "additionalProperties": {
@@ -14608,6 +14699,17 @@ const docTemplate = `{
                 "variant_label": {
                     "type": "string",
                     "example": "M / Merah"
+                }
+            }
+        },
+        "CartNoteRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "description": "Note empty removes it.",
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "Warna hitam"
                 }
             }
         },
@@ -17216,6 +17318,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "150000"
                 },
+                "note": {
+                    "description": "Note is what the shopper asked of this product.",
+                    "type": "string",
+                    "example": "Warna hitam"
+                },
                 "price": {
                     "type": "string",
                     "example": "75000"
@@ -17945,6 +18052,13 @@ const docTemplate = `{
                     "description": "ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.",
                     "type": "string",
                     "example": "168000"
+                },
+                "item_notes": {
+                    "description": "ItemNotes by variant id, as last typed; they win over the notes in the cart.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "note": {
                     "type": "string",

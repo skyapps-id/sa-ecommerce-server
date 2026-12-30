@@ -108,9 +108,9 @@ JOIN categories c ON c.id = p.category_id
 func (r *Repository) Lines(ctx context.Context, tx *gorm.DB, cartID string) ([]entity.CartLine, error) {
 	var rows []model.CartLine
 	q := fmt.Sprintf(catalog,
-		"ci.id AS item_id, ci.cart_id, ci.quantity, ci.created_at AS item_created_at,",
+		"ci.id AS item_id, ci.cart_id, ci.quantity, ci.created_at AS item_created_at, COALESCE(n.note, '') AS note,",
 		model.FlashBoughtBy("(SELECT customer_id FROM carts WHERE id = ci.cart_id)"),
-		"cart_items ci JOIN product_variants v ON v.id = ci.variant_id") +
+		"cart_items ci LEFT JOIN cart_item_notes n ON n.cart_item_id = ci.id JOIN product_variants v ON v.id = ci.variant_id") +
 		"WHERE ci.cart_id = ? ORDER BY ci.created_at DESC, ci.id DESC"
 	if err := r.conn(tx).WithContext(ctx).Raw(q, cartID).Scan(&rows).Error; err != nil {
 		return nil, err
@@ -140,6 +140,18 @@ func (r *Repository) SetQuantity(ctx context.Context, tx *gorm.DB, cartID, varia
 INSERT INTO cart_items (id, cart_id, variant_id, quantity) VALUES (?, ?, ?, ?)
 ON CONFLICT (cart_id, variant_id) DO UPDATE SET quantity = EXCLUDED.quantity, updated_at = now()`,
 		utils.NewID(), cartID, variantID, quantity).Error
+}
+
+func (r *Repository) SetNote(ctx context.Context, tx *gorm.DB, cartID, variantID, note string) error {
+	db := r.conn(tx).WithContext(ctx)
+	if note == "" {
+		return db.Exec(`DELETE FROM cart_item_notes n USING cart_items ci
+WHERE ci.id = n.cart_item_id AND ci.cart_id = ? AND ci.variant_id = ?`, cartID, variantID).Error
+	}
+	return db.Exec(`
+INSERT INTO cart_item_notes (cart_item_id, note)
+SELECT id, ? FROM cart_items WHERE cart_id = ? AND variant_id = ?
+ON CONFLICT (cart_item_id) DO UPDATE SET note = EXCLUDED.note`, note, cartID, variantID).Error
 }
 
 func (r *Repository) RemoveItem(ctx context.Context, tx *gorm.DB, cartID, variantID string) error {

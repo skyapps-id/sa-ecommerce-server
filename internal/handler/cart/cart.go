@@ -110,6 +110,32 @@ func (h *CartHandler) SetItem(c echo.Context) error {
 	return reply(c, model.ToCartResponse(out, locale.Parse(c.QueryParam("locale"))))
 }
 
+// @Summary Set a cart item's note
+// @Description What the shopper asks of the product; copied to the order. Empty removes it.
+// @Tags Cart
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param X-Cart-Token header string false "Guest cart token"
+// @Param variant_id path string true "Variant ID"
+// @Param locale query string false "id (default) or en" Enums(id, en)
+// @Param body body model.CartNoteRequest true "Note"
+// @Success 200 {object} response.SuccessResponse{data=model.CartResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse "VARIANT_NOT_FOUND: not in the cart"
+// @Router /v1/carts/current/items/{variant_id}/note [put]
+func (h *CartHandler) SetNote(c echo.Context) error {
+	var req model.CartNoteRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	out, err := h.uc.SetNote(c.Request().Context(), owner(c), c.Param("variant_id"), req.Note)
+	if err != nil {
+		return err
+	}
+	return reply(c, model.ToCartResponse(out, locale.Parse(c.QueryParam("locale"))))
+}
+
 // @Summary Remove a cart item
 // @Tags Cart
 // @Produce json

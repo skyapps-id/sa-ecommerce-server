@@ -143,6 +143,8 @@ type OrderItem struct {
 	FlashSaleItemID *string
 	// CogsAmount is set when the order is paid (RFC 0010 §7).
 	CogsAmount *decimal.Decimal
+	// Note is read from order_item_notes, where it has a row only when given.
+	Note string `gorm:"->"`
 }
 
 func (OrderItem) TableName() string { return "order_items" }
@@ -158,8 +160,15 @@ func (m *OrderItem) ToEntity() entity.OrderItem {
 	return entity.OrderItem{ID: m.ID, OrderID: m.OrderID, ProductID: m.ProductID, VariantID: m.VariantID,
 		ProductName: m.ProductName, ProductSlug: m.ProductSlug, VariantLabel: m.VariantLabel, SKU: m.SKU,
 		ImageURL: m.ImageURL, Price: m.Price, Quantity: m.Quantity, WeightGram: m.WeightGram, LineTotal: m.LineTotal,
-		FlashSaleItemID: m.FlashSaleItemID, CogsAmount: m.CogsAmount}
+		FlashSaleItemID: m.FlashSaleItemID, CogsAmount: m.CogsAmount, Note: m.Note}
 }
+
+type OrderItemNote struct {
+	OrderItemID string `gorm:"primaryKey"`
+	Note        string
+}
+
+func (OrderItemNote) TableName() string { return "order_item_notes" }
 
 type OrderItemSnapshot struct {
 	OrderItemID    string `gorm:"primaryKey"`

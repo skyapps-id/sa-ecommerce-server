@@ -15,6 +15,11 @@ type CartSetRequest struct {
 	Quantity int `json:"quantity" validate:"min=0,max=99" example:"2"`
 }
 
+type CartNoteRequest struct {
+	// Note empty removes it.
+	Note string `json:"note" validate:"max=200" example:"Warna hitam"`
+}
+
 type CartResponse struct {
 	// Token is present only when this call created a guest cart: send it back
 	// as X-Cart-Token from now on.
@@ -48,6 +53,8 @@ type CartItemResponse struct {
 	// more than the flash sale allows; lower it to max_quantity.
 	Problem   string `json:"problem" enums:",unavailable,out_of_stock,insufficient_stock,flash_limit"`
 	LineTotal string `json:"line_total" example:"150000"`
+	// Note is what the shopper asks of this product.
+	Note string `json:"note" example:"Warna hitam"`
 	// FlashSale is set while the line is priced at a flash price: price is
 	// then the flash price, compare_at_price the normal one (RFC 0009 §4).
 	FlashSale *PublicFlashOfferResponse `json:"flash_sale"`
@@ -86,6 +93,7 @@ func ToCartResponse(v *entity.CartView, loc string) CartResponse {
 			MaxQuantity:    l.MaxQuantity(),
 			Problem:        l.Problem(),
 			LineTotal:      money.String(l.Total()),
+			Note:           l.Item.Note,
 			FlashSale:      toPublicFlashOffer(l.Flash()),
 		}
 	}

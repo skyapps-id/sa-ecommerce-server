@@ -201,6 +201,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Migrasi `orders`, `order_items`, `order_status_histories`, `payments`, `payment_notifications`, `store_settings`
 - [x] Keranjang guest (token, hash di DB) + gabung otomatis saat login, cek stok saat menambah, masalah per baris dihitung saat dibaca
 - [x] Test usecase keranjang (stok, batas, kedaluwarsa, penggabungan)
+- [x] Catatan per produk di keranjang & checkout, tersalin ke pesanan (pembeli & admin melihatnya)
 - [ ] Hapus keranjang guest yang kedaluwarsa (worker, bersama M4)
 - [x] Port `shipping.Carrier` + adapter sandbox (kurir fiktif, tarif per zona & berat)
 - [ ] Adapter Biteship (menunggu key)

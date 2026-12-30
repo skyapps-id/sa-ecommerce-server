@@ -30,6 +30,7 @@ type CartLine struct {
 	CartID         *string
 	Quantity       *int
 	ItemCreatedAt  *time.Time
+	Note           string
 	VariantID      string
 	ProductID      string
 	SKU            string `gorm:"column:sku"`
@@ -71,6 +72,7 @@ func (m *CartLine) ToEntity() entity.CartLine {
 		l.Item.ID = *m.ItemID
 		l.Item.CartID = deref(m.CartID)
 		l.Item.Quantity = *m.Quantity
+		l.Item.Note = m.Note
 		l.Item.CreatedAt = *m.ItemCreatedAt
 	}
 	return l

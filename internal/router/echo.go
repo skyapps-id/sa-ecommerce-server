@@ -146,6 +146,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cart.GET("", cartH.Get)
 	cart.POST("/items", cartH.AddItem)
 	cart.PUT("/items/:variant_id", cartH.SetItem)
+	cart.PUT("/items/:variant_id/note", cartH.SetNote)
 	cart.DELETE("/items/:variant_id", cartH.RemoveItem)
 
 	// Checkout & orders (RFC 0004 §4). A guest opens an order with

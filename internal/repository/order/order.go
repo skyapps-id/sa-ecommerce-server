@@ -41,16 +41,25 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) e
 	}
 	o.CreatedAt, o.UpdatedAt = m.CreatedAt, m.UpdatedAt
 	items := make([]*model.OrderItem, len(o.Items))
+	var notes []model.OrderItemNote
 	for i := range o.Items {
 		o.Items[i].ID = utils.NewID()
 		o.Items[i].OrderID = o.ID
 		items[i] = model.ToOrderItemModel(&o.Items[i])
+		if n := o.Items[i].Note; n != "" {
+			notes = append(notes, model.OrderItemNote{OrderItemID: o.Items[i].ID, Note: n})
+		}
 	}
 	if len(items) == 0 {
 		return nil
 	}
 	if err := db.Create(items).Error; err != nil {
 		return err
+	}
+	if len(notes) > 0 {
+		if err := db.Create(&notes).Error; err != nil {
+			return err
+		}
 	}
 	return saveSnapshots(db, o.Items)
 }
@@ -156,7 +165,9 @@ func (r *Repository) loadItems(db *gorm.DB, orders []*entity.Order) error {
 		byID[o.ID] = o
 	}
 	var items []model.OrderItem
-	if err := db.Where("order_id IN ?", ids).Order("id").Find(&items).Error; err != nil {
+	if err := db.Select("order_items.*, COALESCE(n.note, '') AS note").
+		Joins("LEFT JOIN order_item_notes n ON n.order_item_id = order_items.id").
+		Where("order_id IN ?", ids).Order("id").Find(&items).Error; err != nil {
 		return err
 	}
 	for i := range items {
