@@ -252,7 +252,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 			if err := u.Stock.Issue(ctx, tx, o); err != nil {
 				return err
 			}
-			if err := u.paid(ctx, tx, o, "nothing to pay"); err != nil {
+			if err := u.paid(ctx, tx, o, ""); err != nil {
 				return err
 			}
 		}

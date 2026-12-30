@@ -14,10 +14,10 @@ Terakhir diperbarui: 2026-12-29
 | M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google & reset password |
-| MP | Promo & flash sale | 0009 | 🟡 harga coret & flash sale (tahap 1–2) selesai, tinggal laporan |
+| MP | Promo, flash sale & voucher | 0009, 0018 | 🟡 harga coret, flash sale (tahap 1–2), promosi & voucher selesai, tinggal laporan per sesi flash sale |
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
-| MC | Pelanggan & loyalty | 0015 | 🟡 inti selesai, tinggal voucher per golongan |
+| MC | Pelanggan & loyalty | 0015 | 🟢 selesai |
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal adapter Biteship & hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal email & pelacakan kurir |
@@ -111,6 +111,14 @@ Terakhir diperbarui: 2026-12-29
 - [x] Admin: menu Flash sale (daftar + status + terjual, form sesi dengan cari varian, kunci saat berjalan)
 - [ ] Tahap 3: laporan per sesi
 
+### Promosi & Voucher (RFC 0018)
+
+- [x] Server: engine promosi (persen, nominal, beli X gratis Y, gratis ongkir), pilih kombinasi terbaik, klaim & pengembalian kuota, pesanan Rp 0
+- [x] Admin: menu Promosi (aturan, kode voucher satuan & massal, pemakaian), laporan Promosi & Voucher
+- [x] Front: potongan otomatis di keranjang, voucher di checkout, Voucher Saya, promo di halaman produk & Promo, rincian di pesanan & invoice
+- [ ] Hadiah barang gratis, potongan bertingkat, batas pakai harian
+- [ ] Tukar poin dengan voucher
+
 ## MI — Inventori, Pembelian, Kas & Bank (RFC 0010–0012, konsep SA-POS)
 
 - [x] RFC 0010 diputuskan; RFC 0011 (Pembelian) dan RFC 0012 (Kas & Bank) ditulis
@@ -125,7 +133,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Barcode varian: field opsional di produk, scan barang di pembelian & dokumen stok
 - [x] Tahap 3 server (RFC 0012): transaksi kas & kategori biaya, kanal pembayaran & pencairan, refund lewat akun/gateway, rekonsiliasi bank
 - [x] Tahap 3 UI: transaksi kas, pencairan, rekonsiliasi bank, kategori biaya, pengaturan metode pembayaran, dialog refund, ringkasan keuangan di dashboard
-- [x] Tahap 4 (RFC 0014): menu Laporan: 27 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
+- [x] Tahap 4 (RFC 0014): menu Laporan: 28 laporan penjualan, keuangan, stok, pembelian, dan pelanggan
 
 ## MA — Akuntansi (RFC 0017, konsep SA-ERP)
 
@@ -140,7 +148,7 @@ Terakhir diperbarui: 2026-12-29
 - [x] Poin dari pesanan selesai, reset tiap tahun (WIB), golongan dari poin tahun berjalan
 - [x] Pengaturan → Loyalty: aktif/nonaktif, belanja per poin, golongan dan batasnya
 - [x] Front: kartu poin & golongan di akun
-- [ ] Voucher per golongan
+- [x] Voucher per golongan (RFC 0018)
 
 ## ML — Multi Bahasa (RFC 0005)
 

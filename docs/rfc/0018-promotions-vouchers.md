@@ -1,6 +1,6 @@
 # RFC 0018: Promosi & Voucher
 
-- **Status:** Accepted
+- **Status:** Implemented
 - **Tanggal:** 2026-12-30
 - **Terkait:** [RFC 0004](0004-core-commerce-flow.md) (checkout), [RFC 0009](0009-flash-sale.md) (flash sale), [RFC 0015](0015-customers-loyalty.md) (golongan), [RFC 0017](0017-general-ledger.md) (jurnal)
 

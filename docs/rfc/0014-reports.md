@@ -64,7 +64,7 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 
 | Kelompok | Kode |
 |---|---|
-| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-cancelled` |
+| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled` |
 | Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat` |
 | Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname` |
 | Pembelian | `purchases-by-product` |

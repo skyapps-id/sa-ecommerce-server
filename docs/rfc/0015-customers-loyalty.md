@@ -60,6 +60,6 @@ Daftar pelanggan tidak memakai `count(*)`. Pesanan terakhir dibaca per baris hal
 
 ## Belum termasuk
 
-- Voucher per golongan.
+- Voucher per golongan: dikerjakan di [RFC 0018](0018-promotions-vouchers.md).
 - Koreksi poin manual dan penukaran poin.
 - Memblokir akun pelanggan.
