@@ -206,13 +206,18 @@ type RouteLegResponse struct {
 	Duration float64 `json:"duration"`
 }
 
+func lngLats(line []entity.Point) [][]float64 {
+	out := make([][]float64, len(line))
+	for i, p := range line {
+		out[i] = []float64{p.Longitude, p.Latitude}
+	}
+	return out
+}
+
 func ToRoute(r *entity.Route) RouteResponse {
-	out := RouteResponse{Line: make([][]float64, len(r.Line)), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
+	out := RouteResponse{Line: lngLats(r.Line), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
 	if r.Store != nil {
 		out.Store = []float64{r.Store.Longitude, r.Store.Latitude}
-	}
-	for i, p := range r.Line {
-		out.Line[i] = []float64{p.Longitude, p.Latitude}
 	}
 	for i, l := range r.Legs {
 		out.Legs[i] = RouteLegResponse(l)
@@ -348,12 +353,25 @@ type OrderDriverStatusResponse struct {
 	Driver *OrderDriverResponse `json:"driver"`
 	// Position is only shared while the driver is heading to this address.
 	Position *DriverPositionResponse `json:"position"`
+	// Way goes from there to this address along the roads; null when it is not known.
+	Way *OrderWayResponse `json:"way"`
 }
 
-func ToOrderDriverStatus(d *entity.OrderDelivery, p *entity.DriverPosition) OrderDriverStatusResponse {
-	out := OrderDriverStatusResponse{Position: toPosition(p)}
-	if d != nil {
-		out.Driver = toOrderDriver(d)
+type OrderWayResponse struct {
+	// Line is [longitude, latitude] of every bend.
+	Line [][]float64 `json:"line"`
+	// Metres and seconds.
+	Distance float64 `json:"distance"`
+	Duration float64 `json:"duration"`
+}
+
+func ToOrderDriverStatus(d usecase.OrderDriver) OrderDriverStatusResponse {
+	out := OrderDriverStatusResponse{Position: toPosition(d.Position)}
+	if d.Delivery != nil {
+		out.Driver = toOrderDriver(d.Delivery)
+	}
+	if d.Way != nil {
+		out.Way = &OrderWayResponse{Line: lngLats(d.Way.Line), Distance: d.Way.Distance, Duration: d.Way.Duration}
 	}
 	return out
 }

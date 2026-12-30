@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/ports/repository"
@@ -104,6 +105,51 @@ func TestRouteStart(t *testing.T) {
 		}
 		if r.Line[0].Latitude != c.start || r.FromStore != c.fromStore || r.Legs[0].StopID != "s" {
 			t.Errorf("%s: %+v", c.name, r)
+		}
+	}
+}
+
+type fakeDoor struct {
+	usecase.DoorOrders
+	order *entity.Order
+}
+
+func (f fakeDoor) Get(context.Context, string, usecase.OrderAccess) (*entity.Order, error) {
+	return f.order, nil
+}
+
+func (f fakeRepo) Position(context.Context, string) (*entity.DriverPosition, error) {
+	return f.trip.Position, nil
+}
+
+// A shopper sees the driver and the way only while the driver heads to them.
+func TestDriverOf(t *testing.T) {
+	fresh := entity.DriverPosition{Latitude: -6.8, Longitude: 107, UpdatedAt: time.Now()}
+	old, abroad := fresh, fresh
+	old.UpdatedAt = time.Now().Add(-entity.PositionFreshFor - time.Minute)
+	abroad.Latitude = 3
+	pinned := &entity.OrderAddress{Latitude: new(-6.5), Longitude: new(107.5)}
+	for _, c := range []struct {
+		name     string
+		stop     entity.StopStatus
+		at       entity.DriverPosition
+		address  *entity.OrderAddress
+		down     bool
+		sees, on bool
+	}{
+		{"heading here", entity.StopHeading, fresh, pinned, false, true, true},
+		{"other stops first", entity.StopPending, fresh, pinned, false, false, false},
+		{"old position", entity.StopHeading, old, pinned, false, false, false},
+		{"no pin", entity.StopHeading, fresh, &entity.OrderAddress{}, false, true, false},
+		{"off the map", entity.StopHeading, abroad, pinned, false, true, false},
+		{"outage", entity.StopHeading, fresh, pinned, true, true, false},
+	} {
+		o := &entity.Order{Status: entity.OrderShipped, Address: c.address,
+			Delivery: &entity.OrderDelivery{TripStatus: entity.TripOnRoad, StopStatus: c.stop}}
+		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Position: &c.at}}, Door: fakeDoor{order: o}, Router: fakeRouter{c.down}})
+		d, err := u.DriverOf(context.Background(), "x", usecase.OrderAccess{})
+		if err != nil || d.Delivery == nil || (d.Position != nil) != c.sees || (d.Way != nil) != c.on {
+			t.Errorf("%s: %+v, %v", c.name, d, err)
 		}
 	}
 }

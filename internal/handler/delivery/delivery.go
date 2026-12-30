@@ -424,7 +424,7 @@ func (h *DeliveryHandler) Deposit(c echo.Context) error {
 }
 
 // @Summary Who brings my order
-// @Description For orders the store's own driver brings. The position is only shared while the driver is heading to this address.
+// @Description For orders the store's own driver brings. The position and the way from there are only shared while the driver is heading to this address.
 // @Tags Orders
 // @Produce json
 // @Security BearerAuth
@@ -438,10 +438,10 @@ func (h *DeliveryHandler) OrderDriver(c echo.Context) error {
 	if a := middleware.CustomerFrom(c); a != nil {
 		access.CustomerID = a.Subject.ID
 	}
-	d, p, err := h.uc.DriverOf(c.Request().Context(), c.Param("order_no"), access)
+	d, err := h.uc.DriverOf(c.Request().Context(), c.Param("order_no"), access)
 	if err != nil {
 		return err
 	}
 	c.Response().Header().Set(echo.HeaderCacheControl, "private, no-store")
-	return response.OK(c, model.ToOrderDriverStatus(d, p))
+	return response.OK(c, model.ToOrderDriverStatus(d))
 }

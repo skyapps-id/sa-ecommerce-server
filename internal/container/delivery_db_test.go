@@ -177,11 +177,11 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	must(uc.Head(ctx, budi, trip.ID, stopB))
 	see := func(p *usecase.PlacedOrder) (*entity.OrderDelivery, *entity.DriverPosition) {
 		t.Helper()
-		d, at, err := uc.DriverOf(ctx, p.Order.OrderNo, usecase.OrderAccess{Token: p.AccessToken})
+		d, err := uc.DriverOf(ctx, p.Order.OrderNo, usecase.OrderAccess{Token: p.AccessToken})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return d, at
+		return d.Delivery, d.Position
 	}
 	if d, at := see(b); d == nil || d.Driver.Name != "Budi" || at == nil || at.Latitude != pos.Latitude {
 		t.Fatalf("b sees %+v at %+v", d, at)
@@ -189,7 +189,7 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	if d, at := see(a); d == nil || at != nil {
 		t.Fatalf("a sees %+v at %+v", d, at)
 	}
-	_, _, err = uc.DriverOf(ctx, b.Order.OrderNo, usecase.OrderAccess{Token: "x"})
+	_, err = uc.DriverOf(ctx, b.Order.OrderNo, usecase.OrderAccess{Token: "x"})
 	refused("a stranger", err, apperror.OrderNotFound)
 
 	// Cash.

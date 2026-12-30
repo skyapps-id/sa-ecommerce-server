@@ -80,8 +80,10 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 
 ## 4. Lokasi kurir
 
-- HP kurir mengirim posisi tiap ±15 detik selama perjalanan berjalan. Hanya posisi terakhir yang disimpan, tanpa riwayat.
+- HP kurir mengirim posisi tiap ±10 detik selama perjalanan berjalan. Hanya posisi terakhir yang disimpan, tanpa riwayat.
 - Pembeli hanya melihat posisinya saat kurir **sedang menuju ke alamatnya**, dan hanya bila umurnya di bawah 15 menit. Nama, nomor HP, dan plat terlihat selama pesanannya di jalan.
+- Selama itu pembeli juga melihat garis jalan dari kurir ke alamatnya sendiri, jarak, dan perkiraan menitnya. Tujuan lain di perjalanan yang sama tidak pernah ikut terkirim.
+- Tulisan utamanya mengikuti jarak: "N menit lagi", lalu "Sebentar lagi" (≤ 300 m), lalu "{nama kurir} sampai" (≤ 50 m). Posisi yang lebih tua dari 2 menit tidak lagi dipakai untuk menyebut menit.
 - **Batasan browser:** posisi hanya terkirim selama halaman kurir terbuka dan layar menyala. Halaman menjaga layar tetap menyala, tetapi pindah ke aplikasi lain menghentikannya. Pelacakan di latar belakang butuh aplikasi Android/iOS. Browser juga hanya mengizinkan lokasi di HTTPS (atau localhost).
 - Tanpa izin lokasi, semua langkah lain tetap berjalan.
 

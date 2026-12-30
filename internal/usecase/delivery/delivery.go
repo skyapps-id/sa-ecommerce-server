@@ -644,24 +644,37 @@ func (u *Usecase) Deposit(ctx context.Context, actor, id string, in entity.TripD
 	})
 }
 
-func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.OrderAccess) (*entity.OrderDelivery, *entity.DriverPosition, error) {
+func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.OrderAccess) (usecase.OrderDriver, error) {
+	var out usecase.OrderDriver
 	o, err := u.Door.Get(ctx, orderNo, access)
 	if err != nil {
-		return nil, nil, err
+		return out, err
 	}
-	d := o.Delivery
 	if !o.WithDriver() {
-		return nil, nil, nil
+		return out, nil
 	}
-	if d.StopStatus != entity.StopHeading {
-		return d, nil, nil
+	out.Delivery = o.Delivery
+	if o.Delivery.StopStatus != entity.StopHeading {
+		return out, nil
 	}
-	p, err := u.Repo.Position(ctx, d.TripID)
+	p, err := u.Repo.Position(ctx, o.Delivery.TripID)
 	if err != nil {
-		return nil, nil, internal(ctx, "failed to read position", err)
+		return usecase.OrderDriver{}, internal(ctx, "failed to read position", err)
 	}
-	if p != nil && clock.Now().Sub(p.UpdatedAt) > entity.PositionFreshFor {
-		p = nil
+	if p == nil || clock.Now().Sub(p.UpdatedAt) > entity.PositionFreshFor {
+		return out, nil
 	}
-	return d, p, nil
+	out.Position = p
+	if u.Router == nil || o.Address == nil {
+		return out, nil
+	}
+	if home := pin(o.Address.Latitude, o.Address.Longitude); home != nil {
+		r, err := u.Router.Route(ctx, []entity.Point{{Latitude: p.Latitude, Longitude: p.Longitude}, *home})
+		if err != nil {
+			outage(ctx, err)
+			return out, nil
+		}
+		out.Way = r
+	}
+	return out, nil
 }

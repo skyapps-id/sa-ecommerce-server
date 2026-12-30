@@ -75,9 +75,17 @@ type DeliveryUsecase interface {
 	SetPosition(ctx context.Context, driverID, id string, p entity.DriverPosition) error
 	Deposit(ctx context.Context, actor, id string, in entity.TripDeposit) (*entity.DeliveryTrip, error)
 
-	// DriverOf is who brings the shopper's order now, with their position while
-	// they head to its door; nil when nobody does.
-	DriverOf(ctx context.Context, orderNo string, access OrderAccess) (*entity.OrderDelivery, *entity.DriverPosition, error)
+	// DriverOf is who brings the shopper's order now; empty when nobody does.
+	DriverOf(ctx context.Context, orderNo string, access OrderAccess) (OrderDriver, error)
+}
+
+// OrderDriver is what a shopper sees of the driver: the position, and the way
+// from there to their own door, only while the driver heads to it.
+type OrderDriver struct {
+	Delivery *entity.OrderDelivery
+	Position *entity.DriverPosition
+	// Way is nil when it is not known.
+	Way *entity.Route
 }
 
 type ArriveInput struct {

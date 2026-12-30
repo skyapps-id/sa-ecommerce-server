@@ -16024,7 +16024,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For orders the store's own driver brings. The position is only shared while the driver is heading to this address.",
+                "description": "For orders the store's own driver brings. The position and the way from there are only shared while the driver is heading to this address.",
                 "produces": [
                     "application/json"
                 ],
@@ -21711,6 +21711,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/DriverPositionResponse"
                         }
                     ]
+                },
+                "way": {
+                    "description": "Way goes from there to this address along the roads; null when it is not known.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderWayResponse"
+                        }
+                    ]
                 }
             }
         },
@@ -22199,6 +22207,29 @@ const docTemplate = `{
                         "delivered",
                         "failed"
                     ]
+                }
+            }
+        },
+        "OrderWayResponse": {
+            "type": "object",
+            "properties": {
+                "distance": {
+                    "description": "Metres and seconds.",
+                    "type": "number"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "line": {
+                    "description": "Line is [longitude, latitude] of every bend.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "float64"
+                        }
+                    }
                 }
             }
         },

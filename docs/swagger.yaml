@@ -3315,6 +3315,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/DriverPositionResponse'
         description: Position is only shared while the driver is heading to this address.
+      way:
+        allOf:
+        - $ref: '#/definitions/OrderWayResponse'
+        description: Way goes from there to this address along the roads; null when
+          it is not known.
     type: object
   OrderEventResponse:
     properties:
@@ -3655,6 +3660,22 @@ definitions:
         - delivered
         - failed
         type: string
+    type: object
+  OrderWayResponse:
+    properties:
+      distance:
+        description: Metres and seconds.
+        type: number
+      duration:
+        type: number
+      line:
+        description: Line is [longitude, latitude] of every bend.
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
     type: object
   OrderedItemOption:
     properties:
@@ -17911,8 +17932,8 @@ paths:
       - Orders
   /v1/orders/{order_no}/driver:
     get:
-      description: For orders the store's own driver brings. The position is only
-        shared while the driver is heading to this address.
+      description: For orders the store's own driver brings. The position and the
+        way from there are only shared while the driver is heading to this address.
       parameters:
       - description: Order number
         in: path
