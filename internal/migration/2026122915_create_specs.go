@@ -16,6 +16,8 @@ CREATE TABLE product_specs (
     value        text    NOT NULL,
     -- {"en": {"name": ..., "value": ...}}; a missing text falls back to the row.
     translations jsonb   NOT NULL DEFAULT '{}',
+    -- Shown as a tile above the other rows; at most 4 per product.
+    is_highlight boolean NOT NULL DEFAULT false,
     PRIMARY KEY (product_id, sort_order)
 );
 
@@ -25,6 +27,7 @@ CREATE TABLE category_specs (
     sort_order   integer NOT NULL,
     name         text    NOT NULL,
     translations jsonb   NOT NULL DEFAULT '{}',
+    is_highlight boolean NOT NULL DEFAULT false,
     PRIMARY KEY (category_id, sort_order)
 );
 
@@ -38,7 +41,8 @@ SELECT p.id AS product_id, jsonb_build_object(
     'images', COALESCE((SELECT jsonb_agg(jsonb_build_object('url', i.url, 'alt', i.alt) ORDER BY i.sort_order, i.id)
                         FROM product_images i WHERE i.product_id = p.id), '[]'))
     || COALESCE((SELECT jsonb_build_object('specs', jsonb_agg(jsonb_build_object(
-                     'name', s.name, 'value', s.value, 'translations', s.translations) ORDER BY s.sort_order))
+                     'name', s.name, 'value', s.value, 'translations', s.translations,
+                     'is_highlight', s.is_highlight) ORDER BY s.sort_order))
                  FROM product_specs s WHERE s.product_id = p.id HAVING count(*) > 0), '{}') AS content
 FROM products p JOIN categories c ON c.id = p.category_id;
 `)

@@ -100,6 +100,7 @@ Ditambahkan 2026-12-30, untuk barang seperti handphone yang perlu data teknis se
 - Spesifikasi adalah daftar nama dan isi, maksimal 50 baris. Nama maksimal 60 karakter dan tidak boleh sama dalam satu produk, isi maksimal 500 karakter. Urutannya mengikuti form.
 - Teks bahasa lain boleh kosong per kolom; yang kosong memakai teks bahasa Indonesia, karena "8 GB" tidak perlu diterjemahkan.
 - Kategori bisa punya baris bawaan. Form produk menampilkannya saat kategori dipilih. Kategori tanpa baris memakai milik induk terdekat yang punya. Baris ini hanya bantuan mengisi: mengubahnya tidak mengubah produk yang sudah ada, dan baris yang isinya kosong tidak disimpan.
+- Baris bisa ditandai sebagai unggulan (`is_highlight`), maksimal 4 per produk. Di halaman produk baris ini tampil sebagai kotak di atas daftar dan tidak diulang di daftar. Tanpa tanda, tidak ada kotak. Tanda pada baris kategori menjadi nilai awal di form produk.
 - Yang membedakan harga atau stok (warna, memori) tetap memakai opsi varian, bukan spesifikasi.
 - Tampil di halaman produk, di JSON-LD sebagai `additionalProperty`, dan ikut disimpan di snapshot pesanan.
 - Belum ada: filter produk menurut spesifikasi dan perbandingan produk.

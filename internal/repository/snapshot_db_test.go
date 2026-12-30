@@ -59,8 +59,8 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	count(1)
 	exec(`UPDATE products SET name = 'Kaos Baru', description = 'Poliester' WHERE id = ?`, product)
 	exec(`DELETE FROM product_images`)
-	exec(`INSERT INTO product_specs (product_id, sort_order, name, value, translations) VALUES
-(?, 1, 'Berat', '200 g', '{}'), (?, 0, 'Bahan', 'Katun', '{"en":{"name":"Material","value":"Cotton"}}')`, product, product)
+	exec(`INSERT INTO product_specs (product_id, sort_order, name, value, translations, is_highlight) VALUES
+(?, 1, 'Berat', '200 g', '{}', false), (?, 0, 'Bahan', 'Katun', '{"en":{"name":"Material","value":"Cotton"}}', true)`, product, product)
 	third := order("SA-3")
 	count(2)
 
@@ -85,7 +85,7 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	if err != nil {
 		t.Fatal(err)
 	}
-	if en := s.Product.Localized("en").Specs; len(en) != 2 || en[0].Name != "Material" || en[0].Value != "Cotton" || en[1].Name != "Berat" {
+	if en := s.Product.Localized("en").Specs; len(en) != 2 || en[0].Name != "Material" || en[0].Value != "Cotton" || en[1].Name != "Berat" || !en[0].IsHighlight || en[1].IsHighlight {
 		t.Fatalf("specs = %+v", en)
 	}
 	if _, err := repo.ItemSnapshot(context.Background(), utils.NewID()); !errors.Is(err, gorm.ErrRecordNotFound) {

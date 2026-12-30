@@ -11,6 +11,7 @@ import (
 
 const (
 	MaxSpecs        = 50
+	MaxHighlights   = 4
 	MaxSpecNameLen  = 60
 	MaxSpecValueLen = 500
 )
@@ -20,6 +21,9 @@ const (
 type Spec struct {
 	Name  string `json:"name"`
 	Value string `json:"value,omitempty"`
+	// IsHighlight shows the row as a tile above the others. On a category it is
+	// what the row starts with in the product form.
+	IsHighlight bool `json:"is_highlight,omitempty"`
 	// Translations by language other than the default; an empty text falls
 	// back to the default one, as "8 GB" needs no translation.
 	Translations map[string]SpecText `json:"translations,omitempty"`
@@ -52,6 +56,7 @@ func NormalizeSpecs(specs []Spec, withValue bool) (out []Spec, field, reason str
 	}
 	out = make([]Spec, 0, len(specs))
 	seen := map[string]bool{}
+	highlights := 0
 	for i, s := range specs {
 		at := func(name string) string { return fmt.Sprintf("specs[%d].%s", i, name) }
 		s.Name, s.Value = strings.TrimSpace(s.Name), strings.TrimSpace(s.Value)
@@ -67,6 +72,12 @@ func NormalizeSpecs(specs []Spec, withValue bool) (out []Spec, field, reason str
 			s.Value = ""
 		} else if s.Value == "" || tooLong(s.Value, MaxSpecValueLen) {
 			return nil, at("value"), fmt.Sprintf("required, at most %d characters", MaxSpecValueLen)
+		}
+
+		if s.IsHighlight {
+			if highlights++; highlights > MaxHighlights {
+				return nil, at("is_highlight"), fmt.Sprintf("at most %d highlights", MaxHighlights)
+			}
 		}
 
 		translations := map[string]SpecText{}

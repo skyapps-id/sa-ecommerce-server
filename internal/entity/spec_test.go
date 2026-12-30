@@ -23,8 +23,17 @@ func TestNormalizeSpecs(t *testing.T) {
 		t.Fatalf("category specs = %+v, field %q", out, field)
 	}
 
+	five := make([]Spec, MaxHighlights+1)
+	for i := range five {
+		five[i] = Spec{Name: strings.Repeat("a", i+1), Value: "x", IsHighlight: true}
+	}
+	if _, field, _ := NormalizeSpecs(five[1:], true); field != "" {
+		t.Fatalf("%d highlights: field %q", MaxHighlights, field)
+	}
+
 	for want, specs := range map[string][]Spec{
 		"specs":                         make([]Spec, MaxSpecs+1),
+		"specs[4].is_highlight":         five,
 		"specs[0].name":                 {{Value: "8 GB"}},
 		"specs[0].value":                {{Name: "RAM", Value: " "}},
 		"specs[1].name":                 {{Name: "RAM", Value: "8"}, {Name: "ram", Value: "9"}},

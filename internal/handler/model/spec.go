@@ -10,12 +10,16 @@ type SpecTextRequest struct {
 type ProductSpecRequest struct {
 	Name  string `json:"name" example:"Baterai"`
 	Value string `json:"value" example:"5000 mAh"`
+	// IsHighlight shows the row as a tile above the others; at most 4.
+	IsHighlight bool `json:"is_highlight"`
 	// Translations by language other than id; an empty text shows the id one.
 	Translations map[string]SpecTextRequest `json:"translations"`
 }
 
 type CategorySpecRequest struct {
-	Name         string                     `json:"name" example:"Baterai"`
+	Name string `json:"name" example:"Baterai"`
+	// IsHighlight is what the row starts with in the product form; at most 4.
+	IsHighlight  bool                       `json:"is_highlight"`
 	Translations map[string]SpecNameRequest `json:"translations"`
 }
 
@@ -35,11 +39,13 @@ type SpecNameResponse struct {
 type ProductSpecResponse struct {
 	Name         string                      `json:"name"`
 	Value        string                      `json:"value"`
+	IsHighlight  bool                        `json:"is_highlight"`
 	Translations map[string]SpecTextResponse `json:"translations"`
 }
 
 type CategorySpecResponse struct {
 	Name         string                      `json:"name"`
+	IsHighlight  bool                        `json:"is_highlight"`
 	Translations map[string]SpecNameResponse `json:"translations"`
 }
 
@@ -47,12 +53,14 @@ type CategorySpecResponse struct {
 type SpecResponse struct {
 	Name  string `json:"name" example:"Baterai"`
 	Value string `json:"value" example:"5000 mAh"`
+	// IsHighlight rows show as tiles above the others.
+	IsHighlight bool `json:"is_highlight"`
 }
 
 func productSpecs(in []ProductSpecRequest) []entity.Spec {
 	out := make([]entity.Spec, len(in))
 	for i, s := range in {
-		out[i] = entity.Spec{Name: s.Name, Value: s.Value, Translations: make(map[string]entity.SpecText, len(s.Translations))}
+		out[i] = entity.Spec{Name: s.Name, Value: s.Value, IsHighlight: s.IsHighlight, Translations: make(map[string]entity.SpecText, len(s.Translations))}
 		for loc, t := range s.Translations {
 			out[i].Translations[loc] = entity.SpecText{Name: t.Name, Value: t.Value}
 		}
@@ -63,7 +71,7 @@ func productSpecs(in []ProductSpecRequest) []entity.Spec {
 func categorySpecs(in []CategorySpecRequest) []entity.Spec {
 	out := make([]entity.Spec, len(in))
 	for i, s := range in {
-		out[i] = entity.Spec{Name: s.Name, Translations: make(map[string]entity.SpecText, len(s.Translations))}
+		out[i] = entity.Spec{Name: s.Name, IsHighlight: s.IsHighlight, Translations: make(map[string]entity.SpecText, len(s.Translations))}
 		for loc, t := range s.Translations {
 			out[i].Translations[loc] = entity.SpecText{Name: t.Name}
 		}
@@ -74,7 +82,7 @@ func categorySpecs(in []CategorySpecRequest) []entity.Spec {
 func toProductSpecs(in []entity.Spec) []ProductSpecResponse {
 	out := make([]ProductSpecResponse, len(in))
 	for i, s := range in {
-		out[i] = ProductSpecResponse{Name: s.Name, Value: s.Value, Translations: make(map[string]SpecTextResponse, len(s.Translations))}
+		out[i] = ProductSpecResponse{Name: s.Name, Value: s.Value, IsHighlight: s.IsHighlight, Translations: make(map[string]SpecTextResponse, len(s.Translations))}
 		for loc, t := range s.Translations {
 			out[i].Translations[loc] = SpecTextResponse{Name: t.Name, Value: t.Value}
 		}
@@ -85,7 +93,7 @@ func toProductSpecs(in []entity.Spec) []ProductSpecResponse {
 func toCategorySpecs(in []entity.Spec) []CategorySpecResponse {
 	out := make([]CategorySpecResponse, len(in))
 	for i, s := range in {
-		out[i] = CategorySpecResponse{Name: s.Name, Translations: make(map[string]SpecNameResponse, len(s.Translations))}
+		out[i] = CategorySpecResponse{Name: s.Name, IsHighlight: s.IsHighlight, Translations: make(map[string]SpecNameResponse, len(s.Translations))}
 		for loc, t := range s.Translations {
 			out[i].Translations[loc] = SpecNameResponse{Name: t.Name}
 		}
@@ -97,7 +105,7 @@ func toCategorySpecs(in []entity.Spec) []CategorySpecResponse {
 func toSpecs(in []entity.Spec) []SpecResponse {
 	out := make([]SpecResponse, len(in))
 	for i, s := range in {
-		out[i] = SpecResponse{Name: s.Name, Value: s.Value}
+		out[i] = SpecResponse{Name: s.Name, Value: s.Value, IsHighlight: s.IsHighlight}
 	}
 	return out
 }

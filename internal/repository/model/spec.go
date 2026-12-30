@@ -10,12 +10,13 @@ type ProductSpec struct {
 	Name         string
 	Value        string
 	Translations SpecTranslations `gorm:"type:jsonb"`
+	IsHighlight  bool
 }
 
 func (ProductSpec) TableName() string { return "product_specs" }
 
 func (m ProductSpec) ToEntity() entity.Spec {
-	return entity.Spec{Name: m.Name, Value: m.Value, Translations: m.Translations}
+	return entity.Spec{Name: m.Name, Value: m.Value, Translations: m.Translations, IsHighlight: m.IsHighlight}
 }
 
 type CategorySpec struct {
@@ -23,10 +24,11 @@ type CategorySpec struct {
 	SortOrder    int    `gorm:"primaryKey;autoIncrement:false"`
 	Name         string
 	Translations SpecTranslations `gorm:"type:jsonb"`
+	IsHighlight  bool
 }
 
 func (CategorySpec) TableName() string { return "category_specs" }
 
 func (m CategorySpec) ToEntity() entity.Spec {
-	return entity.Spec{Name: m.Name, Translations: m.Translations}
+	return entity.Spec{Name: m.Name, Translations: m.Translations, IsHighlight: m.IsHighlight}
 }

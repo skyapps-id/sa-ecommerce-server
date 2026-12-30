@@ -3,10 +3,11 @@ package main
 import "sa-ecommerce/server/internal/entity"
 
 type category struct {
-	name, en string
-	parent   string // name of a category listed earlier
-	sort     int
-	specs    [][]string // name, English name
+	name, en   string
+	parent     string // name of a category listed earlier
+	sort       int
+	specs      [][]string // name, English name
+	highlights []string   // names of specs
 }
 
 type product struct {
@@ -25,6 +26,7 @@ type product struct {
 	image        string     // folder on the demo CDN
 	photos       int
 	specs        [][]string // name, English name, value, English value when it differs
+	highlights   []string   // names of specs
 }
 
 var (
@@ -53,7 +55,7 @@ var categories = []category{
 	{name: "Peralatan Dapur", en: "Kitchenware", parent: "Rumah & Dapur", sort: 2},
 	{name: "Olahraga", en: "Sports", sort: 6},
 	{name: "Elektronik", en: "Electronics", sort: 7},
-	{name: "Handphone", en: "Mobile Phones", parent: "Elektronik", sort: 1, specs: [][]string{
+	{name: "Handphone", en: "Mobile Phones", parent: "Elektronik", sort: 1, highlights: []string{"Layar", "RAM", "Baterai", "Kamera Belakang"}, specs: [][]string{
 		{"Merek", "Brand"}, {"Layar", "Display"}, {"Prosesor", "Processor"}, {"RAM", ""},
 		{"Memori Internal", "Storage"}, {"Kamera Belakang", "Rear Camera"}, {"Kamera Depan", "Front Camera"},
 		{"Baterai", "Battery"}, {"Sistem Operasi", "Operating System"}, {"Jaringan", "Network"},
@@ -312,6 +314,7 @@ var products = []product{
 		descEN: "1.5 litre blender with 3 speeds and pulse, with stainless steel blades.",
 		price:  459000, compare: 150000, weight: 3200, stock: []int{2},
 		image: "kitchen-accessories/boxed-blender", photos: 3,
+		highlights: []string{"Kapasitas", "Tingkat Kecepatan", "Bahan Pisau"},
 		specs: [][]string{
 			{"Kapasitas", "Capacity", "1,5 liter", "1.5 litres"},
 			{"Tingkat Kecepatan", "Speed Settings", "3, ditambah tombol pulse", "3, plus pulse"},
@@ -326,6 +329,7 @@ var products = []product{
 		options: []string{"Memori"}, optionsEN: []string{"Memory"}, values: [][]string{{"4 GB / 64 GB", "4 GB / 128 GB"}},
 		price: 1999000, compare: 200000, weight: 400, stock: []int{9, 6},
 		image: "smartphones/realme-c35", photos: 3,
+		highlights: []string{"Layar", "RAM", "Baterai", "Kamera Belakang"},
 		specs: [][]string{
 			{"Merek", "Brand", "Realme"},
 			{"Layar", "Display", "6,6 inci IPS LCD, Full HD+", "6.6-inch IPS LCD, Full HD+"},

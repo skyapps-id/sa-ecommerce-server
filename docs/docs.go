@@ -12091,6 +12091,10 @@ const docTemplate = `{
         "CategorySpecRequest": {
             "type": "object",
             "properties": {
+                "is_highlight": {
+                    "description": "IsHighlight is what the row starts with in the product form; at most 4.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string",
                     "example": "Baterai"
@@ -12106,6 +12110,9 @@ const docTemplate = `{
         "CategorySpecResponse": {
             "type": "object",
             "properties": {
+                "is_highlight": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -14514,6 +14521,10 @@ const docTemplate = `{
         "ProductSpecRequest": {
             "type": "object",
             "properties": {
+                "is_highlight": {
+                    "description": "IsHighlight shows the row as a tile above the others; at most 4.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string",
                     "example": "Baterai"
@@ -14534,6 +14545,9 @@ const docTemplate = `{
         "ProductSpecResponse": {
             "type": "object",
             "properties": {
+                "is_highlight": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -16616,6 +16630,10 @@ const docTemplate = `{
         "SpecResponse": {
             "type": "object",
             "properties": {
+                "is_highlight": {
+                    "description": "IsHighlight rows show as tiles above the others.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string",
                     "example": "Baterai"

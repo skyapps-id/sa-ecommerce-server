@@ -37,7 +37,7 @@ func replaceSpecs(db *gorm.DB, categoryID string, specs []entity.Spec) error {
 	}
 	rows := make([]model.CategorySpec, len(specs))
 	for i, s := range specs {
-		rows[i] = model.CategorySpec{CategoryID: categoryID, SortOrder: i, Name: s.Name, Translations: s.Translations}
+		rows[i] = model.CategorySpec{CategoryID: categoryID, SortOrder: i, Name: s.Name, Translations: s.Translations, IsHighlight: s.IsHighlight}
 	}
 	return db.Create(&rows).Error
 }
