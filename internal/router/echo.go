@@ -268,6 +268,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/process", adminOrderH.Process)
 	adminOrders.POST("/:order_no/ship", adminOrderH.Ship)
 	adminOrders.PUT("/:order_no/shipment", adminOrderH.UpdateTracking)
+	adminOrders.POST("/:order_no/shipment/events", adminOrderH.Track)
 	adminOrders.POST("/:order_no/deliver", adminOrderH.Deliver)
 	adminOrders.POST("/:order_no/cancel", adminOrderH.Cancel)
 	adminOrders.POST("/:order_no/cancel-request/approve", adminOrderH.ApproveCancel)

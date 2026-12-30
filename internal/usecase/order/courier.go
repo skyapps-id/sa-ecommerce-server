@@ -3,17 +3,27 @@ package order
 import (
 	"context"
 	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/shipping"
+	"sa-ecommerce/server/internal/ports/usecase"
 )
 
 // deliveredByCourier is the history note of a delivery the courier reported.
 const deliveredByCourier = "delivered by courier"
+
+const (
+	maxStepLocation = 120
+	maxStepNote     = 300
+)
 
 func (u *Usecase) HandleShippingNotification(ctx context.Context, provider string, n shipping.Notification) error {
 	if provider != u.Carrier.Name() {
@@ -28,7 +38,8 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 		logger.WarnCtx(ctx, "unreadable shipping notification", "provider", provider, "error", err)
 		return apperror.New(apperror.InvalidRequest, "unreadable notification")
 	}
-	if ev.Status != shipping.StatusDelivered {
+	step := entity.ValidShipmentStep(ev.Status)
+	if !step && ev.Status != shipping.StatusDelivered {
 		return nil
 	}
 	o, err := u.byTracking(ctx, ev.CourierCode, ev.TrackingNo)
@@ -40,6 +51,9 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 		if err != nil {
 			return err
 		}
+		if step {
+			return u.courierStep(ctx, tx, cur, o.Shipment.TrackingNo, ev)
+		}
 		if cur.Status != entity.OrderShipped || !cur.CanMove(entity.OrderDelivered, entity.ActorSystem) {
 			// Sent twice, or the shopper or an admin was first.
 			return nil
@@ -50,6 +64,70 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 		return u.history(ctx, tx, cur.ID, cur.Status, entity.OrderDelivered, entity.ActorSystem, nil, deliveredByCourier)
 	})
 	return wrap(ctx, "failed to apply shipping notification", err)
+}
+
+// courierStep records where the parcel is. Reports may arrive late, even after
+// the order was delivered: they still belong to its story.
+func (u *Usecase) courierStep(ctx context.Context, tx *gorm.DB, o *entity.Order, trackingNo string, ev *shipping.Event) error {
+	switch o.Status {
+	case entity.OrderShipped, entity.OrderDelivered, entity.OrderCompleted:
+	default:
+		return nil
+	}
+	if o.Shipment == nil || o.Shipment.TrackingNo != trackingNo {
+		// Corrected while the callback was on its way.
+		return nil
+	}
+	at, now := ev.At, clock.Now()
+	if at.IsZero() || at.After(now) {
+		at = now
+	}
+	return u.Orders.AddShipmentEvent(ctx, tx, &entity.ShipmentEvent{OrderID: o.ID, TrackingNo: trackingNo,
+		Status: ev.Status, Location: clip(ev.Location, maxStepLocation), Note: clip(ev.Note, maxStepNote),
+		Source: entity.ShipmentFromCourier, HappenedAt: at})
+}
+
+// Track records a step of a parcel the store's own courier carries.
+func (u *Usecase) Track(ctx context.Context, orderNo, adminID string, in usecase.TrackInput) (*entity.Order, error) {
+	if !entity.ValidShipmentStep(in.Status) {
+		return nil, invalid("status", "unknown step")
+	}
+	in.Location, in.Note = strings.TrimSpace(in.Location), strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(in.Location) > maxStepLocation {
+		return nil, invalid("location", "max 120 characters")
+	}
+	if utf8.RuneCountInString(in.Note) > maxStepNote {
+		return nil, invalid("note", "max 300 characters")
+	}
+	o, err := u.AdminGet(ctx, orderNo)
+	if err != nil {
+		return nil, err
+	}
+	err = u.inTx(ctx, func(tx *gorm.DB) error {
+		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		if err != nil {
+			return err
+		}
+		if !cur.TrackedByStore() {
+			return apperror.New(apperror.OrderInvalidTransition, "only a parcel on its way with the store's own courier is tracked by hand")
+		}
+		return u.Orders.AddShipmentEvent(ctx, tx, &entity.ShipmentEvent{OrderID: cur.ID, TrackingNo: cur.Shipment.TrackingNo,
+			Status: in.Status, Location: in.Location, Note: in.Note, Source: entity.ShipmentFromAdmin,
+			AdminID: &adminID, HappenedAt: clock.Now()})
+	})
+	if err != nil {
+		return nil, wrap(ctx, "failed to record shipment step", err)
+	}
+	return u.AdminGet(ctx, o.OrderNo)
+}
+
+// clip makes a courier's text fit: one line of at most n characters.
+func clip(s string, n int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func (u *Usecase) FindByTracking(ctx context.Context, trackingNo string) (*entity.Order, error) {

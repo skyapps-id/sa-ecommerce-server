@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -34,8 +35,8 @@ type RateRequest struct {
 // ErrInvalidSignature: the callback did not come from the provider.
 var ErrInvalidSignature = errors.New("shipping: invalid notification signature")
 
-// Event statuses, the same for every provider. A provider reports more steps
-// than the store acts on; those are StatusOther.
+// Event statuses, the same for every provider: these two, or a step of
+// entity.ValidShipmentStep. What a provider reports beyond them is StatusOther.
 const (
 	StatusDelivered = "delivered"
 	StatusOther     = "other"
@@ -46,6 +47,12 @@ type Event struct {
 	CourierCode string
 	TrackingNo  string
 	Status      string
+	// Location is where the parcel was, e.g. "Gudang Bandung"; may be empty.
+	Location string
+	// Note is the courier's own remark, e.g. why delivery failed.
+	Note string
+	// At is when it happened by the courier's clock; zero when not told.
+	At time.Time
 }
 
 // Notification is a callback exactly as it arrived.

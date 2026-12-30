@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 
@@ -13,6 +14,7 @@ import (
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/handler/sandboxpage"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/response"
 	portshipping "sa-ecommerce/server/internal/ports/shipping"
 	"sa-ecommerce/server/internal/ports/usecase"
@@ -20,6 +22,9 @@ import (
 
 // maxCallback caps a callback body; real ones are a few kilobytes.
 const maxCallback = 64 << 10
+
+// wib is when the simulator says things happened.
+var wib = time.FixedZone("WIB", 7*3600)
 
 // CourierHandler receives courier callbacks and, in development, serves the
 // sandbox courier's simulator.
@@ -35,7 +40,7 @@ func NewCourierHandler(uc usecase.OrderUsecase, sandbox *shippingsandbox.Carrier
 }
 
 // @Summary Courier callback
-// @Description One endpoint for every carrier adapter: the adapter named in the path verifies the signature and reads the body. A delivered parcel makes its order DELIVERED; other steps are accepted and ignored, and repeats are harmless.
+// @Description One endpoint for every carrier adapter: the adapter named in the path verifies the signature and reads the body. A delivered parcel makes its order DELIVERED; pick-up, transit, out for delivery and failed attempts are added to the parcel's steps. Anything else is accepted and ignored, and repeats are harmless.
 // @Tags Webhooks
 // @Accept json
 // @Produce json
@@ -65,10 +70,23 @@ type courierView struct {
 	OnTheWay   bool
 	Delivered  bool
 	Back       string
+	Steps      []courierStep
+}
+
+type courierStep struct {
+	Label, Detail, At string
+}
+
+// stepLabels are the steps the simulator can report, in the order they happen.
+var stepLabels = map[string]string{
+	entity.ShipmentPickedUp:       "Sudah di-pickup",
+	entity.ShipmentInTransit:      "Dalam perjalanan",
+	entity.ShipmentOutForDelivery: "Sedang diantar ke tujuan",
+	entity.ShipmentDeliveryFailed: "Gagal diantar",
 }
 
 // Simulator stands in for the courier's app: type the tracking number the
-// admin gave the parcel, then report it delivered (development only).
+// admin gave the parcel, then report each step until it is delivered (development only).
 func (h *CourierHandler) Simulator(c echo.Context) error {
 	v := courierView{TrackingNo: strings.TrimSpace(c.QueryParam("tracking_no"))}
 	if v.TrackingNo != "" {
@@ -82,6 +100,10 @@ func (h *CourierHandler) Simulator(c echo.Context) error {
 			}
 			v.OnTheWay = o.Status == entity.OrderShipped
 			v.Delivered = o.Status == entity.OrderDelivered || o.Status == entity.OrderCompleted
+			for _, e := range o.Shipment.Events {
+				v.Steps = append(v.Steps, courierStep{Label: stepLabels[e.Status], At: e.HappenedAt.In(wib).Format("02/01/2006 15:04"),
+					Detail: strings.Trim(e.Location+" · "+e.Note, " ·")})
+			}
 			v.Back = h.frontURL + "/orders/" + o.OrderNo
 		case errors.As(err, &app) && app.BizCode == apperror.OrderNotFound:
 			v.Unknown = true
@@ -96,7 +118,8 @@ func (h *CourierHandler) Simulator(c echo.Context) error {
 // path as the webhook.
 func (h *CourierHandler) Act(c echo.Context) error {
 	ctx := c.Request().Context()
-	if c.FormValue("action") != portshipping.StatusDelivered {
+	action := c.FormValue("action")
+	if action != portshipping.StatusDelivered && !entity.ValidShipmentStep(action) {
 		return apperror.New(apperror.InvalidRequest, "unknown action")
 	}
 	o, err := h.uc.FindByTracking(ctx, c.FormValue("tracking_no"))
@@ -104,7 +127,8 @@ func (h *CourierHandler) Act(c echo.Context) error {
 		return err
 	}
 	n, err := h.sandbox.Notify(shippingsandbox.Body{CourierCode: o.Shipment.CourierCode,
-		TrackingNo: o.Shipment.TrackingNo, Status: portshipping.StatusDelivered})
+		TrackingNo: o.Shipment.TrackingNo, Status: action, Location: c.FormValue("location"),
+		Note: c.FormValue("note"), At: clock.Now()})
 	if err != nil {
 		return err
 	}
@@ -137,6 +161,14 @@ var courierTpl = sandboxpage.Parse("Sandbox pengiriman", `<p class="banner"><str
 {{if .OnTheWay}}
 <form method="post" action="/v1/sandbox/shipments">
 <input type="hidden" name="tracking_no" value="{{.TrackingNo}}">
+<label for="location" style="margin-top:1rem">Lokasi (opsional)</label>
+<input id="location" name="location" maxlength="120" placeholder="mis. Gudang Bandung" autocomplete="off">
+<label for="note" style="margin-top:1rem">Keterangan (opsional)</label>
+<input id="note" name="note" maxlength="300" placeholder="mis. Rumah kosong" autocomplete="off">
+<button name="action" value="picked_up">Sudah di-pickup</button>
+<button name="action" value="in_transit">Dalam perjalanan</button>
+<button name="action" value="out_for_delivery">Sedang diantar ke tujuan</button>
+<button name="action" value="delivery_failed">Gagal diantar</button>
 <button class="primary" name="action" value="delivered">Paket sampai ke penerima</button>
 </form>
 {{else if .Delivered}}
@@ -144,6 +176,8 @@ var courierTpl = sandboxpage.Parse("Sandbox pengiriman", `<p class="banner"><str
 {{else}}
 <p class="note" role="status">Pesanan ini tidak sedang dikirim.</p>
 {{end}}
+{{if .Steps}}<h2 style="margin-top:1.25rem">Sudah dilaporkan</h2>
+<dl>{{range .Steps}}<div><dt>{{.At}}</dt><dd>{{.Label}}{{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
 <p class="muted" style="margin-top:1rem"><a href="{{.Back}}">Buka pesanan di toko</a></p>
 </div>
 {{end}}`)

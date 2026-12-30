@@ -214,6 +214,12 @@ func (o *Order) CancelWaiting() bool {
 	return o.CancelRequest != nil && o.CancelRequest.Status == CancelPending
 }
 
+// TrackedByStore: it is on its way with the store's own courier, so nobody but
+// the admin can report its steps.
+func (o *Order) TrackedByStore() bool {
+	return o.Status == OrderShipped && o.Shipment != nil && o.Shipment.CourierCode == CourierStore
+}
+
 // OrderItem copies the product as it was sold, so later catalog edits do not change it.
 type OrderItem struct {
 	ID           string
@@ -268,6 +274,44 @@ type Shipment struct {
 	TrackingNo string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// Events are the parcel's steps so far, newest first; not loaded in lists.
+	Events []ShipmentEvent
+}
+
+// Steps of a parcel on its way. Its arrival is the order's DELIVERED.
+const (
+	ShipmentPickedUp       = "picked_up"
+	ShipmentInTransit      = "in_transit"
+	ShipmentOutForDelivery = "out_for_delivery"
+	ShipmentDeliveryFailed = "delivery_failed"
+)
+
+func ValidShipmentStep(s string) bool {
+	switch s {
+	case ShipmentPickedUp, ShipmentInTransit, ShipmentOutForDelivery, ShipmentDeliveryFailed:
+		return true
+	}
+	return false
+}
+
+// Who reported a step.
+const (
+	ShipmentFromCourier = "courier"
+	// ShipmentFromAdmin: the store's own courier has nobody else to report it.
+	ShipmentFromAdmin = "admin"
+)
+
+// ShipmentEvent is one step of a parcel between the store and the door.
+type ShipmentEvent struct {
+	OrderID string
+	// TrackingNo is the number it was reported for.
+	TrackingNo string
+	Status     string
+	Location   string
+	Note       string
+	Source     string
+	AdminID    *string
+	HappenedAt time.Time
 }
 
 type OrderStatusHistory struct {

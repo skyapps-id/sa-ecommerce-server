@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -53,6 +54,10 @@ type Body struct {
 	CourierCode string `json:"courier_code"`
 	TrackingNo  string `json:"tracking_no"`
 	Status      string `json:"status"`
+	Location    string `json:"location,omitempty"`
+	Note        string `json:"note,omitempty"`
+	// At is when it happened, RFC 3339.
+	At time.Time `json:"at,omitzero"`
 }
 
 // Notify builds a signed callback, as the simulator sends it.
@@ -79,10 +84,11 @@ func (c *Carrier) ParseNotification(_ context.Context, n shipping.Notification) 
 		return nil, fmt.Errorf("sandbox notification without a tracking number")
 	}
 	status := shipping.StatusOther
-	if b.Status == shipping.StatusDelivered {
-		status = shipping.StatusDelivered
+	if b.Status == shipping.StatusDelivered || entity.ValidShipmentStep(b.Status) {
+		status = b.Status
 	}
-	return &shipping.Event{CourierCode: b.CourierCode, TrackingNo: b.TrackingNo, Status: status}, nil
+	return &shipping.Event{CourierCode: b.CourierCode, TrackingNo: b.TrackingNo, Status: status,
+		Location: b.Location, Note: b.Note, At: b.At}, nil
 }
 
 func (c *Carrier) sign(body []byte) []byte {

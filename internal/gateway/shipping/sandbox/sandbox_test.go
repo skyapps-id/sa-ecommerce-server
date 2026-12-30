@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"sa-ecommerce/server/internal/ports/shipping"
 )
@@ -63,8 +64,13 @@ func TestNotificationIsSigned(t *testing.T) {
 		t.Fatalf("another secret: %v", err)
 	}
 
+	at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	n, _ = c.Notify(Body{TrackingNo: "KLT1", Status: "picked_up", Location: "Bandung", At: at})
+	if ev, err := c.ParseNotification(ctx, n); err != nil || ev.Status != "picked_up" || ev.Location != "Bandung" || !ev.At.Equal(at) {
+		t.Fatalf("step = %+v, %v", ev, err)
+	}
 	// A step the store does not act on.
-	n, _ = c.Notify(Body{TrackingNo: "KLT1", Status: "picked_up"})
+	n, _ = c.Notify(Body{TrackingNo: "KLT1", Status: "allocated"})
 	if ev, err := c.ParseNotification(ctx, n); err != nil || ev.Status != shipping.StatusOther {
 		t.Fatalf("other step = %+v, %v", ev, err)
 	}

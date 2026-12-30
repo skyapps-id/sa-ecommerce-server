@@ -416,7 +416,7 @@ definitions:
         type: boolean
       next_actions:
         description: |-
-          NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;
+          NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
           or approve_cancel and reject_cancel while the shopper waits for an answer.
         items:
           type: string
@@ -5735,12 +5735,37 @@ definitions:
         maxLength: 60
         type: string
     type: object
+  ShipmentEventResponse:
+    properties:
+      at:
+        type: string
+      location:
+        description: Location may be empty.
+        example: Gudang Bandung
+        type: string
+      note:
+        type: string
+      status:
+        enum:
+        - picked_up
+        - in_transit
+        - out_for_delivery
+        - delivery_failed
+        type: string
+    type: object
   ShipmentResponse:
     properties:
       courier_code:
         type: string
       courier_name:
         type: string
+      events:
+        description: |-
+          Events are the parcel's steps so far, newest first; empty in lists.
+          Arrival is the order's DELIVERED.
+        items:
+          $ref: '#/definitions/ShipmentEventResponse'
+        type: array
       service_name:
         type: string
       tracking_no:
@@ -6618,6 +6643,26 @@ definitions:
       slug:
         example: bola-basket
         type: string
+    type: object
+  TrackShipmentRequest:
+    properties:
+      location:
+        description: Location and Note are shown to the shopper.
+        example: Gudang Bandung
+        maxLength: 120
+        type: string
+      note:
+        maxLength: 300
+        type: string
+      status:
+        enum:
+        - picked_up
+        - in_transit
+        - out_for_delivery
+        - delivery_failed
+        type: string
+    required:
+    - status
     type: object
   TransferLineResponse:
     properties:
@@ -10589,6 +10634,52 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Correct the tracking number
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/shipment/events:
+    post:
+      consumes:
+      - application/json
+      description: 'Where the parcel is, for orders the store''s own courier carries:
+        nobody else reports those. Other couriers report through their webhook. Shown
+        to the shopper.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Step
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TrackShipmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Report a step of a store delivery
       tags:
       - Admin Orders
   /v1/admin/orders/events:
@@ -15732,7 +15823,9 @@ paths:
       - application/json
       description: 'One endpoint for every carrier adapter: the adapter named in the
         path verifies the signature and reads the body. A delivered parcel makes its
-        order DELIVERED; other steps are accepted and ignored, and repeats are harmless.'
+        order DELIVERED; pick-up, transit, out for delivery and failed attempts are
+        added to the parcel''s steps. Anything else is accepted and ignored, and repeats
+        are harmless.'
       parameters:
       - description: Carrier adapter, e.g. sandbox
         in: path

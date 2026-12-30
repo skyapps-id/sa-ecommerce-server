@@ -278,6 +278,17 @@ type ShipmentResponse struct {
 	ServiceName string `json:"service_name"`
 	// TrackingNo may be empty for the store's own courier.
 	TrackingNo string `json:"tracking_no" example:"KLT2612280001"`
+	// Events are the parcel's steps so far, newest first; empty in lists.
+	// Arrival is the order's DELIVERED.
+	Events []ShipmentEventResponse `json:"events"`
+}
+
+type ShipmentEventResponse struct {
+	Status string `json:"status" enums:"picked_up,in_transit,out_for_delivery,delivery_failed"`
+	// Location may be empty.
+	Location string    `json:"location" example:"Gudang Bandung"`
+	Note     string    `json:"note"`
+	At       time.Time `json:"at"`
 }
 
 // OrderHistoryResponse is one status change. Who made it and staff notes stay internal.
@@ -301,7 +312,11 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 	}
 	if sh := o.Shipment; sh != nil {
 		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,
-			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo}
+			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo,
+			Events: make([]ShipmentEventResponse, len(sh.Events))}
+		for i, e := range sh.Events {
+			out.Shipment.Events[i] = ShipmentEventResponse{Status: e.Status, Location: e.Location, Note: e.Note, At: e.HappenedAt}
+		}
 	}
 	if i := o.Invoice; i != nil {
 		out.Invoice = &InvoiceResponse{Number: i.Number, IssuedAt: i.IssuedAt}
@@ -507,7 +522,7 @@ type AdminOrderResponse struct {
 	// NeedsRefund: money was received that must go back.
 	NeedsRefund  bool                        `json:"needs_refund"`
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
-	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;
+	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
 	// or approve_cancel and reject_cancel while the shopper waits for an answer.
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
@@ -525,6 +540,7 @@ const (
 	ActionCancel       = "cancel"
 	ActionRefundDone   = "refund_done"
 	ActionEditTracking = "edit_tracking"
+	ActionTrack        = "track"
 
 	ActionApproveCancel = "approve_cancel"
 	ActionRejectCancel  = "reject_cancel"
@@ -552,6 +568,9 @@ func nextActions(o *entity.Order) []string {
 	}
 	if o.Status == entity.OrderShipped && o.Shipment != nil {
 		out = append(out, ActionEditTracking)
+	}
+	if o.TrackedByStore() {
+		out = append(out, ActionTrack)
 	}
 	return out
 }
@@ -605,6 +624,13 @@ type ShipOrderRequest struct {
 
 type UpdateTrackingRequest struct {
 	TrackingNo string `json:"tracking_no" validate:"max=60"`
+}
+
+type TrackShipmentRequest struct {
+	Status string `json:"status" validate:"required,oneof=picked_up in_transit out_for_delivery delivery_failed" enums:"picked_up,in_transit,out_for_delivery,delivery_failed"`
+	// Location and Note are shown to the shopper.
+	Location string `json:"location" validate:"max=120" example:"Gudang Bandung"`
+	Note     string `json:"note" validate:"max=300"`
 }
 
 type AdminCancelOrderRequest struct {

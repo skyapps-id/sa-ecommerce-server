@@ -211,6 +211,26 @@ func (m *Shipment) ToEntity() *entity.Shipment {
 		ServiceName: m.ServiceName, TrackingNo: m.TrackingNo, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
+type ShipmentEvent struct {
+	ID         string `gorm:"primaryKey"`
+	OrderID    string
+	TrackingNo string
+	Status     string
+	Location   string
+	Note       string
+	Source     string
+	AdminID    *string
+	HappenedAt time.Time
+	CreatedAt  time.Time
+}
+
+func (ShipmentEvent) TableName() string { return "shipment_events" }
+
+func (m *ShipmentEvent) ToEntity() entity.ShipmentEvent {
+	return entity.ShipmentEvent{OrderID: m.OrderID, TrackingNo: m.TrackingNo, Status: m.Status, Location: m.Location,
+		Note: m.Note, Source: m.Source, AdminID: m.AdminID, HappenedAt: m.HappenedAt}
+}
+
 type Payment struct {
 	ID          string `gorm:"primaryKey"`
 	OrderID     string

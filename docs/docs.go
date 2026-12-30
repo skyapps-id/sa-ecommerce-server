@@ -5911,6 +5911,77 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/orders/{order_no}/shipment/events": {
+            "post": {
+                "description": "Where the parcel is, for orders the store's own courier carries: nobody else reports those. Other couriers report through their webhook. Shown to the shopper.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Report a step of a store delivery",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Step",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TrackShipmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/payables": {
             "get": {
                 "description": "What the store owes per supplier: total, overdue and due within 7 days.",
@@ -14189,7 +14260,7 @@ const docTemplate = `{
         },
         "/v1/webhooks/shipping/{provider}": {
             "post": {
-                "description": "One endpoint for every carrier adapter: the adapter named in the path verifies the signature and reads the body. A delivered parcel makes its order DELIVERED; other steps are accepted and ignored, and repeats are harmless.",
+                "description": "One endpoint for every carrier adapter: the adapter named in the path verifies the signature and reads the body. A delivered parcel makes its order DELIVERED; pick-up, transit, out for delivery and failed attempts are added to the parcel's steps. Anything else is accepted and ignored, and repeats are harmless.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14830,7 +14901,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "next_actions": {
-                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking;\nor approve_cancel and reject_cancel while the shopper waits for an answer.",
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;\nor approve_cancel and reject_cancel while the shopper waits for an answer.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -22306,6 +22377,31 @@ const docTemplate = `{
                 }
             }
         },
+        "ShipmentEventResponse": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "location": {
+                    "description": "Location may be empty.",
+                    "type": "string",
+                    "example": "Gudang Bandung"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "picked_up",
+                        "in_transit",
+                        "out_for_delivery",
+                        "delivery_failed"
+                    ]
+                }
+            }
+        },
         "ShipmentResponse": {
             "type": "object",
             "properties": {
@@ -22314,6 +22410,13 @@ const docTemplate = `{
                 },
                 "courier_name": {
                     "type": "string"
+                },
+                "events": {
+                    "description": "Events are the parcel's steps so far, newest first; empty in lists.\nArrival is the order's DELIVERED.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ShipmentEventResponse"
+                    }
                 },
                 "service_name": {
                     "type": "string"
@@ -23552,6 +23655,33 @@ const docTemplate = `{
                 "slug": {
                     "type": "string",
                     "example": "bola-basket"
+                }
+            }
+        },
+        "TrackShipmentRequest": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "location": {
+                    "description": "Location and Note are shown to the shopper.",
+                    "type": "string",
+                    "maxLength": 120,
+                    "example": "Gudang Bandung"
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "picked_up",
+                        "in_transit",
+                        "out_for_delivery",
+                        "delivery_failed"
+                    ]
                 }
             }
         },

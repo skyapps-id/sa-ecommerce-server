@@ -37,6 +37,9 @@ func TestCourierDelivers(t *testing.T) {
 	if err := f.courierSays(o.CourierCode, "KLT1", "picked_up"); err != nil || status() != entity.OrderShipped {
 		t.Fatalf("a step on the way: %v, %s", err, status())
 	}
+	if e := f.w.orders[o.ID].Shipment.Events; len(e) != 1 || e[0].Status != "picked_up" || e[0].Source != entity.ShipmentFromCourier || e[0].HappenedAt.IsZero() {
+		t.Fatalf("events = %+v", e)
+	}
 	if err := f.courierSays("another", "KLT1", "delivered"); codeOf(err) != apperror.OrderNotFound {
 		t.Fatalf("another courier's number: %v", err)
 	}
@@ -66,5 +69,43 @@ func TestShippingNotificationChecks(t *testing.T) {
 	n.Header.Set(shippingsandbox.SignatureHeader, "00")
 	if err := f.uc.HandleShippingNotification(context.Background(), "sandbox", n); codeOf(err) != apperror.ShippingSignatureInvalid {
 		t.Fatalf("forged: %v", err)
+	}
+}
+
+func TestStepsOfAStoreDelivery(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	no := f.paidOrder("key-courier-0000002", false).Order.OrderNo
+	in := usecase.TrackInput{Status: entity.ShipmentOutForDelivery, Note: " Pak Budi "}
+	if _, err := f.uc.Track(ctx, no, adminA, in); codeOf(err) != apperror.OrderInvalidTransition {
+		t.Fatalf("not shipped yet: %v", err)
+	}
+	if _, err := f.uc.Process(ctx, no, adminA); err != nil {
+		t.Fatal(err)
+	}
+	o, err := f.uc.Ship(ctx, no, adminA, usecase.ShipInput{TrackingNo: "KLT2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A provider's courier reports for itself.
+	if _, err := f.uc.Track(ctx, no, adminA, in); codeOf(err) != apperror.OrderInvalidTransition {
+		t.Fatalf("another courier's parcel: %v", err)
+	}
+	f.w.orders[o.ID].Shipment.CourierCode = entity.CourierStore
+	if _, err := f.uc.Track(ctx, no, adminA, usecase.TrackInput{Status: "delivered"}); codeOf(err) != apperror.ValidationFailed {
+		t.Fatalf("unknown step: %v", err)
+	}
+	if _, err := f.uc.Track(ctx, no, adminA, in); err != nil {
+		t.Fatal(err)
+	}
+	e := f.w.orders[o.ID].Shipment.Events
+	if len(e) != 1 || e[0].Note != "Pak Budi" || e[0].Source != entity.ShipmentFromAdmin || e[0].AdminID == nil {
+		t.Fatalf("events = %+v", e)
+	}
+}
+
+func TestClip(t *testing.T) {
+	if got := clip("  Gudang\x00\n Bandung ", 10); got != "Gudang Ban" {
+		t.Fatalf("clip = %q", got)
 	}
 }

@@ -56,6 +56,9 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) e
 	return saveSnapshots(db, o.Items)
 }
 
+// maxShipmentEvents is far more steps than a parcel takes.
+const maxShipmentEvents = 100
+
 func (r *Repository) FindByNo(ctx context.Context, tx *gorm.DB, orderNo string) (*entity.Order, error) {
 	return r.find(ctx, r.conn(tx), false, "order_no = ?", orderNo)
 }
@@ -142,6 +145,9 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		// Locked to change it: the history is not needed.
 		return o, nil
 	}
+	if err := loadShipmentEvents(db, o); err != nil {
+		return nil, err
+	}
 	var hs []model.OrderStatusHistory
 	if err := db.Where("order_id = ?", o.ID).Order("created_at, id").Find(&hs).Error; err != nil {
 		return nil, err
@@ -192,6 +198,31 @@ func (r *Repository) loadShipments(db *gorm.DB, orders []*entity.Order) error {
 		byID[rows[i].OrderID].Shipment = rows[i].ToEntity()
 	}
 	return nil
+}
+
+// loadShipmentEvents leaves out what was reported for a tracking number that
+// has been corrected since.
+func loadShipmentEvents(db *gorm.DB, o *entity.Order) error {
+	if o.Shipment == nil {
+		return nil
+	}
+	var rows []model.ShipmentEvent
+	err := db.Where("order_id = ? AND (tracking_no = ? OR source = ?)", o.ID, o.Shipment.TrackingNo, entity.ShipmentFromAdmin).
+		Order("happened_at DESC, created_at DESC").Limit(maxShipmentEvents).Find(&rows).Error
+	if err != nil {
+		return err
+	}
+	o.Shipment.Events = make([]entity.ShipmentEvent, len(rows))
+	for i := range rows {
+		o.Shipment.Events[i] = rows[i].ToEntity()
+	}
+	return nil
+}
+
+func (r *Repository) AddShipmentEvent(ctx context.Context, tx *gorm.DB, e *entity.ShipmentEvent) error {
+	return tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&model.ShipmentEvent{
+		ID: utils.NewID(), OrderID: e.OrderID, TrackingNo: e.TrackingNo, Status: e.Status, Location: e.Location,
+		Note: e.Note, Source: e.Source, AdminID: e.AdminID, HappenedAt: e.HappenedAt, CreatedAt: clock.Now()}).Error
 }
 
 func (r *Repository) loadCancelRequests(db *gorm.DB, orders []*entity.Order) error {

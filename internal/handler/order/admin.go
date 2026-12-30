@@ -186,6 +186,31 @@ func (a *AdminOrderHandler) UpdateTracking(c echo.Context) error {
 	return a.detail(c, o)
 }
 
+// @Summary Report a step of a store delivery
+// @Description Where the parcel is, for orders the store's own courier carries: nobody else reports those. Other couriers report through their webhook. Shown to the shopper.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.TrackShipmentRequest true "Step"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION"
+// @Router /v1/admin/orders/{order_no}/shipment/events [post]
+func (a *AdminOrderHandler) Track(c echo.Context) error {
+	var req model.TrackShipmentRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.Track(c.Request().Context(), c.Param("order_no"), adminID(c),
+		usecase.TrackInput{Status: req.Status, Location: req.Location, Note: req.Note})
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
 // @Summary Mark an order delivered
 // @Description SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED). It completes by itself after 3 days.
 // @Tags Admin Orders

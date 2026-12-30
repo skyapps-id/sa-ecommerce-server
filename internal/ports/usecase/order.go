@@ -70,6 +70,13 @@ type ShipInput struct {
 	Note       string
 }
 
+// TrackInput is a step of a parcel the store's own courier carries.
+type TrackInput struct {
+	Status   string
+	Location string
+	Note     string
+}
+
 type AdminCancelInput struct {
 	Reason string
 	// Restock puts a paid order's items back on hand.
@@ -180,6 +187,8 @@ type OrderUsecase interface {
 	Ship(ctx context.Context, orderNo, adminID string, in ShipInput) (*entity.Order, error)
 	// UpdateTracking corrects the tracking number while the order is shipped.
 	UpdateTracking(ctx context.Context, orderNo, adminID, trackingNo string) (*entity.Order, error)
+	// Track adds a step of a parcel the store's own courier is carrying.
+	Track(ctx context.Context, orderNo, adminID string, in TrackInput) (*entity.Order, error)
 	// Deliver: SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED).
 	Deliver(ctx context.Context, orderNo, adminID string) (*entity.Order, error)
 	// AdminCancel cancels an unpaid order (stock released) or a paid one

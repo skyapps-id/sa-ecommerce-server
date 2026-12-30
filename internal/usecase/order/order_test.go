@@ -329,6 +329,16 @@ func (f fakeOrders) SaveShipment(_ context.Context, _ *gorm.DB, s *entity.Shipme
 	f.w.orders[s.OrderID].Shipment = &cp
 	return nil
 }
+func (f fakeOrders) AddShipmentEvent(_ context.Context, _ *gorm.DB, e *entity.ShipmentEvent) error {
+	s := f.w.orders[e.OrderID].Shipment
+	for _, x := range s.Events {
+		if x.Status == e.Status && x.Location == e.Location && x.HappenedAt.Equal(e.HappenedAt) {
+			return nil
+		}
+	}
+	s.Events = append([]entity.ShipmentEvent{*e}, s.Events...)
+	return nil
+}
 func (f fakeOrders) ListAdmin(context.Context, entity.AdminOrderFilter) ([]entity.Order, bool, error) {
 	return nil, false, nil
 }

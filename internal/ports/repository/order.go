@@ -33,6 +33,8 @@ type OrderRepository interface {
 	ClearNeedsRefund(ctx context.Context, tx *gorm.DB, id string) error
 	// SaveShipment inserts the order's shipment, or updates it when there is one; assigns s.ID.
 	SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error
+	// AddShipmentEvent does nothing when the same step was reported before.
+	AddShipmentEvent(ctx context.Context, tx *gorm.DB, e *entity.ShipmentEvent) error
 	CreateInvoice(ctx context.Context, tx *gorm.DB, inv *entity.Invoice) error
 	// SaveCancelRequest inserts the order's cancel request, or updates its answer.
 	SaveCancelRequest(ctx context.Context, tx *gorm.DB, r *entity.CancelRequest) error
