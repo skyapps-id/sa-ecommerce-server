@@ -29,7 +29,7 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 	if provider != u.Carrier.Name() {
 		return apperror.New(apperror.NotFound, "unknown shipping provider")
 	}
-	ev, err := u.Carrier.ParseNotification(ctx, n)
+	events, err := u.Carrier.ParseNotification(ctx, n)
 	if errors.Is(err, shipping.ErrInvalidSignature) {
 		logger.WarnCtx(ctx, "shipping notification with a bad signature", "provider", provider)
 		return apperror.New(apperror.ShippingSignatureInvalid, "invalid signature")
@@ -37,6 +37,36 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 	if err != nil {
 		logger.WarnCtx(ctx, "unreadable shipping notification", "provider", provider, "error", err)
 		return apperror.New(apperror.InvalidRequest, "unreadable notification")
+	}
+	// One bad parcel must not hold up the others.
+	var failed error
+	for i := range events {
+		if err := u.courierEvent(ctx, &events[i]); err != nil && failed == nil {
+			failed = err
+		}
+	}
+	return failed
+}
+
+// courierEvent applies one report to the parcel booked through the provider,
+// or else to one shipped by hand under that number.
+func (u *Usecase) courierEvent(ctx context.Context, ev *shipping.Event) error {
+	if ev.Status == shipping.StatusOther {
+		return nil
+	}
+	// As typed; stored numbers went through the same cleaning.
+	if t, err := cleanTracking(ev.TrackingNo); err == nil {
+		ev.TrackingNo = t
+	} else {
+		logger.WarnCtx(ctx, "courier sent an unusable tracking number", "provider", u.Carrier.Name())
+		ev.TrackingNo = ""
+	}
+	b, err := u.Bookings.Find(ctx, u.Carrier.Name(), ev.Ref, ev.Reference, ev.TrackingNo)
+	if err == nil {
+		return u.bookingEvents(ctx, b, []shipping.Event{*ev}, nil)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return internal(ctx, "failed to find booking", err)
 	}
 	step := entity.ValidShipmentStep(ev.Status)
 	if !step && ev.Status != shipping.StatusDelivered {
@@ -54,16 +84,21 @@ func (u *Usecase) HandleShippingNotification(ctx context.Context, provider strin
 		if step {
 			return u.courierStep(ctx, tx, cur, o.Shipment.TrackingNo, ev)
 		}
-		if cur.Status != entity.OrderShipped || !cur.CanMove(entity.OrderDelivered, entity.ActorSystem) {
-			// Sent twice, or the shopper or an admin was first.
-			return nil
-		}
-		if err := u.setStatus(ctx, tx, cur, entity.OrderDelivered); err != nil {
-			return err
-		}
-		return u.history(ctx, tx, cur.ID, cur.Status, entity.OrderDelivered, entity.ActorSystem, nil, deliveredByCourier)
+		return u.courierDelivered(ctx, tx, cur)
 	})
 	return wrap(ctx, "failed to apply shipping notification", err)
+}
+
+// courierDelivered does nothing for an order that is not on its way: the
+// report was sent twice, or the shopper or an admin was first.
+func (u *Usecase) courierDelivered(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
+	if o.Status != entity.OrderShipped || !o.CanMove(entity.OrderDelivered, entity.ActorSystem) {
+		return nil
+	}
+	if err := u.setStatus(ctx, tx, o, entity.OrderDelivered); err != nil {
+		return err
+	}
+	return u.history(ctx, tx, o.ID, o.Status, entity.OrderDelivered, entity.ActorSystem, nil, deliveredByCourier)
 }
 
 // courierStep records where the parcel is. Reports may arrive late, even after
@@ -131,6 +166,20 @@ func clip(s string, n int) string {
 }
 
 func (u *Usecase) FindByTracking(ctx context.Context, trackingNo string) (*entity.Order, error) {
+	if t, err := cleanTracking(trackingNo); err == nil && t != "" {
+		// Booked and not collected yet: no shipment carries the number so far.
+		b, err := u.Bookings.Find(ctx, u.Carrier.Name(), "", "", t)
+		if err == nil {
+			o, err := u.Orders.Head(ctx, b.OrderID)
+			if err != nil {
+				return nil, internal(ctx, "failed to load order", err)
+			}
+			return u.AdminGet(ctx, o.OrderNo)
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, internal(ctx, "failed to find booking", err)
+		}
+	}
 	return u.byTracking(ctx, "", trackingNo)
 }
 

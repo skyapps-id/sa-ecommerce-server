@@ -51,7 +51,7 @@ func TestNotificationIsSigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev, err := c.ParseNotification(ctx, n)
-	if err != nil || ev.TrackingNo != "KLT1" || ev.CourierCode != "kilat" || ev.Status != shipping.StatusDelivered {
+	if err != nil || ev[0].TrackingNo != "KLT1" || ev[0].CourierCode != "kilat" || ev[0].Status != shipping.StatusDelivered {
 		t.Fatalf("event = %+v, %v", ev, err)
 	}
 
@@ -66,12 +66,12 @@ func TestNotificationIsSigned(t *testing.T) {
 
 	at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 	n, _ = c.Notify(Body{TrackingNo: "KLT1", Status: "picked_up", Location: "Bandung", At: at})
-	if ev, err := c.ParseNotification(ctx, n); err != nil || ev.Status != "picked_up" || ev.Location != "Bandung" || !ev.At.Equal(at) {
+	if ev, err := c.ParseNotification(ctx, n); err != nil || ev[0].Status != "picked_up" || ev[0].Location != "Bandung" || !ev[0].At.Equal(at) {
 		t.Fatalf("step = %+v, %v", ev, err)
 	}
 	// A step the store does not act on.
 	n, _ = c.Notify(Body{TrackingNo: "KLT1", Status: "allocated"})
-	if ev, err := c.ParseNotification(ctx, n); err != nil || ev.Status != shipping.StatusOther {
+	if ev, err := c.ParseNotification(ctx, n); err != nil || ev[0].Status != shipping.StatusOther {
 		t.Fatalf("other step = %+v, %v", ev, err)
 	}
 	if got := c.SimulatorURL("A/1"); got != "http://api.test/v1/sandbox/shipments?tracking_no=A%2F1" {

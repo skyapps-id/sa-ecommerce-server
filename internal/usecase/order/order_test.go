@@ -34,6 +34,7 @@ type world struct {
 	products map[string]entity.Product
 	orders   map[string]*entity.Order
 	payments map[string]*entity.Payment
+	bookings []*entity.ShipmentBooking
 	// movements logs what the order did to stock: reserve, issue, release, restock.
 	movements []string
 	history   []entity.OrderStatusHistory
@@ -228,6 +229,12 @@ func (f fakeOrders) withPayment(o *entity.Order) *entity.Order {
 		}
 	}
 	cp.Payment = latest
+	for _, b := range f.w.bookings {
+		if b.OrderID == o.ID {
+			bc := *b
+			cp.Booking = &bc
+		}
+	}
 	return &cp
 }
 func (f fakeOrders) Create(_ context.Context, _ *gorm.DB, o *entity.Order) error {
@@ -339,6 +346,14 @@ func (f fakeOrders) AddShipmentEvent(_ context.Context, _ *gorm.DB, e *entity.Sh
 	s.Events = append([]entity.ShipmentEvent{*e}, s.Events...)
 	return nil
 }
+func (f fakeOrders) MoveShipmentEvents(_ context.Context, _ *gorm.DB, orderID, from, to string) error {
+	for i, e := range f.w.orders[orderID].Shipment.Events {
+		if e.TrackingNo == from {
+			f.w.orders[orderID].Shipment.Events[i].TrackingNo = to
+		}
+	}
+	return nil
+}
 func (f fakeOrders) ListAdmin(context.Context, entity.AdminOrderFilter) ([]entity.Order, bool, error) {
 	return nil, false, nil
 }
@@ -431,6 +446,16 @@ func (f fakePayments) Update(_ context.Context, _ *gorm.DB, p *entity.Payment) e
 	f.w.payments[p.InvoiceNo] = &cp
 	return nil
 }
+func (f fakePayments) Unsettled(_ context.Context, _ string, after, before, expired time.Time, _ int) ([]entity.Payment, error) {
+	out := []entity.Payment{}
+	for _, p := range f.w.payments {
+		if (p.Status == entity.PaymentPending || p.Status == entity.PaymentExpired) &&
+			p.CreatedAt.After(after) && p.CreatedAt.Before(before) && p.ExpiresAt.After(expired) {
+			out = append(out, *p)
+		}
+	}
+	return out, nil
+}
 func (f fakePayments) ExpirePending(_ context.Context, _ *gorm.DB, orderID string, _ time.Time) error {
 	for _, p := range f.w.payments {
 		if p.OrderID == orderID && p.Status == entity.PaymentPending {
@@ -501,6 +526,57 @@ func (fakeShipping) Options(_ context.Context, dest *shipping.Location, _ int, _
 		ServiceCode: "PICKUP", Price: decimal.Zero}), nil
 }
 
+func (fakeShipping) Settings(context.Context) (*entity.ShippingSettings, error) {
+	return &entity.ShippingSettings{Origin: entity.ShippingOrigin{ContactName: "Toko", Phone: "0812", AddressLine: "Jl. A 1",
+		RegionCode: "32.73.01.1002", PostalCode: "40153"}}, nil
+}
+
+type fakeBookings struct{ w *world }
+
+func (f fakeBookings) Create(_ context.Context, _ *gorm.DB, b *entity.ShipmentBooking) error {
+	b.ID, b.CreatedAt, b.UpdatedAt = utils.NewID(), clock.Now(), clock.Now()
+	cp := *b
+	f.w.bookings = append(f.w.bookings, &cp)
+	return nil
+}
+func (f fakeBookings) Update(_ context.Context, _ *gorm.DB, b *entity.ShipmentBooking) error {
+	for _, x := range f.w.bookings {
+		if x.ID == b.ID {
+			*x = *b
+			x.UpdatedAt = clock.Now()
+		}
+	}
+	return nil
+}
+func (f fakeBookings) CountForOrder(_ context.Context, _ *gorm.DB, orderID string) (int64, error) {
+	var n int64
+	for _, x := range f.w.bookings {
+		if x.OrderID == orderID {
+			n++
+		}
+	}
+	return n, nil
+}
+func (f fakeBookings) Find(_ context.Context, provider, ref, reference, tracking string) (*entity.ShipmentBooking, error) {
+	for _, x := range f.w.bookings {
+		if x.Provider == provider && (ref != "" && x.ProviderRef == ref || reference != "" && x.Reference == reference ||
+			tracking != "" && x.TrackingNo == tracking) {
+			cp := *x
+			return &cp, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+func (f fakeBookings) ClaimOpen(context.Context, string, time.Time, time.Time, int) ([]entity.ShipmentBooking, error) {
+	out := []entity.ShipmentBooking{}
+	for _, x := range f.w.bookings {
+		if x.Open() {
+			out = append(out, *x)
+		}
+	}
+	return out, nil
+}
+
 func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
 
 const cartToken = "guest-cart-token"
@@ -547,7 +623,7 @@ func newFixture(t *testing.T) *fixture {
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
-		Orders: fakeOrders{w}, Payments: fakePayments{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
+		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},
 		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateway: f.gw, Carrier: f.courier, TM: fakeTM{},

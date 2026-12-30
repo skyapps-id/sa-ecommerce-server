@@ -86,6 +86,10 @@ func (u *Usecase) Ship(ctx context.Context, orderNo, adminID string, in usecase.
 		return nil, err
 	}
 	return u.adminMove(ctx, orderNo, adminID, entity.OrderShipped, in.Note, func(tx *gorm.DB, o *entity.Order) error {
+		tracking := tracking
+		if tracking == "" && o.Booking.Waiting() {
+			tracking = o.Booking.TrackingNo
+		}
 		if tracking == "" && o.CourierCode != entity.CourierStore {
 			return invalid("tracking_no", "required")
 		}

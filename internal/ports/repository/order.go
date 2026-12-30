@@ -35,6 +35,9 @@ type OrderRepository interface {
 	SaveShipment(ctx context.Context, tx *gorm.DB, s *entity.Shipment) error
 	// AddShipmentEvent does nothing when the same step was reported before.
 	AddShipmentEvent(ctx context.Context, tx *gorm.DB, e *entity.ShipmentEvent) error
+	// MoveShipmentEvents keeps the steps so far when the courier gives the
+	// parcel another number.
+	MoveShipmentEvents(ctx context.Context, tx *gorm.DB, orderID, from, to string) error
 	CreateInvoice(ctx context.Context, tx *gorm.DB, inv *entity.Invoice) error
 	// SaveCancelRequest inserts the order's cancel request, or updates its answer.
 	SaveCancelRequest(ctx context.Context, tx *gorm.DB, r *entity.CancelRequest) error
@@ -78,6 +81,25 @@ type PaymentRepository interface {
 	// RecordNotification assigns n.ID.
 	RecordNotification(ctx context.Context, n *entity.PaymentNotification) error
 	FinishNotification(ctx context.Context, id string, at time.Time, errMsg string) error
+	// Unsettled lists attempts created in the given time that are not paid and
+	// expired no longer ago than expiredAfter, newest first. One replaced by
+	// another method is expired too, and can still be paid at the gateway.
+	Unsettled(ctx context.Context, provider string, createdAfter, createdBefore, expiredAfter time.Time, limit int) ([]entity.Payment, error)
+}
+
+// BookingRepository keeps the couriers asked for (RFC 0022 §4). Changes are
+// made with the order locked.
+type BookingRepository interface {
+	// Create assigns b.ID.
+	Create(ctx context.Context, tx *gorm.DB, b *entity.ShipmentBooking) error
+	Update(ctx context.Context, tx *gorm.DB, b *entity.ShipmentBooking) error
+	CountForOrder(ctx context.Context, tx *gorm.DB, orderID string) (int64, error)
+	// Find goes by the provider's id, else by the store's reference, else by
+	// tracking number; empty ones are skipped. ErrRecordNotFound when missing.
+	Find(ctx context.Context, provider, ref, reference, trackingNo string) (*entity.ShipmentBooking, error)
+	// ClaimOpen takes booked and collected parcels not asked about since
+	// checkedBefore, and marks them asked about now.
+	ClaimOpen(ctx context.Context, provider string, checkedBefore, createdAfter time.Time, limit int) ([]entity.ShipmentBooking, error)
 }
 
 // SettingsRepository keeps one JSON document per key.

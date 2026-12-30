@@ -4,6 +4,7 @@ package container
 import (
 	"crypto/rand"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -12,7 +13,10 @@ import (
 	"sa-ecommerce/server/internal/gateway/mail/mailjet"
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	"sa-ecommerce/server/internal/gateway/mail/smtp"
+	"sa-ecommerce/server/internal/gateway/payment/doku"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
+	"sa-ecommerce/server/internal/gateway/shipping/biteship"
+	"sa-ecommerce/server/internal/gateway/shipping/kiriminaja"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/mail"
@@ -24,6 +28,7 @@ import (
 	repoaudit "sa-ecommerce/server/internal/repository/audit"
 	repobankaccount "sa-ecommerce/server/internal/repository/bankaccount"
 	repobanner "sa-ecommerce/server/internal/repository/banner"
+	repobooking "sa-ecommerce/server/internal/repository/booking"
 	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repocategory "sa-ecommerce/server/internal/repository/category"
@@ -190,6 +195,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:     orderRepo,
 		Payments:   repopayment.NewRepository(db),
+		Bookings:   repobooking.NewRepository(db),
 		Carts:      cartRepo,
 		Stock:      usecasestockengine.NewOrders(engine),
 		Flash:      flashRepo,
@@ -256,6 +262,14 @@ func paymentGateway(cfg *config.Config) (payment.Gateway, *paymentsandbox.Gatewa
 		}
 		g := paymentsandbox.New(cfg.Payment.SandboxSecret, cfg.PublicURL)
 		return g, g, nil
+	case "doku":
+		d := cfg.Payment.DOKU
+		g, err := doku.New(doku.Config{ClientID: d.ClientID, SecretKey: d.SecretKey, Production: d.Production,
+			Methods: d.Methods, NotifyURL: strings.TrimRight(cfg.PublicURL, "/") + "/v1/webhooks/payments/doku"})
+		if err != nil {
+			return nil, nil, err
+		}
+		return g, nil, nil
 	}
 	return nil, nil, fmt.Errorf("unknown PAYMENT_PROVIDER %q", cfg.Payment.Provider)
 }
@@ -268,6 +282,24 @@ func shippingCarrier(cfg *config.Config) (shipping.Carrier, *shippingsandbox.Car
 		}
 		c := shippingsandbox.New(cfg.Shipping.SandboxSecret, cfg.PublicURL)
 		return c, c, nil
+	case "biteship":
+		b := cfg.Shipping.Biteship
+		if b.Collection != "pickup" && b.Collection != "drop_off" {
+			return nil, nil, fmt.Errorf("BITESHIP_COLLECTION must be pickup or drop_off")
+		}
+		c, err := biteship.New(biteship.Config{APIKey: b.APIKey, WebhookSecret: b.WebhookSecret,
+			WebhookHeader: b.WebhookHeader, DropOff: b.Collection == "drop_off"})
+		if err != nil {
+			return nil, nil, err
+		}
+		return c, nil, nil
+	case "kiriminaja":
+		k := cfg.Shipping.KiriminAja
+		c, err := kiriminaja.New(kiriminaja.Config{APIKey: k.APIKey, Production: k.Production, Payment: k.Payment, PIN: k.PIN})
+		if err != nil {
+			return nil, nil, err
+		}
+		return c, nil, nil
 	}
 	return nil, nil, fmt.Errorf("unknown SHIPPING_PROVIDER %q", cfg.Shipping.Provider)
 }

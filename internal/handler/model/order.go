@@ -465,7 +465,7 @@ type PayOrderResponse struct {
 type PaymentMethodResponse struct {
 	Code string `json:"code" example:"SANDBOX_VA_BCA"`
 	// Kind: va and qris are paid with a code the store shows, the others on the gateway's page.
-	Kind string `json:"kind" enums:"va,qris,ewallet,card"`
+	Kind string `json:"kind" enums:"va,qris,ewallet,card,store"`
 	Name string `json:"name" example:"BCA Virtual Account"`
 }
 
@@ -524,12 +524,48 @@ type AdminOrderResponse struct {
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
 	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
 	// or approve_cancel and reject_cancel while the shopper waits for an answer.
+	// Only in the detail: book_courier, cancel_courier, refresh_courier.
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
 	Money *OrderMoneyResponse `json:"money"`
+	// Courier is the latest one booked through the shipping provider; null in
+	// the list and when none was.
+	Courier *CourierBookingResponse `json:"courier"`
 	// CourierSimulatorURL is where a test parcel on its way is reported
 	// delivered; empty in the list and in production.
 	CourierSimulatorURL string `json:"courier_simulator_url"`
+}
+
+// CourierBookingResponse is a courier asked to collect the order (RFC 0022 §4).
+type CourierBookingResponse struct {
+	Provider string `json:"provider" example:"biteship"`
+	// Status requested means the provider did not answer: book again to find out.
+	Status string `json:"status" enums:"requested,booked,picked_up,delivered,returned,cancelled,failed"`
+	// Reference is the store's number for it at the provider.
+	Reference string `json:"reference" example:"SA-261230-HJSQQ-S1"`
+	// TrackingNo is empty until the courier gives one.
+	TrackingNo string `json:"tracking_no"`
+	// Price is what the provider charges the store.
+	Price    string     `json:"price" example:"15000"`
+	PickupAt *time.Time `json:"pickup_at"`
+	TrackURL string     `json:"track_url"`
+	// Error is why it failed, was cancelled or came back.
+	Error     string    `json:"error"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func toCourierBooking(b *entity.ShipmentBooking) *CourierBookingResponse {
+	if b == nil {
+		return nil
+	}
+	return &CourierBookingResponse{Provider: b.Provider, Status: b.Status, Reference: b.Reference, TrackingNo: b.TrackingNo,
+		Price: money.String(b.Price), PickupAt: b.PickupAt, TrackURL: b.TrackURL, Error: b.Error,
+		CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt}
+}
+
+type CancelCourierRequest struct {
+	Reason string `json:"reason" validate:"required,max=300" example:"Paket belum siap"`
 }
 
 // Admin order actions.
@@ -541,6 +577,10 @@ const (
 	ActionRefundDone   = "refund_done"
 	ActionEditTracking = "edit_tracking"
 	ActionTrack        = "track"
+
+	ActionBookCourier    = "book_courier"
+	ActionCancelCourier  = "cancel_courier"
+	ActionRefreshCourier = "refresh_courier"
 
 	ActionApproveCancel = "approve_cancel"
 	ActionRejectCancel  = "reject_cancel"
@@ -578,7 +618,7 @@ func nextActions(o *entity.Order) []string {
 func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
 	out := AdminOrderResponse{OrderResponse: ToOrderResponse(o), CustomerID: o.CustomerID,
 		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
-		NextActions: nextActions(o), Money: toOrderMoney(o.Money)}
+		NextActions: nextActions(o), Money: toOrderMoney(o.Money), Courier: toCourierBooking(o.Booking)}
 	out.Refund = toRefundInfo(o, true)
 	for i, h := range o.History {
 		var from *string

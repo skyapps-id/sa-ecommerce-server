@@ -101,6 +101,7 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		Customer:  payment.Customer{Name: o.ContactName, Email: o.Email, Phone: o.Phone},
 		Items:     items,
 		ReturnURL: u.returnURL(o, locale),
+		Locale:    locale,
 	})
 	if err != nil {
 		logger.ErrorCtx(ctx, "payment gateway failed", "provider", u.Gateway.Name(), "order", o.OrderNo, "error", err)

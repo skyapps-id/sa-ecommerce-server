@@ -28,13 +28,15 @@ type Item struct {
 	Quantity int
 }
 
-// Method kinds. VA and QRIS are paid with a code the store shows; the others
-// are paid on the gateway's own page.
+// Method kinds. VA and QRIS are paid with a code, shown by the store when the
+// gateway hands it over; everything else is paid on the gateway's own page.
 const (
 	KindVA      = "va"
 	KindQRIS    = "qris"
 	KindEwallet = "ewallet"
 	KindCard    = "card"
+	// KindStore is paid in cash at a convenience store.
+	KindStore = "store"
 )
 
 // Method is one way to pay that the shopper picks in the store.
@@ -74,6 +76,8 @@ type CheckoutRequest struct {
 	Items     []Item
 	// ReturnURL is where the shopper lands after paying (or giving up).
 	ReturnURL string
+	// Locale is the shopper's language: "id" or "en".
+	Locale string
 }
 
 // Checkout is a started payment: show Code in the store, or send the shopper
@@ -122,4 +126,13 @@ type Gateway interface {
 	// ParseNotification verifies the callback (ErrInvalidSignature when it is
 	// not authentic) and reads it. It must not trust anything unsigned.
 	ParseNotification(ctx context.Context, n Notification) (*Event, error)
+}
+
+// ErrUnknownInvoice: the gateway has no payment under this number (yet).
+var ErrUnknownInvoice = errors.New("payment: unknown invoice")
+
+// StatusChecker is a gateway that can be asked how an attempt stands. The
+// worker asks for the callbacks that got lost (RFC 0022 §2).
+type StatusChecker interface {
+	CheckStatus(ctx context.Context, invoiceNo string) (*Event, error)
 }

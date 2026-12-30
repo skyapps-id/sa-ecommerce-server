@@ -68,9 +68,11 @@ type courierView struct {
 	Order      *entity.Order
 	City       string
 	OnTheWay   bool
-	Delivered  bool
-	Back       string
-	Steps      []courierStep
+	// Booked and not collected yet.
+	Waiting   bool
+	Delivered bool
+	Back      string
+	Steps     []courierStep
 }
 
 type courierStep struct {
@@ -94,15 +96,18 @@ func (h *CourierHandler) Simulator(c echo.Context) error {
 		var app *apperror.AppError
 		switch {
 		case err == nil:
-			v.Order, v.TrackingNo = o, o.Shipment.TrackingNo
+			v.Order, v.TrackingNo = o, parcelNo(o)
 			if a := o.Address; a != nil {
 				v.City = a.City
 			}
-			v.OnTheWay = o.Status == entity.OrderShipped
+			v.Waiting = o.Status == entity.OrderProcessing && o.Booking.Open()
+			v.OnTheWay = o.Status == entity.OrderShipped || v.Waiting
 			v.Delivered = o.Status == entity.OrderDelivered || o.Status == entity.OrderCompleted
-			for _, e := range o.Shipment.Events {
-				v.Steps = append(v.Steps, courierStep{Label: stepLabels[e.Status], At: e.HappenedAt.In(wib).Format("02/01/2006 15:04"),
-					Detail: strings.Trim(e.Location+" · "+e.Note, " ·")})
+			if o.Shipment != nil {
+				for _, e := range o.Shipment.Events {
+					v.Steps = append(v.Steps, courierStep{Label: stepLabels[e.Status], At: e.HappenedAt.In(wib).Format("02/01/2006 15:04"),
+						Detail: strings.Trim(e.Location+" · "+e.Note, " ·")})
+				}
 			}
 			v.Back = h.frontURL + "/orders/" + o.OrderNo
 		case errors.As(err, &app) && app.BizCode == apperror.OrderNotFound:
@@ -119,15 +124,19 @@ func (h *CourierHandler) Simulator(c echo.Context) error {
 func (h *CourierHandler) Act(c echo.Context) error {
 	ctx := c.Request().Context()
 	action := c.FormValue("action")
-	if action != portshipping.StatusDelivered && !entity.ValidShipmentStep(action) {
+	if action != portshipping.StatusDelivered && action != portshipping.StatusCancelled && !entity.ValidShipmentStep(action) {
 		return apperror.New(apperror.InvalidRequest, "unknown action")
 	}
 	o, err := h.uc.FindByTracking(ctx, c.FormValue("tracking_no"))
 	if err != nil {
 		return err
 	}
-	n, err := h.sandbox.Notify(shippingsandbox.Body{CourierCode: o.Shipment.CourierCode,
-		TrackingNo: o.Shipment.TrackingNo, Status: action, Location: c.FormValue("location"),
+	no, ref := parcelNo(o), ""
+	if b := o.Booking; b.Open() && b.Provider == h.sandbox.Name() {
+		ref = b.ProviderRef
+	}
+	n, err := h.sandbox.Notify(shippingsandbox.Body{Ref: ref, CourierCode: o.CourierCode,
+		TrackingNo: no, Status: action, Location: c.FormValue("location"),
 		Note: c.FormValue("note"), At: clock.Now()})
 	if err != nil {
 		return err
@@ -135,26 +144,37 @@ func (h *CourierHandler) Act(c echo.Context) error {
 	if err := h.uc.HandleShippingNotification(ctx, h.sandbox.Name(), n); err != nil {
 		return err
 	}
-	return c.Redirect(http.StatusSeeOther, "/v1/sandbox/shipments?tracking_no="+url.QueryEscape(o.Shipment.TrackingNo))
+	return c.Redirect(http.StatusSeeOther, "/v1/sandbox/shipments?tracking_no="+url.QueryEscape(no))
+}
+
+// parcelNo is the number the parcel travels under, or will.
+func parcelNo(o *entity.Order) string {
+	if o.Shipment != nil {
+		return o.Shipment.TrackingNo
+	}
+	if o.Booking != nil {
+		return o.Booking.TrackingNo
+	}
+	return ""
 }
 
 var courierTpl = sandboxpage.Parse("Sandbox pengiriman", `<p class="banner"><strong>Mode sandbox.</strong> Halaman ini tiruan untuk pengujian. Tidak ada paket yang benar-benar dikirim.</p>
 <div class="card">
 <h1>Simulator kurir</h1>
-<p class="muted">Pengganti aplikasi kurir. Masukkan no. resi yang diinput admin saat mengirim pesanan.</p>
+<p class="muted">Pengganti aplikasi kurir. Masukkan no. resi yang diinput admin saat mengirim pesanan, atau yang didapat saat admin memanggil kurir.</p>
 <form method="get" action="/v1/sandbox/shipments" style="margin-top:1rem">
 <label for="tracking">No. resi</label>
 <input id="tracking" name="tracking_no" value="{{.TrackingNo}}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="100" required{{if not .Order}} autofocus{{end}}>
 <button{{if not .Order}} class="primary"{{end}}>Cari paket</button>
 </form>
-{{if .Unknown}}<p class="note bad" role="alert">Resi tidak ditemukan. Pesanan harus sudah dikirim dengan kurir sandbox, bukan kurir toko.</p>{{end}}
+{{if .Unknown}}<p class="note bad" role="alert">Resi tidak ditemukan. Pesanan harus sudah dikirim, atau kurirnya sudah dipanggil, dengan kurir sandbox, bukan kurir toko.</p>{{end}}
 </div>
 {{if .Order}}
 <div class="card">
 <h1>Paket {{.TrackingNo}}</h1>
 <dl>
 <div><dt>Pesanan</dt><dd>{{.Order.OrderNo}}</dd></div>
-<div><dt>Kurir</dt><dd>{{.Order.Shipment.CourierName}} {{.Order.Shipment.ServiceName}}</dd></div>
+<div><dt>Kurir</dt><dd>{{.Order.CourierName}} {{.Order.ServiceName}}</dd></div>
 {{if .Order.Address}}<div><dt>Penerima</dt><dd>{{.Order.Address.RecipientName}}</dd></div>{{end}}
 {{if .City}}<div><dt>Tujuan</dt><dd>{{.City}}</dd></div>{{end}}
 </dl>
@@ -170,6 +190,7 @@ var courierTpl = sandboxpage.Parse("Sandbox pengiriman", `<p class="banner"><str
 <button name="action" value="out_for_delivery">Sedang diantar ke tujuan</button>
 <button name="action" value="delivery_failed">Gagal diantar</button>
 <button class="primary" name="action" value="delivered">Paket sampai ke penerima</button>
+{{if .Waiting}}<button name="action" value="cancelled">Kurir batal mengambil</button>{{end}}
 </form>
 {{else if .Delivered}}
 <p class="note ok" role="status">Paket sudah sampai. Status pesanan di toko berubah sendiri.</p>

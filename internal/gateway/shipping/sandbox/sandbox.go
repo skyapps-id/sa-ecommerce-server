@@ -23,7 +23,10 @@ import (
 	"sa-ecommerce/server/internal/ports/shipping"
 )
 
-var _ shipping.Carrier = (*Carrier)(nil)
+var (
+	_ shipping.Carrier = (*Carrier)(nil)
+	_ shipping.Booker  = (*Carrier)(nil)
+)
 
 // SignatureHeader carries hex(HMAC-SHA256(secret, body)).
 const SignatureHeader = "X-Sandbox-Signature"
@@ -51,6 +54,8 @@ func (c *Carrier) SimulatorURL(trackingNo string) string {
 
 // Body is the sandbox callback payload.
 type Body struct {
+	// Ref names a booked parcel.
+	Ref         string `json:"ref,omitempty"`
 	CourierCode string `json:"courier_code"`
 	TrackingNo  string `json:"tracking_no"`
 	Status      string `json:"status"`
@@ -71,7 +76,7 @@ func (c *Carrier) Notify(b Body) (shipping.Notification, error) {
 	return n, nil
 }
 
-func (c *Carrier) ParseNotification(_ context.Context, n shipping.Notification) (*shipping.Event, error) {
+func (c *Carrier) ParseNotification(_ context.Context, n shipping.Notification) ([]shipping.Event, error) {
 	got, err := hex.DecodeString(n.Header.Get(SignatureHeader))
 	if err != nil || !hmac.Equal(got, c.sign(n.Body)) {
 		return nil, shipping.ErrInvalidSignature
@@ -84,11 +89,16 @@ func (c *Carrier) ParseNotification(_ context.Context, n shipping.Notification) 
 		return nil, fmt.Errorf("sandbox notification without a tracking number")
 	}
 	status := shipping.StatusOther
-	if b.Status == shipping.StatusDelivered || entity.ValidShipmentStep(b.Status) {
+	switch b.Status {
+	case shipping.StatusDelivered, shipping.StatusCancelled, shipping.StatusReturned:
 		status = b.Status
+	default:
+		if entity.ValidShipmentStep(b.Status) {
+			status = b.Status
+		}
 	}
-	return &shipping.Event{CourierCode: b.CourierCode, TrackingNo: b.TrackingNo, Status: status,
-		Location: b.Location, Note: b.Note, At: b.At}, nil
+	return []shipping.Event{{Ref: b.Ref, CourierCode: b.CourierCode, TrackingNo: b.TrackingNo, Status: status,
+		Location: b.Location, Note: b.Note, At: b.At}}, nil
 }
 
 func (c *Carrier) sign(body []byte) []byte {
@@ -98,6 +108,31 @@ func (c *Carrier) sign(body []byte) []byte {
 }
 
 func (*Carrier) Name() string { return "sandbox" }
+
+// Book accepts every parcel. Its numbers follow from the reference, so asking
+// twice gives the same booking.
+func (c *Carrier) Book(ctx context.Context, req shipping.BookingRequest) (*shipping.Booking, error) {
+	rates, err := c.Rates(ctx, shipping.RateRequest{Origin: req.Sender.Location, Destination: req.Recipient.Location,
+		WeightGram: req.WeightGram, Value: req.Value})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rates {
+		if r.CourierCode == req.CourierCode && r.ServiceCode == req.ServiceCode {
+			h := sha256.Sum256([]byte(req.Reference))
+			id := strings.ToUpper(hex.EncodeToString(h[:6]))
+			return &shipping.Booking{Ref: "SBX-" + id, TrackingNo: "SBX" + id, Price: r.Price}, nil
+		}
+	}
+	return nil, &shipping.Refusal{Reason: "unknown sandbox service"}
+}
+
+func (*Carrier) CancelBooking(context.Context, shipping.BookingRef, string) error { return nil }
+
+// TrackBooking knows nothing: the simulator reports every step by callback.
+func (*Carrier) TrackBooking(context.Context, shipping.BookingRef) ([]shipping.Event, error) {
+	return nil, nil
+}
 
 // Fictional couriers, so nobody mistakes a sandbox quote for a real one.
 var couriers = []entity.Courier{

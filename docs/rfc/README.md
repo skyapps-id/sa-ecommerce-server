@@ -44,3 +44,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0019](0019-refunds.md) | Pengembalian Dana (Refund) | Implemented |
 | [0020](0020-email.md) | Email Transaksi | Implemented |
 | [0021](0021-users-roles-audit.md) | Pengguna, Peran & Audit Log | Implemented |
+| [0022](0022-provider-adapters.md) | Adapter DOKU, Biteship & KiriminAja | Implemented |

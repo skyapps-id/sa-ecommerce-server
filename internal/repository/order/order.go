@@ -120,6 +120,13 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
+	var bk []model.ShipmentBooking
+	if err := db.Where("order_id = ?", o.ID).Order("created_at DESC").Limit(1).Find(&bk).Error; err != nil {
+		return nil, err
+	}
+	if len(bk) > 0 {
+		o.Booking = bk[0].ToEntity()
+	}
 	var acc model.OrderRefundAccount
 	if err := db.Where("order_id = ?", o.ID).Limit(1).Find(&acc).Error; err != nil {
 		return nil, err
@@ -223,6 +230,11 @@ func (r *Repository) AddShipmentEvent(ctx context.Context, tx *gorm.DB, e *entit
 	return tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&model.ShipmentEvent{
 		ID: utils.NewID(), OrderID: e.OrderID, TrackingNo: e.TrackingNo, Status: e.Status, Location: e.Location,
 		Note: e.Note, Source: e.Source, AdminID: e.AdminID, HappenedAt: e.HappenedAt, CreatedAt: clock.Now()}).Error
+}
+
+func (r *Repository) MoveShipmentEvents(ctx context.Context, tx *gorm.DB, orderID, from, to string) error {
+	return tx.WithContext(ctx).Model(&model.ShipmentEvent{}).Where("order_id = ? AND tracking_no = ?", orderID, from).
+		Update("tracking_no", to).Error
 }
 
 func (r *Repository) loadCancelRequests(db *gorm.DB, orders []*entity.Order) error {

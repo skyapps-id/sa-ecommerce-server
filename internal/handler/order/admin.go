@@ -51,9 +51,20 @@ func adminID(c echo.Context) string { return middleware.AdminFrom(c).Subject.ID 
 // detail answers with the order as the admin sees it, pick-up place included.
 func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 	out := model.ToAdminOrderResponse(o)
+	if a.h.uc.CourierBookable(o) {
+		out.NextActions = append(out.NextActions, model.ActionBookCourier)
+	}
+	if b := o.Booking; b != nil && b.Status == entity.BookingBooked {
+		out.NextActions = append(out.NextActions, model.ActionCancelCourier)
+	}
+	if o.Booking.Open() {
+		out.NextActions = append(out.NextActions, model.ActionRefreshCourier)
+	}
 	if s := o.Shipment; a.courier != nil && o.Status == entity.OrderShipped && s != nil &&
 		s.TrackingNo != "" && s.CourierCode != entity.CourierStore {
 		out.CourierSimulatorURL = a.courier.SimulatorURL(s.TrackingNo)
+	} else if b := o.Booking; a.courier != nil && b != nil && b.Status == entity.BookingBooked && b.Provider == a.courier.Name() {
+		out.CourierSimulatorURL = a.courier.SimulatorURL(b.TrackingNo)
 	}
 	if out.IsPickup {
 		s, err := a.h.shipping.Settings(c.Request().Context())
@@ -156,6 +167,67 @@ func (a *AdminOrderHandler) Ship(c echo.Context) error {
 	}
 	o, err := a.h.uc.Ship(c.Request().Context(), c.Param("order_no"), adminID(c),
 		usecase.ShipInput{TrackingNo: req.TrackingNo, Note: req.Note})
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Book a courier
+// @Description Asks the shipping provider's courier to collect a packed order. The order becomes SHIPPED by itself when the courier reports the pick-up. After COURIER_UNAVAILABLE it is not known whether it was booked: calling again finds out and never books twice.
+// @Tags Admin Orders
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, COURIER_BOOKED, COURIER_NOT_BOOKABLE, COURIER_REFUSED: details.reason is the provider's own text"
+// @Failure 503 {object} response.ErrorResponse "COURIER_UNAVAILABLE"
+// @Router /v1/admin/orders/{order_no}/courier [post]
+func (a *AdminOrderHandler) BookCourier(c echo.Context) error {
+	o, err := a.h.uc.BookCourier(c.Request().Context(), c.Param("order_no"), adminID(c))
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Cancel the booked courier
+// @Description Before the parcel is collected. The order stays in PROCESSING and another courier can be booked.
+// @Tags Admin Orders
+// @Accept json
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Param body body model.CancelCourierRequest true "Reason"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: reason"
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED"
+// @Failure 503 {object} response.ErrorResponse "COURIER_UNAVAILABLE"
+// @Router /v1/admin/orders/{order_no}/courier/cancel [post]
+func (a *AdminOrderHandler) CancelCourier(c echo.Context) error {
+	var req model.CancelCourierRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	o, err := a.h.uc.CancelCourier(c.Request().Context(), c.Param("order_no"), adminID(c), req.Reason)
+	if err != nil {
+		return err
+	}
+	return a.detail(c, o)
+}
+
+// @Summary Ask the courier for news
+// @Description Reads the parcel's progress from the shipping provider now, instead of waiting for its callback.
+// @Tags Admin Orders
+// @Produce json
+// @Param order_no path string true "Order number"
+// @Success 200 {object} response.SuccessResponse{data=model.AdminOrderResponse}
+// @Failure 404 {object} response.ErrorResponse "ORDER_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED"
+// @Failure 503 {object} response.ErrorResponse "COURIER_UNAVAILABLE"
+// @Router /v1/admin/orders/{order_no}/courier/refresh [post]
+func (a *AdminOrderHandler) RefreshCourier(c echo.Context) error {
+	o, err := a.h.uc.RefreshCourier(c.Request().Context(), c.Param("order_no"))
 	if err != nil {
 		return err
 	}

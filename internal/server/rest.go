@@ -36,6 +36,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	go runOrderWorker(workerCtx, ctn)
+	go runProviderWorker(workerCtx, ctn)
 	go runLedgerWorker(workerCtx, ctn)
 	go runMailWorker(workerCtx, ctn)
 	// Ends with ctx, before Shutdown waits for open requests: that closes the
@@ -91,6 +92,24 @@ func runOrderWorker(ctx context.Context, ctn *container.Container) {
 				}
 				logger.Info("orders completed", "count", n)
 			}
+		}
+	}
+}
+
+// runProviderWorker asks the payment gateway and the courier about what their
+// callbacks may have missed (RFC 0022), until ctx ends. It is apart from the
+// order worker: a slow provider must not hold up expiry.
+func runProviderWorker(ctx context.Context, ctn *container.Container) {
+	t := time.NewTicker(workerInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			// Errors are logged where they happen; the next minute tries again.
+			_, _ = ctn.OrderUsecase.CheckPayments(ctx)
+			_, _ = ctn.OrderUsecase.CheckCouriers(ctx)
 		}
 	}
 }

@@ -369,6 +369,12 @@ definitions:
         type: string
       contact_name:
         type: string
+      courier:
+        allOf:
+        - $ref: '#/definitions/CourierBookingResponse'
+        description: |-
+          Courier is the latest one booked through the shipping provider; null in
+          the list and when none was.
       courier_code:
         type: string
       courier_name:
@@ -418,6 +424,7 @@ definitions:
         description: |-
           NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;
           or approve_cancel and reject_cancel while the shopper waits for an answer.
+          Only in the detail: book_courier, cancel_courier, refresh_courier.
         items:
           type: string
         type: array
@@ -1023,6 +1030,15 @@ definitions:
         type: string
       warehouse_name:
         type: string
+    type: object
+  CancelCourierRequest:
+    properties:
+      reason:
+        example: Paket belum siap
+        maxLength: 300
+        type: string
+    required:
+    - reason
     type: object
   CancelOrderRequest:
     properties:
@@ -1779,6 +1795,46 @@ definitions:
         enum:
         - posted
         - cancelled
+        type: string
+    type: object
+  CourierBookingResponse:
+    properties:
+      created_at:
+        type: string
+      error:
+        description: Error is why it failed, was cancelled or came back.
+        type: string
+      pickup_at:
+        type: string
+      price:
+        description: Price is what the provider charges the store.
+        example: "15000"
+        type: string
+      provider:
+        example: biteship
+        type: string
+      reference:
+        description: Reference is the store's number for it at the provider.
+        example: SA-261230-HJSQQ-S1
+        type: string
+      status:
+        description: 'Status requested means the provider did not answer: book again
+          to find out.'
+        enum:
+        - requested
+        - booked
+        - picked_up
+        - delivered
+        - returned
+        - cancelled
+        - failed
+        type: string
+      track_url:
+        type: string
+      tracking_no:
+        description: TrackingNo is empty until the courier gives one.
+        type: string
+      updated_at:
         type: string
     type: object
   CourierResponse:
@@ -3523,6 +3579,7 @@ definitions:
         - qris
         - ewallet
         - card
+        - store
         type: string
       name:
         example: BCA Virtual Account
@@ -10672,6 +10729,132 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Refuse a shopper's cancel request
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/courier:
+    post:
+      description: 'Asks the shipping provider''s courier to collect a packed order.
+        The order becomes SHIPPED by itself when the courier reports the pick-up.
+        After COURIER_UNAVAILABLE it is not known whether it was booked: calling again
+        finds out and never books twice.'
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: 'ORDER_INVALID_TRANSITION, COURIER_BOOKED, COURIER_NOT_BOOKABLE,
+            COURIER_REFUSED: details.reason is the provider''s own text'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: COURIER_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Book a courier
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/courier/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Before the parcel is collected. The order stays in PROCESSING and
+        another courier can be booked.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CancelCourierRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: COURIER_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel the booked courier
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/courier/refresh:
+    post:
+      description: Reads the parcel's progress from the shipping provider now, instead
+        of waiting for its callback.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: COURIER_UNAVAILABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Ask the courier for news
       tags:
       - Admin Orders
   /v1/admin/orders/{order_no}/deliver:

@@ -39,10 +39,31 @@ type Config struct {
 	Payment struct {
 		Provider      string
 		SandboxSecret string
+		DOKU          struct {
+			ClientID   string
+			SecretKey  string
+			Production bool
+			// Methods the store offers itself; empty lets DOKU's page ask.
+			Methods []string
+		}
 	}
 	Shipping struct {
 		Provider      string
 		SandboxSecret string
+		Biteship      struct {
+			APIKey        string
+			WebhookSecret string
+			WebhookHeader string
+			// Collection is "pickup" or "drop_off".
+			Collection string
+		}
+		KiriminAja struct {
+			APIKey     string
+			Production bool
+			// Payment is "credit" or "cash".
+			Payment string
+			PIN     string
+		}
 	}
 	// Mail likewise: "sandbox" keeps the emails to read instead of sending them.
 	Mail struct {
@@ -100,7 +121,19 @@ func Load() *Config {
 	cfg.FrontURL = getEnv("FRONT_URL", "http://localhost:5173")
 	cfg.Payment.Provider = getEnv("PAYMENT_PROVIDER", "sandbox")
 	cfg.Payment.SandboxSecret = getEnv("PAYMENT_SANDBOX_SECRET", "")
+	cfg.Payment.DOKU.ClientID = getEnv("DOKU_CLIENT_ID", "")
+	cfg.Payment.DOKU.SecretKey = getEnv("DOKU_SECRET_KEY", "")
+	cfg.Payment.DOKU.Production = getEnv("DOKU_PRODUCTION", "false") == "true"
+	cfg.Payment.DOKU.Methods = getEnvSlice("DOKU_METHODS", nil)
 	cfg.Shipping.Provider = getEnv("SHIPPING_PROVIDER", "sandbox")
+	cfg.Shipping.Biteship.APIKey = getEnv("BITESHIP_API_KEY", "")
+	cfg.Shipping.Biteship.WebhookSecret = getEnv("BITESHIP_WEBHOOK_SECRET", "")
+	cfg.Shipping.Biteship.WebhookHeader = getEnv("BITESHIP_WEBHOOK_HEADER", "")
+	cfg.Shipping.Biteship.Collection = getEnv("BITESHIP_COLLECTION", "pickup")
+	cfg.Shipping.KiriminAja.APIKey = getEnv("KIRIMINAJA_API_KEY", "")
+	cfg.Shipping.KiriminAja.Production = getEnv("KIRIMINAJA_PRODUCTION", "false") == "true"
+	cfg.Shipping.KiriminAja.Payment = getEnv("KIRIMINAJA_PAYMENT", "credit")
+	cfg.Shipping.KiriminAja.PIN = getEnv("KIRIMINAJA_PIN", "")
 	cfg.Shipping.SandboxSecret = getEnv("SHIPPING_SANDBOX_SECRET", "")
 	cfg.Mail.Provider = getEnv("MAIL_PROVIDER", "sandbox")
 	cfg.Mail.MailjetAPIKeyPublic = getEnv("MAILJET_API_KEY_PUBLIC", "")

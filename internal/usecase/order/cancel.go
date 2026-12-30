@@ -186,6 +186,9 @@ func (u *Usecase) decideCancel(ctx context.Context, tx *gorm.DB, o *entity.Order
 // money goes back by hand, and the stock only if asked, since a packed item
 // may no longer be sellable.
 func (u *Usecase) cancelPaid(ctx context.Context, tx *gorm.DB, o *entity.Order, actor string, actorID *string, reason string, restock bool) error {
+	if o.Booking.Waiting() {
+		return apperror.New(apperror.CourierBooked, "a courier is booked for this order; cancel the courier first")
+	}
 	if err := u.Orders.SetCancelReason(ctx, tx, o.ID, reason); err != nil {
 		return err
 	}

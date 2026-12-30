@@ -94,7 +94,15 @@ const (
 	PaymentUnavailable       = "PAYMENT_UNAVAILABLE"
 	PaymentSignatureInvalid  = "PAYMENT_SIGNATURE_INVALID"
 	ShippingSignatureInvalid = "SHIPPING_SIGNATURE_INVALID"
-	PaymentAmountMismatch    = "PAYMENT_AMOUNT_MISMATCH"
+	// CourierUnavailable: the shipping provider did not answer; try again.
+	CourierUnavailable = "COURIER_UNAVAILABLE"
+	// CourierRefused: the provider said no; details.reason is its own text.
+	CourierRefused = "COURIER_REFUSED"
+	// CourierBooked: a courier is on its way for the order: cancel it first.
+	CourierBooked = "COURIER_BOOKED"
+	// CourierNotBookable: this courier cannot be called from here.
+	CourierNotBookable    = "COURIER_NOT_BOOKABLE"
+	PaymentAmountMismatch = "PAYMENT_AMOUNT_MISMATCH"
 
 	// Flash sales (RFC 0009)
 	FlashSaleNotFound = "FLASH_SALE_NOT_FOUND"
@@ -277,6 +285,10 @@ var codeMap = map[string]int{
 	PaymentUnavailable:       http.StatusServiceUnavailable,
 	PaymentSignatureInvalid:  http.StatusUnauthorized,
 	ShippingSignatureInvalid: http.StatusUnauthorized,
+	CourierUnavailable:       http.StatusServiceUnavailable,
+	CourierRefused:           http.StatusConflict,
+	CourierBooked:            http.StatusConflict,
+	CourierNotBookable:       http.StatusConflict,
 	PaymentAmountMismatch:    http.StatusBadRequest,
 
 	FlashSaleNotFound:      http.StatusNotFound,

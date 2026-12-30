@@ -103,6 +103,22 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Payment)
 	}).Error
 }
 
+func (r *Repository) Unsettled(ctx context.Context, provider string, createdAfter, createdBefore, expiredAfter time.Time, limit int) ([]entity.Payment, error) {
+	var ms []model.Payment
+	err := r.db.WithContext(ctx).
+		Where("status IN ('pending', 'expired') AND provider = ? AND created_at > ? AND created_at < ? AND expires_at > ?",
+			provider, createdAfter, createdBefore, expiredAfter).
+		Order("created_at DESC").Limit(limit).Find(&ms).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.Payment, len(ms))
+	for i := range ms {
+		out[i] = *ms[i].ToEntity()
+	}
+	return out, nil
+}
+
 func (r *Repository) ExpirePending(ctx context.Context, tx *gorm.DB, orderID string, at time.Time) error {
 	return tx.WithContext(ctx).Model(&model.Payment{}).
 		Where("order_id = ? AND status = ?", orderID, entity.PaymentPending).

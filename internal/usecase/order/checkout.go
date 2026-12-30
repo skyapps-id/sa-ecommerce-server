@@ -107,7 +107,8 @@ func location(a *entity.Address) *shipping.Location {
 	if a == nil {
 		return nil
 	}
-	return &shipping.Location{PostalCode: a.PostalCode, RegionCode: a.RegionCode, Latitude: a.Latitude, Longitude: a.Longitude}
+	return &shipping.Location{PostalCode: a.PostalCode, RegionCode: a.RegionCode, Village: a.Village, District: a.District,
+		City: a.City, Province: a.Province, Latitude: a.Latitude, Longitude: a.Longitude}
 }
 
 func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination, codes []string) (*usecase.ShippingQuote, error) {

@@ -191,6 +191,15 @@ type OrderUsecase interface {
 	Track(ctx context.Context, orderNo, adminID string, in TrackInput) (*entity.Order, error)
 	// Deliver: SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED).
 	Deliver(ctx context.Context, orderNo, adminID string) (*entity.Order, error)
+	// BookCourier asks the provider's courier to collect a packed order. When
+	// the provider does not answer, calling it again finds out without booking twice.
+	BookCourier(ctx context.Context, orderNo, adminID string) (*entity.Order, error)
+	// CancelCourier calls the courier off before the parcel is collected.
+	CancelCourier(ctx context.Context, orderNo, adminID, reason string) (*entity.Order, error)
+	// RefreshCourier asks the provider what happened to the parcel.
+	RefreshCourier(ctx context.Context, orderNo string) (*entity.Order, error)
+	// CourierBookable: BookCourier may be used on the order.
+	CourierBookable(o *entity.Order) bool
 	// AdminCancel cancels an unpaid order (stock released) or a paid one
 	// (flagged for a refund, stock back on hand if asked).
 	AdminCancel(ctx context.Context, orderNo, adminID string, in AdminCancelInput) (*entity.Order, error)
@@ -209,6 +218,12 @@ type OrderUsecase interface {
 	WatchAll() (ids <-chan string, stop func())
 	// Peek loads only the order's own row, for a line about it.
 	Peek(ctx context.Context, orderID string) (*entity.Order, error)
+
+	// CheckPayments asks the gateway about unpaid attempts whose callback may
+	// be lost, and CheckCouriers the courier about parcels; both return how many
+	// they asked about (RFC 0022).
+	CheckPayments(ctx context.Context) (int, error)
+	CheckCouriers(ctx context.Context) (int, error)
 
 	// CompleteDue completes orders delivered longer than the waiting period ago.
 	CompleteDue(ctx context.Context) (int, error)

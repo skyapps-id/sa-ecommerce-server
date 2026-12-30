@@ -46,6 +46,7 @@ type Usecase struct {
 	settings repository.SettingsRepository
 	regions  repository.RegionRepository
 	carrier  portshipping.Carrier
+	rates    rateCache
 }
 
 func NewUsecase(settings repository.SettingsRepository, regions repository.RegionRepository, carrier portshipping.Carrier) *Usecase {
@@ -62,6 +63,10 @@ func (u *Usecase) Settings(ctx context.Context) (*entity.ShippingSettings, error
 	if s.EnabledCouriers == nil {
 		s.EnabledCouriers = []string{}
 	}
+	// Codes chosen under another provider mean nothing to this one.
+	s.EnabledCouriers = slices.DeleteFunc(s.EnabledCouriers, func(code string) bool {
+		return !slices.ContainsFunc(u.carrier.Couriers(), func(c entity.Courier) bool { return c.Code == code })
+	})
 	if s.StoreCourier.Zones == nil {
 		s.StoreCourier.Zones = []entity.StoreCourierZone{}
 	}
@@ -95,12 +100,14 @@ func (u *Usecase) Options(ctx context.Context, dest *portshipping.Location, weig
 			}
 		}
 		if s.Origin.Configured() {
-			rates, err := u.carrier.Rates(ctx, portshipping.RateRequest{
+			rates, err := u.quote(ctx, portshipping.RateRequest{
 				Origin: portshipping.Location{PostalCode: s.Origin.PostalCode, RegionCode: s.Origin.RegionCode,
+					Village: s.Origin.Village, District: s.Origin.District, City: s.Origin.City, Province: s.Origin.Province,
 					Latitude: s.Origin.Latitude, Longitude: s.Origin.Longitude},
 				Destination: *dest,
 				WeightGram:  weightGram,
 				Value:       value,
+				Couriers:    s.EnabledCouriers,
 			})
 			if err != nil {
 				// The other options still work; the shopper is not blocked.

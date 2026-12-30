@@ -47,6 +47,8 @@ type Config struct {
 type Deps struct {
 	Orders   repository.OrderRepository
 	Payments repository.PaymentRepository
+	// Bookings are the couriers asked for (RFC 0022 §4).
+	Bookings repository.BookingRepository
 	Carts    repository.CartRepository
 	Stock    usecase.OrderStock
 	Flash    repository.FlashSaleRepository
@@ -74,7 +76,8 @@ type Deps struct {
 
 type Usecase struct {
 	Deps
-	cfg Config
+	cfg    Config
+	checks checkTimes
 }
 
 func NewUsecase(d Deps, cfg Config) *Usecase {

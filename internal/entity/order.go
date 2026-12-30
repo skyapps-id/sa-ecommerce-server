@@ -40,7 +40,8 @@ var orderTransitions = map[OrderStatus]map[OrderStatus][]string{
 		OrderCancelled: {ActorCustomer, ActorAdmin},
 	},
 	OrderProcessing: {
-		OrderShipped: {ActorAdmin},
+		// The system: the booked courier collected it (RFC 0022 §4).
+		OrderShipped: {ActorAdmin, ActorSystem},
 		// Only a pick-up order: the shopper collected it (see CanMove).
 		OrderDelivered: {ActorAdmin},
 		// The shopper can only ask for it (see CancelRequest).
@@ -162,6 +163,8 @@ type Order struct {
 	Items []OrderItem
 	// Shipment is set once the order is handed to the courier.
 	Shipment *Shipment
+	// Booking is the latest courier asked for through the provider; not loaded in lists.
+	Booking *ShipmentBooking
 	// Payment is the latest payment attempt, when loaded.
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.

@@ -5604,6 +5604,201 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/orders/{order_no}/courier": {
+            "post": {
+                "description": "Asks the shipping provider's courier to collect a packed order. The order becomes SHIPPED by itself when the courier reports the pick-up. After COURIER_UNAVAILABLE it is not known whether it was booked: calling again finds out and never books twice.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Book a courier",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION, COURIER_BOOKED, COURIER_NOT_BOOKABLE, COURIER_REFUSED: details.reason is the provider's own text",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "COURIER_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/courier/cancel": {
+            "post": {
+                "description": "Before the parcel is collected. The order stays in PROCESSING and another courier can be booked.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Cancel the booked courier",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CancelCourierRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "COURIER_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/courier/refresh": {
+            "post": {
+                "description": "Reads the parcel's progress from the shipping provider now, instead of waiting for its callback.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Ask the courier for news",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION, COURIER_NOT_BOOKABLE, COURIER_REFUSED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "COURIER_UNAVAILABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/orders/{order_no}/deliver": {
             "post": {
                 "description": "SHIPPED → DELIVERED, or a pick-up order collected (PROCESSING → DELIVERED). It completes by itself after 3 days.",
@@ -15621,6 +15816,14 @@ const docTemplate = `{
                 "contact_name": {
                     "type": "string"
                 },
+                "courier": {
+                    "description": "Courier is the latest one booked through the shipping provider; null in\nthe list and when none was.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/CourierBookingResponse"
+                        }
+                    ]
+                },
                 "courier_code": {
                     "type": "string"
                 },
@@ -15688,7 +15891,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "next_actions": {
-                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;\nor approve_cancel and reject_cancel while the shopper waits for an answer.",
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track;\nor approve_cancel and reject_cancel while the shopper waits for an answer.\nOnly in the detail: book_courier, cancel_courier, refresh_courier.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -16556,6 +16759,19 @@ const docTemplate = `{
                 },
                 "warehouse_name": {
                     "type": "string"
+                }
+            }
+        },
+        "CancelCourierRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Paket belum siap"
                 }
             }
         },
@@ -17634,6 +17850,58 @@ const docTemplate = `{
                         "posted",
                         "cancelled"
                     ]
+                }
+            }
+        },
+        "CourierBookingResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error": {
+                    "description": "Error is why it failed, was cancelled or came back.",
+                    "type": "string"
+                },
+                "pickup_at": {
+                    "type": "string"
+                },
+                "price": {
+                    "description": "Price is what the provider charges the store.",
+                    "type": "string",
+                    "example": "15000"
+                },
+                "provider": {
+                    "type": "string",
+                    "example": "biteship"
+                },
+                "reference": {
+                    "description": "Reference is the store's number for it at the provider.",
+                    "type": "string",
+                    "example": "SA-261230-HJSQQ-S1"
+                },
+                "status": {
+                    "description": "Status requested means the provider did not answer: book again to find out.",
+                    "type": "string",
+                    "enum": [
+                        "requested",
+                        "booked",
+                        "picked_up",
+                        "delivered",
+                        "returned",
+                        "cancelled",
+                        "failed"
+                    ]
+                },
+                "track_url": {
+                    "type": "string"
+                },
+                "tracking_no": {
+                    "description": "TrackingNo is empty until the courier gives one.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -20103,7 +20371,8 @@ const docTemplate = `{
                         "va",
                         "qris",
                         "ewallet",
-                        "card"
+                        "card",
+                        "store"
                     ]
                 },
                 "name": {

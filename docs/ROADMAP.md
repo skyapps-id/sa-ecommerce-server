@@ -19,9 +19,9 @@ Terakhir diperbarui: 2026-12-30
 | MI | Inventori, pembelian, kas & bank (konsep SA-POS) | 0010, 0011, 0012, 0014 | ✅ Stok, pembelian, kas & bank, laporan |
 | MA | Akuntansi (konsep SA-ERP) | 0017 | ✅ Bagan akun, jurnal otomatis, buku besar, laporan, tutup bulan |
 | MC | Pelanggan & loyalty | 0015 | 🟢 selesai |
-| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal adapter Biteship & hapus keranjang guest kedaluwarsa |
-| M4 | Pembayaran | 0004 §5 | 🟡 alur & sandbox selesai, tinggal adapter DOKU |
-| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6 | 🟡 alur admin & resi selesai, tinggal pelacakan kurir |
+| M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal hapus keranjang guest kedaluwarsa |
+| M4 | Pembayaran | 0004 §5, 0022 | 🟡 alur, sandbox & adapter DOKU selesai, tinggal uji dengan akun asli |
+| M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6, 0022 | 🟡 alur admin, panggil kurir & pelacakan selesai, tinggal uji dengan akun asli |
 | M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
 
 ## Keputusan yang Masih Terbuka
@@ -34,9 +34,9 @@ Terakhir diperbarui: 2026-12-30
 - [ ] ❓ Terjemahan nilai opsi varian & alt gambar (RFC 0005)
 - [x] Auth: sesi opaque di DB, cookie `httpOnly` (RFC 0006, diputuskan 2026-12-28)
 - [x] Guest checkout boleh (RFC 0004 A4, diputuskan 2026-12-28)
-- [x] Payment gateway tidak terikat merek, adapter per klien; pertama DOKU, sekarang sandbox bawaan (RFC 0004, diputuskan 2026-12-28)
-- [x] Ongkir tidak terikat merek: provider (Biteship nanti, sandbox sekarang) + kurir toko + ambil di toko (RFC 0004, diputuskan 2026-12-28)
-- [ ] ❓ Key sandbox DOKU & Biteship untuk memasang adapter asli
+- [x] Payment gateway tidak terikat merek, adapter per klien; DOKU atau sandbox bawaan (RFC 0004, 0022, diputuskan 2026-12-28)
+- [x] Ongkir tidak terikat merek: provider (Biteship, KiriminAja, atau sandbox) + kurir toko + ambil di toko (RFC 0004, diputuskan 2026-12-28)
+- [ ] ❓ Key sandbox DOKU, Biteship & KiriminAja untuk menguji adapter dengan akun asli (RFC 0022 §5)
 - [x] Inventori mengikuti SA-POS: multi gudang + transfer, HPP rata-rata/FIFO per produk, batch & kedaluwarsa, satuan beli, toggle PKP (RFC 0010, diputuskan 2026-12-29)
 - [x] Pembelian tanpa PO, tanpa foto nota, void cukup izin admin (RFC 0011, diputuskan 2026-12-29)
 - [ ] ❓ Kas & bank: pola pencairan DOKU, impor settlement, peran pemilik (RFC 0012)
@@ -214,7 +214,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Test usecase keranjang (stok, batas, kedaluwarsa, penggabungan)
 - [ ] Hapus keranjang guest yang kedaluwarsa (worker, bersama M4)
 - [x] Port `shipping.Carrier` + adapter sandbox (kurir fiktif, tarif per zona & berat)
-- [ ] Adapter Biteship (menunggu key)
+- [x] Adapter ongkir Biteship & KiriminAja (RFC 0022)
 - [x] Pengaturan pengiriman: alamat asal, kurir provider yang ditawarkan, kurir toko per area, ambil di toko
 - [x] `POST /v1/checkout/quote` & `POST /v1/checkout/orders`: hitung ulang harga, reservasi stok, idempotency key, guest token HMAC
 - [x] Aturan transisi status sebagai fungsi murni + test
@@ -231,7 +231,9 @@ Terakhir diperbarui: 2026-12-30
 - [x] Migrasi `payments`, `payment_notifications`
 - [x] Port `payment.Gateway` + adapter sandbox dengan halaman bayar tiruan
 - [x] Pilih metode bayar di checkout; nomor VA / QRIS tampil di halaman pesanan, dibayar lewat simulator sandbox
-- [ ] Adapter DOKU (menunggu key sandbox; webhook butuh URL publik)
+- [x] Adapter DOKU Checkout + cek status berkala (RFC 0022)
+- [ ] Uji DOKU dengan key sandbox asli (webhook butuh URL publik)
+- [ ] Kode VA/QRIS DOKU tampil di toko (API langsung, RFC 0022 §2)
 - [x] Webhook generik `/v1/webhooks/payments/:provider`: verifikasi signature, catat mentah, idempoten, cek nominal
 - [x] Penanganan bayar terlambat & bayar dobel (`needs_refund`)
 - [x] Worker kedaluwarsa pesanan (24 jam) + lepas reservasi
@@ -261,7 +263,9 @@ Terakhir diperbarui: 2026-12-30
 - [x] Ulasan produk (RFC 0016): bintang & komentar dari pesanan selesai, balas & sembunyikan di admin, saklar tampil di Pengaturan
 - [x] Produk terkait di halaman produk (kategori, lalu harga terdekat)
 - [x] Perjalanan paket (pickup, dalam perjalanan, diantar, gagal) dari webhook kurir, atau dari admin untuk kurir toko (RFC 0004 §6)
-- [ ] Adapter Biteship untuk pelacakan sungguhan (menunggu key)
+- [x] Panggil kurir, batalkan & pelacakan otomatis lewat Biteship / KiriminAja (RFC 0022 §4)
+- [ ] Uji Biteship & KiriminAja dengan akun asli
+- [ ] Ukuran paket (panjang, lebar, tinggi) per produk untuk ongkir
 - [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
 
 ## M6 — Hardening & Deploy

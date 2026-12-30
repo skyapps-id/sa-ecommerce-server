@@ -153,3 +153,61 @@ func TestNoOriginSkipsProvider(t *testing.T) {
 }
 
 func fp(v float64) *float64 { return &v }
+
+// counting is a provider that counts its quotes, and may fail.
+type counting struct {
+	portshipping.Carrier
+	n   int
+	req portshipping.RateRequest
+	err error
+}
+
+func (c *counting) Rates(ctx context.Context, req portshipping.RateRequest) ([]entity.ShippingRate, error) {
+	c.n, c.req = c.n+1, req
+	if c.err != nil {
+		return nil, c.err
+	}
+	return c.Carrier.Rates(ctx, req)
+}
+
+func TestQuotesAreKeptAWhile(t *testing.T) {
+	c := &counting{Carrier: sandbox.New("", "http://api.test"), err: errors.New("down")}
+	uc := NewUsecase(memSettings{}, regions, c)
+	ctx := context.Background()
+	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{EnabledCouriers: []string{"kilat"},
+		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. A", Latitude: fp(-6.87), Longitude: fp(107.59)}}); err != nil {
+		t.Fatal(err)
+	}
+	dest := &portshipping.Location{RegionCode: "32.73.01.1001", PostalCode: "40153"}
+	ask := func(gram int) int {
+		t.Helper()
+		opts, err := uc.Options(ctx, dest, gram, rp(1000))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(opts)
+	}
+	if ask(500) != 0 {
+		t.Fatal("quoted while the provider is down")
+	}
+	c.err = nil
+	first := ask(500)
+	if first == 0 || ask(500) != first || c.n != 2 {
+		t.Fatalf("%d quotes, asked %d times", first, c.n)
+	}
+	if ask(900); c.n != 3 {
+		t.Fatal("another weight got the old price")
+	}
+	if c.req.Origin.District != "Sukasari" || len(c.req.Couriers) != 1 {
+		t.Fatalf("asked %+v", c.req)
+	}
+}
+
+func TestCouriersOfAnotherProviderAreForgotten(t *testing.T) {
+	m := memSettings{}
+	_ = m.Put(context.Background(), settingsKey, entity.ShippingSettings{EnabledCouriers: []string{"jne", "kilat"}})
+	s, err := NewUsecase(m, regions, sandbox.New("", "http://api.test")).Settings(context.Background())
+	if err != nil || len(s.EnabledCouriers) != 1 || s.EnabledCouriers[0] != "kilat" {
+		t.Fatalf("%+v, %v", s, err)
+	}
+}
