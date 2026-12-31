@@ -62,8 +62,9 @@ type StockRepository interface {
 	// FindBatchByCode looks a batch up by code (case-insensitive); nil when unknown.
 	FindBatchByCode(ctx context.Context, tx *gorm.DB, variantID, code string) (*entity.Batch, error)
 
-	// OnlineWarehouseID is the warehouse online orders ship from.
-	OnlineWarehouseID(ctx context.Context, tx *gorm.DB) (string, error)
+	// OnlineWarehouseID is the warehouse a branch ships online orders from; ""
+	// is the head office.
+	OnlineWarehouseID(ctx context.Context, tx *gorm.DB, branchID string) (string, error)
 	SaveAllocations(ctx context.Context, tx *gorm.DB, a []entity.OrderAllocation) error
 	// Allocations lists what the items of an order hold.
 	Allocations(ctx context.Context, tx *gorm.DB, orderID string) ([]entity.OrderAllocation, error)

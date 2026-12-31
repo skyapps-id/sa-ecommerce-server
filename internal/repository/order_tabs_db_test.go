@@ -6,6 +6,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	repoorder "sa-ecommerce/server/internal/repository/order"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -18,9 +19,9 @@ func TestOrderTabCountsFollowSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for no, status := range map[string]string{"SA-1": "SHIPPED", "SA-2": "DELIVERED", "SA-3": "COMPLETED"} {
-		if err := db.Exec(`INSERT INTO orders (id, order_no, customer_id, status, idempotency_key, contact_name, email, phone,
+		if err := db.Exec(testsql.Checkout+`INSERT INTO orders (id, order_no, customer_id, status, checkout_id, branch_id, contact_name, email, phone,
  courier_code, courier_name, courier_service, service_name, subtotal, shipping_cost, total, total_weight_gram, expires_at)
-VALUES (?, ?, ?, ?, ?, 'Siti', 'siti@example.test', '0812', 'c', 'c', 's', 's', 1000, 0, 1000, 1, now())`, utils.NewID(), no, customer, status, no).Error; err != nil {
+VALUES (?, ?, ?, ?, `+testsql.OrderKeys+`, 'Siti', 'siti@example.test', '0812', 'c', 'c', 's', 's', 1000, 0, 1000, 1, now())`, utils.NewID(), no, customer, status).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

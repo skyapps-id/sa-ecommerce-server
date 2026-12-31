@@ -29,12 +29,13 @@ const (
 )
 
 type Usecase struct {
-	repo repository.InventoryRepository
-	tm   usecase.TransactionManager
+	repo     repository.InventoryRepository
+	branches repository.BranchRepository
+	tm       usecase.TransactionManager
 }
 
-func NewUsecase(repo repository.InventoryRepository, tm usecase.TransactionManager) *Usecase {
-	return &Usecase{repo: repo, tm: tm}
+func NewUsecase(repo repository.InventoryRepository, branches repository.BranchRepository, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{repo: repo, branches: branches, tm: tm}
 }
 
 func internal(ctx context.Context, msg string, err error) error {
@@ -139,8 +140,8 @@ func errWarehouseNotFound() error {
 	return apperror.New(apperror.WarehouseNotFound, "warehouse not found")
 }
 
-func (u *Usecase) Warehouses(ctx context.Context) ([]entity.Warehouse, error) {
-	out, err := u.repo.Warehouses(ctx)
+func (u *Usecase) Warehouses(ctx context.Context, all bool) ([]entity.Warehouse, error) {
+	out, err := u.repo.Warehouses(ctx, all)
 	if err != nil {
 		return nil, internal(ctx, "failed to list warehouses", err)
 	}
@@ -191,10 +192,8 @@ func (u *Usecase) SaveWarehouse(ctx context.Context, id string, in entity.Wareho
 		in.ID = id
 	}
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if id != "" {
-			if _, err := u.lockWarehouse(ctx, tx, id); err != nil {
-				return err
-			}
+		if err := u.placeWarehouse(ctx, tx, id, &in); err != nil {
+			return err
 		}
 		taken, err := u.repo.WarehouseCodeTaken(ctx, tx, in.Code, id)
 		if err != nil {
@@ -218,6 +217,41 @@ func (u *Usecase) SaveWarehouse(ctx context.Context, id string, in entity.Wareho
 		return nil, err
 	}
 	return u.warehouse(ctx, in.ID)
+}
+
+// placeWarehouse puts a warehouse in a branch the admin reaches; "" keeps the
+// one it has, or takes the head office. It cannot move once stock went through
+// it: its documents stay in the old branch.
+func (u *Usecase) placeWarehouse(ctx context.Context, tx *gorm.DB, id string, in *entity.Warehouse) error {
+	if id != "" {
+		cur, err := u.lockWarehouse(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if in.BranchID == "" {
+			in.BranchID = cur.BranchID
+		}
+		if in.BranchID == cur.BranchID {
+			return nil
+		}
+		if cur.HasMovement || cur.IsOnline {
+			return apperror.New(apperror.WarehouseNotEmpty, "a warehouse that was used or ships online orders stays in its branch").
+				WithDetails(map[string]string{"branch_id": "cannot change"})
+		}
+	}
+	if in.BranchID != "" && !validID(in.BranchID) {
+		return invalid("branch_id", "unknown branch")
+	}
+	// Locked, so two first warehouses cannot both become the online one.
+	b, err := u.branches.Get(ctx, tx, in.BranchID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return invalid("branch_id", "unknown branch")
+	}
+	if err != nil {
+		return internal(ctx, "failed to read branch", err)
+	}
+	in.BranchID, in.IsOnline = b.ID, id == "" && b.OnlineWarehouse == ""
+	return nil
 }
 
 // SetWarehouseActive switches a warehouse off only when it holds nothing and
@@ -247,7 +281,7 @@ func (u *Usecase) SetWarehouseActive(ctx context.Context, id string, active bool
 	return u.warehouse(ctx, id)
 }
 
-// SetOnlineWarehouse moves online orders to another warehouse. Refused while
+// SetOnlineWarehouse moves a branch's online orders to another warehouse. Refused while
 // unpaid orders still hold stock in the current one: their reservations
 // would point at the wrong warehouse.
 func (u *Usecase) SetOnlineWarehouse(ctx context.Context, id string) (*entity.Warehouse, error) {
@@ -262,12 +296,12 @@ func (u *Usecase) SetOnlineWarehouse(ctx context.Context, id string) (*entity.Wa
 		if !w.IsActive {
 			return apperror.New(apperror.WarehouseInactive, "the warehouse is switched off")
 		}
-		all, err := u.repo.Warehouses(ctx)
+		all, err := u.repo.Warehouses(ctx, true)
 		if err != nil {
 			return internal(ctx, "failed to list warehouses", err)
 		}
 		for _, cur := range all {
-			if !cur.IsOnline {
+			if !cur.IsOnline || cur.BranchID != w.BranchID {
 				continue
 			}
 			held, err := u.repo.WarehouseReserved(ctx, tx, cur.ID)

@@ -10,8 +10,9 @@ import (
 
 // OrderMail queues emails about an order, in the order's transaction (RFC 0020).
 type OrderMail interface {
-	// Placed also remembers the language for the order's later emails.
-	Placed(ctx context.Context, tx *gorm.DB, o *entity.Order, locale string) error
+	// Placed tells about the orders of one checkout, and remembers the language
+	// for their later emails.
+	Placed(ctx context.Context, tx *gorm.DB, orders []*entity.Order, locale string) error
 	Order(ctx context.Context, tx *gorm.DB, kind entity.EmailKind, o *entity.Order, detail string) error
 }
 

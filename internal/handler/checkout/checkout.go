@@ -20,12 +20,11 @@ const (
 )
 
 type CheckoutHandler struct {
-	orders   usecase.OrderUsecase
-	shipping usecase.ShippingUsecase
+	orders usecase.OrderUsecase
 }
 
-func NewCheckoutHandler(orders usecase.OrderUsecase, shipping usecase.ShippingUsecase) *CheckoutHandler {
-	return &CheckoutHandler{orders: orders, shipping: shipping}
+func NewCheckoutHandler(orders usecase.OrderUsecase) *CheckoutHandler {
+	return &CheckoutHandler{orders: orders}
 }
 
 func owner(c echo.Context) usecase.CartOwner {
@@ -41,7 +40,7 @@ func private(c echo.Context) {
 }
 
 // @Summary Delivery options for the cart
-// @Description Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. Each option carries the total with promotions and the vouchers given.
+// @Description Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. The cart is split by the branch that ships each item, nearly always one: every group is one order with its own delivery. Each option carries the total of the whole checkout with that option, the other groups as selected, promotions and the vouchers given.
 // @Tags Checkout
 // @Accept json
 // @Produce json
@@ -60,16 +59,12 @@ func (h *CheckoutHandler) Quote(c echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	q, err := h.orders.Quote(ctx, owner(c), req.Destination(), req.VoucherCodes)
-	if err != nil {
-		return err
-	}
-	s, err := h.shipping.Settings(ctx)
+	q, err := h.orders.Quote(ctx, owner(c), req.Destination(), req.VoucherCodes, req.Choices())
 	if err != nil {
 		return err
 	}
 	private(c)
-	return response.OK(c, model.ToCheckoutQuoteResponse(q, s, locale.Parse(c.QueryParam("locale"))))
+	return response.OK(c, model.ToCheckoutQuoteResponse(q, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Payment methods
@@ -83,7 +78,7 @@ func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
 }
 
 // @Summary Place the order
-// @Description Re-prices everything on the server, reserves the stock, empties the cart and starts a payment. The same Idempotency-Key returns the same order instead of a second one.
+// @Description Re-prices everything on the server, reserves the stock, empties the cart and starts one payment. Items that ship from different branches become an order each. The same Idempotency-Key returns the same orders instead of new ones.
 // @Tags Checkout
 // @Accept json
 // @Produce json
@@ -95,7 +90,7 @@ func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.PlaceOrderResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 404 {object} response.ErrorResponse "ADDRESS_NOT_FOUND"
-// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT"
+// @Failure 409 {object} response.ErrorResponse "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), BRANCH_CHANGED (quote again), SHIPPING_UNAVAILABLE (details: branch_id), COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT"
 // @Failure 422 {object} response.ErrorResponse "ADDRESS_PIN_REQUIRED (details: address_id): the saved address has no map pin"
 // @Router /v1/checkout/orders [post]
 func (h *CheckoutHandler) Place(c echo.Context) error {
@@ -115,9 +110,5 @@ func (h *CheckoutHandler) Place(c echo.Context) error {
 		return err
 	}
 	private(c)
-	return response.OK(c, model.PlaceOrderResponse{
-		Order:       model.ToOrderResponse(placed.Order),
-		AccessToken: placed.AccessToken,
-		RedirectURL: placed.RedirectURL,
-	})
+	return response.OK(c, model.ToPlaceOrderResponse(placed))
 }

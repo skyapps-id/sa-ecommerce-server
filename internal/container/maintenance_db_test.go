@@ -247,12 +247,12 @@ func TestWipeAllAndRestore(t *testing.T) {
 	// Exactly a new store, but for the Owner: every table has as many rows as
 	// in a database that was only migrated.
 	fresh := openShop(t)
-	fresh.exec("TRUNCATE products, categories, orders, carts, stock_adjustments, stock_opnames, stock_movements, stock_balances, stock_batches, stock_cost_layers, store_settings, document_sequences, ledger_queue CASCADE")
+	fresh.exec("TRUNCATE products, categories, orders, carts, stock_adjustments, stock_opnames, stock_movements, stock_balances, stock_batches, stock_cost_layers, store_settings, branch_shipping, document_sequences, ledger_queue CASCADE")
 	fresh.exec("DELETE FROM warehouses WHERE NOT is_system")
 	fresh.exec("DELETE FROM admins")
 	var tables []string
 	k.must(k.db.Raw("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1").Scan(&tables).Error)
-	own := map[string]int{"admins": 1, "admin_roles": 1, "sessions": 1, "audit_logs": 1}
+	own := map[string]int{"admins": 1, "admin_branches": 1, "admin_roles": 1, "sessions": 1, "audit_logs": 1}
 	for _, name := range tables {
 		var want int
 		fresh.get(&want, "SELECT count(*) FROM "+name)

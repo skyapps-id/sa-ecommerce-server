@@ -62,7 +62,7 @@ func TestStockFilters(t *testing.T) {
 
 	wh := []string{utils.NewID(), utils.NewID(), utils.NewID()}
 	for i, id := range wh {
-		exec("INSERT INTO warehouses (id, code, name) VALUES (?, ?, ?)", id, "W"+string(rune('0'+i)), "W"+string(rune('0'+i)))
+		exec("INSERT INTO warehouses (id, branch_id, code, name) VALUES (?, (SELECT id FROM branches WHERE is_hq), ?, ?)", id, "W"+string(rune('0'+i)), "W"+string(rune('0'+i)))
 	}
 	category, product := utils.NewID(), utils.NewID()
 	exec("INSERT INTO categories (id, name, slug) VALUES (?, 'Dapur', 'dapur')", category)

@@ -13,6 +13,7 @@ CREATE TABLE stock_adjustments (
     id            uuid        PRIMARY KEY,
     number        text        UNIQUE,
     warehouse_id  uuid        NOT NULL REFERENCES warehouses (id),
+    branch_id     uuid        NOT NULL REFERENCES branches (id),
     business_date date        NOT NULL,
     status        text        NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled')),
     notes         text        NOT NULL DEFAULT '',
@@ -22,6 +23,9 @@ CREATE TABLE stock_adjustments (
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now()
 );
+CREATE TRIGGER trg_stock_adjustments_branch BEFORE INSERT OR UPDATE OF warehouse_id ON stock_adjustments
+    FOR EACH ROW EXECUTE FUNCTION branch_from_warehouse();
+CREATE INDEX idx_stock_adjustments_branch ON stock_adjustments (branch_id, created_at DESC);
 CREATE INDEX idx_stock_adjustments_list ON stock_adjustments (created_at DESC);
 CREATE TABLE stock_adjustment_lines (
     id                  uuid          PRIMARY KEY,
@@ -42,6 +46,7 @@ CREATE TABLE stock_opnames (
     id            uuid        PRIMARY KEY,
     number        text        UNIQUE,
     warehouse_id  uuid        NOT NULL REFERENCES warehouses (id),
+    branch_id     uuid        NOT NULL REFERENCES branches (id),
     business_date date        NOT NULL,
     scope         text        NOT NULL CHECK (scope IN ('all','category','items')),
     category_id   uuid        REFERENCES categories (id),
@@ -54,6 +59,9 @@ CREATE TABLE stock_opnames (
     updated_at    timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_stock_opnames_scope CHECK ((scope = 'category') = (category_id IS NOT NULL))
 );
+CREATE TRIGGER trg_stock_opnames_branch BEFORE INSERT OR UPDATE OF warehouse_id ON stock_opnames
+    FOR EACH ROW EXECUTE FUNCTION branch_from_warehouse();
+CREATE INDEX idx_stock_opnames_branch ON stock_opnames (branch_id, created_at DESC);
 CREATE INDEX idx_stock_opnames_list ON stock_opnames (created_at DESC);
 CREATE INDEX idx_stock_opnames_posted_date ON stock_opnames (business_date) WHERE status = 'posted';
 CREATE TABLE stock_opname_lines (
@@ -78,6 +86,8 @@ CREATE TABLE stock_transfers (
     number              text        UNIQUE,
     source_warehouse_id uuid        NOT NULL REFERENCES warehouses (id),
     dest_warehouse_id   uuid        NOT NULL REFERENCES warehouses (id),
+    source_branch_id    uuid        NOT NULL REFERENCES branches (id),
+    dest_branch_id      uuid        NOT NULL REFERENCES branches (id),
     business_date       date        NOT NULL,
     status              text        NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled')),
     notes               text        NOT NULL DEFAULT '',
@@ -88,6 +98,16 @@ CREATE TABLE stock_transfers (
     updated_at          timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_stock_transfers_warehouses CHECK (source_warehouse_id <> dest_warehouse_id)
 );
+CREATE FUNCTION stock_transfers_branch() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    SELECT branch_id INTO NEW.source_branch_id FROM warehouses WHERE id = NEW.source_warehouse_id;
+    SELECT branch_id INTO NEW.dest_branch_id FROM warehouses WHERE id = NEW.dest_warehouse_id;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_stock_transfers_branch BEFORE INSERT OR UPDATE OF source_warehouse_id, dest_warehouse_id ON stock_transfers
+    FOR EACH ROW EXECUTE FUNCTION stock_transfers_branch();
+CREATE INDEX idx_stock_transfers_source ON stock_transfers (source_branch_id, created_at DESC);
+CREATE INDEX idx_stock_transfers_dest ON stock_transfers (dest_branch_id, created_at DESC);
 CREATE INDEX idx_stock_transfers_list ON stock_transfers (created_at DESC);
 CREATE TABLE stock_transfer_lines (
     id                uuid          PRIMARY KEY,
@@ -107,6 +127,7 @@ CREATE TABLE stock_transfer_lines (
 			return exec(tx, `
 DROP TABLE IF EXISTS stock_transfer_lines;
 DROP TABLE IF EXISTS stock_transfers;
+DROP FUNCTION IF EXISTS stock_transfers_branch();
 DROP TABLE IF EXISTS stock_opname_lines;
 DROP TABLE IF EXISTS stock_opnames;
 DROP TABLE IF EXISTS stock_adjustment_lines;

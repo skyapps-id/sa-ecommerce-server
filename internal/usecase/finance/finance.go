@@ -19,6 +19,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/pkg/money"
@@ -273,6 +274,24 @@ func (u *Usecase) CreateTransaction(ctx context.Context, actor string, in entity
 	return u.transaction(ctx, nil, id)
 }
 
+// branchOf is whose money moves: the account's branch, or for a shared account
+// the one named. Someone of one branch cannot spend for the company.
+func branchOf(ctx context.Context, a *entity.CashAccount, named string) (*string, error) {
+	if a.BranchID != "" {
+		return &a.BranchID, nil
+	}
+	if named == "" {
+		if branch.Company(ctx) {
+			return nil, nil
+		}
+		named = branch.Default(ctx)
+	}
+	if !validID(named) || !branch.Allows(ctx, named) {
+		return nil, invalid("branch_id", "unknown branch")
+	}
+	return &named, nil
+}
+
 // post writes and books a transaction in tx.
 func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity.CashTransactionInput) (*entity.CashTransaction, error) {
 	if !in.Type.Valid() {
@@ -290,8 +309,15 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity
 	if t.Description, err = text("description", in.Description, 500); err != nil {
 		return nil, err
 	}
-	if _, err := u.account(ctx, tx, "cash_account_id", in.CashAccountID); err != nil {
+	from, err := u.account(ctx, tx, "cash_account_id", in.CashAccountID)
+	if err != nil {
 		return nil, err
+	}
+	if t.BranchID, err = branchOf(ctx, from, in.BranchID); err != nil {
+		return nil, err
+	}
+	if from.BranchID == "" && in.Type == entity.CashTxAdjustment && !branch.Company(ctx) {
+		return nil, invalid("cash_account_id", "the balance of a shared account is the company's")
 	}
 
 	switch in.Type {

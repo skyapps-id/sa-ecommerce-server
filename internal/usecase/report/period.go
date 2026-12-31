@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -10,6 +11,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/ports/repository"
 )
 
 func period(from, to *time.Time) (entity.Period, error) {
@@ -68,6 +70,9 @@ func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, g
 	}
 	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Page: max(page, 1), All: all,
 		Today: clock.Today(), TaxRate: rate, Tiers: string(tiers)})
+	if errors.Is(err, repository.ErrCompanyOnly) {
+		return nil, apperror.New(apperror.Forbidden, "this report is for those who work in every branch")
+	}
 	if err != nil {
 		return nil, internal(ctx, err)
 	}

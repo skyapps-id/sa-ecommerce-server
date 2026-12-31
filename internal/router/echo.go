@@ -14,6 +14,7 @@ import (
 	handleraudit "sa-ecommerce/server/internal/handler/audit"
 	handlerauth "sa-ecommerce/server/internal/handler/auth"
 	handlerbanner "sa-ecommerce/server/internal/handler/banner"
+	handlerbranch "sa-ecommerce/server/internal/handler/branch"
 	handlercart "sa-ecommerce/server/internal/handler/cart"
 	handlercash "sa-ecommerce/server/internal/handler/cash"
 	handlercategory "sa-ecommerce/server/internal/handler/category"
@@ -58,7 +59,7 @@ import (
 func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	healthH := handlerhealth.NewHealthHandler()
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
-	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase)
+	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase, ctn.BranchUsecase)
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
 	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, ctn.AuditUsecase, cfg.CookieSecure)
 	userH := handleruser.NewUserHandler(ctn.UserUsecase)
@@ -76,7 +77,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	promotionH := handlerpromotion.NewPromotionHandler(ctn.PromotionUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	ledgerH := handlerledger.NewLedgerHandler(ctn.LedgerUsecase)
-	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase, ctn.ShippingUsecase)
+	checkoutH := handlercheckout.NewCheckoutHandler(ctn.OrderUsecase)
 	orderH := handlerorder.NewOrderHandler(ctn.OrderUsecase, ctn.ShippingUsecase, ctn.ReviewUsecase)
 	paymentH := handlerpayment.NewPaymentHandler(ctn.OrderUsecase, ctn.PaymentSandbox, cfg.FrontURL)
 	customerH := handlercustomer.NewCustomerHandler(ctn.CustomerUsecase)
@@ -87,6 +88,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)
+	branchH := handlerbranch.NewBranchHandler(ctn.BranchUsecase)
 	deliveryH := handlerdelivery.NewDeliveryHandler(ctn.DeliveryUsecase)
 	dataH := handlermaintenance.NewMaintenanceHandler(ctn.MaintenanceUsecase)
 	storageH := handlerstorage.NewStorageHandler(ctn.StorageUsecase, ctn.MaintenanceUsecase)
@@ -130,9 +132,11 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	v1.GET("/store", storeH.Public)
 	v1.GET("/categories", categoryH.PublicList)
 	v1.GET("/categories/slug/:slug", categoryH.GetBySlug)
-	v1.GET("/products", productH.PublicList)
-	v1.GET("/products/slug/:slug", productH.PublicGetBySlug)
-	v1.GET("/products/:id/related", productH.PublicRelated)
+	// Signed in, the branches of a product are sorted by the shopper's address.
+	shopper := middleware.OptionalCustomer(ctn.AuthUsecase)
+	v1.GET("/products", productH.PublicList, shopper)
+	v1.GET("/products/slug/:slug", productH.PublicGetBySlug, shopper)
+	v1.GET("/products/:id/related", productH.PublicRelated, shopper)
 	v1.GET("/products/:id/reviews", reviewH.PublicList)
 	v1.GET("/banners", bannerH.PublicList)
 	v1.GET("/flash-sales/current", flashH.Current)
@@ -362,8 +366,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.POST("/settings/email/test", mailH.Test, signedIn)
 	admin.GET("/emails", mailH.List, signedIn)
 	admin.POST("/emails/:id/retry", mailH.Retry, signedIn)
-	admin.GET("/settings/shipping", shippingH.Get, signedIn)
-	admin.PUT("/settings/shipping", shippingH.Put, signedIn)
+	// Branches (RFC 0027).
+	admin.GET("/branches", branchH.List, signedIn)
+	admin.POST("/branches", branchH.Create, signedIn)
+	admin.GET("/branches/:id", branchH.Get, signedIn)
+	admin.PUT("/branches/:id", branchH.Update, signedIn)
+	admin.PUT("/branches/:id/active", branchH.SetActive, signedIn)
+	admin.GET("/branches/:id/shipping", shippingH.Get, signedIn)
+	admin.PUT("/branches/:id/shipping", shippingH.Put, signedIn)
 	admin.GET("/settings/providers", providerH.List, signedIn)
 	admin.PUT("/settings/providers/:provider", providerH.Save, signedIn)
 	admin.DELETE("/settings/providers/:provider", providerH.Disconnect, signedIn)

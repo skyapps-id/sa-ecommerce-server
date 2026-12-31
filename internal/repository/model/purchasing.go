@@ -10,6 +10,8 @@ import (
 
 type CashAccount struct {
 	ID            string `gorm:"primaryKey"`
+	BranchID      *string
+	Branch        string `gorm:"->;-:migration"`
 	Code          string
 	Name          string
 	Type          string
@@ -66,6 +68,8 @@ type Supplier struct {
 func (Supplier) TableName() string { return "suppliers" }
 
 type Purchase struct {
+	// BranchID is set by a trigger, from the warehouse.
+	BranchID          string `gorm:"->"`
 	ID                string `gorm:"primaryKey"`
 	Number            *string
 	SupplierID        *string
@@ -127,6 +131,7 @@ func (PurchaseLine) TableName() string { return "purchase_lines" }
 
 type SupplierPayment struct {
 	ID            string `gorm:"primaryKey"`
+	BranchID      *string
 	ClientID      string
 	Number        string
 	SupplierID    *string
@@ -155,6 +160,7 @@ type SupplierPaymentAllocation struct {
 func (SupplierPaymentAllocation) TableName() string { return "supplier_payment_allocations" }
 
 type PurchaseReturn struct {
+	BranchID            string `gorm:"->"`
 	ID                  string `gorm:"primaryKey"`
 	Number              *string
 	SupplierID          string

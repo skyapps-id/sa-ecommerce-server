@@ -142,34 +142,66 @@ func closing(s entity.LedgerSum) decimal.Decimal {
 	return s.Type.Balance(s.OpeningDebit.Add(s.Debit), s.OpeningCredit.Add(s.Credit))
 }
 
-func (u *Usecase) IncomeStatement(ctx context.Context, from, to *time.Time) (*entity.IncomeStatement, error) {
+func (u *Usecase) IncomeStatement(ctx context.Context, from, to *time.Time, whose entity.ProfitOf) (*entity.IncomeStatement, error) {
 	p, err := period(from, to)
 	if err != nil {
 		return nil, err
 	}
-	sums, err := u.repo.Sums(ctx, p)
+	if whose != "" && whose != entity.ProfitOfCompany && !validID(string(whose)) {
+		return nil, invalid("of", "a branch, or company")
+	}
+	sums, err := u.repo.ProfitSums(ctx, p, whose)
 	if err != nil {
 		return nil, internal(ctx, "failed to build income statement", err)
-	}
-	// A yearly closing empties these accounts; the year still earned its profit.
-	closings, err := u.repo.ClosingSums(ctx, p)
-	if err != nil {
-		return nil, internal(ctx, "failed to build income statement", err)
-	}
-	for _, c := range closings {
-		for i := range sums {
-			if sums[i].AccountID == c.AccountID {
-				sums[i].Debit, sums[i].Credit = sums[i].Debit.Sub(c.Debit), sums[i].Credit.Sub(c.Credit)
-			}
-		}
 	}
 	g := groups(sums, []entity.LedgerType{entity.LedgerIncome, entity.LedgerCOGS, entity.LedgerExpense,
 		entity.LedgerOtherIncome, entity.LedgerOtherExpense}, moved)
-	out := &entity.IncomeStatement{Period: p, Groups: g, NetSales: g[0].Total}
+	out := &entity.IncomeStatement{Period: p, Of: whose, Groups: g, NetSales: g[0].Total}
 	out.GrossProfit = out.NetSales.Sub(g[1].Total)
 	out.Operating = out.GrossProfit.Sub(g[2].Total)
 	out.NetProfit = out.Operating.Add(g[3].Total).Sub(g[4].Total)
+	if out.Branches, err = u.branchProfits(ctx, p); err != nil {
+		return nil, internal(ctx, "failed to build income statement", err)
+	}
 	return out, nil
+}
+
+// branchProfits is a line for every branch and one for the company; none while
+// there is a single branch.
+func (u *Usecase) branchProfits(ctx context.Context, p entity.Period) ([]entity.BranchProfit, error) {
+	sums, err := u.repo.BranchSums(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out := []entity.BranchProfit{}
+	for i, s := range sums {
+		if i == 0 || deref(s.BranchID) != deref(sums[i-1].BranchID) {
+			out = append(out, entity.BranchProfit{BranchID: s.BranchID, BranchName: s.BranchName})
+		}
+		b := &out[len(out)-1]
+		b.NetProfit = b.NetProfit.Add(s.Amount)
+		switch s.Type {
+		case entity.LedgerIncome:
+			b.NetSales = b.NetSales.Add(s.Amount)
+			fallthrough
+		case entity.LedgerCOGS:
+			b.GrossProfit = b.GrossProfit.Add(s.Amount)
+			fallthrough
+		case entity.LedgerExpense:
+			b.Operating = b.Operating.Add(s.Amount)
+		}
+	}
+	if len(out) <= 2 { // one branch and the company
+		return []entity.BranchProfit{}, nil
+	}
+	return out, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (u *Usecase) Months(ctx context.Context) ([]entity.LedgerMonth, error) {

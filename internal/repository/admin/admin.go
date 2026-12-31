@@ -32,7 +32,9 @@ func (r *Repository) conn(ctx context.Context, tx ...*gorm.DB) *gorm.DB {
 
 func (r *Repository) withRole(ctx context.Context, tx ...*gorm.DB) *gorm.DB {
 	return r.conn(ctx, tx...).Table("admins a").
-		Select("a.*, r.id AS role_id, r.code AS role_code, r.name AS role_name, r.permissions AS role_permissions").
+		Select(`a.*, r.id AS role_id, r.code AS role_code, r.name AS role_name, r.permissions AS role_permissions,
+			COALESCE(r.code = 'owner', false) OR EXISTS (SELECT 1 FROM admin_branches b WHERE b.admin_id = a.id AND b.branch_id IS NULL) AS all_branches,
+			(SELECT jsonb_agg(b.branch_id) FROM admin_branches b WHERE b.admin_id = a.id AND b.branch_id IS NOT NULL) AS branch_ids`).
 		Joins("LEFT JOIN admin_roles ar ON ar.admin_id = a.id LEFT JOIN roles r ON r.id = ar.role_id")
 }
 
@@ -95,6 +97,22 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, a *entity.Admin) e
 }
 
 func (r *Repository) setRole(db *gorm.DB, a *entity.Admin) error {
+	if err := db.Exec("DELETE FROM admin_branches WHERE admin_id = ?", a.ID).Error; err != nil {
+		return err
+	}
+	branches := make([]*string, 0, len(a.BranchIDs))
+	if a.AllBranches {
+		branches = append(branches, nil)
+	} else {
+		for i := range a.BranchIDs {
+			branches = append(branches, &a.BranchIDs[i])
+		}
+	}
+	for _, id := range branches {
+		if err := db.Exec("INSERT INTO admin_branches (admin_id, branch_id) VALUES (?, ?)", a.ID, id).Error; err != nil {
+			return err
+		}
+	}
 	return db.Exec(`INSERT INTO admin_roles (admin_id, role_id) VALUES (?, ?)
 ON CONFLICT (admin_id) DO UPDATE SET role_id = excluded.role_id`, a.ID, a.Role.ID).Error
 }

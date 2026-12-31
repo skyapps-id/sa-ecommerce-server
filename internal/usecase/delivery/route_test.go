@@ -52,7 +52,7 @@ func (f fakeOrders) ForTrips(context.Context, []string) (map[string]*entity.Orde
 
 type fakeShipping struct{ entity.ShippingSettings }
 
-func (f fakeShipping) Settings(context.Context) (*entity.ShippingSettings, error) {
+func (f fakeShipping) Settings(context.Context, string) (*entity.ShippingSettings, error) {
 	return &f.ShippingSettings, nil
 }
 

@@ -10,6 +10,13 @@ import (
 )
 
 type OrderRepository interface {
+	// CreateCheckout assigns c.ID; its orders are created after it.
+	CreateCheckout(ctx context.Context, tx *gorm.DB, c *entity.Checkout) error
+	// CheckoutByKey finds the checkout an idempotency key made.
+	CheckoutByKey(ctx context.Context, key string) (*entity.Checkout, error)
+	// OfCheckout loads a checkout's orders, by id. With tx the checkout is locked,
+	// then each order (RFC 0027 §5).
+	OfCheckout(ctx context.Context, tx *gorm.DB, checkoutID string) ([]*entity.Order, error)
 	// Create assigns the order's and its items' IDs and inserts both, with a
 	// snapshot of each product; give a tx.
 	Create(ctx context.Context, tx *gorm.DB, o *entity.Order) error
@@ -22,8 +29,9 @@ type OrderRepository interface {
 	// ItemSnapshot is the product as it was when the item was ordered;
 	// ErrRecordNotFound for items ordered before snapshots were kept.
 	ItemSnapshot(ctx context.Context, orderItemID string) (*entity.ProductSnapshot, error)
-	FindByIdempotencyKey(ctx context.Context, tx *gorm.DB, key string) (*entity.Order, error)
-	// Lock locks the order row until tx ends and loads it with its items.
+	// Lock locks the order until tx ends and loads it with its items. Its
+	// checkout is locked first: whatever touches a payment or a promotion's
+	// quota needs it, and one order of locks cannot deadlock.
 	Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error)
 	// SetStatus moves the order only if it is still in from (ok false otherwise),
 	// stamping the time of the new status (paid_at, shipped_at, ...).
@@ -65,23 +73,26 @@ type OrderRepository interface {
 	ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (orders []entity.Order, hasMore bool, err error)
 	// CountByStatus counts every order by status, and those that need a refund.
 	CountByStatus(ctx context.Context) (counts map[entity.OrderStatus]int, needsRefund int, err error)
-	// DueForCompletion locks the order delivered longest ago, before the given
-	// time, passing over those in skip and rows another worker holds; "" is none.
+	// DueForCompletion is the order delivered longest ago, before the given
+	// time, passing over those in skip; "" is none. Only its checkout is locked,
+	// and those another worker holds are passed over.
 	DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, skip []string) (string, error)
-	// DueForExpiry locks the pending order longest past its expiry, in the same way.
+	// DueForExpiry is the checkout whose orders are longest past their expiry
+	// without a payment, found and locked in the same way.
 	DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, skip []string) (string, error)
 }
 
 type PaymentRepository interface {
-	// Create assigns p.ID and saves p.Code; give a tx when there is one.
+	// Create assigns p.ID and saves p.Parts, which add up to p.Amount, and
+	// p.Code; give a tx when there is one.
 	Create(ctx context.Context, tx *gorm.DB, p *entity.Payment) error
 	// InvoiceByCode is the newest attempt paid with this virtual account number or QRIS text.
 	InvoiceByCode(ctx context.Context, provider, code string) (string, error)
-	// FindByInvoice locks the row when tx is given.
+	// FindByInvoice loads the parts too; it locks the payment when tx is given.
 	FindByInvoice(ctx context.Context, tx *gorm.DB, provider, invoiceNo string) (*entity.Payment, error)
-	CountForOrder(ctx context.Context, tx *gorm.DB, orderID string) (int64, error)
+	CountForCheckout(ctx context.Context, tx *gorm.DB, checkoutID string) (int64, error)
 	Update(ctx context.Context, tx *gorm.DB, p *entity.Payment) error
-	// ExpirePending marks the order's pending attempts expired.
+	// ExpirePending marks the pending attempts that pay for the order expired.
 	ExpirePending(ctx context.Context, tx *gorm.DB, orderID string, at time.Time) error
 	// RecordNotification assigns n.ID.
 	RecordNotification(ctx context.Context, n *entity.PaymentNotification) error

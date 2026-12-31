@@ -113,6 +113,18 @@ func (o *Order) AwaitsPayment() bool {
 	return false
 }
 
+// BillTotal is what its checkout asks in one payment. Orders paid at the door
+// are paid one by one.
+func (o *Order) BillTotal() decimal.Decimal {
+	sum := o.Total
+	if !o.COD {
+		for _, s := range o.Siblings {
+			sum = sum.Add(s.Total)
+		}
+	}
+	return sum
+}
+
 // OnTrip: it is on a driver's trip that has not ended.
 func (o *Order) OnTrip() bool { return o.Delivery != nil && o.Delivery.TripStatus.Open() }
 
@@ -169,8 +181,46 @@ func OrderAddressFrom(a Address) OrderAddress {
 	}
 }
 
+// Checkout is one bill (RFC 0027 §3): its goods may ship from several branches,
+// each part an order of its own.
+type Checkout struct {
+	ID         string
+	CustomerID *string
+	// IdempotencyKey makes a repeated request find the orders it already made.
+	IdempotencyKey string
+	Total          decimal.Decimal
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+}
+
+// OrderBranch is where an order ships from.
+type OrderBranch struct {
+	ID   string
+	Name string
+	City string
+}
+
+// Place is what shoppers call it.
+func (b *OrderBranch) Place() string {
+	if b.City != "" {
+		return b.City
+	}
+	return b.Name
+}
+
+// OrderSibling is another order of the same checkout.
+type OrderSibling struct {
+	ID      string
+	OrderNo string
+	Status  OrderStatus
+	Total   decimal.Decimal
+	Place   string
+}
+
 type Order struct {
 	ID          string
+	CheckoutID  string
+	BranchID    string
 	OrderNo     string
 	CustomerID  *string
 	Status      OrderStatus
@@ -190,7 +240,6 @@ type Order struct {
 	Total           decimal.Decimal
 	TotalWeightGram int
 	Note            string
-	IdempotencyKey  string
 	// NeedsRefund marks a payment that arrived after the order could no longer be filled.
 	NeedsRefund bool
 	// COD: the shopper chose to pay at the door.
@@ -208,6 +257,11 @@ type Order struct {
 	UpdatedAt    time.Time
 
 	Items []OrderItem
+	// Branch is nil while the store has only one.
+	Branch *OrderBranch
+	// Siblings are the other orders of its checkout, by id; not loaded in
+	// lists or when locked.
+	Siblings []OrderSibling
 	// Shipment is set once the order is handed to the courier.
 	Shipment *Shipment
 	// ShippingProvider is the carrier the delivery was quoted by; empty for the
@@ -219,7 +273,8 @@ type Order struct {
 	Booking *ShipmentBooking
 	// Delivery is its latest place on a driver's trip; not loaded in shoppers' lists.
 	Delivery *OrderDelivery
-	// Payment is the latest payment attempt, when loaded.
+	// Payment is the latest payment attempt, when loaded: it may pay for its
+	// siblings too.
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.
 	CancelRequest *CancelRequest
@@ -392,8 +447,11 @@ const (
 // Payment is one attempt to pay an order at a provider. InvoiceNo is what the
 // provider knows the attempt by; it is unique per attempt.
 type Payment struct {
-	ID          string
-	OrderID     string
+	ID         string
+	CheckoutID string
+	// Parts are what each order takes of Amount; an order that costs nothing
+	// has none. Not loaded with an order.
+	Parts       []PaymentPart
 	Provider    string
 	InvoiceNo   string
 	ProviderRef *string
@@ -410,6 +468,21 @@ type Payment struct {
 	PaidAt    *time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type PaymentPart struct {
+	OrderID string
+	Amount  decimal.Decimal
+}
+
+// PartOf is what an order takes of the payment; zero when it pays nothing for it.
+func (p *Payment) PartOf(orderID string) decimal.Decimal {
+	for _, x := range p.Parts {
+		if x.OrderID == orderID {
+			return x.Amount
+		}
+	}
+	return decimal.Zero
 }
 
 // PaymentNotification is a provider callback kept as received, before it is trusted.

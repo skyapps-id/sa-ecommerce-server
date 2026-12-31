@@ -32,6 +32,8 @@ func (a *OrderAddressJSON) Scan(src any) error {
 
 type Order struct {
 	ID              string `gorm:"primaryKey"`
+	CheckoutID      string
+	BranchID        string
 	OrderNo         string
 	CustomerID      *string
 	Status          string
@@ -50,7 +52,6 @@ type Order struct {
 	Total           decimal.Decimal
 	TotalWeightGram int
 	Note            string
-	IdempotencyKey  string
 	NeedsRefund     bool
 	ExpiresAt       time.Time
 	PaidAt          *time.Time
@@ -68,26 +69,26 @@ func (Order) TableName() string { return "orders" }
 
 func ToOrderModel(o *entity.Order) *Order {
 	return &Order{
-		ID: o.ID, OrderNo: o.OrderNo, CustomerID: o.CustomerID,
+		ID: o.ID, CheckoutID: o.CheckoutID, BranchID: o.BranchID, OrderNo: o.OrderNo, CustomerID: o.CustomerID,
 		Status: string(o.Status), ContactName: o.ContactName, Email: o.Email, Phone: o.Phone,
 		ShippingAddress: OrderAddressJSON{o.Address},
 		CourierCode:     o.CourierCode, CourierName: o.CourierName, CourierService: o.CourierService,
 		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd,
 		Subtotal: o.Subtotal, ShippingCost: o.ShippingCost, Discount: o.Discount, Total: o.Total,
-		TotalWeightGram: o.TotalWeightGram, Note: o.Note, IdempotencyKey: o.IdempotencyKey,
+		TotalWeightGram: o.TotalWeightGram, Note: o.Note,
 		NeedsRefund: o.NeedsRefund, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt,
 	}
 }
 
 func (m *Order) ToEntity() *entity.Order {
 	return &entity.Order{
-		ID: m.ID, OrderNo: m.OrderNo, CustomerID: m.CustomerID,
+		ID: m.ID, CheckoutID: m.CheckoutID, BranchID: m.BranchID, OrderNo: m.OrderNo, CustomerID: m.CustomerID,
 		Status: entity.OrderStatus(m.Status), ContactName: m.ContactName, Email: m.Email, Phone: m.Phone,
 		Address:     m.ShippingAddress.OrderAddress,
 		CourierCode: m.CourierCode, CourierName: m.CourierName, CourierService: m.CourierService,
 		ServiceName: m.ServiceName, ShippingEtd: m.ShippingEtd,
 		Subtotal: m.Subtotal, ShippingCost: m.ShippingCost, Discount: m.Discount, Total: m.Total,
-		TotalWeightGram: m.TotalWeightGram, Note: m.Note, IdempotencyKey: m.IdempotencyKey,
+		TotalWeightGram: m.TotalWeightGram, Note: m.Note,
 		NeedsRefund: m.NeedsRefund, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt, ProcessingAt: m.ProcessingAt,
 		ShippedAt: m.ShippedAt, DeliveredAt: m.DeliveredAt, CompletedAt: m.CompletedAt,
 		CancelledAt: m.CancelledAt, CancelReason: m.CancelReason,
@@ -231,9 +232,28 @@ func (m *ShipmentEvent) ToEntity() entity.ShipmentEvent {
 		Note: m.Note, Source: m.Source, AdminID: m.AdminID, HappenedAt: m.HappenedAt}
 }
 
+type Checkout struct {
+	ID             string `gorm:"primaryKey"`
+	CustomerID     *string
+	IdempotencyKey string
+	Total          decimal.Decimal
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+}
+
+func (Checkout) TableName() string { return "checkouts" }
+
+type PaymentOrder struct {
+	PaymentID string `gorm:"primaryKey"`
+	OrderID   string `gorm:"primaryKey"`
+	Amount    decimal.Decimal
+}
+
+func (PaymentOrder) TableName() string { return "payment_orders" }
+
 type Payment struct {
 	ID          string `gorm:"primaryKey"`
-	OrderID     string
+	CheckoutID  string
 	Provider    string
 	InvoiceNo   string
 	ProviderRef *string
@@ -250,14 +270,14 @@ type Payment struct {
 func (Payment) TableName() string { return "payments" }
 
 func ToPaymentModel(p *entity.Payment) *Payment {
-	return &Payment{ID: p.ID, OrderID: p.OrderID, Provider: p.Provider, InvoiceNo: p.InvoiceNo,
+	return &Payment{ID: p.ID, CheckoutID: p.CheckoutID, Provider: p.Provider, InvoiceNo: p.InvoiceNo,
 		ProviderRef: p.ProviderRef, Method: p.Method, Amount: p.Amount, Status: p.Status,
 		RedirectURL: p.RedirectURL, ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
 func (m *Payment) ToEntity() *entity.Payment {
-	return &entity.Payment{ID: m.ID, OrderID: m.OrderID, Provider: m.Provider, InvoiceNo: m.InvoiceNo,
+	return &entity.Payment{ID: m.ID, CheckoutID: m.CheckoutID, Provider: m.Provider, InvoiceNo: m.InvoiceNo,
 		ProviderRef: m.ProviderRef, Method: m.Method, Amount: m.Amount, Status: m.Status,
 		RedirectURL: m.RedirectURL, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}

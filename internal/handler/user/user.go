@@ -78,7 +78,7 @@ func (h *UserHandler) Create(c echo.Context) error {
 		return err
 	}
 	a, err := h.uc.Create(c.Request().Context(), actor(c), usecase.UserInput{Name: req.Name, Email: req.Email, RoleID: req.RoleID,
-		IsActive: req.IsActive, Password: req.Password})
+		IsActive: req.IsActive, Password: req.Password, AllBranches: req.AllBranches, BranchIDs: req.BranchIDs})
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (h *UserHandler) Create(c echo.Context) error {
 }
 
 // @Summary Change a dashboard user
-// @Description Switching one off signs them out everywhere. Nobody changes their own role or switches themselves off.
+// @Description Switching one off signs them out everywhere. Nobody changes their own role or branches, or switches themselves off.
 // @Tags Admin Users
 // @Accept json
 // @Produce json
@@ -103,7 +103,8 @@ func (h *UserHandler) Update(c echo.Context) error {
 		return err
 	}
 	a, err := h.uc.Update(c.Request().Context(), actor(c), c.Param("id"),
-		usecase.UserInput{Name: req.Name, Email: req.Email, RoleID: req.RoleID, IsActive: req.IsActive})
+		usecase.UserInput{Name: req.Name, Email: req.Email, RoleID: req.RoleID, IsActive: req.IsActive,
+			AllBranches: req.AllBranches, BranchIDs: req.BranchIDs})
 	if err != nil {
 		return err
 	}

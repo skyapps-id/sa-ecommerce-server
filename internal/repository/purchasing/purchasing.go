@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
@@ -43,9 +44,12 @@ func lockQ(q *gorm.DB, lock bool) *gorm.DB {
 	return q
 }
 
-// debtSQL is what a supplier still owes on posted purchases.
-const debtSQL = `COALESCE((SELECT sum(p.total_amount - p.paid_amount) FROM purchases p
-    WHERE p.supplier_id = s.id AND p.status = 'posted'), 0)`
+// debtSQL is what a supplier is still owed on posted purchases, of the branches
+// the admin reaches.
+func debtSQL(ctx context.Context) string {
+	return `COALESCE((SELECT sum(p.total_amount - p.paid_amount) FROM purchases p
+    WHERE p.supplier_id = s.id AND p.status = 'posted' AND ` + branch.OwnedCond(ctx, "p.branch_id") + `), 0)`
+}
 
 // --- Suppliers ------------------------------------------------------------------
 
@@ -62,7 +66,7 @@ func (s *supplierRow) toEntity() entity.Supplier {
 }
 
 func (r *Repository) ListSuppliers(ctx context.Context, f entity.SupplierFilter) (*entity.SupplierList, error) {
-	q := r.db.WithContext(ctx).Table("suppliers s").Select("s.*, " + debtSQL + " AS debt")
+	q := r.db.WithContext(ctx).Table("suppliers s").Select("s.*, " + debtSQL(ctx) + " AS debt")
 	if f.Active != nil {
 		q = q.Where("s.is_active = ?", *f.Active)
 	}
@@ -88,7 +92,7 @@ func (r *Repository) ListSuppliers(ctx context.Context, f entity.SupplierFilter)
 
 func (r *Repository) GetSupplier(ctx context.Context, tx *gorm.DB, id string) (*entity.Supplier, error) {
 	var row supplierRow
-	res := r.conn(ctx, tx).Table("suppliers s").Select("s.*, "+debtSQL+" AS debt").Where("s.id = ?", id).Scan(&row)
+	res := r.conn(ctx, tx).Table("suppliers s").Select("s.*, "+debtSQL(ctx)+" AS debt").Where("s.id = ?", id).Scan(&row)
 	if res.Error != nil {
 		return nil, res.Error
 	}
@@ -168,6 +172,7 @@ func (r *Repository) ListPurchases(ctx context.Context, f entity.PurchaseFilter)
 			(SELECT count(*) FROM purchase_lines l WHERE l.purchase_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
 		Joins("LEFT JOIN suppliers s ON s.id = d.supplier_id")
+	q = branch.Where(ctx, q, "d.branch_id")
 	if len(f.Statuses) > 0 {
 		q = q.Where("d.status IN ?", f.Statuses)
 	}
@@ -238,7 +243,7 @@ func items(db *gorm.DB, lineTable, fk, id string) (map[string]entity.DocLineItem
 func (r *Repository) GetPurchase(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.Purchase, error) {
 	db := r.conn(ctx, tx)
 	var m model.Purchase
-	if err := lockQ(db, lock).Where("id = ?", id).Take(&m).Error; err != nil {
+	if err := branch.Owned(ctx, lockQ(db, lock), "branch_id").Where("id = ?", id).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	var n purchaseNames
@@ -262,7 +267,7 @@ func (r *Repository) GetPurchase(ctx context.Context, tx *gorm.DB, id string, lo
 	if err != nil {
 		return nil, err
 	}
-	p := &entity.Purchase{ID: m.ID, Number: m.Number, SupplierID: m.SupplierID, Supplier: n.Supplier,
+	p := &entity.Purchase{ID: m.ID, BranchID: m.BranchID, Number: m.Number, SupplierID: m.SupplierID, Supplier: n.Supplier,
 		SupplierInvoiceNo: m.SupplierInvoiceNo, WarehouseID: m.WarehouseID, Warehouse: n.Warehouse,
 		BusinessDate: m.BusinessDate, Status: entity.PurchaseStatus(m.Status),
 		DiscountKind: entity.DiscountKind(m.DiscountKind), DiscountValue: m.DiscountValue,
@@ -382,14 +387,14 @@ func (r *Repository) InvoiceNoUsed(ctx context.Context, tx *gorm.DB, supplierID,
 
 func (r *Repository) LockOpenPurchases(ctx context.Context, tx *gorm.DB, supplierID string) ([]entity.Purchase, error) {
 	var rows []model.Purchase
-	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).
+	if err := branch.Owned(ctx, tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}), "branch_id").
 		Where("supplier_id = ? AND status = 'posted' AND paid_amount < total_amount", supplierID).
 		Order("due_date NULLS LAST, business_date, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]entity.Purchase, len(rows))
 	for i, m := range rows {
-		out[i] = entity.Purchase{ID: m.ID, Number: m.Number, SupplierID: m.SupplierID, BusinessDate: m.BusinessDate,
+		out[i] = entity.Purchase{ID: m.ID, BranchID: m.BranchID, Number: m.Number, SupplierID: m.SupplierID, BusinessDate: m.BusinessDate,
 			Status: entity.PurchaseStatus(m.Status), TotalAmount: m.TotalAmount, PaidAmount: m.PaidAmount,
 			DueDate: m.DueDate, PaymentType: entity.PaymentType(m.PaymentType)}
 	}
@@ -494,7 +499,7 @@ func (r *Repository) paymentQuery(db *gorm.DB) *gorm.DB {
 }
 
 func (r *Repository) ListPayments(ctx context.Context, f entity.SupplierPaymentFilter) (*entity.SupplierPaymentList, error) {
-	q := r.paymentQuery(r.db.WithContext(ctx))
+	q := branch.Where(ctx, r.paymentQuery(r.db.WithContext(ctx)), "sp.branch_id")
 	if len(f.Statuses) > 0 {
 		q = q.Where("sp.status IN ?", f.Statuses)
 	}
@@ -548,7 +553,7 @@ func (r *Repository) GetPayment(ctx context.Context, tx *gorm.DB, id string, loc
 			return nil, err
 		}
 	}
-	return r.getPayment(db, "sp.id = ?", id)
+	return r.getPayment(branch.Owned(ctx, db, "sp.branch_id"), "sp.id = ?", id)
 }
 
 func (r *Repository) PaymentByClientID(ctx context.Context, tx *gorm.DB, clientID string) (*entity.SupplierPayment, error) {
@@ -558,7 +563,7 @@ func (r *Repository) PaymentByClientID(ctx context.Context, tx *gorm.DB, clientI
 func (r *Repository) CreatePayment(ctx context.Context, tx *gorm.DB, p *entity.SupplierPayment) error {
 	db := tx.WithContext(ctx)
 	if err := db.Create(&model.SupplierPayment{ID: p.ID, ClientID: p.ClientID, Number: p.Number,
-		SupplierID: p.SupplierID, BusinessDate: p.BusinessDate, Method: string(p.Method), Reference: p.Reference,
+		SupplierID: p.SupplierID, BranchID: p.BranchID, BusinessDate: p.BusinessDate, Method: string(p.Method), Reference: p.Reference,
 		Amount: p.Amount, CashAccountID: p.CashAccountID, Status: string(entity.PaymentPosted), Notes: p.Notes,
 		CreatedBy: p.CreatedBy, CreatedAt: clock.Now()}).Error; err != nil {
 		return err
@@ -604,7 +609,7 @@ func (r *Repository) PaymentsOf(ctx context.Context, tx *gorm.DB, purchaseID str
 
 func (r *Repository) Payables(ctx context.Context, today time.Time) ([]entity.Payable, error) {
 	var rows []entity.Payable
-	err := r.db.WithContext(ctx).Table("purchases p").
+	err := branch.Where(ctx, r.db.WithContext(ctx).Table("purchases p"), "p.branch_id").
 		Select(`s.id AS supplier_id, s.code AS supplier_code, s.name AS supplier,
 			sum(p.total_amount - p.paid_amount) AS debt,
 			COALESCE(sum(p.total_amount - p.paid_amount) FILTER (WHERE p.due_date < ?), 0) AS overdue,
@@ -626,6 +631,7 @@ func (r *Repository) ListReturns(ctx context.Context, f entity.StockDocFilter) (
 			(SELECT count(*) FROM purchase_return_lines l WHERE l.purchase_return_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
 		Joins("JOIN suppliers s ON s.id = d.supplier_id")
+	q = branch.Where(ctx, q, "d.branch_id")
 	if len(f.Statuses) > 0 {
 		q = q.Where("d.status IN ?", f.Statuses)
 	}
@@ -654,7 +660,7 @@ func (r *Repository) ListReturns(ctx context.Context, f entity.StockDocFilter) (
 func (r *Repository) GetReturn(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.PurchaseReturn, error) {
 	db := r.conn(ctx, tx)
 	var m model.PurchaseReturn
-	if err := lockQ(db, lock).Where("id = ?", id).Take(&m).Error; err != nil {
+	if err := branch.Owned(ctx, lockQ(db, lock), "branch_id").Where("id = ?", id).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	var n struct {
@@ -681,7 +687,7 @@ func (r *Repository) GetReturn(ctx context.Context, tx *gorm.DB, id string, lock
 	if err != nil {
 		return nil, err
 	}
-	out := &entity.PurchaseReturn{ID: m.ID, Number: m.Number, SupplierID: m.SupplierID, Supplier: n.Supplier,
+	out := &entity.PurchaseReturn{ID: m.ID, BranchID: m.BranchID, Number: m.Number, SupplierID: m.SupplierID, Supplier: n.Supplier,
 		WarehouseID: m.WarehouseID, Warehouse: n.Warehouse, PurchaseID: m.PurchaseID, PurchaseNumber: n.PurchaseNumber,
 		BusinessDate: m.BusinessDate, Settlement: entity.ReturnSettlement(m.Settlement),
 		RefundCashAccountID: m.RefundCashAccountID, RefundCashAccount: n.RefundCashAccount,

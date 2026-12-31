@@ -18,6 +18,7 @@ CREATE TABLE order_cods (
 
 CREATE TABLE delivery_drivers (
     admin_id   uuid        PRIMARY KEY REFERENCES admins (id) ON DELETE CASCADE,
+    branch_id  uuid        NOT NULL REFERENCES branches (id),
     phone      text        NOT NULL CHECK (phone <> ''),
     vehicle    text        NOT NULL CHECK (vehicle IN ('motorcycle', 'car', 'van')),
     plate_no   text        NOT NULL DEFAULT '',
@@ -30,6 +31,7 @@ CREATE TABLE delivery_trips (
     id          uuid        PRIMARY KEY,
     number      text        NOT NULL UNIQUE,
     driver_id   uuid        NOT NULL REFERENCES delivery_drivers (admin_id),
+    branch_id   uuid        NOT NULL REFERENCES branches (id),
     status      text        NOT NULL DEFAULT 'assigned' CHECK (status IN ('assigned', 'on_road', 'done', 'cancelled')),
     notes       text        NOT NULL DEFAULT '',
     created_by  uuid        REFERENCES admins (id) ON DELETE SET NULL,
@@ -40,6 +42,8 @@ CREATE TABLE delivery_trips (
 );
 -- Ids are UUIDv7: their order is the order in time.
 CREATE INDEX idx_delivery_trips_status ON delivery_trips (status, id DESC);
+CREATE INDEX idx_delivery_trips_branch ON delivery_trips (branch_id, id DESC);
+CREATE INDEX idx_delivery_drivers_branch ON delivery_drivers (branch_id);
 CREATE INDEX idx_delivery_trips_driver ON delivery_trips (driver_id, id DESC);
 
 CREATE TABLE delivery_stops (

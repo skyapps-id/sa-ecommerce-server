@@ -51,9 +51,11 @@ type PromotionRepository interface {
 	IsNewCustomer(ctx context.Context, tx *gorm.DB, customerID string) (bool, error)
 	CustomerUsage(ctx context.Context, tx *gorm.DB, customerID string, promotionIDs []string) (map[string]int, error)
 
-	// Claim counts one use and stores what the order got; false when a limit
-	// was reached or the promotion stopped meanwhile.
-	Claim(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.OrderPromotion, now time.Time) (bool, error)
+	// Claim counts one use, for what p says it gave; false when a limit was
+	// reached or the promotion stopped meanwhile.
+	Claim(ctx context.Context, tx *gorm.DB, customerID *string, p entity.OrderPromotion, now time.Time) (bool, error)
+	// SaveUses stores what the order got of each promotion.
+	SaveUses(ctx context.Context, tx *gorm.DB, o *entity.Order) error
 	// Release gives back every use the order still holds.
 	Release(ctx context.Context, tx *gorm.DB, o *entity.Order, now time.Time) error
 	// Reclaim takes back what Release gave, whatever the limits.

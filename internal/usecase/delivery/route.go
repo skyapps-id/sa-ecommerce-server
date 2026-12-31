@@ -62,7 +62,7 @@ func (u *Usecase) Route(ctx context.Context, actor usecase.TripActor, id string)
 	if t.Status != entity.TripAssigned && t.Status != entity.TripOnRoad {
 		return &entity.Route{}, nil
 	}
-	s, err := u.Shipping.Settings(ctx)
+	s, err := u.Shipping.Settings(ctx, t.BranchID)
 	if err != nil {
 		return nil, wrap(ctx, "failed to load the store's address", err)
 	}

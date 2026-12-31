@@ -7,6 +7,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/middleware"
 	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/response"
 )
@@ -41,7 +42,28 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	if err := h.hideRatings(c.Request().Context(), out.Items); err != nil {
 		return err
 	}
-	return response.OK(c, model.ToPublicProductListResponse(out, page, limit, locale.Parse(c.QueryParam("locale"))))
+	return h.list(c, out, page, limit)
+}
+
+// list answers with the cards and where each product ships from.
+func (h *ProductHandler) list(c echo.Context, out *entity.ProductListResult, page, limit int) error {
+	ids := make([]string, len(out.Items))
+	for i := range out.Items {
+		ids[i] = out.Items[i].ID
+	}
+	places, err := h.places(c, ids...)
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToPublicProductListResponse(out, places, page, limit, locale.Parse(c.QueryParam("locale"))))
+}
+
+func (h *ProductHandler) places(c echo.Context, ids ...string) (map[string][]string, error) {
+	customer := ""
+	if a := middleware.CustomerFrom(c); a != nil {
+		customer = a.Subject.ID
+	}
+	return h.branches.Places(c.Request().Context(), customer, ids)
 }
 
 // hideRatings drops the stars while the store shows no reviews.
@@ -74,7 +96,7 @@ func (h *ProductHandler) PublicRelated(c echo.Context) error {
 		return err
 	}
 	out := &entity.ProductListResult{Items: items}
-	return response.OK(c, model.ToPublicProductListResponse(out, 1, max(len(items), 1), locale.Parse(c.QueryParam("locale"))))
+	return h.list(c, out, 1, max(len(items), 1))
 }
 
 // @Summary Get product by slug
@@ -102,5 +124,9 @@ func (h *ProductHandler) PublicGetBySlug(c echo.Context) error {
 		// On, but nobody has reviewed it yet.
 		out.Rating = &entity.RatingSummary{}
 	}
-	return response.OK(c, model.ToPublicProductResponse(out, locale.Parse(c.QueryParam("locale"))))
+	places, err := h.places(c, out.ID)
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToPublicProductResponse(out, places, locale.Parse(c.QueryParam("locale"))))
 }

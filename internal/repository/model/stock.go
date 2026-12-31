@@ -40,6 +40,7 @@ func (VariantUnit) TableName() string { return "product_variant_units" }
 
 type Warehouse struct {
 	ID          string `gorm:"primaryKey"`
+	BranchID    string
 	Code        string
 	Name        string
 	Address     string
@@ -48,14 +49,15 @@ type Warehouse struct {
 	IsOnline    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-	HasStock    bool `gorm:"->;-:migration"`
-	HasMovement bool `gorm:"->;-:migration"`
+	Branch      string `gorm:"->;-:migration"`
+	HasStock    bool   `gorm:"->;-:migration"`
+	HasMovement bool   `gorm:"->;-:migration"`
 }
 
 func (Warehouse) TableName() string { return "warehouses" }
 
 func (m *Warehouse) ToEntity() entity.Warehouse {
-	return entity.Warehouse{ID: m.ID, Code: m.Code, Name: m.Name, Address: m.Address, IsActive: m.IsActive,
+	return entity.Warehouse{ID: m.ID, BranchID: m.BranchID, Branch: m.Branch, Code: m.Code, Name: m.Name, Address: m.Address, IsActive: m.IsActive,
 		IsSystem: m.IsSystem, IsOnline: m.IsOnline, HasStock: m.HasStock, HasMovement: m.HasMovement, CreatedAt: m.CreatedAt}
 }
 

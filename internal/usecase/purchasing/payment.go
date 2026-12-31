@@ -11,6 +11,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/usecase/cashengine"
@@ -135,11 +136,11 @@ func (u *Usecase) pay(ctx context.Context, tx *gorm.DB, actor string, in entity.
 	}
 
 	if purchase != nil {
-		p.SupplierID = purchase.SupplierID
+		p.SupplierID, p.BranchID = purchase.SupplierID, &purchase.BranchID
 		p.Allocations = []entity.PaymentAllocation{{PurchaseID: purchase.ID, Amount: in.Amount}}
 	} else {
 		p.SupplierID = &in.SupplierID
-		if p.Allocations, err = u.allocate(ctx, tx, in); err != nil {
+		if p.Allocations, p.BranchID, err = u.allocate(ctx, tx, in); err != nil {
 			return nil, err
 		}
 	}
@@ -169,11 +170,31 @@ func (u *Usecase) pay(ctx context.Context, tx *gorm.DB, actor string, in entity.
 
 // allocate spreads a payment over the supplier's open purchases: as given,
 // or oldest due first. It never pays more than is owed.
-func (u *Usecase) allocate(ctx context.Context, tx *gorm.DB, in entity.SupplierPaymentInput) ([]entity.PaymentAllocation, error) {
+// The branch is theirs when they are all of one, nil when they are not.
+func (u *Usecase) allocate(ctx context.Context, tx *gorm.DB, in entity.SupplierPaymentInput) ([]entity.PaymentAllocation, *string, error) {
 	open, err := u.Repo.LockOpenPurchases(ctx, tx, in.SupplierID)
 	if err != nil {
-		return nil, internal(ctx, "failed to read open purchases", err)
+		return nil, nil, internal(ctx, "failed to read open purchases", err)
 	}
+	out, err := spread(open, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	of := make(map[string]string, len(open))
+	for _, p := range open {
+		of[p.ID] = p.BranchID
+	}
+	one := of[out[0].PurchaseID]
+	for _, a := range out {
+		// Someone without every branch still has to find it back.
+		if of[a.PurchaseID] != one && branch.Company(ctx) {
+			return out, nil, nil
+		}
+	}
+	return out, &one, nil
+}
+
+func spread(open []entity.Purchase, in entity.SupplierPaymentInput) ([]entity.PaymentAllocation, error) {
 	owed := map[string]decimal.Decimal{}
 	debt := decimal.Zero
 	for _, p := range open {

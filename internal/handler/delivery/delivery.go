@@ -76,7 +76,7 @@ func (h *DeliveryHandler) AddDriver(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	d, err := h.uc.AddDriver(c.Request().Context(), entity.Driver{ID: req.UserID, Phone: req.Phone, Vehicle: req.Vehicle, PlateNo: req.PlateNo})
+	d, err := h.uc.AddDriver(c.Request().Context(), entity.Driver{ID: req.UserID, Phone: req.Phone, Vehicle: req.Vehicle, PlateNo: req.PlateNo, BranchID: req.BranchID})
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (h *DeliveryHandler) UpdateDriver(c echo.Context) error {
 		return err
 	}
 	d, err := h.uc.UpdateDriver(c.Request().Context(), entity.Driver{ID: c.Param("id"), Phone: req.Phone, Vehicle: req.Vehicle,
-		PlateNo: req.PlateNo, IsActive: req.IsActive})
+		PlateNo: req.PlateNo, IsActive: req.IsActive, BranchID: req.BranchID})
 	if err != nil {
 		return err
 	}

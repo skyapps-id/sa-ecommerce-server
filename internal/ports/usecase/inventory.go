@@ -13,11 +13,14 @@ type InventoryUsecase interface {
 	Ledger(ctx context.Context, f entity.LedgerFilter) (*entity.Ledger, error)
 	Batches(ctx context.Context, variantID string) ([]entity.BatchRow, error)
 
-	Warehouses(ctx context.Context) ([]entity.Warehouse, error)
-	// SaveWarehouse creates (id "") or updates code, name and address.
+	// Warehouses lists those of the chosen branch, or with all of every branch
+	// the admin reaches: a transfer needs both ends.
+	Warehouses(ctx context.Context, all bool) ([]entity.Warehouse, error)
+	// SaveWarehouse creates (id "") or updates branch, code, name and address.
+	// The first of a branch ships its online orders.
 	SaveWarehouse(ctx context.Context, id string, in entity.Warehouse) (*entity.Warehouse, error)
 	SetWarehouseActive(ctx context.Context, id string, active bool) (*entity.Warehouse, error)
-	// SetOnlineWarehouse makes id the warehouse online orders ship from.
+	// SetOnlineWarehouse makes id the warehouse its branch ships online orders from.
 	SetOnlineWarehouse(ctx context.Context, id string) (*entity.Warehouse, error)
 
 	Units(ctx context.Context) ([]entity.Unit, error)

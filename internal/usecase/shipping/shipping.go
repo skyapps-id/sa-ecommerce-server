@@ -1,10 +1,11 @@
-// Package shipping keeps the store's delivery settings and merges the ways an
-// order can travel: provider couriers the admin offers, the store's own
-// courier inside its zones, and pick-up at the store.
+// Package shipping keeps each branch's delivery settings (RFC 0027 §4) and
+// merges the ways an order can travel: provider couriers the admin offers, the
+// branch's own courier inside its zones, and pick-up at the branch.
 package shipping
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
@@ -26,7 +29,12 @@ import (
 
 var _ usecase.ShippingUsecase = (*Usecase)(nil)
 
+// settingsKey holds what every branch shares: the couriers offered.
 const settingsKey = "shipping"
+
+type companySettings struct {
+	EnabledCouriers []string `json:"enabled_couriers"`
+}
 
 // Limits on what the admin may save.
 const (
@@ -45,15 +53,23 @@ var maxFee = decimal.New(1, 7)
 // maxCOD is Rp1 miliar, likewise.
 var maxCOD = decimal.New(1, 9)
 
+// Branches is the part of the branch repository this needs.
+type Branches interface {
+	Get(ctx context.Context, tx *gorm.DB, id string) (*entity.Branch, error)
+	Shipping(ctx context.Context, id string) (entity.ShippingSettings, error)
+	SaveShipping(ctx context.Context, id string, s entity.ShippingSettings) error
+}
+
 type Usecase struct {
 	settings repository.SettingsRepository
+	branches Branches
 	regions  repository.RegionRepository
 	carriers portshipping.Providers
 	rates    rateCache
 }
 
-func NewUsecase(settings repository.SettingsRepository, regions repository.RegionRepository, carriers portshipping.Providers) *Usecase {
-	return &Usecase{settings: settings, regions: regions, carriers: carriers}
+func NewUsecase(settings repository.SettingsRepository, branches Branches, regions repository.RegionRepository, carriers portshipping.Providers) *Usecase {
+	return &Usecase{settings: settings, branches: branches, regions: regions, carriers: carriers}
 }
 
 func (u *Usecase) ProviderCouriers() []entity.Courier {
@@ -95,31 +111,73 @@ func (u *Usecase) qualify(codes []string) []string {
 	return out
 }
 
-func (u *Usecase) Settings(ctx context.Context) (*entity.ShippingSettings, error) {
-	var s entity.ShippingSettings
-	if _, err := u.settings.Get(ctx, settingsKey, &s); err != nil {
+// branch finds one the admin may reach; "" is the head office.
+func (u *Usecase) branch(ctx context.Context, id string) (string, error) {
+	if id != "" && uuid.Validate(id) != nil {
+		return "", apperror.New(apperror.BranchNotFound, "branch not found")
+	}
+	b, err := u.branches.Get(ctx, nil, id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", apperror.New(apperror.BranchNotFound, "branch not found")
+	}
+	if err != nil {
+		return "", internal(ctx, "failed to read branch", err)
+	}
+	return b.ID, nil
+}
+
+func (u *Usecase) Settings(ctx context.Context, branchID string) (*entity.ShippingSettings, error) {
+	id, err := u.branch(ctx, branchID)
+	if err != nil {
+		return nil, err
+	}
+	return u.read(ctx, id)
+}
+
+func (u *Usecase) read(ctx context.Context, id string) (*entity.ShippingSettings, error) {
+	s, err := u.branches.Shipping(ctx, id)
+	if err != nil {
 		return nil, internal(ctx, "failed to read shipping settings", err)
 	}
-	s.EnabledCouriers = u.qualify(s.EnabledCouriers)
+	var all companySettings
+	if _, err := u.settings.Get(ctx, settingsKey, &all); err != nil {
+		return nil, internal(ctx, "failed to read shipping settings", err)
+	}
+	s.EnabledCouriers = u.qualify(all.EnabledCouriers)
 	if s.StoreCourier.Zones == nil {
 		s.StoreCourier.Zones = []entity.StoreCourierZone{}
 	}
 	return &s, nil
 }
 
-func (u *Usecase) SaveSettings(ctx context.Context, in entity.ShippingSettings) (*entity.ShippingSettings, error) {
+func (u *Usecase) SaveSettings(ctx context.Context, branchID string, in entity.ShippingSettings) (*entity.ShippingSettings, error) {
+	id, err := u.branch(ctx, branchID)
+	if err != nil {
+		return nil, err
+	}
+	old, err := u.branches.Shipping(ctx, id)
+	if err != nil {
+		return nil, internal(ctx, "failed to read shipping settings", err)
+	}
 	s, err := u.clean(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	if err := u.settings.Put(ctx, settingsKey, s); err != nil {
+	// A branch that ships cannot lose the place it ships from.
+	if s.Origin.Latitude == nil && old.Origin.Latitude != nil {
+		return nil, invalid("origin.region_code", "a branch keeps an address once it has one")
+	}
+	if err := u.branches.SaveShipping(ctx, id, s); err != nil {
 		return nil, internal(ctx, "failed to save shipping settings", err)
 	}
-	return u.Settings(ctx)
+	if err := u.settings.Put(ctx, settingsKey, companySettings{EnabledCouriers: s.EnabledCouriers}); err != nil {
+		return nil, internal(ctx, "failed to save shipping settings", err)
+	}
+	return u.read(ctx, id)
 }
 
-func (u *Usecase) Options(ctx context.Context, dest *portshipping.Location, weightGram int, value decimal.Decimal) ([]entity.ShippingRate, error) {
-	s, err := u.Settings(ctx)
+func (u *Usecase) Options(ctx context.Context, branchID string, dest *portshipping.Location, weightGram int, value decimal.Decimal) ([]entity.ShippingRate, error) {
+	s, err := u.Settings(ctx, branchID)
 	if err != nil {
 		return nil, err
 	}

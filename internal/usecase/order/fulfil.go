@@ -11,6 +11,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/ports/usecase"
@@ -66,6 +67,9 @@ func (u *Usecase) AdminGet(ctx context.Context, orderNo string) (*entity.Order, 
 	}
 	if err != nil {
 		return nil, internal(ctx, "failed to load order", err)
+	}
+	if !branch.Allows(ctx, o.BranchID) {
+		return nil, errOrderNotFound()
 	}
 	if o.Money, err = u.Money.Of(ctx, nil, o); err != nil {
 		return nil, err
@@ -230,7 +234,11 @@ func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
 	}
 	return u.eachDue(ctx, "complete", func(tx *gorm.DB, skip []string) (string, error) {
 		return u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), skip)
-	}, func(tx *gorm.DB, o *entity.Order) error {
+	}, func(tx *gorm.DB, id string) error {
+		o, err := u.Orders.Lock(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		if err := u.setStatus(ctx, tx, o, entity.OrderCompleted); err != nil {
 			return err
 		}

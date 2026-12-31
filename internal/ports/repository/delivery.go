@@ -21,7 +21,7 @@ type DeliveryRepository interface {
 
 	// ReadyOrderIDs may be put on a trip, oldest first.
 	ReadyOrderIDs(ctx context.Context, query string, limit int) (ids []string, hasMore bool, err error)
-	// OrderIDs finds orders by number, in no particular order.
+	// OrderIDs finds the orders the admin may reach by number, in no particular order.
 	OrderIDs(ctx context.Context, tx *gorm.DB, orderNos []string) (map[string]string, error)
 
 	ListTrips(ctx context.Context, f entity.TripFilter) (trips []entity.DeliveryTrip, hasMore bool, err error)

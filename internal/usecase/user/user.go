@@ -29,12 +29,13 @@ type Usecase struct {
 	admins   repository.AdminRepository
 	roles    repository.RoleRepository
 	sessions repository.SessionRepository
+	branches repository.BranchRepository
 	tm       usecase.TransactionManager
 }
 
 func NewUsecase(admins repository.AdminRepository, roles repository.RoleRepository, sessions repository.SessionRepository,
-	tm usecase.TransactionManager) *Usecase {
-	return &Usecase{admins: admins, roles: roles, sessions: sessions, tm: tm}
+	branches repository.BranchRepository, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{admins: admins, roles: roles, sessions: sessions, branches: branches, tm: tm}
 }
 
 func (u *Usecase) List(ctx context.Context, f entity.AdminFilter) ([]entity.Admin, bool, error) {
@@ -91,9 +92,12 @@ func (u *Usecase) Create(ctx context.Context, actorID string, in usecase.UserInp
 	if err != nil {
 		return nil, wrap(ctx, "failed to add user", err)
 	}
-	a.IsActive = in.IsActive
+	a.IsActive, a.AllBranches, a.BranchIDs = in.IsActive, in.AllBranches, in.BranchIDs
 	err = u.change(ctx, actorID, entity.PermUserManage, func(tx *gorm.DB, actor *entity.Admin) error {
 		if a.Role, err = u.grantable(ctx, tx, actor, in.RoleID); err != nil {
+			return err
+		}
+		if err := u.checkBranches(ctx, a); err != nil {
 			return err
 		}
 		if err := u.admins.Create(ctx, tx, a); err != nil {
@@ -129,9 +133,10 @@ func (u *Usecase) Update(ctx context.Context, actorID, id string, in usecase.Use
 			return errTooHigh()
 		}
 		newRole := a.Role == nil || a.Role.ID != in.RoleID
+		owner := a.Role != nil && a.Role.IsOwner()
 		// So an active owner always remains: the one making the change.
-		if a.ID == actor.ID && (newRole || !in.IsActive) {
-			return apperror.New(apperror.OwnAccount, "you cannot change your own role or switch yourself off")
+		if a.ID == actor.ID && (newRole || !in.IsActive || !owner && !in.AllBranches) {
+			return apperror.New(apperror.OwnAccount, "you cannot change your own role or branches, or switch yourself off")
 		}
 		if err := auth.CleanAdmin(a, in.Email, in.Name); err != nil {
 			return err
@@ -141,7 +146,10 @@ func (u *Usecase) Update(ctx context.Context, actorID, id string, in usecase.Use
 				return err
 			}
 		}
-		a.IsActive = in.IsActive
+		a.IsActive, a.AllBranches, a.BranchIDs = in.IsActive, in.AllBranches, in.BranchIDs
+		if err := u.checkBranches(ctx, a); err != nil {
+			return err
+		}
 		if err := u.admins.Update(ctx, tx, a); err != nil {
 			return auth.AdminSaveError(ctx, err)
 		}
@@ -154,6 +162,28 @@ func (u *Usecase) Update(ctx context.Context, actorID, id string, in usecase.Use
 		return nil, wrap(ctx, "failed to save user", err)
 	}
 	return u.Get(ctx, id)
+}
+
+// checkBranches keeps to branches that exist; only someone who reaches all of
+// them gets here (RFC 0027 §6).
+func (u *Usecase) checkBranches(ctx context.Context, a *entity.Admin) error {
+	if a.Role.IsOwner() {
+		a.AllBranches = true
+	}
+	if a.AllBranches {
+		a.BranchIDs = nil
+		return nil
+	}
+	all, err := u.branches.List(ctx)
+	if err != nil {
+		return err
+	}
+	for i, id := range a.BranchIDs {
+		if slices.Contains(a.BranchIDs[:i], id) || !slices.ContainsFunc(all, func(b entity.Branch) bool { return b.ID == id }) {
+			return invalid("branch_ids", "unknown branch, or listed twice")
+		}
+	}
+	return nil
 }
 
 func (u *Usecase) SetPassword(ctx context.Context, actorID, id, pw string) error {

@@ -18,23 +18,24 @@ func NewShippingHandler(uc usecase.ShippingUsecase) *ShippingHandler {
 	return &ShippingHandler{uc: uc}
 }
 
-// @Summary Shipping settings
+// @Summary How a branch ships
 // @Description Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.
 // @Tags Admin Settings
 // @Produce json
 // @Success 200 {object} response.SuccessResponse{data=model.ShippingSettingsResponse}
 // @Failure 401 {object} response.ErrorResponse
-// @Router /v1/admin/settings/shipping [get]
+// @Param id path string true "Branch ID"
+// @Router /v1/admin/branches/{id}/shipping [get]
 func (h *ShippingHandler) Get(c echo.Context) error {
-	s, err := h.uc.Settings(c.Request().Context())
+	s, err := h.uc.Settings(c.Request().Context(), c.Param("id"))
 	if err != nil {
 		return err
 	}
 	return response.OK(c, model.ToShippingSettingsResponse(s, h.uc.ProviderCouriers()))
 }
 
-// @Summary Save shipping settings
-// @Description Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
+// @Summary Save how a branch ships
+// @Description enabled_couriers is saved for every branch. Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
 // @Tags Admin Settings
 // @Accept json
 // @Produce json
@@ -42,7 +43,8 @@ func (h *ShippingHandler) Get(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.ShippingSettingsResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Failure 401 {object} response.ErrorResponse
-// @Router /v1/admin/settings/shipping [put]
+// @Param id path string true "Branch ID"
+// @Router /v1/admin/branches/{id}/shipping [put]
 func (h *ShippingHandler) Put(c echo.Context) error {
 	var req model.ShippingSettingsRequest
 	if err := request.Bind(c, &req); err != nil {
@@ -52,7 +54,7 @@ func (h *ShippingHandler) Put(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	s, err := h.uc.SaveSettings(c.Request().Context(), in)
+	s, err := h.uc.SaveSettings(c.Request().Context(), c.Param("id"), in)
 	if err != nil {
 		return err
 	}

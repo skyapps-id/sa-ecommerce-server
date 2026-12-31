@@ -157,6 +157,8 @@ type JournalLineRequest struct {
 	Debit  string `json:"debit" example:"150000"`
 	Credit string `json:"credit" example:""`
 	Memo   string `json:"memo" validate:"max=200"`
+	// BranchID is whose income or cost it is; empty is the company itself.
+	BranchID string `json:"branch_id"`
 }
 
 type JournalRequest struct {
@@ -175,8 +177,12 @@ func (r *JournalRequest) ToInput(dec *DecimalFields) entity.JournalInput {
 		return decimal.Zero
 	}
 	for i, l := range r.Lines {
-		in.Lines = append(in.Lines, entity.JournalLine{AccountID: l.AccountID, Debit: amount(i, "debit", l.Debit),
-			Credit: amount(i, "credit", l.Credit), Memo: l.Memo})
+		line := entity.JournalLine{AccountID: l.AccountID, Debit: amount(i, "debit", l.Debit),
+			Credit: amount(i, "credit", l.Credit), Memo: l.Memo}
+		if l.BranchID != "" {
+			line.BranchID = &l.BranchID
+		}
+		in.Lines = append(in.Lines, line)
 	}
 	return in
 }
@@ -193,6 +199,9 @@ type JournalLineResponse struct {
 	Debit         string `json:"debit"`
 	Credit        string `json:"credit"`
 	Memo          string `json:"memo"`
+	// BranchID is null for the company itself.
+	BranchID   *string `json:"branch_id"`
+	BranchName string  `json:"branch_name"`
 }
 
 type JournalResponse struct {
@@ -224,7 +233,8 @@ func ToJournalResponse(j *entity.Journal) JournalResponse {
 		ReversedByNumber: j.ReversedByNumber, CreatedByName: j.CreatedByName, CreatedAt: j.CreatedAt,
 		Lines: Each(j.Lines, func(l *entity.JournalLine) JournalLineResponse {
 			return JournalLineResponse{AccountID: l.AccountID, AccountCode: l.AccountCode, AccountName: l.AccountName,
-				AccountNameEn: l.AccountNameEn, Debit: l.Debit.String(), Credit: l.Credit.String(), Memo: l.Memo}
+				AccountNameEn: l.AccountNameEn, Debit: l.Debit.String(), Credit: l.Credit.String(), Memo: l.Memo,
+				BranchID: l.BranchID, BranchName: l.BranchName}
 		})}
 }
 
@@ -334,8 +344,23 @@ func toStatementGroup(g *entity.StatementGroup) StatementGroupResponse {
 	return StatementGroupResponse{Type: string(g.Type), Rows: Each(g.Rows, toStatementRow), Total: g.Total.String()}
 }
 
+// BranchProfitResponse is one branch's profit, or without branch_id what
+// belongs to the company itself.
+type BranchProfitResponse struct {
+	BranchID        *string `json:"branch_id"`
+	BranchName      string  `json:"branch_name"`
+	NetSales        string  `json:"net_sales"`
+	GrossProfit     string  `json:"gross_profit"`
+	OperatingProfit string  `json:"operating_profit"`
+	NetProfit       string  `json:"net_profit"`
+}
+
 type IncomeStatementResponse struct {
 	Period PeriodResponse `json:"period"`
+	// Of is the branch shown, company for what belongs to none, empty for all.
+	Of string `json:"of"`
+	// Branches add up to the whole; empty while the store has one branch.
+	Branches []BranchProfitResponse `json:"branches"`
 	// Groups are income, cogs, expense, other_income and other_expense, in that order.
 	Groups      []StatementGroupResponse `json:"groups"`
 	NetSales    string                   `json:"net_sales"`
@@ -346,7 +371,11 @@ type IncomeStatementResponse struct {
 }
 
 func ToIncomeStatementResponse(s *entity.IncomeStatement) IncomeStatementResponse {
-	return IncomeStatementResponse{Period: toPeriod(s.Period), Groups: Each(s.Groups, toStatementGroup),
+	return IncomeStatementResponse{Period: toPeriod(s.Period), Of: string(s.Of),
+		Branches: Each(s.Branches, func(b *entity.BranchProfit) BranchProfitResponse {
+			return BranchProfitResponse{BranchID: b.BranchID, BranchName: b.BranchName, NetSales: b.NetSales.String(),
+				GrossProfit: b.GrossProfit.String(), OperatingProfit: b.Operating.String(), NetProfit: b.NetProfit.String()}
+		}), Groups: Each(s.Groups, toStatementGroup),
 		NetSales: s.NetSales.String(), GrossProfit: s.GrossProfit.String(), OperatingProfit: s.Operating.String(),
 		NetProfit: s.NetProfit.String()}
 }

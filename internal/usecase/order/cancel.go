@@ -17,7 +17,9 @@ import (
 const maxCancelRequests = 100
 
 // Cancelling (RFC 0004 §4). Until the store starts packing, the shopper
-// cancels by themselves; from then on they ask, and the store answers.
+// cancels by themselves; from then on they ask, and the store answers. Before
+// it is paid, a checkout is cancelled as a whole; after that each order is on
+// its own (RFC 0027 §3).
 
 func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.OrderAccess, in usecase.CancelInput) (*entity.Order, error) {
 	o, err := u.find(ctx, orderNo, access)
@@ -46,13 +48,13 @@ func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.Ord
 		actorID = &access.CustomerID
 	}
 	err = u.inTx(ctx, func(tx *gorm.DB) error {
-		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		cur, bill, err := u.lockBill(ctx, tx, o)
 		if err != nil {
 			return err
 		}
 		switch {
 		case cur.Status == entity.OrderPendingPayment:
-			return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorCustomer, actorID, "")
+			return u.closeBill(ctx, tx, bill, entity.OrderCancelled, entity.ActorCustomer, actorID, "")
 		case cur.CanMove(entity.OrderCancelled, entity.ActorCustomer):
 			reason, err := cleanReason(in.Reason)
 			if err != nil {
@@ -132,11 +134,17 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 			}
 			return u.cancelPaid(ctx, tx, cur, entity.ActorAdmin, &adminID, reason, in.Restock)
 		}
-		if err := u.Orders.SetCancelReason(ctx, tx, cur.ID, reason); err != nil {
+		_, bill, err := u.lockBill(ctx, tx, cur)
+		if err != nil {
 			return err
 		}
-		// Unpaid: the reservation goes back, as when the shopper cancels.
-		return u.close(ctx, tx, cur, entity.OrderCancelled, entity.ActorAdmin, &adminID, reason)
+		for _, o := range bill {
+			if err := u.Orders.SetCancelReason(ctx, tx, o.ID, reason); err != nil {
+				return err
+			}
+		}
+		// Unpaid: the reservations go back, as when the shopper cancels.
+		return u.closeBill(ctx, tx, bill, entity.OrderCancelled, entity.ActorAdmin, &adminID, reason)
 	})
 }
 

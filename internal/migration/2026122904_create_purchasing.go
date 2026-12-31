@@ -39,6 +39,7 @@ CREATE TABLE purchases (
     supplier_id         uuid          REFERENCES suppliers (id),
     supplier_invoice_no text          NOT NULL DEFAULT '',
     warehouse_id        uuid          NOT NULL REFERENCES warehouses (id),
+    branch_id           uuid          NOT NULL REFERENCES branches (id),
     business_date       date          NOT NULL,
     status              text          NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled','voided')),
     discount_kind       text          NOT NULL DEFAULT 'amount' CHECK (discount_kind IN ('amount','percent')),
@@ -68,6 +69,9 @@ CREATE TABLE purchases (
     CONSTRAINT ck_purchases_credit_supplier CHECK (payment_type <> 'credit' OR supplier_id IS NOT NULL),
     CONSTRAINT ck_purchases_paid CHECK (paid_amount <= total_amount)
 );
+CREATE TRIGGER trg_purchases_branch BEFORE INSERT OR UPDATE OF warehouse_id ON purchases
+    FOR EACH ROW EXECUTE FUNCTION branch_from_warehouse();
+CREATE INDEX idx_purchases_branch ON purchases (branch_id, created_at DESC);
 CREATE INDEX idx_purchases_list ON purchases (created_at DESC);
 CREATE INDEX idx_purchases_posted_date ON purchases (business_date) WHERE status = 'posted';
 CREATE INDEX idx_purchases_supplier ON purchases (supplier_id, business_date);
@@ -104,6 +108,7 @@ CREATE TABLE supplier_payments (
     client_id       text          NOT NULL UNIQUE,
     number          text          NOT NULL UNIQUE,
     supplier_id     uuid          REFERENCES suppliers (id),
+    branch_id       uuid          REFERENCES branches (id),
     business_date   date          NOT NULL,
     method          text          NOT NULL CHECK (method IN ('cash','transfer','other','return')),
     reference       text          NOT NULL DEFAULT '',
@@ -118,6 +123,9 @@ CREATE TABLE supplier_payments (
     created_at      timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT ck_supplier_payments_account CHECK ((method = 'return') = (cash_account_id IS NULL))
 );
+CREATE TRIGGER trg_supplier_payments_branch BEFORE INSERT ON supplier_payments
+    FOR EACH ROW WHEN (NEW.cash_account_id IS NOT NULL) EXECUTE FUNCTION branch_from_cash_account();
+CREATE INDEX idx_supplier_payments_branch ON supplier_payments (branch_id, created_at DESC);
 CREATE INDEX idx_supplier_payments_list ON supplier_payments (created_at DESC);
 CREATE INDEX idx_supplier_payments_supplier ON supplier_payments (supplier_id, business_date);
 
@@ -135,6 +143,7 @@ CREATE TABLE purchase_returns (
     number                 text          UNIQUE,
     supplier_id            uuid          NOT NULL REFERENCES suppliers (id),
     warehouse_id           uuid          NOT NULL REFERENCES warehouses (id),
+    branch_id              uuid          NOT NULL REFERENCES branches (id),
     purchase_id            uuid          REFERENCES purchases (id),
     business_date          date          NOT NULL,
     settlement             text          NOT NULL CHECK (settlement IN ('reduce_debt','cash_refund','replacement')),
@@ -151,6 +160,9 @@ CREATE TABLE purchase_returns (
     updated_at             timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT ck_purchase_returns_refund CHECK ((settlement = 'cash_refund') = (refund_cash_account_id IS NOT NULL))
 );
+CREATE TRIGGER trg_purchase_returns_branch BEFORE INSERT OR UPDATE OF warehouse_id ON purchase_returns
+    FOR EACH ROW EXECUTE FUNCTION branch_from_warehouse();
+CREATE INDEX idx_purchase_returns_branch ON purchase_returns (branch_id, created_at DESC);
 CREATE INDEX idx_purchase_returns_list ON purchase_returns (created_at DESC);
 CREATE INDEX idx_purchase_returns_posted_date ON purchase_returns (business_date) WHERE status = 'posted';
 

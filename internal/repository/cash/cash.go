@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
@@ -35,18 +36,29 @@ type accountRow struct {
 }
 
 func (a accountRow) toEntity() entity.CashAccount {
-	return entity.CashAccount{ID: a.ID, Code: a.Code, Name: a.Name, Type: entity.CashAccountType(a.Type),
+	out := entity.CashAccount{ID: a.ID, Branch: a.Branch, Code: a.Code, Name: a.Name, Type: entity.CashAccountType(a.Type),
 		BankName: a.BankName, AccountNumber: a.AccountNumber, AccountHolder: a.AccountHolder, Balance: a.Balance,
 		IsActive: a.IsActive, IsSystem: a.IsSystem, HasEntries: a.HasEntries, CreatedAt: a.CreatedAt}
+	if a.BranchID != nil {
+		out.BranchID = *a.BranchID
+	}
+	return out
 }
 
-const accountCols = `a.*, EXISTS (SELECT 1 FROM cash_account_entries e WHERE e.cash_account_id = a.id) AS has_entries`
+const accountCols = `a.*, COALESCE((SELECT b.name FROM branches b WHERE b.id = a.branch_id), '') AS branch,
+	EXISTS (SELECT 1 FROM cash_account_entries e WHERE e.cash_account_id = a.id) AS has_entries`
 
 func (r *Repository) ListAccounts(ctx context.Context, activeOnly bool) ([]entity.CashAccount, error) {
 	q := r.db.WithContext(ctx).Table("cash_accounts a").Select(accountCols)
+	mine := branch.Cond(ctx, "a.branch_id")
 	if activeOnly {
+		// What a form may pay from: also the accounts every branch shares.
 		q = q.Where("a.is_active")
+		if mine != "TRUE" {
+			mine = branch.OrCompany(mine, "a.branch_id")
+		}
 	}
+	q = q.Where(mine)
 	var rows []accountRow
 	if err := q.Order("a.is_system DESC, a.code").Scan(&rows).Error; err != nil {
 		return nil, err
@@ -58,9 +70,18 @@ func (r *Repository) ListAccounts(ctx context.Context, activeOnly bool) ([]entit
 	return out, nil
 }
 
+// usable are the accounts an admin may move money in: their branches' and the
+// company's.
+func usable(ctx context.Context, col string) string {
+	if branch.Company(ctx) {
+		return "TRUE"
+	}
+	return branch.OrCompany(branch.OwnedCond(ctx, col), col)
+}
+
 func (r *Repository) GetAccount(ctx context.Context, tx *gorm.DB, id string) (*entity.CashAccount, error) {
 	var row accountRow
-	res := r.conn(ctx, tx).Table("cash_accounts a").Select(accountCols).Where("a.id = ?", id).Scan(&row)
+	res := r.conn(ctx, tx).Table("cash_accounts a").Select(accountCols).Where("a.id = ?", id).Where(usable(ctx, "a.branch_id")).Scan(&row)
 	if res.Error != nil {
 		return nil, res.Error
 	}
@@ -71,16 +92,23 @@ func (r *Repository) GetAccount(ctx context.Context, tx *gorm.DB, id string) (*e
 	return &a, nil
 }
 
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 func (r *Repository) CreateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error {
 	now := clock.Now()
-	return r.conn(ctx, tx).Create(&model.CashAccount{ID: a.ID, Code: a.Code, Name: a.Name, Type: string(a.Type),
+	return r.conn(ctx, tx).Create(&model.CashAccount{ID: a.ID, BranchID: nullable(a.BranchID), Code: a.Code, Name: a.Name, Type: string(a.Type),
 		BankName: a.BankName, AccountNumber: a.AccountNumber, AccountHolder: a.AccountHolder, Balance: decimal.Zero,
 		IsActive: true, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 func (r *Repository) UpdateAccount(ctx context.Context, tx *gorm.DB, a *entity.CashAccount) error {
 	return r.conn(ctx, tx).Model(&model.CashAccount{}).Where("id = ?", a.ID).Updates(map[string]any{
-		"code": a.Code, "name": a.Name, "type": string(a.Type), "bank_name": a.BankName,
+		"branch_id": nullable(a.BranchID), "code": a.Code, "name": a.Name, "type": string(a.Type), "bank_name": a.BankName,
 		"account_number": a.AccountNumber, "account_holder": a.AccountHolder, "updated_at": clock.Now(),
 	}).Error
 }
@@ -96,7 +124,7 @@ func (r *Repository) LockAccounts(ctx context.Context, tx *gorm.DB, ids []string
 	// through its foreign key. FOR UPDATE would wait for every other document's
 	// share, and two documents would wait for each other.
 	if err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Where("id IN ?", ids).
-		Order("id").Find(&rows).Error; err != nil {
+		Where(usable(ctx, "branch_id")).Order("id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make(map[string]*entity.CashAccount, len(rows))

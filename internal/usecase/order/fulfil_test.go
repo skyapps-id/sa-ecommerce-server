@@ -20,8 +20,8 @@ func (f *fixture) paidOrder(key string, pickup bool) *usecase.PlacedOrder {
 	f.t.Helper()
 	in := f.input(key)
 	if pickup {
-		in.Destination = usecase.Destination{}
-		in.CourierCode, in.ServiceCode, in.ExpectedTotal = entity.CourierPickup, "PICKUP", rp(125000)
+		in.Destination = nil
+		in.Shipments, in.ExpectedTotal = ships(entity.CourierPickup, "PICKUP"), rp(125000)
 	}
 	placed, err := f.uc.Place(context.Background(), in)
 	if err != nil {

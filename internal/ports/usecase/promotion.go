@@ -48,10 +48,13 @@ type PromotionCartInput struct {
 // OrderPromotions is what the cart and the order flow need.
 type OrderPromotions interface {
 	Cart(ctx context.Context, tx *gorm.DB, in PromotionCartInput) (*entity.PromotionCart, error)
-	// Claim takes one use of each of the order's promotions; do it last, the
-	// rows are shared by every order. PROMOTION_USED_UP when one ran out.
-	Claim(ctx context.Context, tx *gorm.DB, o *entity.Order) error
-	// Release gives them back when the order falls through; again changes nothing.
+	// Claim takes one use of each promotion of a checkout, however many of its
+	// orders have a part of it; do it last, the rows are shared by every order.
+	// PROMOTION_USED_UP when one ran out.
+	Claim(ctx context.Context, tx *gorm.DB, orders []*entity.Order) error
+	// Release gives back an order's part when it falls through; the use itself
+	// comes back with the last order that had one (RFC 0027 §3). Again changes
+	// nothing. The checkout must be locked.
 	Release(ctx context.Context, tx *gorm.DB, o *entity.Order) error
 	// Reclaim: the order was paid after it expired and is filled after all.
 	Reclaim(ctx context.Context, tx *gorm.DB, o *entity.Order) error

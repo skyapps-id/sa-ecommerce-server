@@ -269,7 +269,7 @@ func (b *book) lines(ps []entity.LedgerPart) ([]entity.JournalLine, error) {
 				// Added after this round's links were made: the next one has it.
 				return nil, fmt.Errorf("no account for %s", what)
 			}
-			l := entity.JournalLine{AccountID: id}
+			l := entity.JournalLine{AccountID: id, BranchID: p.BranchID, Memo: p.Memo}
 			if debit {
 				l.Debit = p.Amount
 			} else {

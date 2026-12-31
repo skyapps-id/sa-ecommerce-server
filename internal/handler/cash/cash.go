@@ -25,7 +25,7 @@ func actor(c echo.Context) string { return middleware.AdminFrom(c).Subject.ID }
 // @Summary Cash & bank accounts
 // @Tags Admin Cash
 // @Produce json
-// @Param active query bool false "Only active accounts"
+// @Param active query bool false "Only active accounts, to pay from: also the ones every branch shares"
 // @Success 200 {object} response.SuccessResponse{data=[]model.CashAccountResponse}
 // @Router /v1/admin/cash-accounts [get]
 func (h *CashHandler) List(c echo.Context) error {
@@ -34,9 +34,11 @@ func (h *CashHandler) List(c echo.Context) error {
 		return err
 	}
 	list := model.ToCashAccountsResponse(out)
-	if !middleware.AdminFrom(c).Subject.Can(entity.PermCashView) {
-		// They pick an account to pay from, no more (RFC 0021 R6).
-		for i := range list {
+	a := middleware.AdminFrom(c).Subject
+	for i := range list {
+		// They pick an account to pay from, no more (RFC 0021 R6). The same goes
+		// for an account their branch only shares.
+		if !a.Can(entity.PermCashView) || list[i].BranchID == "" && !a.AllBranches {
 			list[i].Balance = ""
 		}
 	}

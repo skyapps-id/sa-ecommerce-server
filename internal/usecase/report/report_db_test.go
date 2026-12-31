@@ -20,6 +20,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/clock"
 	reporeport "sa-ecommerce/server/internal/repository/report"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/usecase/report"
 	"sa-ecommerce/server/internal/utils"
 )
@@ -116,10 +117,10 @@ func (f *fixture) get(dst any, q string, args ...any) {
 func (f *fixture) order(status entity.OrderStatus, paid string, goods, shipping, cost int64, cancelled any) string {
 	f.t.Helper()
 	id := utils.NewID()
-	f.exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
-		service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at, paid_at, cancelled_at)
-		VALUES (?, ?, ?, 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, ?, ?, 1, ?, now(), ?, ?)`,
-		id, "SA-"+id[24:], status, goods, shipping, goods+shipping, id, paid+"+07", cancelled)
+	f.exec(testsql.Checkout+`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+		service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at, paid_at, cancelled_at)
+		VALUES (?, ?, ?, 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, ?, ?, 1, `+testsql.OrderKeys+`, now(), ?, ?)`,
+		id, "SA-"+id[24:], status, goods, shipping, goods+shipping, paid+"+07", cancelled)
 	var cogs any
 	if cost >= 0 {
 		cogs = cost
@@ -310,7 +311,7 @@ func TestPeriod(t *testing.T) {
 func TestStockValue(t *testing.T) {
 	f := setup(t)
 	second := utils.NewID()
-	f.exec("INSERT INTO warehouses (id, code, name) VALUES (?, 'G2', 'Gudang 2')", second)
+	f.exec("INSERT INTO warehouses (id, branch_id, code, name) VALUES (?, (SELECT id FROM branches WHERE is_hq), 'G2', 'Gudang 2')", second)
 	for _, c := range []struct {
 		variant, warehouse string
 		qty, cost          int64
@@ -380,8 +381,7 @@ func TestGatewayFees(t *testing.T) {
 	pay := func(channel string, amount int64) (string, string) {
 		o := f.order(entity.OrderPaid, "2026-12-01 10:00:00", amount, 0, 0, nil)
 		id := utils.NewID()
-		f.exec(`INSERT INTO payments (id, order_id, provider, invoice_no, amount, status, expires_at) VALUES (?, ?, 'doku', ?, ?, 'paid', now())`,
-			id, o, id, amount)
+		f.exec(testsql.Payment("id, provider, invoice_no, amount, status, expires_at", "?, 'doku', ?, ?, 'paid', now()"), o, id, id, amount, o)
 		return id, channel
 	}
 	qris, va := utils.NewID(), utils.NewID()

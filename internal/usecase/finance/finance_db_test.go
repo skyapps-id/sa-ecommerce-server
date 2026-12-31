@@ -24,6 +24,7 @@ import (
 	repofinance "sa-ecommerce/server/internal/repository/finance"
 	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	repostock "sa-ecommerce/server/internal/repository/stock"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/usecase"
 	"sa-ecommerce/server/internal/usecase/cash"
 	"sa-ecommerce/server/internal/usecase/cashengine"
@@ -140,10 +141,10 @@ func (f *fixture) order(status entity.OrderStatus, total int64) *entity.Order {
 	f.t.Helper()
 	o := &entity.Order{ID: utils.NewID(), Status: status, Total: rp(total)}
 	o.OrderNo = "SA-" + o.ID[24:]
-	if err := f.db.Exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name,
-		courier_service, service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-		VALUES (?, ?, ?, 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, 0, ?, 1, ?, now())`,
-		o.ID, o.OrderNo, status, total, total, o.ID).Error; err != nil {
+	if err := f.db.Exec(testsql.Checkout+`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name,
+		courier_service, service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+		VALUES (?, ?, ?, 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, 0, ?, 1, `+testsql.OrderKeys+`, now())`,
+		o.ID, o.OrderNo, status, total, total).Error; err != nil {
 		f.t.Fatal(err)
 	}
 	return o
@@ -152,10 +153,10 @@ func (f *fixture) order(status entity.OrderStatus, total int64) *entity.Order {
 // pay records a paid attempt the way the order flow does.
 func (f *fixture) pay(o *entity.Order, method string, amount int64) *entity.Payment {
 	f.t.Helper()
-	p := &entity.Payment{ID: utils.NewID(), OrderID: o.ID, Provider: "doku", Method: &method, Amount: rp(amount)}
+	p := &entity.Payment{ID: utils.NewID(), Parts: []entity.PaymentPart{{OrderID: o.ID, Amount: rp(amount)}}, Provider: "doku", Method: &method, Amount: rp(amount)}
 	err := f.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`INSERT INTO payments (id, order_id, provider, invoice_no, method, amount, status, expires_at, paid_at)
-			VALUES (?, ?, 'doku', ?, ?, ?, 'paid', now(), clock_timestamp())`, p.ID, o.ID, p.ID, method, amount).Error; err != nil {
+		if err := tx.Exec(testsql.Payment("id, provider, invoice_no, method, amount, status, expires_at, paid_at",
+			"?, 'doku', ?, ?, ?, 'paid', now(), clock_timestamp()"), o.ID, p.ID, p.ID, method, amount, o.ID).Error; err != nil {
 			return err
 		}
 		return f.uc.Received(ctx, tx, o, p)

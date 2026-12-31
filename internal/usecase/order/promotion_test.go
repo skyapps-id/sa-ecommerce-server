@@ -27,17 +27,22 @@ func (f fakePromotions) Cart(_ context.Context, _ *gorm.DB, in usecase.Promotion
 		c.Vouchers = append(c.Vouchers, v)
 	}
 	for _, l := range in.Lines {
-		c.Lines = append(c.Lines, entity.PromotionLine{VariantID: l.Variant.ID, ProductID: l.Product.ID,
+		c.Lines = append(c.Lines, entity.PromotionLine{BranchID: l.BranchID, VariantID: l.Variant.ID, ProductID: l.Product.ID,
 			Quantity: l.Item.Quantity, UnitPrice: l.UnitPrice(), IsFlash: l.Flash() != nil})
 	}
 	return c, nil
 }
 
-func (f fakePromotions) Claim(_ context.Context, _ *gorm.DB, o *entity.Order) error {
-	if f.w.usedUp && len(o.Promotions) > 0 {
-		return apperror.New(apperror.PromotionUsedUp, "used up")
+func (f fakePromotions) Claim(_ context.Context, _ *gorm.DB, orders []*entity.Order) error {
+	for _, o := range orders {
+		if f.w.usedUp && len(o.Promotions) > 0 {
+			return apperror.New(apperror.PromotionUsedUp, "used up")
+		}
+		if err := f.count(o, 1); err != nil {
+			return err
+		}
 	}
-	return f.count(o, 1)
+	return nil
 }
 
 func (f fakePromotions) Release(_ context.Context, _ *gorm.DB, o *entity.Order) error {
@@ -49,12 +54,26 @@ func (f fakePromotions) Reclaim(_ context.Context, _ *gorm.DB, o *entity.Order) 
 
 func (f fakePromotions) count(o *entity.Order, by int) error {
 	if f.w.claims == nil {
-		f.w.claims = map[string]int{}
+		f.w.claims, f.w.held = map[string]int{}, map[string]map[string]bool{}
 	}
 	for _, p := range o.Promotions {
-		if f.w.claims[p.PromotionID] += by; f.w.claims[p.PromotionID] < 0 {
-			return errors.New("released more than claimed")
+		held := f.w.held[p.PromotionID]
+		if held == nil {
+			held = map[string]bool{}
+			f.w.held[p.PromotionID] = held
 		}
+		if held[o.ID] == (by > 0) {
+			return errors.New("claimed or released twice")
+		}
+		held[o.ID] = by > 0
+		// One use for a whole checkout, whatever the number of parcels.
+		uses := map[string]bool{}
+		for id, yes := range held {
+			if yes {
+				uses[f.w.orders[id].CheckoutID] = true
+			}
+		}
+		f.w.claims[p.PromotionID] = len(uses)
 	}
 	// The order as stored was copied before; keep what it got.
 	if s := f.w.orders[o.ID]; s != nil {
@@ -147,7 +166,7 @@ func TestFreeOrderIsPaidAtOnce(t *testing.T) {
 	f := newFixture(t)
 	f.voucher("GRATIS", promo(entity.RewardPercentage, func(p *entity.Promotion) { p.Percent = rp(100) }))
 	in := f.input("key-promo-00000003")
-	in.CourierCode, in.ServiceCode = entity.CourierPickup, "PICKUP"
+	in.Shipments = ships(entity.CourierPickup, "PICKUP")
 	in.VoucherCodes = []string{"GRATIS"}
 	in.ExpectedTotal = rp(0)
 	placed, err := f.uc.Place(context.Background(), in)

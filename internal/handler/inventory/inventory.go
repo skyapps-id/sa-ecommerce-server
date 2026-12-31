@@ -130,13 +130,14 @@ func (h *InventoryHandler) Batches(c echo.Context) error {
 }
 
 // @Summary Warehouses
-// @Description Every warehouse, the online one first.
+// @Description Those of the chosen branch, the online ones first.
+// @Param all query bool false "Of every branch you reach, whichever is chosen"
 // @Tags Admin Inventory
 // @Produce json
 // @Success 200 {object} response.SuccessResponse{data=[]model.WarehouseResponse}
 // @Router /v1/admin/warehouses [get]
 func (h *InventoryHandler) Warehouses(c echo.Context) error {
-	out, err := h.uc.Warehouses(c.Request().Context())
+	out, err := h.uc.Warehouses(c.Request().Context(), c.QueryParam("all") == "true")
 	if err != nil {
 		return err
 	}
@@ -157,7 +158,7 @@ func (h *InventoryHandler) CreateWarehouse(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	out, err := h.uc.SaveWarehouse(c.Request().Context(), "", entity.Warehouse{Code: req.Code, Name: req.Name, Address: req.Address})
+	out, err := h.uc.SaveWarehouse(c.Request().Context(), "", entity.Warehouse{BranchID: req.BranchID, Code: req.Code, Name: req.Name, Address: req.Address})
 	if err != nil {
 		return err
 	}
@@ -180,7 +181,7 @@ func (h *InventoryHandler) UpdateWarehouse(c echo.Context) error {
 	if err := request.Bind(c, &req); err != nil {
 		return err
 	}
-	out, err := h.uc.SaveWarehouse(c.Request().Context(), c.Param("id"), entity.Warehouse{Code: req.Code, Name: req.Name, Address: req.Address})
+	out, err := h.uc.SaveWarehouse(c.Request().Context(), c.Param("id"), entity.Warehouse{BranchID: req.BranchID, Code: req.Code, Name: req.Name, Address: req.Address})
 	if err != nil {
 		return err
 	}

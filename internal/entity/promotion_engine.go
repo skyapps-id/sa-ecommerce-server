@@ -81,6 +81,66 @@ func (p *PromotionPricing) SamePrice(o *PromotionPricing) bool {
 	return p.Discount.Equal(o.Discount) && p.ShippingDiscount.Equal(o.ShippingDiscount)
 }
 
+// PromotionPart is one order of a cart that becomes several.
+type PromotionPart struct {
+	VariantIDs []string
+	Shipping   decimal.Decimal
+}
+
+// Split shares the pricing over the orders: goods by the items in each,
+// shipping by what is left of each fee, in whole rupiah that add up again.
+func (p *PromotionPricing) Split(parts []PromotionPart) []PromotionPricing {
+	out := make([]PromotionPricing, len(parts))
+	left := make([]decimal.Decimal, len(parts))
+	for i := range parts {
+		left[i] = parts[i].Shipping
+	}
+	for _, a := range p.Applied {
+		fees := prorate(a.Shipping, left)
+		for i := range parts {
+			own := AppliedPromotion{Promotion: a.Promotion, Voucher: a.Voucher, Shipping: fees[i], Items: map[string]decimal.Decimal{}}
+			left[i] = left[i].Sub(fees[i])
+			for _, id := range parts[i].VariantIDs {
+				if v, ok := a.Items[id]; ok {
+					own.Items[id], own.Discount = v, own.Discount.Add(v)
+				}
+			}
+			if !own.total().IsPositive() {
+				continue
+			}
+			out[i].Discount = out[i].Discount.Add(own.Discount)
+			out[i].ShippingDiscount = out[i].ShippingDiscount.Add(own.Shipping)
+			out[i].Applied = append(out[i].Applied, own)
+		}
+	}
+	return out
+}
+
+// prorate shares amount by room, never more than fits; what rounding leaves
+// goes where there is still room.
+func prorate(amount decimal.Decimal, room []decimal.Decimal) []decimal.Decimal {
+	all := decimal.Zero
+	for _, r := range room {
+		all = all.Add(r)
+	}
+	out := make([]decimal.Decimal, len(room))
+	amount = decimal.Min(amount, all)
+	if !amount.IsPositive() {
+		return out
+	}
+	rest := amount
+	for i, r := range room {
+		out[i] = amount.Mul(r).Div(all).Floor()
+		rest = rest.Sub(out[i])
+	}
+	for i, r := range room {
+		if a := decimal.Min(rest, r.Sub(out[i])); a.IsPositive() {
+			out[i], rest = out[i].Add(a), rest.Sub(a)
+		}
+	}
+	return out
+}
+
 // VoucherChoice is one voucher offered to the shopper for this cart.
 type VoucherChoice struct {
 	Promotion *Promotion
@@ -449,23 +509,14 @@ func (c *PromotionCart) spread(p *Promotion, amount decimal.Decimal, left []deci
 			lines = append(lines, i)
 		}
 	}
-	amount = decimal.Min(amount, room).Floor()
+	fits := make([]decimal.Decimal, len(lines))
+	for k, i := range lines {
+		fits[k] = left[i]
+	}
 	out := amounts{}
-	if !amount.IsPositive() {
-		return out
-	}
-	rest := amount
-	for _, i := range lines {
-		a := amount.Mul(left[i]).Div(room).Floor()
-		out[i], rest = a, rest.Sub(a)
-	}
-	// Rounding left a few rupiah over: they go where there is still room.
-	for _, i := range lines {
-		if a := decimal.Min(rest, left[i].Sub(out[i])); a.IsPositive() {
-			out[i], rest = out[i].Add(a), rest.Sub(a)
-		}
-		if !out[i].IsPositive() {
-			delete(out, i)
+	for k, a := range prorate(decimal.Min(amount, room).Floor(), fits) {
+		if a.IsPositive() {
+			out[lines[k]] = a
 		}
 	}
 	return out
@@ -510,11 +561,13 @@ func (c *PromotionCart) missingForFree(p *Promotion) int {
 	return max(p.BuyQuantity+p.GetQuantity-most, 1)
 }
 
+// byProduct groups the lines that may count together: one product, one order.
 func (c *PromotionCart) byProduct(p *Promotion) map[string][]int {
 	out := map[string][]int{}
 	for i := range c.Lines {
 		if l := &c.Lines[i]; p.covers(l) {
-			out[l.ProductID] = append(out[l.ProductID], i)
+			key := l.BranchID + l.ProductID
+			out[key] = append(out[key], i)
 		}
 	}
 	return out

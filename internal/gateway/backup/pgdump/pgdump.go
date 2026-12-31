@@ -129,8 +129,14 @@ func (s *Store) Create(ctx context.Context, kind entity.BackupKind, storeName st
 
 	name := fileName(storeName, m.CreatedAt, kind)
 	path := filepath.Join(s.cfg.Dir, name)
-	if _, err := os.Stat(path); err == nil {
-		return nil, fmt.Errorf("%s exists already", name)
+	// Names go by the second, and a small database is dumped in less.
+	for {
+		if _, err := os.Stat(path); err != nil {
+			break
+		}
+		m.CreatedAt = m.CreatedAt.Add(time.Second)
+		name = fileName(storeName, m.CreatedAt, kind)
+		path = filepath.Join(s.cfg.Dir, name)
 	}
 	if err := s.pack(path+".tmp", m, dump); err != nil {
 		_ = os.Remove(path + ".tmp")

@@ -7,6 +7,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
@@ -98,6 +99,9 @@ func (a *AdminOrderHandler) Events(c echo.Context) error {
 		o, err := a.h.uc.Peek(c.Request().Context(), id)
 		if err != nil {
 			return resync
+		}
+		if !branch.Shows(c.Request().Context(), o.BranchID) {
+			return ""
 		}
 		b, err := json.Marshal(model.OrderEventResponse{OrderNo: o.OrderNo, Status: string(o.Status), ContactName: o.ContactName,
 			Total: money.String(o.Total), NeedsRefund: o.NeedsRefund, CreatedAt: o.CreatedAt, PaidAt: o.PaidAt})

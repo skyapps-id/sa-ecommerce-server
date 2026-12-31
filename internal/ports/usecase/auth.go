@@ -47,6 +47,9 @@ type UserInput struct {
 	RoleID   string
 	IsActive bool
 	Password string
+	// AllBranches, or only BranchIDs (RFC 0027 §6).
+	AllBranches bool
+	BranchIDs   []string
 }
 
 // UserUsecase manages dashboard users and their roles (RFC 0021). actorID is

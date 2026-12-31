@@ -195,9 +195,11 @@ func ToBatchRowsResponse(rows []entity.BatchRow, today time.Time) []BatchRowResp
 // --- Warehouses & units --------------------------------------------------------------
 
 type WarehouseRequest struct {
-	Code    string `json:"code" validate:"required,max=16" example:"TOKO1"`
-	Name    string `json:"name" validate:"required,max=100"`
-	Address string `json:"address" validate:"max=500"`
+	// BranchID: empty keeps the branch, or takes the head office for a new one.
+	BranchID string `json:"branch_id" validate:"omitempty,uuid"`
+	Code     string `json:"code" validate:"required,max=16" example:"TOKO1"`
+	Name     string `json:"name" validate:"required,max=100"`
+	Address  string `json:"address" validate:"max=500"`
 }
 
 type ActiveRequest struct {
@@ -206,12 +208,14 @@ type ActiveRequest struct {
 
 type WarehouseResponse struct {
 	ID       string `json:"id"`
+	BranchID string `json:"branch_id"`
+	Branch   string `json:"branch"`
 	Code     string `json:"code"`
 	Name     string `json:"name"`
 	Address  string `json:"address"`
 	IsActive bool   `json:"is_active"`
 	IsSystem bool   `json:"is_system"`
-	// IsOnline: online orders reserve and ship from this warehouse.
+	// IsOnline: its branch's online orders reserve and ship from this warehouse.
 	IsOnline bool `json:"is_online"`
 	// HasStock: it still holds or reserves stock, so it cannot be switched off.
 	HasStock    bool   `json:"has_stock"`
@@ -220,7 +224,7 @@ type WarehouseResponse struct {
 }
 
 func ToWarehouseResponse(w *entity.Warehouse) WarehouseResponse {
-	return WarehouseResponse{ID: w.ID, Code: w.Code, Name: w.Name, Address: w.Address, IsActive: w.IsActive,
+	return WarehouseResponse{ID: w.ID, BranchID: w.BranchID, Branch: w.Branch, Code: w.Code, Name: w.Name, Address: w.Address, IsActive: w.IsActive,
 		IsSystem: w.IsSystem, IsOnline: w.IsOnline, HasStock: w.HasStock, HasMovement: w.HasMovement,
 		CreatedAt: w.CreatedAt.UTC().Format(time.RFC3339)}
 }

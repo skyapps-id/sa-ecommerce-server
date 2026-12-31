@@ -31,14 +31,18 @@ type UserResponse struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	// Role is null for a user who was never given one: they may do nothing.
-	Role        *UserRoleResponse `json:"role"`
-	IsActive    bool              `json:"is_active"`
-	LastLoginAt *time.Time        `json:"last_login_at"`
-	CreatedAt   time.Time         `json:"created_at"`
+	Role *UserRoleResponse `json:"role"`
+	// AllBranches reaches every branch; without it only BranchIDs.
+	AllBranches bool       `json:"all_branches"`
+	BranchIDs   []string   `json:"branch_ids"`
+	IsActive    bool       `json:"is_active"`
+	LastLoginAt *time.Time `json:"last_login_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 func ToUserResponse(a *entity.Admin) UserResponse {
 	return UserResponse{ID: a.ID, Email: a.Email, Name: a.Name, Role: toUserRole(a.Role), IsActive: a.IsActive,
+		AllBranches: a.AllBranches, BranchIDs: append([]string{}, a.BranchIDs...),
 		LastLoginAt: a.LastLoginAt, CreatedAt: a.CreatedAt}
 }
 
@@ -60,6 +64,9 @@ type UserRequest struct {
 	Email    string `json:"email" validate:"required,email,max=254"`
 	RoleID   string `json:"role_id" validate:"required,uuid"`
 	IsActive bool   `json:"is_active"`
+	// AllBranches, or only BranchIDs; neither is no access to any document.
+	AllBranches bool     `json:"all_branches"`
+	BranchIDs   []string `json:"branch_ids" validate:"max=100,dive,uuid"`
 }
 
 type CreateUserRequest struct {

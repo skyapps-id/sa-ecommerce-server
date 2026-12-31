@@ -45,7 +45,7 @@ type LedgerUsecase interface {
 
 	AccountLedger(ctx context.Context, id string, from, to *time.Time, page, limit int) (*entity.AccountLedger, error)
 	TrialBalance(ctx context.Context, from, to *time.Time) (*entity.TrialBalance, error)
-	IncomeStatement(ctx context.Context, from, to *time.Time) (*entity.IncomeStatement, error)
+	IncomeStatement(ctx context.Context, from, to *time.Time, whose entity.ProfitOf) (*entity.IncomeStatement, error)
 	// Months are the last twelve, or those since the books began; oldest first.
 	Months(ctx context.Context) ([]entity.LedgerMonth, error)
 	CashFlow(ctx context.Context, from, to *time.Time) (*entity.CashFlow, error)

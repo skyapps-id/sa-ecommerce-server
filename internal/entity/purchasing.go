@@ -142,6 +142,8 @@ type PurchaseLine struct {
 }
 
 type Purchase struct {
+	// BranchID follows the warehouse.
+	BranchID          string
 	ID                string
 	Number            *string
 	SupplierID        *string
@@ -307,7 +309,9 @@ type PaymentAllocation struct {
 }
 
 type SupplierPayment struct {
-	ID            string
+	ID string
+	// BranchID is nil when a shared account paid several branches at once.
+	BranchID      *string
 	ClientID      string
 	Number        string
 	SupplierID    *string
@@ -407,6 +411,7 @@ type PurchaseReturnLine struct {
 }
 
 type PurchaseReturn struct {
+	BranchID            string
 	ID                  string
 	Number              *string
 	SupplierID          string

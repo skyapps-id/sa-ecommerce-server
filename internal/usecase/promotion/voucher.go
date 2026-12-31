@@ -341,24 +341,41 @@ func (u *Usecase) cart(ctx context.Context, tx *gorm.DB, in usecase.PromotionCar
 	c.Lines = make([]entity.PromotionLine, len(in.Lines))
 	for i, l := range in.Lines {
 		c.Lines[i] = entity.PromotionLine{VariantID: l.Variant.ID, ProductID: l.Product.ID,
-			CategoryIDs: paths[l.Product.ID], Quantity: l.Item.Quantity, UnitPrice: l.UnitPrice(), IsFlash: l.Flash() != nil}
+			CategoryIDs: paths[l.Product.ID], Quantity: l.Item.Quantity, UnitPrice: l.UnitPrice(), IsFlash: l.Flash() != nil, BranchID: l.BranchID}
 	}
 	return c, nil
 }
 
-func (u *Usecase) Claim(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
-	// By id, as every order does it, so two orders cannot deadlock.
-	slices.SortFunc(o.Promotions, func(a, b entity.OrderPromotion) int { return strings.Compare(a.PromotionID, b.PromotionID) })
+func (u *Usecase) Claim(ctx context.Context, tx *gorm.DB, orders []*entity.Order) error {
+	// One use each, for the sum of what the orders got.
+	var uses []entity.OrderPromotion
+	for _, o := range orders {
+		for _, p := range o.Promotions {
+			i := slices.IndexFunc(uses, func(x entity.OrderPromotion) bool { return x.PromotionID == p.PromotionID })
+			if i < 0 {
+				uses = append(uses, p)
+				continue
+			}
+			uses[i].Discount = uses[i].Discount.Add(p.Discount)
+			uses[i].ShippingDiscount = uses[i].ShippingDiscount.Add(p.ShippingDiscount)
+		}
+	}
+	// By id, as every checkout does it, so two cannot deadlock.
+	slices.SortFunc(uses, func(a, b entity.OrderPromotion) int { return strings.Compare(a.PromotionID, b.PromotionID) })
 	now := clock.Now()
-	for i := range o.Promotions {
-		p := &o.Promotions[i]
-		ok, err := u.repo.Claim(ctx, tx, o, p, now)
+	for _, p := range uses {
+		ok, err := u.repo.Claim(ctx, tx, orders[0].CustomerID, p, now)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return apperror.New(apperror.PromotionUsedUp, "a promotion ran out; review the new total").
 				WithDetails(map[string]string{"promotion": p.Name, "code": p.Code})
+		}
+	}
+	for _, o := range orders {
+		if err := u.repo.SaveUses(ctx, tx, o); err != nil {
+			return err
 		}
 	}
 	return nil

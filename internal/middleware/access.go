@@ -19,6 +19,9 @@ type Access struct {
 	Owner bool
 	// Report takes the permission from the report's :code.
 	Report bool
+	// Company is what every branch shares: only for admins who reach them all
+	// (RFC 0027 §6).
+	Company bool
 	// Action is "<entity>.<verb>"; empty is not logged.
 	Action string
 }
@@ -27,6 +30,9 @@ type Access struct {
 func AccessKey(method, path string) string { return method + " " + path }
 
 func (a Access) allows(c echo.Context, admin *entity.Admin) bool {
+	if a.Company && !admin.AllBranches {
+		return false
+	}
 	if a.Anyone {
 		return true
 	}

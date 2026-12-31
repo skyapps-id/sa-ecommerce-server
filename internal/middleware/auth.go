@@ -10,6 +10,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
@@ -81,9 +82,22 @@ func RequireAdmin(uc usecase.AuthUsecase, secureCookie bool) echo.MiddlewareFunc
 				SetAdminCookie(c, AdminToken(c), auth.Session.ExpiresAt, secureCookie)
 			}
 			c.Set(adminKey, auth)
+			c.SetRequest(c.Request().WithContext(branch.With(c.Request().Context(), branchScope(c, auth.Subject))))
 			return next(c)
 		}
 	}
+}
+
+// BranchHeader narrows the lists to the branch chosen at the top of the
+// dashboard; downloads and event streams, which send no headers, use ?branch=.
+const BranchHeader = "X-Branch-ID"
+
+func branchScope(c echo.Context, a *entity.Admin) branch.Scope {
+	s := branch.Scope{All: a.AllBranches, IDs: a.BranchIDs, Selected: c.Request().Header.Get(BranchHeader)}
+	if s.Selected == "" {
+		s.Selected = c.QueryParam("branch")
+	}
+	return s
 }
 
 // RequireCustomer rejects requests without a live customer session. The front

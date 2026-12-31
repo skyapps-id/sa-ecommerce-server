@@ -26,8 +26,10 @@ func orZero(dec *DecimalFields, field, s string) decimal.Decimal {
 // --- Cash accounts ------------------------------------------------------------------
 
 type CashAccountRequest struct {
-	Code string `json:"code" validate:"required,max=20" example:"BCA"`
-	Name string `json:"name" validate:"required,max=100" example:"Rekening BCA"`
+	// BranchID: empty for an account every branch shares.
+	BranchID string `json:"branch_id" validate:"omitempty,uuid"`
+	Code     string `json:"code" validate:"required,max=20" example:"BCA"`
+	Name     string `json:"name" validate:"required,max=100" example:"Rekening BCA"`
 	// Type: cash is physical money and never goes below 0.
 	Type          string `json:"type" validate:"required,oneof=cash bank ewallet" enums:"cash,bank,ewallet"`
 	BankName      string `json:"bank_name" validate:"max=100"`
@@ -39,14 +41,17 @@ type CashAccountRequest struct {
 
 func (r CashAccountRequest) ToEntity() (entity.CashAccountInput, error) {
 	var dec DecimalFields
-	in := entity.CashAccountInput{Code: r.Code, Name: r.Name, Type: entity.CashAccountType(r.Type),
+	in := entity.CashAccountInput{BranchID: r.BranchID, Code: r.Code, Name: r.Name, Type: entity.CashAccountType(r.Type),
 		BankName: r.BankName, AccountNumber: r.AccountNumber, AccountHolder: r.AccountHolder,
 		Opening: orZero(&dec, "opening_balance", r.OpeningBalance)}
 	return in, dec.Err()
 }
 
 type CashAccountResponse struct {
-	ID            string `json:"id"`
+	ID string `json:"id"`
+	// BranchID is empty for an account every branch shares.
+	BranchID      string `json:"branch_id"`
+	Branch        string `json:"branch"`
 	Code          string `json:"code"`
 	Name          string `json:"name"`
 	Type          string `json:"type" enums:"cash,bank,ewallet"`
@@ -62,7 +67,7 @@ type CashAccountResponse struct {
 }
 
 func ToCashAccountResponse(a *entity.CashAccount) CashAccountResponse {
-	return CashAccountResponse{ID: a.ID, Code: a.Code, Name: a.Name, Type: string(a.Type), BankName: a.BankName,
+	return CashAccountResponse{ID: a.ID, BranchID: a.BranchID, Branch: a.Branch, Code: a.Code, Name: a.Name, Type: string(a.Type), BankName: a.BankName,
 		AccountNumber: a.AccountNumber, AccountHolder: a.AccountHolder, Balance: money.String(a.Balance),
 		IsActive: a.IsActive, IsSystem: a.IsSystem, HasEntries: a.HasEntries}
 }

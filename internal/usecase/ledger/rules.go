@@ -14,13 +14,16 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	var b builder
 	switch source {
 	case entity.LedgerOrderPayment:
-		// The money is a debt to the shopper until the order is completed.
+		// The money is one amount and the company's; to the shoppers it is a debt
+		// of each order's branch until that order is completed.
 		if f.CashAccountID != nil {
 			b.cash(f.CashAccountID, f.Amount)
 		} else {
 			b.key(entity.LedgerKeyClearing, f.Amount)
 		}
-		b.key(entity.LedgerKeyDeposits, f.Amount.Neg())
+		for _, o := range f.Orders {
+			b.add(entity.LedgerPart{Key: entity.LedgerKeyDeposits, Amount: o.Amount.Neg(), BranchID: o.BranchID, Memo: orderMemo(f, o.Memo)})
+		}
 
 	case entity.LedgerOrderRefund:
 		b.key(entity.LedgerKeyDeposits, f.Amount)
@@ -130,7 +133,21 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	default:
 		return nil, fmt.Errorf("unknown source %q", source)
 	}
-	return b.done()
+	ps, err := b.done()
+	for i := range ps {
+		if ps[i].BranchID == nil {
+			ps[i].BranchID = f.BranchID
+		}
+	}
+	return ps, err
+}
+
+// orderMemo tells the orders of one payment apart.
+func orderMemo(f *entity.LedgerFacts, no string) string {
+	if len(f.Orders) < 2 {
+		return ""
+	}
+	return no
 }
 
 // openingParts is the opening balance: every other book's state, with the

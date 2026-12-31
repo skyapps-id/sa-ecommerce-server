@@ -204,6 +204,9 @@ type PromotionLine struct {
 	Quantity    int
 	UnitPrice   decimal.Decimal
 	IsFlash     bool
+	// BranchID ships the line. What is bought and what comes free with it must
+	// be in one order, or one could be cancelled and the other kept.
+	BranchID string
 }
 
 func (l *PromotionLine) total() decimal.Decimal {

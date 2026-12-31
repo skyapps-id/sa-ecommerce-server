@@ -22,11 +22,12 @@ type Courier struct {
 	Name     string
 }
 
-// ShippingSettings is what the admin sets up for delivery (one document).
+// ShippingSettings is what the admin sets up for delivery from one branch.
 type ShippingSettings struct {
 	Origin ShippingOrigin `json:"origin"`
 	// EnabledCouriers are the couriers offered to shoppers, "provider:code"; a
-	// provider with none here offers every courier it quotes.
+	// provider with none here offers every courier it quotes. Every branch has
+	// the same.
 	EnabledCouriers []string     `json:"enabled_couriers"`
 	StoreCourier    StoreCourier `json:"store_courier"`
 	Pickup          StorePickup  `json:"pickup"`

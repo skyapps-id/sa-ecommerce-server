@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -36,6 +37,12 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 	if !now.Before(o.ExpiresAt) {
 		return nil, apperror.New(apperror.OrderExpired, "the time to pay this order is over")
 	}
+	if o.Total.IsZero() {
+		// Its bill is the others'.
+		if o, err = u.billed(ctx, o); err != nil {
+			return nil, err
+		}
+	}
 	if p := o.Payment; p != nil && p.Status == entity.PaymentPending && now.Before(p.ExpiresAt) &&
 		(p.RedirectURL != "" || p.Code != "") && (method == "" || p.Method != nil && *p.Method == method) {
 		return p, nil
@@ -43,7 +50,20 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 	if method == "" && len(u.PaymentOptions().Methods) > 0 {
 		return nil, invalid("payment_method", "required")
 	}
-	return u.startPayment(ctx, o, method, locale, o.ExpiresAt)
+	bill, err := u.Orders.OfCheckout(ctx, nil, o.CheckoutID)
+	if err != nil {
+		return nil, internal(ctx, "failed to load orders", err)
+	}
+	return u.startPayment(ctx, payable(bill), method, locale, o.ExpiresAt)
+}
+
+// billed is an order of the same checkout with something to pay.
+func (u *Usecase) billed(ctx context.Context, o *entity.Order) (*entity.Order, error) {
+	bill, err := u.Orders.OfCheckout(ctx, nil, o.CheckoutID)
+	if err != nil {
+		return nil, internal(ctx, "failed to load orders", err)
+	}
+	return lead(bill), nil
 }
 
 // checkMethod accepts no method (chosen later, or on the gateway's page) or
@@ -61,53 +81,43 @@ func (u *Usecase) checkMethod(code string) error {
 	return nil
 }
 
-// startPayment opens a new attempt at the gateway; each attempt has its own
+// startPayment opens a new attempt at the gateway for one or more orders of a
+// checkout that are paid together; each attempt has its own
 // invoice number because providers refuse to reuse one. An attempt still open
 // is closed: the shopper sees one code at a time. Money sent to an old code
 // anyway is still accepted, or flagged for a refund (see fill).
-func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, locale string, expires time.Time) (*entity.Payment, error) {
+func (u *Usecase) startPayment(ctx context.Context, orders []*entity.Order, method, locale string, expires time.Time) (*entity.Payment, error) {
+	o := orders[0]
 	gateway, err := u.Gateways.For(method)
 	if err != nil {
 		logger.ErrorCtx(ctx, "no gateway takes this payment", "order", o.OrderNo, "method", method)
 		return nil, errNoPayment()
 	}
-	n, err := u.Payments.CountForOrder(ctx, nil, o.ID)
+	n, err := u.Payments.CountForCheckout(ctx, nil, o.CheckoutID)
 	if err != nil {
 		return nil, internal(ctx, "failed to count payments", err)
 	}
 	p := &entity.Payment{
-		OrderID:   o.ID,
-		Provider:  gateway.Name(),
-		InvoiceNo: fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
-		Amount:    o.Total,
-		Status:    entity.PaymentPending,
-		ExpiresAt: expires,
+		CheckoutID: o.CheckoutID,
+		Provider:   gateway.Name(),
+		InvoiceNo:  fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
+		Amount:     billOf(orders),
+		Status:     entity.PaymentPending,
+		ExpiresAt:  expires,
+	}
+	for _, o := range orders {
+		p.Parts = append(p.Parts, entity.PaymentPart{OrderID: o.ID, Amount: o.Total})
 	}
 	if method != "" {
 		p.Method = &method
 	}
-	items := make([]payment.Item, 0, len(o.Items)+1)
-	for _, it := range o.Items {
-		name := it.ProductName
-		if it.VariantLabel != "" {
-			name += " (" + it.VariantLabel + ")"
-		}
-		items = append(items, payment.Item{Name: name, Price: it.Price, Quantity: it.Quantity})
-	}
-	if o.ShippingCost.IsPositive() {
-		items = append(items, payment.Item{Name: "Ongkos kirim", Price: o.ShippingCost, Quantity: 1})
-	}
-	if o.Discount.IsPositive() {
-		// Gateways want the items to add up to the amount.
-		items = append(items, payment.Item{Name: "Potongan", Price: o.Discount.Neg(), Quantity: 1})
-	}
 	co, err := gateway.CreateCheckout(ctx, payment.CheckoutRequest{
 		Method:    method,
 		InvoiceNo: p.InvoiceNo,
-		Amount:    o.Total,
+		Amount:    p.Amount,
 		ExpiresAt: expires,
 		Customer:  payment.Customer{Name: o.ContactName, Email: o.Email, Phone: o.Phone},
-		Items:     items,
+		Items:     itemised(orders),
 		ReturnURL: u.returnURL(o, locale),
 		Locale:    locale,
 	})
@@ -123,16 +133,21 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		p.ExpiresAt = co.ExpiresAt
 	}
 	err = u.inTx(ctx, func(tx *gorm.DB) error {
-		// The order before its payments, everywhere.
-		cur, err := u.Orders.Lock(ctx, tx, o.ID)
+		// The checkout and its orders before their payments, everywhere.
+		_, bill, err := u.lockBill(ctx, tx, o)
 		if err != nil {
 			return err
 		}
-		if !cur.AwaitsPayment() {
-			return apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
-		}
-		if err := u.Payments.ExpirePending(ctx, tx, o.ID, clock.Now()); err != nil {
-			return err
+		for _, cur := range bill {
+			if !p.PartOf(cur.ID).IsPositive() {
+				continue
+			}
+			if !cur.AwaitsPayment() {
+				return apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
+			}
+			if err := u.Payments.ExpirePending(ctx, tx, cur.ID, clock.Now()); err != nil {
+				return err
+			}
 		}
 		return u.Payments.Create(ctx, tx, p)
 	})
@@ -140,6 +155,29 @@ func (u *Usecase) startPayment(ctx context.Context, o *entity.Order, method, loc
 		return nil, wrap(ctx, "failed to save payment", err)
 	}
 	return p, nil
+}
+
+// itemised is what the payment page lists; gateways want it to add up to the amount.
+func itemised(orders []*entity.Order) []payment.Item {
+	var items []payment.Item
+	shipping, discount := decimal.Zero, decimal.Zero
+	for _, o := range orders {
+		for _, it := range o.Items {
+			name := it.ProductName
+			if it.VariantLabel != "" {
+				name += " (" + it.VariantLabel + ")"
+			}
+			items = append(items, payment.Item{Name: name, Price: it.Price, Quantity: it.Quantity})
+		}
+		shipping, discount = shipping.Add(o.ShippingCost), discount.Add(o.Discount)
+	}
+	if shipping.IsPositive() {
+		items = append(items, payment.Item{Name: "Ongkos kirim", Price: shipping, Quantity: 1})
+	}
+	if discount.IsPositive() {
+		items = append(items, payment.Item{Name: "Potongan", Price: discount.Neg(), Quantity: 1})
+	}
+	return items
 }
 
 func errNoPayment() error {
@@ -163,12 +201,16 @@ func (u *Usecase) FindPayment(ctx context.Context, provider, invoiceNo string) (
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to load payment", err)
 	}
-	// The last "-P": an order number may contain one too.
-	o, err := u.Orders.FindByNo(ctx, nil, p.InvoiceNo[:max(strings.LastIndex(p.InvoiceNo, "-P"), 0)])
+	bill, err := u.Orders.OfCheckout(ctx, nil, p.CheckoutID)
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to load order", err)
 	}
-	return o, p, nil
+	for _, o := range bill {
+		if p.PartOf(o.ID).IsPositive() {
+			return o, p, nil
+		}
+	}
+	return nil, nil, errOrderNotFound()
 }
 
 func (u *Usecase) FindPaymentByCode(ctx context.Context, provider, code string) (*entity.Order, *entity.Payment, error) {
@@ -220,7 +262,7 @@ func (u *Usecase) HandlePaymentNotification(ctx context.Context, provider string
 	return wrap(ctx, "failed to apply payment", applyErr)
 }
 
-// apply moves the payment and its order to what the event says. Seen events
+// apply moves the payment and its orders to what the event says. Seen events
 // change nothing, so a provider may resend freely.
 func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, provider string, ev *payment.Event) error {
 	seen, err := u.Payments.FindByInvoice(ctx, nil, provider, ev.InvoiceNo)
@@ -230,9 +272,9 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, provider string, ev *p
 	if err != nil {
 		return err
 	}
-	// The order before its payments: expiring and cancelling hold the order
-	// when they close them.
-	o, err := u.Orders.Lock(ctx, tx, seen.OrderID)
+	// The checkout and its orders before their payments: expiring and
+	// cancelling hold them when they close those.
+	bill, err := u.Orders.OfCheckout(ctx, tx, seen.CheckoutID)
 	if err != nil {
 		return err
 	}
@@ -262,19 +304,7 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, provider string, ev *p
 		if err := u.Payments.Update(ctx, tx, p); err != nil {
 			return err
 		}
-		filled, err := u.fill(ctx, tx, o, p)
-		if err != nil {
-			return err
-		}
-		// Last: the account's balance row and the invoice counter are shared by
-		// every order.
-		if err := u.Money.Received(ctx, tx, o, p); err != nil {
-			return err
-		}
-		if !filled {
-			return nil
-		}
-		return u.invoice(ctx, tx, o, now)
+		return u.settle(ctx, tx, bill, p, now)
 	case payment.StatusFailed, payment.StatusExpired:
 		if p.Status != entity.PaymentPending {
 			return nil
@@ -289,8 +319,67 @@ func (u *Usecase) apply(ctx context.Context, tx *gorm.DB, provider string, ev *p
 	return nil
 }
 
-// fill completes the order a paid attempt belongs to: the reservation becomes
-// a sale (filled). Money that arrives too late, or twice, is flagged for a refund.
+// settle completes the orders a paid attempt pays for, each by itself: one
+// that can no longer be filled is refunded and the others go on (RFC 0027 §3).
+func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, bill []*entity.Order, p *entity.Payment, now time.Time) error {
+	var first *entity.Order
+	var filled, late []*entity.Order
+	take := func(o *entity.Order) error {
+		expired := o.Status == entity.OrderExpired
+		ok, err := u.fill(ctx, tx, o, p)
+		if err != nil || !ok {
+			return err
+		}
+		filled = append(filled, o)
+		if expired {
+			late = append(late, o)
+		}
+		return nil
+	}
+	for _, o := range bill {
+		if !p.PartOf(o.ID).IsPositive() {
+			continue
+		}
+		if first == nil {
+			first = o
+		}
+		if err := take(o); err != nil {
+			return err
+		}
+	}
+	if first == nil {
+		return fmt.Errorf("payment %s pays for no order", p.InvoiceNo)
+	}
+	// What cost nothing waited for the rest of the bill.
+	for _, o := range bill {
+		if len(filled) > 0 && o.Total.IsZero() && !o.COD && (o.Status == entity.OrderPendingPayment || o.Status == entity.OrderExpired) {
+			if err := take(o); err != nil {
+				return err
+			}
+		}
+	}
+	// Last, what every order shares: the promotions' counters, the account's
+	// balance and the invoice counter. The promotions of a late order went back
+	// when it expired; the price it paid stands.
+	for _, o := range late {
+		if err := u.Promotions.Reclaim(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	if err := u.Money.Received(ctx, tx, first, p); err != nil {
+		return err
+	}
+	for _, o := range filled {
+		if err := u.invoice(ctx, tx, o, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fill completes one order: the reservation becomes a sale (filled). Money
+// that arrives too late, or twice, is flagged for a refund; settle does what
+// is shared between orders.
 func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) (filled bool, err error) {
 	switch o.Status {
 	case entity.OrderPendingPayment:
@@ -316,11 +405,7 @@ func (u *Usecase) fill(ctx context.Context, tx *gorm.DB, o *entity.Order, p *ent
 		if err := u.Stock.Issue(ctx, tx, o); err != nil {
 			return false, err
 		}
-		if err := u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo); err != nil {
-			return false, err
-		}
-		// Its promotions went back when it expired; the price it paid stands.
-		return true, u.Promotions.Reclaim(ctx, tx, o)
+		return true, u.paid(ctx, tx, o, "paid after expiry: "+p.InvoiceNo)
 	case entity.OrderConfirmed, entity.OrderProcessing, entity.OrderShipped:
 		if o.Owes() {
 			return true, u.paidAtDoor(ctx, tx, o, "paid: "+p.InvoiceNo, nil)
@@ -355,6 +440,9 @@ func (u *Usecase) paid(ctx context.Context, tx *gorm.DB, o *entity.Order, note s
 }
 
 func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note string) error {
+	if o.Total.IsZero() {
+		return nil // Nothing was paid for it.
+	}
 	logger.WarnCtx(ctx, "payment needs a refund", "order", o.OrderNo, "note", note)
 	if err := u.needRefund(ctx, tx, o); err != nil {
 		return err
@@ -368,16 +456,20 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {
 	return u.eachDue(ctx, "expire", func(tx *gorm.DB, skip []string) (string, error) {
 		return u.Orders.DueForExpiry(ctx, tx, clock.Now(), skip)
-	}, func(tx *gorm.DB, o *entity.Order) error {
-		return u.close(ctx, tx, o, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time")
+	}, func(tx *gorm.DB, id string) error {
+		bill, err := u.Orders.OfCheckout(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return u.closeBill(ctx, tx, bill, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time")
 	})
 }
 
-// eachDue does a job for every order next finds, the longest due first. An
-// order that fails is logged and passed over until the next run, so it never
+// eachDue does a job for every order (or checkout) next finds, the longest due
+// first; next has locked it. An order that fails is logged and passed over until the next run, so it never
 // holds up those behind it; err then tells that some are left.
 func (u *Usecase) eachDue(ctx context.Context, what string, next func(tx *gorm.DB, skip []string) (string, error),
-	do func(tx *gorm.DB, o *entity.Order) error) (n int, err error) {
+	do func(tx *gorm.DB, id string) error) (n int, err error) {
 	var failed []string
 	var last error
 	for len(failed) < maxFailedPerRun {
@@ -388,11 +480,7 @@ func (u *Usecase) eachDue(ctx context.Context, what string, next func(tx *gorm.D
 			if id, err = next(tx, failed); err != nil || id == "" {
 				return err
 			}
-			o, err := u.Orders.Lock(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			return do(tx, o)
+			return do(tx, id)
 		})
 		switch {
 		case err != nil && (id == "" || ctx.Err() != nil):

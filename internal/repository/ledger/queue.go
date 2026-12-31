@@ -124,19 +124,23 @@ ORDER BY at, is_void`, day(&d)).Error
 const courierCost = `CASE WHEN o.courier_code IN ('store', 'pickup') THEN 0 ELSE COALESCE((SELECT b.price FROM shipment_bookings b
         WHERE b.order_id = o.id AND b.price > 0 AND b.status NOT IN ('cancelled', 'failed')), o.shipping_cost) END`
 
+// movedIn is the branch of the warehouse a document's movements share.
+const movedIn = `(SELECT w.branch_id FROM warehouses w WHERE w.id = CAST(min(CAST(warehouse_id AS text)) AS uuid))`
+
 // facts are the queries behind each source; @id is the document, @moves its
 // stock movements.
 var facts = map[string]string{
 	entity.LedgerOrderPayment: `
-SELECT o.order_no AS number, p.paid_date AS date, p.amount, COALESCE(c.label, p.provider) AS note,
+SELECT (SELECT string_agg(o.order_no, ', ' ORDER BY o.id) FROM payment_orders po JOIN orders o ON o.id = po.order_id
+        WHERE po.payment_id = p.id) AS number, p.paid_date AS date, p.amount, COALESCE(c.label, p.provider) AS note,
        (SELECT cash_account_id FROM cash_account_entries
         WHERE reference_type = 'order_payment' AND reference_id = p.id LIMIT 1) AS cash_account_id
-FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN payment_channels c ON c.id = p.channel_id WHERE p.id = @id`,
+FROM payments p LEFT JOIN payment_channels c ON c.id = p.channel_id WHERE p.id = @id`,
 	entity.LedgerOrderRefund: `
-SELECT o.order_no AS number, f.refund_date AS date, f.amount, f.note, f.via AS kind, f.cash_account_id, f.created_by AS user_id
+SELECT o.order_no AS number, o.branch_id, f.refund_date AS date, f.amount, f.note, f.via AS kind, f.cash_account_id, f.created_by AS user_id
 FROM order_refunds f JOIN orders o ON o.id = f.order_id WHERE f.id = @id`,
 	entity.LedgerOrderCompleted: `
-SELECT o.order_no AS number, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
+SELECT o.order_no AS number, o.branch_id, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
        o.total AS amount, o.subtotal AS goods, o.discount, o.shipping_cost AS shipping,
        ` + courierCost + ` AS courier_cost,
        (SELECT id FROM expense_categories WHERE system_key = 'courier') AS category_id,
@@ -144,15 +148,15 @@ SELECT o.order_no AS number, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS 
 FROM orders o WHERE o.id = @id`,
 	// What did not come back to the shelf when the order was cancelled.
 	entity.LedgerOrderCancelled: `
-SELECT o.order_no AS number, CAST(o.cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date,
+SELECT o.order_no AS number, o.branch_id, CAST(o.cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date,
        COALESCE(o.cancel_reason, '') AS note,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements WHERE reference_type = 'order' AND reference_id = o.id) AS cost
 FROM orders o WHERE o.id = @id`,
 	entity.LedgerOrderStock: `
-SELECT min(reference_number) AS number, min(business_date) AS date, sum(total_cost) AS cost
+SELECT min(reference_number) AS number, ` + movedIn + ` AS branch_id, min(business_date) AS date, sum(total_cost) AS cost
 FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
 	entity.LedgerStockAdjustment: `
-SELECT min(m.reference_number) AS number, min(m.business_date) AS date, min(m.notes) AS note,
+SELECT min(m.reference_number) AS number, ` + movedIn + ` AS branch_id, min(m.business_date) AS date, min(m.notes) AS note,
        CAST(min(CAST(m.user_id AS text)) AS uuid) AS user_id, sum(m.total_cost) AS cost,
        COALESCE(sum(m.total_cost) FILTER (WHERE l.reason = 'opening'), 0) AS opening_cost,
        COALESCE(sum(m.total_cost) FILTER (WHERE l.reason = 'found'), 0) AS found,
@@ -161,35 +165,35 @@ SELECT min(m.reference_number) AS number, min(m.business_date) AS date, min(m.no
 FROM stock_movements m JOIN stock_adjustment_lines l ON l.id = m.reference_line_id
 WHERE m.reference_id = @id AND m.id IN @moves HAVING count(*) > 0`,
 	entity.LedgerStockOpname: `
-SELECT min(reference_number) AS number, min(business_date) AS date, min(notes) AS note,
+SELECT min(reference_number) AS number, ` + movedIn + ` AS branch_id, min(business_date) AS date, min(notes) AS note,
        CAST(min(CAST(user_id AS text)) AS uuid) AS user_id, sum(total_cost) AS cost,
        COALESCE(sum(total_cost) FILTER (WHERE total_cost > 0), 0) AS found,
        COALESCE(sum(total_cost) FILTER (WHERE total_cost < 0), 0) AS loss
 FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
 	// Input VAT is credited only while the store is PKP; otherwise it is in the cost.
 	entity.LedgerPurchase: `
-SELECT p.number, p.business_date AS date, COALESCE(s.name, '') AS note, p.posted_by AS user_id, p.total_amount AS amount,
+SELECT p.number, p.branch_id, p.business_date AS date, COALESCE(s.name, '') AS note, p.posted_by AS user_id, p.total_amount AS amount,
        CASE WHEN p.tax_enabled THEN p.tax_amount ELSE 0 END AS tax,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
         WHERE reference_type = 'purchase' AND reference_id = p.id AND movement_type = 'receipt') AS cost
 FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = @id`,
 	entity.LedgerPurchaseReturn: `
-SELECT r.number, r.business_date AS date, COALESCE(s.name, '') AS note, r.posted_by AS user_id, r.total_amount AS amount,
+SELECT r.number, r.branch_id, r.business_date AS date, COALESCE(s.name, '') AS note, r.posted_by AS user_id, r.total_amount AS amount,
        r.settlement AS kind, r.refund_cash_account_id AS cash_account_id,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
         WHERE reference_type = 'purchase_return' AND reference_id = r.id) AS cost
 FROM purchase_returns r LEFT JOIN suppliers s ON s.id = r.supplier_id WHERE r.id = @id`,
 	entity.LedgerSupplierPayment: `
-SELECT p.number, p.business_date AS date, COALESCE(s.name, '') AS note, p.created_by AS user_id, p.amount, p.cash_account_id
+SELECT p.number, p.branch_id, p.business_date AS date, COALESCE(s.name, '') AS note, p.created_by AS user_id, p.amount, p.cash_account_id
 FROM supplier_payments p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = @id`,
 	entity.LedgerCashTransaction: `
-SELECT t.number, t.business_date AS date, COALESCE(NULLIF(t.description, ''), t.payee) AS note, t.created_by AS user_id, t.type AS kind,
+SELECT t.number, t.branch_id, t.business_date AS date, COALESCE(NULLIF(t.description, ''), t.payee) AS note, t.created_by AS user_id, t.type AS kind,
        t.amount, t.cash_account_id, t.to_cash_account_id, t.expense_category_id AS category_id,
        COALESCE(c.system_key, '') AS category_key, l.ledger_account_id
 FROM cash_transactions t LEFT JOIN expense_categories c ON c.id = t.expense_category_id
 LEFT JOIN cash_transaction_accounts l ON l.cash_transaction_id = t.id WHERE t.id = @id`,
 	entity.LedgerCashOpening: `
-SELECT a.name AS number, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
+SELECT a.name AS number, a.branch_id, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
 	entity.LedgerSettlement: `
 SELECT s.number, s.received_date AS date, CASE s.provider WHEN 'cod' THEN 'COD' ELSE INITCAP(s.provider) END AS note, s.created_by AS user_id, s.gross_amount AS amount,
@@ -203,7 +207,13 @@ func (r *Repository) Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEv
 	if !ok {
 		return nil, fmt.Errorf("unknown ledger source %q", ev.Source)
 	}
-	return one[entity.LedgerFacts](tx.WithContext(ctx).Raw(q, map[string]any{"id": ev.SourceID, "moves": ev.Movements}))
+	f, err := one[entity.LedgerFacts](tx.WithContext(ctx).Raw(q, map[string]any{"id": ev.SourceID, "moves": ev.Movements}))
+	if err != nil || ev.Source != entity.LedgerOrderPayment {
+		return f, err
+	}
+	return f, tx.WithContext(ctx).Raw(`
+SELECT p.amount, o.branch_id, o.order_no AS memo FROM payment_orders p JOIN orders o ON o.id = p.order_id
+WHERE p.payment_id = ? ORDER BY o.id`, ev.SourceID).Scan(&f.Orders).Error
 }
 
 // Opening reads whole books once, when bookkeeping starts.

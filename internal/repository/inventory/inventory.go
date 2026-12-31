@@ -13,6 +13,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/barcode"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
@@ -127,19 +128,31 @@ type stockRow struct {
 
 func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.StockList, error) {
 	with, args, scopes := stockWith, []any{}, []string{allScope}
+	if ids, limited := branch.Listed(ctx); limited {
+		// A branch has a total of its own, like a warehouse.
+		scopes = ids
+	}
+	own := branch.Cond(ctx, "w.branch_id")
 	if len(f.WarehouseIDs) > 0 {
-		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id IN ?", 1)
+		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id IN ? AND b.warehouse_id IN (SELECT w.id FROM warehouses w WHERE "+own+")", 1)
 		args = append(args, f.WarehouseIDs)
 		scopes = f.WarehouseIDs
+	} else if own != "TRUE" {
+		with = strings.Replace(with, "%CELLS%", "AND b.warehouse_id IN (SELECT w.id FROM warehouses w WHERE "+own+")", 1)
 	} else {
 		with = strings.Replace(with, "%CELLS%", "", 1)
 	}
 	if len(scopes) > 1 {
 		with = strings.Replace(with, "%TOTALS%", `(SELECT variant_id, sum(on_hand) AS on_hand, sum(reserved) AS reserved, sum(value) AS value
-        FROM stock_variant_totals WHERE scope_id IN ? GROUP BY variant_id) t ON t.variant_id = v.id`, 1)
+        FROM stock_variant_totals WHERE scope_id IN ? %OWN% GROUP BY variant_id) t ON t.variant_id = v.id`, 1)
 	} else {
-		with = strings.Replace(with, "%TOTALS%", "stock_variant_totals t ON t.variant_id = v.id AND t.scope_id IN ?", 1)
+		with = strings.Replace(with, "%TOTALS%", "stock_variant_totals t ON t.variant_id = v.id AND t.scope_id IN ? %OWN%", 1)
 	}
+	mine := ""
+	if len(f.WarehouseIDs) > 0 && own != "TRUE" {
+		mine = "AND scope_id IN (SELECT w.id FROM warehouses w WHERE " + own + ")"
+	}
+	with = strings.Replace(with, "%OWN%", mine, 1)
 	args = append(args, scopes)
 	var where []string
 	if f.Search != "" {
@@ -221,6 +234,7 @@ func (r *Repository) Ledger(ctx context.Context, f entity.LedgerFilter) (*entity
 		Joins("JOIN units_of_measure u ON u.id = m.uom_id").
 		Joins("LEFT JOIN stock_batches sb ON sb.id = m.batch_id").
 		Joins("LEFT JOIN admins a ON a.id = m.user_id")
+	q = branch.Where(ctx, q, "m.branch_id")
 	if f.VariantID != "" {
 		q = q.Where("m.variant_id = ?", f.VariantID)
 	}
@@ -269,7 +283,7 @@ type batchRow struct {
 // Batches lists the batches of a variant that still hold stock, earliest expiry first.
 func (r *Repository) Batches(ctx context.Context, variantID string) ([]entity.BatchRow, error) {
 	var rows []batchRow
-	if err := r.db.WithContext(ctx).Table("stock_balances b").
+	if err := branch.Where(ctx, r.db.WithContext(ctx).Table("stock_balances b"), "w.branch_id").
 		Select(`sb.*, b.warehouse_id, w.name AS warehouse_name, b.qty_on_hand AS on_hand, b.qty_reserved AS reserved`).
 		Joins("JOIN stock_batches sb ON sb.id = b.batch_id").
 		Joins("JOIN warehouses w ON w.id = b.warehouse_id").
@@ -288,13 +302,17 @@ func (r *Repository) Batches(ctx context.Context, variantID string) ([]entity.Ba
 
 // --- Warehouses ---------------------------------------------------------------------
 
-const warehouseSelect = `w.*,
+const warehouseSelect = `w.*, (SELECT br.name FROM branches br WHERE br.id = w.branch_id) AS branch,
 	EXISTS (SELECT 1 FROM stock_balances b WHERE b.warehouse_id = w.id AND (b.qty_on_hand > 0 OR b.qty_reserved > 0)) AS has_stock,
 	EXISTS (SELECT 1 FROM stock_movements m WHERE m.warehouse_id = w.id) AS has_movement`
 
-func (r *Repository) Warehouses(ctx context.Context) ([]entity.Warehouse, error) {
+func (r *Repository) Warehouses(ctx context.Context, all bool) ([]entity.Warehouse, error) {
+	limit := branch.Where
+	if all {
+		limit = branch.Owned
+	}
 	var rows []model.Warehouse
-	if err := r.db.WithContext(ctx).Table("warehouses w").Select(warehouseSelect).
+	if err := limit(ctx, r.db.WithContext(ctx).Table("warehouses w").Select(warehouseSelect), "w.branch_id").
 		Order("w.is_online DESC, w.is_active DESC, lower(w.name)").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -326,7 +344,7 @@ func (r *Repository) warehouse(ctx context.Context, tx *gorm.DB, id, lock string
 		}
 	}
 	var m model.Warehouse
-	res := db.Table("warehouses w").Select(warehouseSelect).Where("w.id = ?", id).Limit(1).Scan(&m)
+	res := branch.Owned(ctx, db.Table("warehouses w").Select(warehouseSelect).Where("w.id = ?", id), "w.branch_id").Limit(1).Scan(&m)
 	if res.Error != nil {
 		return nil, res.Error
 	}
@@ -349,13 +367,13 @@ func (r *Repository) WarehouseCodeTaken(ctx context.Context, tx *gorm.DB, code, 
 
 func (r *Repository) CreateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
 	now := clock.Now()
-	return r.conn(ctx, tx).Create(&model.Warehouse{ID: w.ID, Code: w.Code, Name: w.Name, Address: w.Address,
+	return r.conn(ctx, tx).Create(&model.Warehouse{ID: w.ID, BranchID: w.BranchID, IsOnline: w.IsOnline, Code: w.Code, Name: w.Name, Address: w.Address,
 		IsActive: w.IsActive, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 func (r *Repository) UpdateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error {
 	return r.conn(ctx, tx).Model(&model.Warehouse{}).Where("id = ?", w.ID).Updates(map[string]any{
-		"code": w.Code, "name": w.Name, "address": w.Address, "updated_at": clock.Now(),
+		"branch_id": w.BranchID, "code": w.Code, "name": w.Name, "address": w.Address, "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -366,8 +384,9 @@ func (r *Repository) SetWarehouseActive(ctx context.Context, tx *gorm.DB, id str
 
 func (r *Repository) SetOnlineWarehouse(ctx context.Context, tx *gorm.DB, id string) error {
 	db := r.conn(ctx, tx)
-	// Clear first: the partial unique index allows only one online warehouse.
-	if err := db.Model(&model.Warehouse{}).Where("is_online AND id <> ?", id).
+	// Clear first: the partial unique index allows only one online warehouse in a branch.
+	if err := db.Model(&model.Warehouse{}).
+		Where("is_online AND id <> ? AND branch_id = (SELECT branch_id FROM warehouses WHERE id = ?)", id, id).
 		Updates(map[string]any{"is_online": false, "updated_at": clock.Now()}).Error; err != nil {
 		return err
 	}

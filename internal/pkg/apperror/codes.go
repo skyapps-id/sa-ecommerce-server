@@ -182,6 +182,18 @@ const (
 	UnitCodeTaken            = "UNIT_CODE_TAKEN"
 	UnitInUse                = "UNIT_IN_USE"
 
+	// Branches (RFC 0027).
+	BranchNotFound  = "BRANCH_NOT_FOUND"
+	BranchCodeTaken = "BRANCH_CODE_TAKEN"
+	// BranchNotReady: no address with a pin, or no online warehouse yet.
+	BranchNotReady = "BRANCH_NOT_READY"
+	// BranchInUse: it still holds stock, or has open orders or trips.
+	BranchInUse = "BRANCH_IN_USE"
+	// BranchMismatch: a driver, trip and order belong to different branches.
+	BranchMismatch = "BRANCH_MISMATCH"
+	// BranchChanged: the cart now ships from other branches than was quoted.
+	BranchChanged = "BRANCH_CHANGED"
+
 	// Purchasing & cash accounts (RFC 0011, RFC 0012 §1).
 	DocumentNotPosted    = "DOCUMENT_NOT_POSTED"
 	CashAccountNotFound  = "CASH_ACCOUNT_NOT_FOUND"
@@ -367,6 +379,12 @@ var codeMap = map[string]int{
 	DocumentNotFound:         http.StatusNotFound,
 	DocumentNotDraft:         http.StatusConflict,
 	WarehouseNotFound:        http.StatusNotFound,
+	BranchNotFound:           http.StatusNotFound,
+	BranchCodeTaken:          http.StatusConflict,
+	BranchNotReady:           http.StatusConflict,
+	BranchInUse:              http.StatusConflict,
+	BranchMismatch:           http.StatusConflict,
+	BranchChanged:            http.StatusConflict,
 	WarehouseCodeTaken:       http.StatusConflict,
 	WarehouseInactive:        http.StatusConflict,
 	WarehouseNotEmpty:        http.StatusConflict,

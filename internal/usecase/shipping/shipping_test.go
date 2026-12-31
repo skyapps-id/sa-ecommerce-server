@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/gateway/shipping/sandbox"
@@ -28,6 +29,22 @@ func (m memSettings) Put(_ context.Context, key string, v any) error {
 	b, err := json.Marshal(v)
 	m[key] = b
 	return err
+}
+
+// fakeBranches is one head office.
+type fakeBranches struct{ saved entity.ShippingSettings }
+
+func (f *fakeBranches) Get(context.Context, *gorm.DB, string) (*entity.Branch, error) {
+	return &entity.Branch{ID: "hq", IsHQ: true}, nil
+}
+
+func (f *fakeBranches) Shipping(context.Context, string) (entity.ShippingSettings, error) {
+	return f.saved, nil
+}
+
+func (f *fakeBranches) SaveShipping(_ context.Context, _ string, s entity.ShippingSettings) error {
+	f.saved = s
+	return nil
 }
 
 type fakeRegions map[string]entity.Region
@@ -52,7 +69,7 @@ var regions = fakeRegions{
 }
 
 func newUC() *Usecase {
-	return NewUsecase(memSettings{}, regions, portshipping.Only(sandbox.New("", "http://api.test")))
+	return NewUsecase(memSettings{}, &fakeBranches{}, regions, portshipping.Only(sandbox.New("", "http://api.test")))
 }
 
 func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
@@ -68,7 +85,7 @@ func codeOf(err error) string {
 func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	uc := newUC()
 	ctx := context.Background()
-	_, err := uc.SaveSettings(ctx, entity.ShippingSettings{
+	_, err := uc.SaveSettings(ctx, "", entity.ShippingSettings{
 		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. Contoh 1",
 			Latitude: fp(-6.87), Longitude: fp(107.59)},
 		EnabledCouriers: []string{"kilat", "sandbox:kilat"},
@@ -81,7 +98,7 @@ func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := uc.Settings(ctx)
+	s, _ := uc.Settings(ctx, "")
 	if s.Origin.City != "Kota Bandung" || s.Origin.PostalCode != "40153" || len(s.EnabledCouriers) != 1 {
 		t.Fatalf("origin not filled or couriers not deduped: %+v", s)
 	}
@@ -90,7 +107,7 @@ func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	}
 
 	dest := &portshipping.Location{RegionCode: "32.73.01.1001", PostalCode: "40153"}
-	opts, err := uc.Options(ctx, dest, 1500, rp(100000))
+	opts, err := uc.Options(ctx, "", dest, 1500, rp(100000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,16 +125,16 @@ func TestOptionsMergeStoreProviderAndPickup(t *testing.T) {
 	}
 
 	// Too heavy for the store courier; outside its zones; no address at all.
-	if heavy, _ := uc.Options(ctx, dest, 20000, rp(1)); heavy[0].CourierCode == entity.CourierStore {
+	if heavy, _ := uc.Options(ctx, "", dest, 20000, rp(1)); heavy[0].CourierCode == entity.CourierStore {
 		t.Error("store courier ignored its weight cap")
 	}
-	far, _ := uc.Options(ctx, &portshipping.Location{RegionCode: "31.71.01.1001"}, 1000, rp(1))
+	far, _ := uc.Options(ctx, "", &portshipping.Location{RegionCode: "31.71.01.1001"}, 1000, rp(1))
 	for _, o := range far {
 		if o.CourierCode == entity.CourierStore {
 			t.Error("store courier outside its zones")
 		}
 	}
-	none, _ := uc.Options(ctx, nil, 1000, rp(1))
+	none, _ := uc.Options(ctx, "", nil, 1000, rp(1))
 	if len(none) != 1 || none[0].CourierCode != entity.CourierPickup {
 		t.Errorf("without an address only pick-up applies, got %+v", none)
 	}
@@ -141,7 +158,7 @@ func TestSaveSettingsRejects(t *testing.T) {
 			Latitude: fp(35.6), Longitude: fp(139.7)}},
 	}
 	for name, in := range cases {
-		if _, err := uc.SaveSettings(context.Background(), in); codeOf(err) != apperror.ValidationFailed {
+		if _, err := uc.SaveSettings(context.Background(), "", in); codeOf(err) != apperror.ValidationFailed {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -149,7 +166,7 @@ func TestSaveSettingsRejects(t *testing.T) {
 
 func TestNoOriginSkipsProvider(t *testing.T) {
 	uc := newUC()
-	opts, err := uc.Options(context.Background(), &portshipping.Location{RegionCode: "32.73.01.1001"}, 1000, rp(1))
+	opts, err := uc.Options(context.Background(), "", &portshipping.Location{RegionCode: "32.73.01.1001"}, 1000, rp(1))
 	if err != nil || len(opts) != 0 {
 		t.Fatalf("nothing configured should quote nothing: %+v, %v", opts, err)
 	}
@@ -175,16 +192,16 @@ func (c *counting) Rates(ctx context.Context, req portshipping.RateRequest) ([]e
 
 func TestQuotesAreKeptAWhile(t *testing.T) {
 	c := &counting{Carrier: sandbox.New("", "http://api.test"), err: errors.New("down")}
-	uc := NewUsecase(memSettings{}, regions, portshipping.Only(c))
+	uc := NewUsecase(memSettings{}, &fakeBranches{}, regions, portshipping.Only(c))
 	ctx := context.Background()
-	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{EnabledCouriers: []string{"kilat"},
+	if _, err := uc.SaveSettings(ctx, "", entity.ShippingSettings{EnabledCouriers: []string{"kilat"},
 		Origin: entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. A", Latitude: fp(-6.87), Longitude: fp(107.59)}}); err != nil {
 		t.Fatal(err)
 	}
 	dest := &portshipping.Location{RegionCode: "32.73.01.1001", PostalCode: "40153"}
 	ask := func(gram int) int {
 		t.Helper()
-		opts, err := uc.Options(ctx, dest, gram, rp(1000))
+		opts, err := uc.Options(ctx, "", dest, gram, rp(1000))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +226,7 @@ func TestQuotesAreKeptAWhile(t *testing.T) {
 func TestCouriersOfAnotherProviderAreForgotten(t *testing.T) {
 	m := memSettings{}
 	_ = m.Put(context.Background(), settingsKey, entity.ShippingSettings{EnabledCouriers: []string{"jne", "kilat"}})
-	s, err := NewUsecase(m, regions, portshipping.Only(sandbox.New("", "http://api.test"))).Settings(context.Background())
+	s, err := NewUsecase(m, &fakeBranches{}, regions, portshipping.Only(sandbox.New("", "http://api.test"))).Settings(context.Background(), "")
 	if err != nil || len(s.EnabledCouriers) != 1 || s.EnabledCouriers[0] != "sandbox:kilat" {
 		t.Fatalf("%+v, %v", s, err)
 	}
@@ -255,17 +272,17 @@ func TestServiceGroupsAreSplit(t *testing.T) {
 	a, b := &named{name: "a", rates: all()}, &named{name: "b", rates: all()}
 	idle := &named{name: "idle", rates: all()}
 	providers := routed{map[string]string{entity.ServiceSameDay: "a", entity.ServiceRegular: "b"}, []portshipping.Carrier{a, b, idle}}
-	uc := NewUsecase(memSettings{}, regions, providers)
+	uc := NewUsecase(memSettings{}, &fakeBranches{}, regions, providers)
 	ctx := context.Background()
 	origin := entity.ShippingOrigin{RegionCode: "32.73.01.1001", AddressLine: "Jl. A", Latitude: fp(-6.87), Longitude: fp(107.59)}
-	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{Origin: origin}); err != nil {
+	if _, err := uc.SaveSettings(ctx, "", entity.ShippingSettings{Origin: origin}); err != nil {
 		t.Fatal(err)
 	}
 	gram := 100
 	ask := func() map[string]string {
 		t.Helper()
 		gram++ // past the kept quotes
-		opts, err := uc.Options(ctx, &portshipping.Location{RegionCode: "32.73.01.1001"}, gram, rp(1000))
+		opts, err := uc.Options(ctx, "", &portshipping.Location{RegionCode: "32.73.01.1001"}, gram, rp(1000))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,7 +304,7 @@ func TestServiceGroupsAreSplit(t *testing.T) {
 	}
 	b.err = nil
 	// Choosing couriers of one says nothing about the other's.
-	if _, err := uc.SaveSettings(ctx, entity.ShippingSettings{Origin: origin, EnabledCouriers: []string{"a:jne"}}); err != nil {
+	if _, err := uc.SaveSettings(ctx, "", entity.ShippingSettings{Origin: origin, EnabledCouriers: []string{"a:jne"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := ask(); len(got) != 1 || got["REG"] != "b" || len(a.asked) != 1 || len(b.asked) != 0 {

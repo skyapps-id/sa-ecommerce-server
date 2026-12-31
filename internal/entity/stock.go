@@ -37,14 +37,16 @@ type VariantUnit struct {
 
 type Warehouse struct {
 	ID       string
+	BranchID string
 	Code     string
 	Name     string
 	Address  string
 	IsActive bool
 	IsSystem bool
-	// IsOnline: online orders ship from this warehouse; exactly one does.
+	// IsOnline: its branch ships online orders from this warehouse; one does.
 	IsOnline bool
 	// Read only.
+	Branch      string
 	HasStock    bool
 	HasMovement bool
 	CreatedAt   time.Time

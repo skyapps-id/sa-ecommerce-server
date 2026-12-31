@@ -21,7 +21,10 @@ func (t CashAccountType) Valid() bool {
 }
 
 type CashAccount struct {
-	ID            string
+	ID string
+	// BranchID is empty for an account every branch shares.
+	BranchID      string
+	Branch        string
 	Code          string
 	Name          string
 	Type          CashAccountType
@@ -38,6 +41,8 @@ type CashAccount struct {
 
 // CashAccountInput creates or edits an account; Opening is only read on create.
 type CashAccountInput struct {
+	// BranchID is empty for an account every branch shares.
+	BranchID      string
 	Code          string
 	Name          string
 	Type          CashAccountType

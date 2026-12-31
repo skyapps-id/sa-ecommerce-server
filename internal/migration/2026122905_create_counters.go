@@ -5,9 +5,10 @@ import "database/sql"
 // countersMigration keeps list counts in tables of their own, maintained by
 // triggers, so the admin lists never count whole tables on a request:
 //
-//   - stock_variant_totals: stock per variant and warehouse, plus a row for
-//     every warehouse together (scope = the nil uuid), fed by stock_balances.
-//   - order_status_counts: orders per status, and those needing a refund,
+//   - stock_variant_totals: stock per variant and warehouse, plus a row for its
+//     branch and one for every warehouse together (scope = the nil uuid), fed by
+//     stock_balances. A warehouse with stock never changes branch.
+//   - order_status_counts: orders per branch and status, and those needing a refund,
 //     split over 16 shards picked from the order's id, so concurrent orders do
 //     not queue on one hot row; readers sum the shards.
 //
@@ -55,7 +56,7 @@ CREATE TABLE stock_variant_totals (
 );
 CREATE INDEX idx_stock_variant_totals_scope ON stock_variant_totals (scope_id, variant_id);
 
--- stock_balances → stock_variant_totals, for the cell's warehouse and for all.
+-- stock_balances → stock_variant_totals, for the cell's warehouse, its branch and all.
 CREATE FUNCTION stock_balances_count() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     EXECUTE format($q$
@@ -63,7 +64,8 @@ BEGIN
     SELECT d.variant_id, sc.scope_id, sum(d.sign * d.qty_on_hand), sum(d.sign * d.qty_reserved),
            sum(d.sign * d.qty_on_hand * d.avg_cost)
     FROM (%s) d
-    CROSS JOIN LATERAL (VALUES (d.warehouse_id), ('00000000-0000-0000-0000-000000000000'::uuid)) sc (scope_id)
+    JOIN warehouses w ON w.id = d.warehouse_id
+    CROSS JOIN LATERAL (VALUES (d.warehouse_id), (w.branch_id), ('00000000-0000-0000-0000-000000000000'::uuid)) sc (scope_id)
     JOIN product_variants v ON v.id = d.variant_id -- a variant being deleted takes its totals with it
     GROUP BY d.variant_id, sc.scope_id
     HAVING sum(d.sign * d.qty_on_hand) <> 0 OR sum(d.sign * d.qty_reserved) <> 0
@@ -92,42 +94,44 @@ BEGIN
     INSERT INTO stock_variant_totals (variant_id, scope_id, on_hand, reserved, value)
     SELECT b.variant_id, s.scope_id, sum(b.qty_on_hand), sum(b.qty_reserved), sum(b.qty_on_hand * b.avg_cost)
     FROM stock_balances b
-    CROSS JOIN LATERAL (VALUES (b.warehouse_id), ('00000000-0000-0000-0000-000000000000'::uuid)) s (scope_id)
+    JOIN warehouses w ON w.id = b.warehouse_id
+    CROSS JOIN LATERAL (VALUES (b.warehouse_id), (w.branch_id), ('00000000-0000-0000-0000-000000000000'::uuid)) s (scope_id)
     GROUP BY b.variant_id, s.scope_id;
 END $$;
 
 -- Orders per status ------------------------------------------------------------
 
 CREATE TABLE order_status_counts (
-    status text     NOT NULL,
-    shard  smallint NOT NULL,
-    n      bigint   NOT NULL DEFAULT 0,
-    refund bigint   NOT NULL DEFAULT 0,
-    PRIMARY KEY (status, shard)
+    branch_id uuid     NOT NULL REFERENCES branches (id) ON DELETE CASCADE,
+    status    text     NOT NULL,
+    shard     smallint NOT NULL,
+    n         bigint   NOT NULL DEFAULT 0,
+    refund    bigint   NOT NULL DEFAULT 0,
+    PRIMARY KEY (branch_id, status, shard)
 );
 
 CREATE FUNCTION orders_count() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    src text := transition_rows(TG_OP, 'id, status, needs_refund');
+    src text := transition_rows(TG_OP, 'id, branch_id, status, needs_refund');
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         -- Only orders whose status or refund flag changed.
         src := $s$
         SELECT x.* FROM new_rows nr JOIN old_rows orow USING (id)
-        CROSS JOIN LATERAL (VALUES (1, nr.id, nr.status, nr.needs_refund),
-                                   (-1, orow.id, orow.status, orow.needs_refund)) x (sign, id, status, needs_refund)
+        CROSS JOIN LATERAL (VALUES (1, nr.id, nr.branch_id, nr.status, nr.needs_refund),
+                                   (-1, orow.id, orow.branch_id, orow.status, orow.needs_refund)) x (sign, id, branch_id, status, needs_refund)
         WHERE nr.status <> orow.status OR nr.needs_refund <> orow.needs_refund
         $s$;
     END IF;
     EXECUTE format($q$
-    INSERT INTO order_status_counts AS c (status, shard, n, refund)
-    SELECT status, shard, n, r FROM (
-        SELECT status, counter_shard(id) AS shard, sum(sign) AS n, sum(sign * needs_refund::int) AS r
-        FROM (%s) d GROUP BY 1, 2
+    INSERT INTO order_status_counts AS c (branch_id, status, shard, n, refund)
+    SELECT branch_id, status, shard, n, r FROM (
+        SELECT branch_id, status, counter_shard(id) AS shard, sum(sign) AS n, sum(sign * needs_refund::int) AS r
+        FROM (%s) d GROUP BY 1, 2, 3
     ) x
     WHERE n <> 0 OR r <> 0
-    ORDER BY 1, 2
-    ON CONFLICT (status, shard) DO UPDATE SET n = c.n + EXCLUDED.n, refund = c.refund + EXCLUDED.refund
+    ORDER BY 1, 2, 3
+    ON CONFLICT (branch_id, status, shard) DO UPDATE SET n = c.n + EXCLUDED.n, refund = c.refund + EXCLUDED.refund
     $q$, src);
     RETURN NULL;
 END $$;
@@ -143,9 +147,9 @@ CREATE FUNCTION order_counters_rebuild() RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE;
     DELETE FROM order_status_counts;
-    INSERT INTO order_status_counts (status, shard, n, refund)
-    SELECT status, counter_shard(id), count(*), count(*) FILTER (WHERE needs_refund)
-    FROM orders GROUP BY 1, 2;
+    INSERT INTO order_status_counts (branch_id, status, shard, n, refund)
+    SELECT branch_id, status, counter_shard(id), count(*), count(*) FILTER (WHERE needs_refund)
+    FROM orders GROUP BY 1, 2, 3;
 END $$;
 
 -- Count what is there already (after a rollback on a database with data).

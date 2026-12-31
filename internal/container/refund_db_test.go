@@ -7,6 +7,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/ports/usecase"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -181,7 +182,8 @@ func TestRefundFlow(t *testing.T) {
 
 	// Paid twice: only what is too much goes back.
 	d, _ := s.paid(siti)
-	s.exec("INSERT INTO payments (id, order_id, invoice_no, provider, amount, status, paid_at, expires_at) SELECT gen_random_uuid(), order_id, invoice_no || 'X', provider, 4000, 'paid', paid_at, expires_at FROM payments WHERE order_id = ?", d.ID)
+	s.exec(testsql.Payment("id, invoice_no, provider, amount, status, paid_at, expires_at", "gen_random_uuid(), ?, 'sandbox', 4000, 'paid', now(), now()"),
+		d.ID, d.OrderNo+"-X", d.ID)
 	s.exec("UPDATE orders SET needs_refund = true WHERE id = ?", d.ID)
 	out := rows(d.OrderNo+":waiting_account "+c.OrderNo+":waiting_account ", entity.RefundWaitingAccount)
 	if out[0].Amount.String() != "4000" {

@@ -304,6 +304,14 @@ func (u *Usecase) DepositCOD(ctx context.Context, tx *gorm.DB, actor string, in 
 	if s.Notes, err = text("note", in.Notes, 500); err != nil {
 		return err
 	}
+	a, err := u.account(ctx, tx, "cash_account_id", in.CashAccountID)
+	if err != nil {
+		return err
+	}
+	if a.BranchID != "" && a.BranchID != in.BranchID {
+		return apperror.New(apperror.BranchMismatch, "this account belongs to another branch than the trip").
+			WithDetails(map[string]string{"cash_account_id": "another branch"})
+	}
 	if err := u.settle(ctx, tx, s, in.PaymentIDs, nil); err != nil {
 		return err
 	}

@@ -38,10 +38,17 @@ func (f *fakeRepo) Finish(_ context.Context, e *entity.Email) error {
 type fakeOrders struct {
 	repository.OrderRepository
 	o *entity.Order
+	// more are the other orders of its checkout.
+	more []*entity.Order
 }
 
 func (f fakeOrders) Head(context.Context, string) (*entity.Order, error) { return f.o, nil }
-func (f fakeOrders) FindByNo(context.Context, *gorm.DB, string) (*entity.Order, error) {
+func (f fakeOrders) FindByNo(_ context.Context, _ *gorm.DB, no string) (*entity.Order, error) {
+	for _, o := range f.more {
+		if o.OrderNo == no {
+			return o, nil
+		}
+	}
 	return f.o, nil
 }
 func (fakeOrders) AccessToken(*entity.Order) string { return "tok" }
@@ -169,6 +176,22 @@ func TestOrderEmails(t *testing.T) {
 				t.Errorf("english = %s\n%s", en.Subject, en.Text)
 			}
 		})
+	}
+}
+
+// One payment pays for two parcels: the email asks for it once, with everything in it.
+func TestPlacedEmailOfTwoOrders(t *testing.T) {
+	f := setup()
+	other := order()
+	other.OrderNo, other.Items[0].ProductName = "SA-2", "Topi"
+	f.o.Siblings = []entity.OrderSibling{{OrderNo: "SA-2"}}
+	f.uc.OrderRepo = fakeOrders{o: f.o, more: []*entity.Order{other}}
+	f.send(t, entity.Email{Kind: entity.EmailOrderPlaced, Locale: "id"})
+	m := f.sender.sent[0]
+	for _, s := range []string{"SA-1, SA-2", "Kaos & Celana", "Topi", "Rp 250.000", "Rp 36.000", "-Rp 10.000", "Rp 276.000", "/orders/SA-1?token=tok"} {
+		if !strings.Contains(m.Text, s) {
+			t.Errorf("text lacks %q:\n%s", s, m.Text)
+		}
 	}
 }
 

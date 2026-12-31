@@ -19,7 +19,9 @@ const (
 
 	paymentItems = `SELECT 'payment' AS kind, p.id, c.provider, c.id AS channel_id, c.label AS channel, o.order_no,
 	    p.paid_date AS date, p.amount, round(p.amount * c.mdr_percent / 100) + c.mdr_flat AS fee
-	FROM payments p JOIN payment_channels c ON c.id = p.channel_id JOIN orders o ON o.id = p.order_id
+	FROM payments p JOIN payment_channels c ON c.id = p.channel_id JOIN LATERAL (
+	        SELECT min(x.order_no) || CASE WHEN count(*) > 1 THEN ' +' || count(*) - 1 ELSE '' END AS order_no
+	        FROM payment_orders po JOIN orders x ON x.id = po.order_id WHERE po.payment_id = p.id) o ON true
 	WHERE ` + waitingPayments
 	refundItems = `SELECT 'refund' AS kind, f.id, c.provider, c.id AS channel_id, c.label AS channel, o.order_no,
 	    f.refund_date AS date, -f.amount AS amount, 0::numeric AS fee
@@ -221,7 +223,8 @@ func (r *Repository) CancelSettlement(ctx context.Context, tx *gorm.DB, id, acto
 
 func (r *Repository) OrderPaid(ctx context.Context, tx *gorm.DB, orderID string) (decimal.Decimal, error) {
 	var sum decimal.Decimal
-	err := r.conn(ctx, tx).Raw("SELECT COALESCE(sum(amount), 0) FROM payments WHERE order_id = ? AND status = 'paid'",
+	err := r.conn(ctx, tx).Raw(`SELECT COALESCE(sum(po.amount), 0) FROM payment_orders po JOIN payments p ON p.id = po.payment_id
+		WHERE po.order_id = ? AND p.status = 'paid'`,
 		orderID).Row().Scan(&sum)
 	return sum, err
 }
@@ -232,7 +235,7 @@ func (r *Repository) LastPaid(ctx context.Context, tx *gorm.DB, orderID string) 
 		ChannelID        *string
 		RequiresClearing bool
 	}](r.conn(ctx, tx).Table("payments").Select("id, channel_id, requires_clearing").
-		Where("order_id = ? AND status = 'paid'", orderID).Order("paid_at DESC, id DESC"))
+		Where("status = 'paid' AND id IN (SELECT payment_id FROM payment_orders WHERE order_id = ?)", orderID).Order("paid_at DESC, id DESC"))
 	if err != nil {
 		return "", nil, false, err
 	}

@@ -75,7 +75,10 @@ const (
 func (s CashTxStatus) Valid() bool { return s == CashTxPosted || s == CashTxVoided }
 
 type CashTransaction struct {
-	ID                string
+	ID string
+	// BranchID is nil for the company's own.
+	BranchID          *string
+	Branch            string
 	ClientID          string
 	Number            string
 	Type              CashTxType
@@ -140,6 +143,9 @@ func (t *CashTransaction) Postings() []CashPosting {
 }
 
 type CashTransactionInput struct {
+	// BranchID says which branch money of a shared account was for; empty is the
+	// company. A branch's own account always counts for that branch.
+	BranchID          string
 	ClientID          string
 	Type              CashTxType
 	BusinessDate      *time.Time

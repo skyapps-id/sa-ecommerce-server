@@ -36,6 +36,7 @@ type shop struct {
 	t        *testing.T
 	db       *gorm.DB
 	c        *container.Container
+	hq       string
 	online   string
 	storage  string
 	unit     string
@@ -89,12 +90,12 @@ func openShop(t *testing.T) *shop {
 		t.Fatal(err)
 	}
 	s := &shop{t: t, db: db, c: c, storage: utils.NewID(), admin: utils.NewID()}
+	s.get(&s.hq, "SELECT id FROM branches WHERE is_hq")
 	s.get(&s.online, "SELECT id FROM warehouses WHERE is_online")
 	s.get(&s.unit, "SELECT id FROM units_of_measure WHERE code = 'PCS'")
-	s.exec(`INSERT INTO store_settings (key, value) VALUES ('shipping', '{"pickup": {"enabled": true, "address": "Toko"}}')
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+	s.exec(`INSERT INTO branch_shipping (branch_id, pickup) VALUES (?, '{"enabled": true, "address": "Toko"}')`, s.hq)
 	s.exec("INSERT INTO admins (id, email, name, password_hash) VALUES (?, 'a@b.c', 'Admin', 'x')", s.admin)
-	s.exec("INSERT INTO warehouses (id, code, name) VALUES (?, 'BLK', 'Belakang')", s.storage)
+	s.exec("INSERT INTO warehouses (id, branch_id, code, name) VALUES (?, (SELECT id FROM branches WHERE is_hq), 'BLK', 'Belakang')", s.storage)
 	category := utils.NewID()
 	s.exec("INSERT INTO categories (id, name, slug) VALUES (?, 'Dapur', 'dapur')", category)
 	for i := range 5 {
@@ -184,6 +185,11 @@ func (s *shop) transfer(from, to string) error {
 	return err
 }
 
+// ships is one parcel from the head office.
+func (s *shop) ships(courier, service string) []usecase.ShipmentChoice {
+	return []usecase.ShipmentChoice{{BranchID: s.hq, CourierCode: courier, ServiceCode: service}}
+}
+
 func (s *shop) order() (*usecase.PlacedOrder, error) {
 	owner := usecase.CartOwner{}
 	total := decimal.Zero
@@ -198,7 +204,7 @@ func (s *shop) order() (*usecase.PlacedOrder, error) {
 		total = total.Add(decimal.NewFromInt(10000))
 	}
 	return s.c.OrderUsecase.Place(ctx, usecase.CheckoutInput{Owner: owner, ContactName: "Budi", Email: "budi@mail.test",
-		Phone: "081234567890", CourierCode: entity.CourierPickup, ServiceCode: "PICKUP", ExpectedTotal: total,
+		Phone: "081234567890", Shipments: s.ships(entity.CourierPickup, "PICKUP"), ExpectedTotal: total,
 		IdempotencyKey: utils.NewID(), PaymentMethod: "SANDBOX_QRIS"})
 }
 
@@ -226,7 +232,8 @@ func raced(err error) error {
 func TestBusyStoreNeverDeadlocks(t *testing.T) {
 	s := openShop(t)
 	if d, _ := s.db.DB(); d != nil {
-		d.SetMaxOpenConns(40)
+		// The other packages' tests share the server's 100 connections.
+		d.SetMaxOpenConns(25)
 	}
 	var wg sync.WaitGroup
 	start := make(chan struct{})

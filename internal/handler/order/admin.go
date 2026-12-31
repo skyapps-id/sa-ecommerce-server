@@ -67,7 +67,7 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 		out.CourierSimulatorURL = a.courier.SimulatorURL(b.TrackingNo)
 	}
 	if out.IsPickup {
-		s, err := a.h.shipping.Settings(c.Request().Context())
+		s, err := a.h.shipping.Settings(c.Request().Context(), o.BranchID)
 		if err != nil {
 			return err
 		}

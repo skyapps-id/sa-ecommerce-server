@@ -561,6 +561,9 @@ func (u *Usecase) CreateJournal(ctx context.Context, actor string, in entity.Jou
 		if !l.Debit.Equal(l.Debit.Truncate(2)) || !l.Credit.Equal(l.Credit.Truncate(2)) {
 			return nil, invalid(field+".amount", "at most 2 decimals")
 		}
+		if l.BranchID != nil && !validID(*l.BranchID) {
+			return nil, invalid(field+".branch_id", "unknown branch")
+		}
 		debit, credit = debit.Add(l.Debit), credit.Add(l.Credit)
 		j.Lines = append(j.Lines, l)
 	}
@@ -587,6 +590,10 @@ func (u *Usecase) CreateJournal(ctx context.Context, actor string, in entity.Jou
 		if prev, err := u.repo.JournalByClientID(ctx, key); err == nil {
 			return prev, nil
 		}
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "ledger_lines_branch_id_fkey" {
+		return nil, invalid("lines.branch_id", "unknown branch")
 	}
 	if err != nil {
 		return nil, wrap(ctx, "failed to save journal", err)

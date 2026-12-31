@@ -251,9 +251,15 @@ func (r *Repository) FindBatchByCode(ctx context.Context, tx *gorm.DB, variantID
 	return m.ToEntity(), nil
 }
 
-func (r *Repository) OnlineWarehouseID(ctx context.Context, tx *gorm.DB) (string, error) {
+func (r *Repository) OnlineWarehouseID(ctx context.Context, tx *gorm.DB, branchID string) (string, error) {
+	q := tx.WithContext(ctx).Model(&model.Warehouse{}).Where("is_online")
+	if branchID == "" {
+		q = q.Where("branch_id = (SELECT id FROM branches WHERE is_hq)")
+	} else {
+		q = q.Where("branch_id = ?", branchID)
+	}
 	var ids []string
-	if err := tx.WithContext(ctx).Model(&model.Warehouse{}).Where("is_online").Limit(1).Pluck("id", &ids).Error; err != nil {
+	if err := q.Pluck("id", &ids).Error; err != nil {
 		return "", err
 	}
 	if len(ids) == 0 {

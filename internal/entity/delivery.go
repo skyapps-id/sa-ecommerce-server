@@ -43,6 +43,9 @@ type Driver struct {
 	IsActive bool
 	// OpenTrips are assigned or on the road; only loaded in the list.
 	OpenTrips int
+	// Branch the driver works for; only its orders go on their trips.
+	BranchID   string
+	BranchName string
 }
 
 var driverVehicles = map[string]bool{"motorcycle": true, "car": true, "van": true}
@@ -127,6 +130,8 @@ type DeliveryTrip struct {
 	Number     string
 	Driver     Driver
 	Status     TripStatus
+	BranchID   string
+	BranchName string
 	Notes      string
 	CreatedAt  time.Time
 	StartedAt  *time.Time
@@ -181,6 +186,8 @@ type RouteLeg struct {
 
 // DriverSummary is what a driver sees of their own work.
 type DriverSummary struct {
+	// Branch is empty when the store has only one.
+	Branch string
 	// Remaining stops of open trips, and the cash to collect there.
 	Remaining int
 	ToCollect decimal.Decimal
@@ -260,7 +267,9 @@ type CODDeposit struct {
 	ClientID      string
 	CashAccountID string
 	PaymentIDs    []string
-	Amount        decimal.Decimal
+	// BranchID is the trip's: its cash stays in the branch, or goes to the company.
+	BranchID string
+	Amount   decimal.Decimal
 	// Reference names the trip.
 	Reference string
 	Notes     string

@@ -37,16 +37,16 @@ func (r *Repository) SalesByDay(ctx context.Context, from, to time.Time, tz stri
 		Orders  int
 		Items   int
 	}
-	err := r.db.WithContext(ctx).Raw(`
+	err := r.db.WithContext(ctx).Raw(scoped(ctx, `
 SELECT to_char(o.paid_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day,
        SUM(o.total)               AS revenue,
        COUNT(*)                   AS orders,
        COALESCE(SUM(i.units), 0)  AS items
 FROM orders o
 LEFT JOIN LATERAL (SELECT SUM(quantity) AS units FROM order_items WHERE order_id = o.id) i ON true
-WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ?
+WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ? AND {in o.branch_id}
 GROUP BY 1
-ORDER BY 1`, tz, salesStatuses(), from, to).Scan(&rows).Error
+ORDER BY 1`), tz, salesStatuses(), from, to).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (r *Repository) TopProducts(ctx context.Context, from, to time.Time, limit 
 		Quantity  int
 		Revenue   decimal.Decimal
 	}
-	err := r.db.WithContext(ctx).Raw(`
+	err := r.db.WithContext(ctx).Raw(scoped(ctx, `
 SELECT i.product_id::text                                                  AS product_id,
        (array_agg(i.product_name ORDER BY o.paid_at DESC))[1]              AS name,
        (array_agg(i.product_slug ORDER BY o.paid_at DESC))[1]              AS slug,
@@ -76,10 +76,10 @@ SELECT i.product_id::text                                                  AS pr
        SUM(i.line_total - d.off)                                           AS revenue
 FROM order_items i
 JOIN orders o ON o.id = i.order_id`+itemDiscount+`
-WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ?
+WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ? AND {in o.branch_id}
 GROUP BY i.product_id
 ORDER BY quantity DESC, revenue DESC, name
-LIMIT ?`, salesStatuses(), from, to, limit).Scan(&rows).Error
+LIMIT ?`), salesStatuses(), from, to, limit).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

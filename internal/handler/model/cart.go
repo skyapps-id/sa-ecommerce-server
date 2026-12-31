@@ -26,8 +26,16 @@ type CartResponse struct {
 	Subtotal    string `json:"subtotal" example:"150000"`
 	WeightGram  int    `json:"weight_gram"`
 	HasProblems bool   `json:"has_problems"`
+	// Groups are the parcels the cart becomes, one per branch that ships; empty when the store has one
+	// branch. Lines with a problem are in none. The address given at checkout may change them.
+	Groups []CartGroupResponse `json:"groups"`
 	// Promotions is null for a cart with nothing to buy.
 	Promotions *CartPromotionsResponse `json:"promotions"`
+}
+
+type CartGroupResponse struct {
+	Branch     OrderBranchResponse `json:"branch"`
+	VariantIDs []string            `json:"variant_ids"`
 }
 
 type CartItemResponse struct {
@@ -62,6 +70,13 @@ func ToCartResponse(v *entity.CartView, loc string) CartResponse {
 		WeightGram:  v.WeightGram(),
 		HasProblems: v.HasProblems(),
 		Promotions:  toCartPromotions(v, loc),
+	}
+	out.Groups = make([]CartGroupResponse, len(v.Groups))
+	for i, g := range v.Groups {
+		out.Groups[i] = CartGroupResponse{Branch: toOrderBranch(&g.Branch), VariantIDs: make([]string, len(g.Lines))}
+		for k, l := range g.Lines {
+			out.Groups[i].VariantIDs[k] = l.Variant.ID
+		}
 	}
 	if v.Token != "" {
 		out.Token = &v.Token

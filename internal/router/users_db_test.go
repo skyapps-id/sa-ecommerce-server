@@ -150,6 +150,15 @@ func (s *site) signIn(email string) *user {
 	return u
 }
 
+func (s *site) hq() string {
+	s.t.Helper()
+	var id string
+	if err := s.db.Raw("SELECT id FROM branches WHERE is_hq").Row().Scan(&id); err != nil {
+		s.t.Fatal(err)
+	}
+	return id
+}
+
 func (s *site) role(code string) string {
 	s.t.Helper()
 	var id string
@@ -161,7 +170,7 @@ func (s *site) role(code string) string {
 
 func (u *user) add(email, role string) string {
 	u.t.Helper()
-	return u.ok("POST", "/users", obj{"name": "Staf " + email, "email": email, "role_id": role, "is_active": true, "password": pass}).(obj)["id"].(string)
+	return u.ok("POST", "/users", obj{"name": "Staf " + email, "email": email, "role_id": role, "is_active": true, "password": pass, "all_branches": true}).(obj)["id"].(string)
 }
 
 func TestRolesDecideWhatUsersReach(t *testing.T) {

@@ -387,13 +387,15 @@ type PublicProductVariantResponse struct {
 	InStock        bool              `json:"in_stock"`
 	// LowStock means only a few are left ("sisa sedikit").
 	LowStock bool `json:"low_stock"`
+	// Places are the cities it ships from, the nearest first; empty when the store has one branch.
+	Places []string `json:"places" example:"Jakarta,Bandung"`
 	// FlashSale is set while a flash price applies: price is then the flash
 	// price, and compare_at_price the normal one (RFC 0009).
 	FlashSale *PublicFlashOfferResponse `json:"flash_sale"`
 }
 
 // ToPublicProductResponse renders the product in loc (RFC 0005).
-func ToPublicProductResponse(product *entity.Product, loc string) PublicProductResponse {
+func ToPublicProductResponse(product *entity.Product, places map[string][]string, loc string) PublicProductResponse {
 	slugs := product.Slugs()
 	l := product.Localized(loc)
 	p := &l
@@ -424,9 +426,18 @@ func ToPublicProductResponse(product *entity.Product, loc string) PublicProductR
 			InStock:        available > 0,
 			LowStock:       available > 0 && available <= entity.LowStockThreshold,
 			FlashSale:      toPublicFlashOffer(v.Flash),
+			Places:         placesOf(places, v.ID),
 		}
 	}
 	return out
+}
+
+// placesOf is never null: with one branch, or sold out, it is empty.
+func placesOf(places map[string][]string, id string) []string {
+	if p := places[id]; p != nil {
+		return p
+	}
+	return []string{}
 }
 
 type PublicProductSummaryResponse struct {
@@ -440,6 +451,8 @@ type PublicProductSummaryResponse struct {
 	CompareAtPrice *string             `json:"compare_at_price" example:"99000"`
 	ImageURL       *string             `json:"image_url"`
 	InStock        bool                `json:"in_stock"`
+	// Places are the cities it ships from, the nearest first; empty when the store has one branch.
+	Places []string `json:"places" example:"Jakarta,Bandung"`
 	// FlashEndsAt is set while a variant sells at a flash price; prices already count it.
 	FlashEndsAt *string `json:"flash_ends_at"`
 	// Rating is null without reviews, or while they are switched off.
@@ -451,7 +464,7 @@ type PublicProductListResponse struct {
 	Pagination response.HasMorePaginationMeta `json:"pagination"`
 }
 
-func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int, loc string) PublicProductListResponse {
+func ToPublicProductListResponse(r *entity.ProductListResult, places map[string][]string, page, limit int, loc string) PublicProductListResponse {
 	out := PublicProductListResponse{
 		List:       make([]PublicProductSummaryResponse, len(r.Items)),
 		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
@@ -470,6 +483,7 @@ func ToPublicProductListResponse(r *entity.ProductListResult, page, limit int, l
 			Rating:         toRating(s.Rating),
 			ImageURL:       s.ImageURL,
 			InStock:        s.Available > 0,
+			Places:         placesOf(places, s.ID),
 			FlashEndsAt:    formatTime(s.FlashEndsAt),
 		}
 	}

@@ -37,11 +37,12 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	order := func(no string) string {
 		t.Helper()
 		price := decimal.NewFromInt(50000)
-		o := &entity.Order{OrderNo: no, Status: entity.OrderPendingPayment, IdempotencyKey: no, Subtotal: price, Total: price,
+		c := &entity.Checkout{IdempotencyKey: no, Total: price, ExpiresAt: time.Now()}
+		o := &entity.Order{BranchID: hq(t, db), OrderNo: no, Status: entity.OrderPendingPayment, Subtotal: price, Total: price,
 			ExpiresAt: time.Now(), Items: []entity.OrderItem{{ProductID: product, VariantID: variant, ProductName: "Kaos",
 				ProductSlug: "kaos", SKU: "K-M", Price: price, Quantity: 1, LineTotal: price,
 				Options: map[string]string{"Ukuran": "M"}, CompareAtPrice: &compare}}}
-		if err := db.Transaction(func(tx *gorm.DB) error { return repo.Create(context.Background(), tx, o) }); err != nil {
+		if err := db.Transaction(func(tx *gorm.DB) error { return createOrder(context.Background(), repo, tx, c, o) }); err != nil {
 			t.Fatal(err)
 		}
 		return o.Items[0].ID
@@ -91,4 +92,23 @@ VALUES (?, ?, 'K-M', '{"Ukuran":"M"}', 50000, 200, (SELECT id FROM units_of_meas
 	if _, err := repo.ItemSnapshot(context.Background(), utils.NewID()); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("unknown item: %v", err)
 	}
+}
+
+// hq is the head office every database starts with.
+func hq(t *testing.T, db *gorm.DB) string {
+	t.Helper()
+	var id string
+	if err := db.Raw("SELECT id FROM branches WHERE is_hq").Scan(&id).Error; err != nil || id == "" {
+		t.Fatalf("no head office: %v", err)
+	}
+	return id
+}
+
+// createOrder stores an order as the only one of its checkout.
+func createOrder(ctx context.Context, repo *repoorder.Repository, tx *gorm.DB, c *entity.Checkout, o *entity.Order) error {
+	if err := repo.CreateCheckout(ctx, tx, c); err != nil {
+		return err
+	}
+	o.CheckoutID = c.ID
+	return repo.Create(ctx, tx, o)
 }

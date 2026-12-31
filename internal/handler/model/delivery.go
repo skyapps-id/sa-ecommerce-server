@@ -20,11 +20,14 @@ type DriverResponse struct {
 	IsActive bool   `json:"is_active"`
 	// OpenTrips are assigned or on the road; 0 inside a trip.
 	OpenTrips int `json:"open_trips"`
+	// Only this branch's orders go on their trips.
+	BranchID   string `json:"branch_id"`
+	BranchName string `json:"branch_name" example:"Cabang Bandung"`
 }
 
 func ToDriverResponse(d *entity.Driver) DriverResponse {
 	return DriverResponse{ID: d.ID, Name: d.Name, Email: d.Email, Phone: d.Phone, Vehicle: d.Vehicle, PlateNo: d.PlateNo,
-		IsActive: d.IsActive, OpenTrips: d.OpenTrips}
+		IsActive: d.IsActive, OpenTrips: d.OpenTrips, BranchID: d.BranchID, BranchName: d.BranchName}
 }
 
 func ToDriverResponses(rows []entity.Driver) []DriverResponse {
@@ -55,12 +58,16 @@ type CreateDriverRequest struct {
 	Phone   string `json:"phone" validate:"required,max=20" example:"081234567890"`
 	Vehicle string `json:"vehicle" validate:"required,oneof=motorcycle car van" enums:"motorcycle,car,van"`
 	PlateNo string `json:"plate_no" validate:"max=15" example:"B 1234 XYZ"`
+	// BranchID must be one the user reaches; empty takes the branch chosen in the dashboard.
+	BranchID string `json:"branch_id" validate:"omitempty,uuid"`
 }
 
 type UpdateDriverRequest struct {
-	Phone    string `json:"phone" validate:"required,max=20"`
-	Vehicle  string `json:"vehicle" validate:"required,oneof=motorcycle car van" enums:"motorcycle,car,van"`
-	PlateNo  string `json:"plate_no" validate:"max=15"`
+	Phone   string `json:"phone" validate:"required,max=20"`
+	Vehicle string `json:"vehicle" validate:"required,oneof=motorcycle car van" enums:"motorcycle,car,van"`
+	PlateNo string `json:"plate_no" validate:"max=15"`
+	// BranchID can change only without open trips and cash; empty keeps it.
+	BranchID string `json:"branch_id" validate:"omitempty,uuid"`
 	IsActive bool   `json:"is_active"`
 }
 
@@ -156,6 +163,8 @@ type TripResponse struct {
 	Number         string         `json:"number" example:"JLN-2026-00001"`
 	Status         string         `json:"status" enums:"assigned,on_road,done,cancelled"`
 	Driver         DriverResponse `json:"driver"`
+	BranchID       string         `json:"branch_id"`
+	BranchName     string         `json:"branch_name"`
 	Notes          string         `json:"notes"`
 	CreatedAt      time.Time      `json:"created_at"`
 	StartedAt      *time.Time     `json:"started_at"`
@@ -172,7 +181,7 @@ type TripResponse struct {
 }
 
 func ToTripResponse(t *entity.DeliveryTrip) TripResponse {
-	out := TripResponse{ID: t.ID, Number: t.Number, Status: string(t.Status), Driver: ToDriverResponse(&t.Driver), Notes: t.Notes,
+	out := TripResponse{ID: t.ID, Number: t.Number, Status: string(t.Status), Driver: ToDriverResponse(&t.Driver), BranchID: t.BranchID, BranchName: t.BranchName, Notes: t.Notes,
 		CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, StopCount: t.StopCount,
 		DeliveredCount: t.DeliveredCount, FailedCount: t.FailedCount, CashCollected: money.String(t.Cash.Collected),
 		CashHeld: money.String(t.Cash.Held), Stops: []TripStopResponse{}, Position: toPosition(t.Position)}
@@ -228,6 +237,8 @@ func ToRoute(r *entity.Route) RouteResponse {
 }
 
 type DriverSummaryResponse struct {
+	// Branch the driver works for; empty when the store has only one.
+	Branch string `json:"branch" example:"Cabang Bandung"`
 	// Remaining stops of open trips; ToCollect is the cash on delivery there.
 	Remaining int    `json:"remaining"`
 	ToCollect string `json:"to_collect" example:"295000"`
@@ -244,7 +255,7 @@ type DriverDayResponse struct {
 }
 
 func ToDriverSummary(s *entity.DriverSummary) DriverSummaryResponse {
-	out := DriverSummaryResponse{Remaining: s.Remaining, ToCollect: money.String(s.ToCollect), CashHeld: money.String(s.CashHeld),
+	out := DriverSummaryResponse{Branch: s.Branch, Remaining: s.Remaining, ToCollect: money.String(s.ToCollect), CashHeld: money.String(s.CashHeld),
 		Days: make([]DriverDayResponse, len(s.Days))}
 	for i, d := range s.Days {
 		out.Days[i] = DriverDayResponse{Date: d.Date.Format(time.DateOnly), Delivered: d.Delivered, Failed: d.Failed}

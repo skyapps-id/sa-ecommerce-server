@@ -2,6 +2,8 @@ package router
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/middleware"
@@ -274,18 +276,26 @@ func adminAccess() map[string]middleware.Access {
 	t.read("/reports/payable-aging", entity.PermReportPurchase)
 	t[middleware.AccessKey(http.MethodGet, adminPath+"/reports/tables/:code")] = middleware.Access{Report: true}
 
+	// Branches. Which ones an admin reaches is checked with the documents.
+	t.lookup("/branches")
+	t.lookup("/branches/:id")
+	t.write(post, "/branches", "branch.create", entity.PermBranchManage)
+	t.write(put, "/branches/:id", "branch.update", entity.PermBranchManage)
+	t.write(put, "/branches/:id/active", "branch.set_active", entity.PermBranchManage)
+	t.read("/branches/:id/shipping", entity.PermSettingsManage, entity.PermBranchManage, entity.PermOrderView)
+	t.write(put, "/branches/:id/shipping", "branch.update_shipping", entity.PermSettingsManage, entity.PermBranchManage)
+
 	// Settings. Tiers, tax and reviews are read by other pages too.
 	t.lookup("/settings/loyalty")
 	t.lookup("/settings/tax")
 	t.lookup("/settings/reviews")
 	t.read("/settings/store", entity.PermSettingsManage, entity.PermOrderView)
-	t.read("/settings/shipping", entity.PermSettingsManage, entity.PermOrderView)
 	t.read("/settings/seo", entity.PermSettingsManage)
 	t.read("/settings/numbering", entity.PermSettingsManage)
 	t.read("/settings/order-number", entity.PermSettingsManage)
 	t.read("/settings/email", entity.PermSettingsManage)
 	t.read("/emails", entity.PermSettingsManage)
-	for _, s := range []string{"loyalty", "tax", "reviews", "store", "shipping", "seo"} {
+	for _, s := range []string{"loyalty", "tax", "reviews", "store", "seo"} {
 		t.write(put, "/settings/"+s, "settings.update_"+s, entity.PermSettingsManage)
 	}
 	t.write(put, "/settings/order-number", "settings.update_order_number", entity.PermSettingsManage)
@@ -302,7 +312,33 @@ func adminAccess() map[string]middleware.Access {
 	t.write(put, "/settings/payment-routes", "settings.update_payment_routes", entity.PermIntegration)
 	t.read("/settings/shipping-routes", entity.PermIntegration)
 	t.write(put, "/settings/shipping-routes", "settings.update_shipping_routes", entity.PermIntegration)
+
+	for key, a := range t {
+		a.Company = companyOnly(key, a)
+		t[key] = a
+	}
 	return t
+}
+
+// shared are the parts of the dashboard every branch has in common: catalog
+// changes, promotions, the books. Only admins of all branches use them.
+var shared = []string{"/users", "/roles", "/permissions", "/audit-logs", "/data", "/storage", "/banners", "/flash-sales",
+	"/promotions", "/reviews", "/emails", "/settings", "/ledger", "/payment-channels", "/clearing", "/clearing-settlements",
+	"/bank-reconciliations", "/reports/gateway-fees"}
+
+// readable may be read by every branch, but not changed.
+var readable = []string{"/categories", "/products", "/units", "/expense-categories", "/branches", "/settings/store"}
+
+func companyOnly(key string, a middleware.Access) bool {
+	method, path, _ := strings.Cut(key, " "+adminPath)
+	in := func(list []string) bool {
+		return slices.ContainsFunc(list, func(p string) bool { return path == p || strings.HasPrefix(path, p+"/") })
+	}
+	read := method == http.MethodGet
+	if read && (a.Anyone || in(readable) && !strings.HasSuffix(path, "/import")) {
+		return false
+	}
+	return in(shared) || in(readable)
 }
 
 // imports are the routes of a CSV import (RFC 0024): the template, a preview

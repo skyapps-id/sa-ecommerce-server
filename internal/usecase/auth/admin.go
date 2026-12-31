@@ -34,7 +34,7 @@ func (u *Usecase) CreateAdmin(ctx context.Context, email, name, pw string) (*ent
 	if err != nil {
 		return nil, err
 	}
-	a.Role = &entity.Role{Code: entity.RoleOwner}
+	a.Role, a.AllBranches = &entity.Role{Code: entity.RoleOwner}, true
 	err = u.tm.WithTransaction(ctx, func(tx *gorm.DB) error { return u.admins.Create(ctx, tx, a) })
 	if err != nil {
 		return nil, AdminSaveError(ctx, err)

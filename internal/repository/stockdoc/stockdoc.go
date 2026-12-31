@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
@@ -60,6 +61,14 @@ func (r *Repository) list(ctx context.Context, table, lineTable, fk, whCol, dest
 		Joins("LEFT JOIN admins a ON a.id = d.created_by")
 	if destCol != "" {
 		q = q.Joins("JOIN warehouses dw ON dw.id = d." + destCol)
+	}
+	if destCol != "" {
+		// Both ends see it.
+		if cond := branch.Cond(ctx, "d.source_branch_id"); cond != "TRUE" {
+			q = q.Where(cond + " OR " + branch.Cond(ctx, "d.dest_branch_id"))
+		}
+	} else {
+		q = branch.Where(ctx, q, "d.branch_id")
 	}
 	if len(f.Statuses) > 0 {
 		q = q.Where("d.status IN ?", f.Statuses)
@@ -146,7 +155,7 @@ func (r *Repository) ListAdjustments(ctx context.Context, f entity.StockDocFilte
 func (r *Repository) GetAdjustment(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StockAdjustment, error) {
 	db := r.conn(ctx, tx)
 	var m model.StockAdjustment
-	if err := lockHeader(db, lock).Where("id = ?", id).Take(&m).Error; err != nil {
+	if err := branch.Owned(ctx, lockHeader(db, lock), "branch_id").Where("id = ?", id).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	h, err := r.header(db, "stock_adjustments", id, "warehouse_id", "")
@@ -231,7 +240,7 @@ func (r *Repository) ListOpnames(ctx context.Context, f entity.StockDocFilter) (
 func (r *Repository) GetOpname(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StockOpname, error) {
 	db := r.conn(ctx, tx)
 	var m model.StockOpname
-	if err := lockHeader(db, lock).Where("id = ?", id).Take(&m).Error; err != nil {
+	if err := branch.Owned(ctx, lockHeader(db, lock), "branch_id").Where("id = ?", id).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	h, err := r.header(db, "stock_opnames", id, "warehouse_id", "")
@@ -367,8 +376,12 @@ func (r *Repository) ListTransfers(ctx context.Context, f entity.StockDocFilter)
 
 func (r *Repository) GetTransfer(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StockTransfer, error) {
 	db := r.conn(ctx, tx)
+	q := lockHeader(db, lock)
+	if cond := branch.OwnedCond(ctx, "source_branch_id"); cond != "TRUE" {
+		q = q.Where(cond + " OR " + branch.OwnedCond(ctx, "dest_branch_id"))
+	}
 	var m model.StockTransfer
-	if err := lockHeader(db, lock).Where("id = ?", id).Take(&m).Error; err != nil {
+	if err := q.Where("id = ?", id).Take(&m).Error; err != nil {
 		return nil, err
 	}
 	h, err := r.header(db, "stock_transfers", id, "source_warehouse_id", "dest_warehouse_id")

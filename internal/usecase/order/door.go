@@ -91,12 +91,12 @@ func (u *Usecase) Arrive(ctx context.Context, tx *gorm.DB, o *entity.Order, admi
 	if err := u.Payments.ExpirePending(ctx, tx, o.ID, now); err != nil {
 		return err
 	}
-	n, err := u.Payments.CountForOrder(ctx, tx, o.ID)
+	n, err := u.Payments.CountForCheckout(ctx, tx, o.CheckoutID)
 	if err != nil {
 		return err
 	}
 	method := entity.PaymentCash
-	p := &entity.Payment{OrderID: o.ID, Provider: entity.PaymentCOD, InvoiceNo: fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
+	p := &entity.Payment{CheckoutID: o.CheckoutID, Parts: []entity.PaymentPart{{OrderID: o.ID, Amount: o.Total}}, Provider: entity.PaymentCOD, InvoiceNo: fmt.Sprintf("%s-P%d", o.OrderNo, n+1),
 		Method: &method, Amount: o.Total, Status: entity.PaymentPaid, ExpiresAt: now, PaidAt: &now}
 	if err := u.Payments.Create(ctx, tx, p); err != nil {
 		return err
@@ -148,7 +148,7 @@ func (u *Usecase) DoorQRIS(ctx context.Context, orderNo string) (*usecase.DoorPa
 		(method == "" || p.Method != nil && *p.Method == method) && (p.Code != "" || p.RedirectURL != "") {
 		return u.doorPayment(p), nil
 	}
-	p, err := u.startPayment(ctx, o, method, "id", now.Add(doorPaymentTTL))
+	p, err := u.startPayment(ctx, []*entity.Order{o}, method, "id", now.Add(doorPaymentTTL))
 	if err != nil {
 		return nil, err
 	}

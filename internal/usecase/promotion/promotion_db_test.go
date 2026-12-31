@@ -24,6 +24,7 @@ import (
 	repoloyalty "sa-ecommerce/server/internal/repository/loyalty"
 	repopromotion "sa-ecommerce/server/internal/repository/promotion"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/usecase"
 	"sa-ecommerce/server/internal/usecase/loyalty"
 	"sa-ecommerce/server/internal/usecase/promotion"
@@ -181,17 +182,17 @@ func (f *fixture) place(customer string, p *entity.PromotionPricing) (*entity.Or
 	}
 	o.Items = []entity.OrderItem{{ID: utils.NewID(), VariantID: "v"}}
 	return o, f.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if err := tx.Exec(`INSERT INTO orders (id, order_no, customer_id, status, contact_name, email, phone, courier_code, courier_name,
-			courier_service, service_name, subtotal, discount, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-			VALUES (?, ?, ?, 'PENDING_PAYMENT', 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', 50000, ?, 0, ?, 1, ?, now())`,
-			o.ID, "SA-"+o.ID[24:], o.CustomerID, p.Discount, rp(50000).Sub(p.Discount), o.ID).Error; err != nil {
+		if err := tx.Exec(testsql.Checkout+`INSERT INTO orders (id, order_no, customer_id, status, contact_name, email, phone, courier_code, courier_name,
+			courier_service, service_name, subtotal, discount, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+			VALUES (?, ?, ?, 'PENDING_PAYMENT', 'a', 'a@b.c', '1', 'x', 'x', 'x', 'x', 50000, ?, 0, ?, 1, `+testsql.OrderKeys+`, now())`,
+			o.ID, "SA-"+o.ID[24:], o.CustomerID, p.Discount, rp(50000).Sub(p.Discount)).Error; err != nil {
 			return err
 		}
 		if err := tx.Exec(`INSERT INTO order_items (id, order_id, product_id, variant_id, product_name, product_slug, variant_label, sku, price, quantity, weight_gram, line_total)
 			VALUES (?, ?, ?, ?, 'a', 'a', '', 'a', 50000, 1, 1, 50000)`, o.Items[0].ID, o.ID, f.snack, f.variant).Error; err != nil {
 			return err
 		}
-		return f.uc.Claim(ctx, tx, o)
+		return f.uc.Claim(ctx, tx, []*entity.Order{o})
 	})
 }
 

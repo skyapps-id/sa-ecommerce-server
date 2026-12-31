@@ -5,14 +5,27 @@ import "database/sql"
 func ordersMigration() Migration {
 	return Migration{
 		Version:     "2026122903",
-		Description: "create orders, shipments, payments, refunds and payout items",
+		Description: "create checkouts, orders, shipments, payments, refunds and payout items",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
+-- One checkout is one bill (RFC 0027 §3). Its goods may ship from several
+-- branches: each of those is an order of its own.
+CREATE TABLE checkouts (
+    id              uuid          PRIMARY KEY,
+    customer_id     uuid          REFERENCES customers (id) ON DELETE SET NULL,
+    idempotency_key text          NOT NULL UNIQUE,
+    total           numeric(18,2) NOT NULL CHECK (total >= 0),
+    expires_at      timestamptz   NOT NULL,
+    created_at      timestamptz   NOT NULL DEFAULT now()
+);
+
 -- Orders (RFC 0004 §4). Items copy the product as sold; the address is a
 -- snapshot (NULL for pick-up at the store). A guest opens the order with a
 -- token derived from the order id with a server secret, so none is stored.
 CREATE TABLE orders (
     id                uuid          PRIMARY KEY,
+    checkout_id       uuid          NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,
+    branch_id         uuid          NOT NULL REFERENCES branches (id),
     order_no          text          NOT NULL UNIQUE,
     customer_id       uuid          REFERENCES customers (id) ON DELETE SET NULL,
     status            text          NOT NULL,
@@ -31,7 +44,6 @@ CREATE TABLE orders (
     total             numeric(18,2) NOT NULL,
     total_weight_gram int           NOT NULL,
     note              text          NOT NULL DEFAULT '',
-    idempotency_key   text          NOT NULL UNIQUE,
     needs_refund      boolean       NOT NULL DEFAULT false,
     expires_at        timestamptz   NOT NULL,
     paid_at           timestamptz,
@@ -48,6 +60,9 @@ CREATE TABLE orders (
     CONSTRAINT ck_orders_amounts CHECK (subtotal >= 0 AND shipping_cost >= 0 AND discount >= 0
         AND total = subtotal + shipping_cost - discount)
 );
+CREATE INDEX idx_orders_checkout ON orders (checkout_id);
+CREATE INDEX idx_orders_branch_created ON orders (branch_id, created_at DESC, id DESC);
+CREATE INDEX idx_orders_branch_paid_at ON orders (branch_id, paid_at) WHERE paid_at IS NOT NULL;
 CREATE INDEX idx_orders_customer ON orders (customer_id, created_at DESC) WHERE customer_id IS NOT NULL;
 -- The expiry worker scans pending orders only.
 CREATE INDEX idx_orders_pending_expiry ON orders (expires_at) WHERE status = 'PENDING_PAYMENT';
@@ -129,7 +144,7 @@ CREATE INDEX idx_shipments_tracking ON shipments (tracking_no) WHERE tracking_no
 -- ('sandbox', 'doku', ...); invoice_no is what the provider knows it by.
 CREATE TABLE payments (
     id                     uuid          PRIMARY KEY,
-    order_id               uuid          NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    checkout_id            uuid          NOT NULL REFERENCES checkouts (id) ON DELETE CASCADE,
     provider               text          NOT NULL,
     invoice_no             text          NOT NULL,
     provider_ref           text,
@@ -149,10 +164,19 @@ CREATE TABLE payments (
     clearing_settlement_id uuid          REFERENCES clearing_settlements (id),
     CONSTRAINT uq_payments_invoice UNIQUE (provider, invoice_no)
 );
-CREATE INDEX idx_payments_order ON payments (order_id, created_at DESC);
 CREATE INDEX idx_payments_uncleared ON payments (channel_id, paid_date)
     WHERE requires_clearing AND clearing_settlement_id IS NULL;
 CREATE INDEX idx_payments_paid_date ON payments (paid_date) WHERE status = 'paid';
+CREATE INDEX idx_payments_checkout ON payments (checkout_id, created_at DESC);
+
+-- What each order's part of a payment is. An order that costs nothing has none.
+CREATE TABLE payment_orders (
+    payment_id uuid          NOT NULL REFERENCES payments (id) ON DELETE CASCADE,
+    order_id   uuid          NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    amount     numeric(18,2) NOT NULL CHECK (amount > 0),
+    PRIMARY KEY (payment_id, order_id)
+);
+CREATE INDEX idx_payment_orders_order ON payment_orders (order_id);
 
 -- Every callback is kept as received, before it is trusted.
 CREATE TABLE payment_notifications (
@@ -209,12 +233,14 @@ CREATE INDEX idx_clearing_settlement_lines ON clearing_settlement_lines (settlem
 DROP TABLE IF EXISTS clearing_settlement_lines;
 DROP TABLE IF EXISTS order_refunds;
 DROP TABLE IF EXISTS payment_notifications;
+DROP TABLE IF EXISTS payment_orders;
 DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS shipments;
 DROP TABLE IF EXISTS order_status_histories;
 DROP TABLE IF EXISTS order_item_allocations;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS checkouts;
 `)
 		},
 	}

@@ -14,6 +14,7 @@ import (
 	"sa-ecommerce/server/internal/repository/customer"
 	"sa-ecommerce/server/internal/repository/loyalty"
 	"sa-ecommerce/server/internal/repository/order"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -34,10 +35,10 @@ func TestCustomersAndPoints(t *testing.T) {
 	}
 	addOrder := func(who, status string, total int) string {
 		id := utils.NewID()
-		exec(`INSERT INTO orders (id, order_no, customer_id, status, contact_name, email, phone, courier_code, courier_name,
-				courier_service, service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-			VALUES (?, ?, ?, ?, 'A', 'a@example.test', '1', 'x', 'x', 'x', 'x', ?, 0, ?, 1, ?, now())`,
-			id, id, ids[who], status, total, total, id)
+		exec(testsql.Checkout+`INSERT INTO orders (id, order_no, customer_id, status, contact_name, email, phone, courier_code, courier_name,
+				courier_service, service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+			VALUES (?, ?, ?, ?, 'A', 'a@example.test', '1', 'x', 'x', 'x', 'x', ?, 0, ?, 1, `+testsql.OrderKeys+`, now())`,
+			id, id, ids[who], status, total, total)
 		return id
 	}
 

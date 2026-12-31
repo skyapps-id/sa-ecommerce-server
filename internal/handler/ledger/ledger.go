@@ -411,6 +411,7 @@ func (h *LedgerHandler) TrialBalance(c echo.Context) error {
 // @Produce json
 // @Param from query string false "From date (yyyy-mm-dd), default the first of the month"
 // @Param to query string false "To date (yyyy-mm-dd), default today"
+// @Param of query string false "A branch id, or company for what belongs to no branch; empty for everyone"
 // @Success 200 {object} response.SuccessResponse{data=model.IncomeStatementResponse}
 // @Failure 400 {object} response.ErrorResponse
 // @Router /v1/admin/ledger/income-statement [get]
@@ -419,7 +420,7 @@ func (h *LedgerHandler) IncomeStatement(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.uc.IncomeStatement(c.Request().Context(), from, to)
+	out, err := h.uc.IncomeStatement(c.Request().Context(), from, to, entity.ProfitOf(c.QueryParam("of")))
 	return reply(c, http.StatusOK, out, err, model.ToIncomeStatementResponse)
 }
 

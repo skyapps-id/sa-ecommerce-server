@@ -53,7 +53,7 @@ func (f *fakeRepo) Ledger(_ context.Context, lf entity.LedgerFilter) (*entity.Le
 	return &entity.Ledger{}, nil
 }
 
-func (f *fakeRepo) Warehouses(context.Context) ([]entity.Warehouse, error) {
+func (f *fakeRepo) Warehouses(context.Context, bool) ([]entity.Warehouse, error) {
 	var out []entity.Warehouse
 	for _, w := range f.warehouses {
 		out = append(out, *w)
@@ -128,6 +128,15 @@ func (f *fakeRepo) UpdateUnit(_ context.Context, _ *gorm.DB, u *entity.Unit) err
 	return nil
 }
 
+// fakeBranches is one head office.
+type fakeBranches struct{ repository.BranchRepository }
+
+const hq = "0194f000-0000-7000-8000-0000000000b1"
+
+func (fakeBranches) Get(context.Context, *gorm.DB, string) (*entity.Branch, error) {
+	return &entity.Branch{ID: hq, Name: "Pusat", IsHQ: true, IsActive: true}, nil
+}
+
 func wantCode(t *testing.T, err error, code string) *apperror.AppError {
 	t.Helper()
 	var appErr *apperror.AppError
@@ -139,7 +148,7 @@ func wantCode(t *testing.T, err error, code string) *apperror.AppError {
 
 func TestStockDefaults(t *testing.T) {
 	repo := newRepo()
-	uc := NewUsecase(repo, fakeTM{})
+	uc := NewUsecase(repo, fakeBranches{}, fakeTM{})
 	if _, err := uc.Stock(context.Background(), entity.StockFilter{Search: "  kaos  ", Limit: 500}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +159,7 @@ func TestStockDefaults(t *testing.T) {
 }
 
 func TestStockRejectsBadFilters(t *testing.T) {
-	uc := NewUsecase(newRepo(), fakeTM{})
+	uc := NewUsecase(newRepo(), fakeBranches{}, fakeTM{})
 	ctx := context.Background()
 	for name, f := range map[string]entity.StockFilter{
 		"level":     {Levels: []entity.StockLevel{entity.StockLevelLow, "some"}},
@@ -168,7 +177,7 @@ func TestStockRejectsBadFilters(t *testing.T) {
 
 func TestSaveWarehouseCode(t *testing.T) {
 	repo := newRepo()
-	uc := NewUsecase(repo, fakeTM{})
+	uc := NewUsecase(repo, fakeBranches{}, fakeTM{})
 	ctx := context.Background()
 	w, err := uc.SaveWarehouse(ctx, "", entity.Warehouse{Code: " tk-1 ", Name: " Toko 1 "})
 	if err != nil {
@@ -185,7 +194,7 @@ func TestSaveWarehouseCode(t *testing.T) {
 
 func TestDeactivateWarehouse(t *testing.T) {
 	repo := newRepo()
-	uc := NewUsecase(repo, fakeTM{})
+	uc := NewUsecase(repo, fakeBranches{}, fakeTM{})
 	ctx := context.Background()
 	_, err := uc.SetWarehouseActive(ctx, online, false)
 	wantCode(t, err, apperror.WarehouseNotEmpty)
@@ -203,7 +212,7 @@ func TestDeactivateWarehouse(t *testing.T) {
 
 func TestSetOnlineWarehouse(t *testing.T) {
 	repo := newRepo()
-	uc := NewUsecase(repo, fakeTM{})
+	uc := NewUsecase(repo, fakeBranches{}, fakeTM{})
 	ctx := context.Background()
 
 	repo.reserved[online] = true
@@ -219,7 +228,7 @@ func TestSetOnlineWarehouse(t *testing.T) {
 
 func TestSaveUnit(t *testing.T) {
 	repo := newRepo()
-	uc := NewUsecase(repo, fakeTM{})
+	uc := NewUsecase(repo, fakeBranches{}, fakeTM{})
 	ctx := context.Background()
 	u, err := uc.SaveUnit(ctx, "", entity.Unit{Code: "dus", Name: "Dus"})
 	if err != nil || u.Code != "DUS" {

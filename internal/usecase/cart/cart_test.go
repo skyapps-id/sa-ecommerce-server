@@ -13,6 +13,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/ports/usecase"
 	"sa-ecommerce/server/internal/usecase/auth/authfake"
 	"sa-ecommerce/server/internal/utils"
@@ -143,9 +144,16 @@ func (noPromotions) Cart(context.Context, *gorm.DB, usecase.PromotionCartInput) 
 	return &entity.PromotionCart{}, nil
 }
 
+// oneBranch is a store with a head office only.
+type oneBranch struct{ repository.BranchRepository }
+
+func (oneBranch) Shippers(context.Context, *gorm.DB, []string) ([]entity.BranchStock, error) {
+	return []entity.BranchStock{{Branch: entity.Branch{ID: "hq", IsHQ: true}}}, nil
+}
+
 func setup() (*Usecase, *fakeRepo) {
 	f := newFake()
-	return NewUsecase(f, noPromotions{}, authfake.TM{}), f
+	return NewUsecase(f, oneBranch{}, noPromotions{}, authfake.TM{}), f
 }
 
 func TestEmptyCartIsNotCreated(t *testing.T) {

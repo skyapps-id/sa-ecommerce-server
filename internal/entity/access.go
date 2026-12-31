@@ -29,6 +29,7 @@ const (
 	PermReviewManage    = "review.manage"
 	PermProductView     = "product.view"
 	PermProductManage   = "product.manage"
+	PermBranchManage    = "branch.manage"
 	PermWarehouseManage = "warehouse.manage"
 	PermSupplierManage  = "supplier.manage"
 	PermStockView       = "stock.view"
@@ -74,6 +75,7 @@ var Permissions = []Permission{
 	{PermReviewManage, "storefront", nil},
 	{PermProductView, "masterData", nil},
 	{PermProductManage, "masterData", []string{PermProductView}},
+	{PermBranchManage, "masterData", nil},
 	{PermWarehouseManage, "masterData", nil},
 	{PermSupplierManage, "masterData", nil},
 	{PermStockView, "inventory", nil},
@@ -202,6 +204,9 @@ type AdminFilter struct {
 	Page   int
 	Limit  int
 }
+
+// Reaches is true when the admin works in branch id, or in all of them.
+func (a *Admin) Reaches(id string) bool { return a.AllBranches || slices.Contains(a.BranchIDs, id) }
 
 // AuditChange is one field before and after; nil when there was none.
 type AuditChange struct {

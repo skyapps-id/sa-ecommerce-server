@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -111,7 +112,8 @@ func location(a *entity.Address) *shipping.Location {
 		City: a.City, Province: a.Province, Latitude: a.Latitude, Longitude: a.Longitude}
 }
 
-func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination, codes []string) (*usecase.ShippingQuote, error) {
+func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination, codes []string,
+	choices []usecase.ShipmentChoice) (*usecase.ShippingQuote, error) {
 	cs, err := u.loadCart(ctx, nil, owner)
 	if err != nil {
 		return nil, wrap(ctx, "failed to read cart", err)
@@ -120,21 +122,18 @@ func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usec
 	if err != nil {
 		return nil, err
 	}
-	opts, err := u.Shipping.Options(ctx, location(addr), cs.weight, cs.subtotal)
+	groups, err := u.split(ctx, owner.CustomerID, cs.lines, addr)
 	if err != nil {
-		return nil, err
+		return nil, wrap(ctx, "failed to split cart", err)
 	}
+	choose(groups, choices)
 	promos, err := u.Promotions.Cart(ctx, nil, usecase.PromotionCartInput{CustomerID: owner.CustomerID,
-		Lines: cs.lines, Codes: codes, WithOffers: true})
+		Lines: flat(groups), Codes: codes, WithOffers: true})
 	if err != nil {
 		return nil, err
 	}
-	s, err := u.Shipping.Settings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Options: opts, Promotions: promos,
-		COD: s.StoreCourier.COD, SignedIn: owner.CustomerID != ""}, nil
+	return &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Groups: groups, Promotions: promos,
+		SignedIn: owner.CustomerID != ""}, nil
 }
 
 func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
@@ -154,7 +153,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	if err := u.accountContact(ctx, &in); err != nil {
 		return nil, err
 	}
-	o, err := u.checkContact(in)
+	contact, err := u.checkContact(in)
 	if err != nil {
 		return nil, err
 	}
@@ -168,135 +167,148 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		}
 	}
 
-	pickup := in.CourierCode == entity.CourierPickup
-	var addr *entity.Address
-	if !pickup {
-		if addr, err = u.destination(ctx, in.Owner.CustomerID, &in.Destination, true); err != nil {
-			return nil, err
-		}
-	}
-	opts, err := u.Shipping.Options(ctx, location(addr), cs.weight, cs.subtotal)
+	addr, err := u.shipTo(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	var rate *entity.ShippingRate
-	for i := range opts {
-		if opts[i].CourierCode == in.CourierCode && opts[i].ServiceCode == in.ServiceCode {
-			rate = &opts[i]
+	groups, err := u.split(ctx, in.Owner.CustomerID, cs.lines, addr)
+	if err != nil {
+		return nil, wrap(ctx, "failed to split cart", err)
+	}
+	if err := sameBranches(groups, in.Shipments); err != nil {
+		return nil, err
+	}
+	for i := range groups {
+		if groups[i].Selected = chosen(&groups[i], in.Shipments); groups[i].Selected == nil {
+			return nil, apperror.New(apperror.ShippingUnavailable, "this delivery option is not available; choose another").
+				WithDetails(map[string]string{"branch_id": groups[i].Branch.ID})
 		}
 	}
-	if rate == nil {
-		return nil, apperror.New(apperror.ShippingUnavailable, "this delivery option is not available; choose another")
-	}
 
-	promoIn := usecase.PromotionCartInput{CustomerID: in.Owner.CustomerID, Lines: cs.lines, Codes: in.VoucherCodes}
+	promoIn := usecase.PromotionCartInput{CustomerID: in.Owner.CustomerID, Lines: flat(groups), Codes: in.VoucherCodes}
 	promos, err := u.Promotions.Cart(ctx, nil, promoIn)
 	if err != nil {
 		return nil, err
 	}
-	pricing := promos.Price(&rate.Price)
-	total := discounted(cs.subtotal, rate.Price, &pricing)
+	quote := &usecase.ShippingQuote{Subtotal: cs.subtotal, WeightGram: cs.weight, Groups: groups, Promotions: promos,
+		SignedIn: in.Owner.CustomerID != ""}
+	pricing, fee, total := quote.Price(-1, nil)
 	if !total.Equal(in.ExpectedTotal) {
 		return nil, priceChanged(total)
 	}
-	// Nothing to pay at the door either: an order that costs nothing is paid.
-	if cod = cod && !total.IsZero(); cod {
-		if err := u.checkCOD(ctx, rate, in.Owner.CustomerID != "", total); err != nil {
-			return nil, err
-		}
+	// Nothing to pay at the door either: a checkout that costs nothing is paid.
+	free := total.IsZero()
+	if cod = cod && !free; cod && !quote.CODFor(-1, nil) {
+		return nil, apperror.New(apperror.CODUnavailable, "this order cannot be paid at the door; choose another way to pay")
 	}
-	o.COD = cod
 
 	now := clock.Now()
-	if in.Owner.CustomerID != "" {
-		id := in.Owner.CustomerID
-		o.CustomerID = &id
+	orders := make([]*entity.Order, len(groups))
+	for i := range groups {
+		orders[i] = newOrder(contact, &groups[i], addr)
+		orders[i].CustomerID = customerRef(in.Owner)
 	}
-	if addr != nil {
-		snap := entity.OrderAddressFrom(*addr)
-		o.Address = &snap
-	}
-	o.CourierCode, o.CourierName = rate.CourierCode, rate.CourierName
-	o.CourierService, o.ServiceName, o.ShippingEtd = rate.ServiceCode, rate.ServiceName, rate.Etd
-	o.ShippingProvider, o.ServiceGroup = rate.Provider, rate.Group
-	o.IdempotencyKey = in.IdempotencyKey
 
 	place := func(tx *gorm.DB) error {
-		o.Status, o.ExpiresAt = entity.OrderPendingPayment, now.Add(u.cfg.PaymentTTL)
-		if cod {
-			o.Status = entity.OrderConfirmed
-		}
 		// Read again under the cart's lock: what is reserved is what was priced.
 		locked, err := u.loadCart(ctx, tx, in.Owner)
 		if err != nil {
 			return err
 		}
-		promoIn.Lines, promoIn.Before = locked.lines, promos
+		same := locked.subtotal.Equal(cs.subtotal) && locked.weight == cs.weight && relock(groups, locked.lines)
+		promoIn.Before = promos
+		promoIn.Lines = locked.lines
+		if same {
+			promoIn.Lines = flat(groups)
+		}
 		cart, err := u.Promotions.Cart(ctx, tx, promoIn)
 		if err != nil {
 			return err
 		}
-		final := cart.Price(&rate.Price)
-		if !locked.subtotal.Equal(cs.subtotal) || locked.weight != cs.weight || !final.SamePrice(&pricing) {
-			return priceChanged(discounted(locked.subtotal, rate.Price, &final))
+		final := cart.Price(&fee)
+		if !same || !final.SamePrice(&pricing) {
+			return priceChanged(discounted(locked.subtotal, fee, &final))
 		}
-		o.Subtotal = locked.subtotal
-		o.Discount = final.Discount
-		o.ShippingCost = rate.Price.Sub(final.ShippingDiscount)
-		o.Total = discounted(locked.subtotal, rate.Price, &final)
-		o.Promotions = promotionsFrom(&final)
-		o.TotalWeightGram = locked.weight
-		o.Items = itemsFrom(locked.lines)
-		if o.HasFlashItems() {
-			o.ExpiresAt = now.Add(u.cfg.FlashPaymentTTL)
+		expires := now.Add(u.cfg.PaymentTTL)
+		if hasFlash(locked.lines) {
+			expires = now.Add(u.cfg.FlashPaymentTTL)
 		}
-		if err := u.Orders.Create(ctx, tx, o); err != nil {
+		checkout := &entity.Checkout{CustomerID: customerRef(in.Owner), IdempotencyKey: in.IdempotencyKey, Total: total, ExpiresAt: expires}
+		if err := u.Orders.CreateCheckout(ctx, tx, checkout); err != nil {
 			return err
 		}
-		short, err := u.Stock.Reserve(ctx, tx, o)
-		if err != nil {
+		for i, part := range final.Split(partsOf(groups)) {
+			o := orders[i]
+			o.CheckoutID, o.ExpiresAt = checkout.ID, expires
+			price(o, &groups[i], &part)
+			o.COD = cod && o.Total.IsPositive()
+			o.Status = entity.OrderPendingPayment
+			if o.COD {
+				o.Status = entity.OrderConfirmed
+			}
+			if err := u.Orders.Create(ctx, tx, o); err != nil {
+				return err
+			}
+		}
+		// Branch by branch, as every checkout does it, so two cannot deadlock.
+		var items []entity.OrderItem
+		for _, o := range byBranch(orders) {
+			short, err := u.Stock.Reserve(ctx, tx, o)
+			if err != nil {
+				return err
+			}
+			if short != "" {
+				return apperror.New(apperror.OutOfStock, "not enough stock").
+					WithDetails(map[string]string{"variant_id": short})
+			}
+			items = append(items, o.Items...)
+		}
+		if err := u.claimFlash(ctx, tx, items); err != nil {
 			return err
 		}
-		if short != "" {
-			return apperror.New(apperror.OutOfStock, "not enough stock").
-				WithDetails(map[string]string{"variant_id": short})
+		for _, o := range orders {
+			if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
+				return err
+			}
 		}
-		if err := u.claimFlash(ctx, tx, o); err != nil {
-			return err
-		}
-		if err := u.history(ctx, tx, o.ID, "", o.Status, entity.ActorCustomer, customerRef(in.Owner), ""); err != nil {
-			return err
-		}
-		if err := u.Mail.Placed(ctx, tx, o, in.Locale); err != nil {
+		if err := u.Mail.Placed(ctx, tx, orders, in.Locale); err != nil {
 			return err
 		}
 		if err := u.Carts.Delete(ctx, tx, locked.cart.ID); err != nil {
 			return err
 		}
-		free := o.Total.IsZero()
+		var paid []*entity.Order
 		if free || cod {
-			// Nothing to wait for: the reservation is a sale at once.
-			if err := u.Stock.Issue(ctx, tx, o); err != nil {
-				return err
-			}
-		}
-		if free {
-			if err := u.paid(ctx, tx, o, ""); err != nil {
-				return err
+			// Nothing to wait for: the reservations are sales at once.
+			for _, o := range byBranch(orders) {
+				if err := u.Stock.Issue(ctx, tx, o); err != nil {
+					return err
+				}
+				if o.COD {
+					continue
+				}
+				if err := u.paid(ctx, tx, o, ""); err != nil {
+					return err
+				}
+				paid = append(paid, o)
 			}
 		}
 		// Last: promotions and the invoice counter are shared by every order.
-		if err := u.Promotions.Claim(ctx, tx, o); err != nil {
+		if err := u.Promotions.Claim(ctx, tx, orders); err != nil {
 			return err
 		}
-		if !free {
-			return nil
+		for _, o := range paid {
+			if err := u.invoice(ctx, tx, o, clock.Now()); err != nil {
+				return err
+			}
 		}
-		return u.invoice(ctx, tx, o, clock.Now())
+		return nil
 	}
 	for range maxNumberTries {
-		if o.OrderNo, err = u.Numbers.NextOrder(ctx, now.In(jakarta)); err != nil {
-			return nil, wrap(ctx, "failed to number order", err)
+		for _, o := range orders {
+			if o.OrderNo, err = u.Numbers.NextOrder(ctx, now.In(jakarta)); err != nil {
+				return nil, wrap(ctx, "failed to number order", err)
+			}
 		}
 		if err = u.inTx(ctx, place); !isNumberTaken(err) {
 			break
@@ -309,60 +321,153 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 		}
 	}
 	if err != nil {
-		return nil, wrap(ctx, "failed to place order", err)
+		return nil, wrap(ctx, "failed to place order", u.outOfStock(ctx, in, cs.lines, addr, err))
 	}
 
-	if o.Total.IsZero() {
-		if o, err = u.Orders.FindByNo(ctx, nil, o.OrderNo); err != nil {
-			return nil, internal(ctx, "failed to load order", err)
-		}
-		return &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}, nil
+	placed, err := u.placed(ctx, orders[0].CheckoutID)
+	if err != nil {
+		return nil, internal(ctx, "failed to load order", err)
 	}
-	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
-	if cod {
+	if free || cod || in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
+		// Nothing to pay now, or the order page asks how.
 		return placed, nil
 	}
-	if in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
-		// The order page asks how to pay.
-		return placed, nil
-	}
-	if p, err := u.startPayment(ctx, o, in.PaymentMethod, in.Locale, o.ExpiresAt); err == nil {
-		o.Payment = p
+	if p, err := u.startPayment(ctx, payable(placed.Orders), in.PaymentMethod, in.Locale, placed.Order.ExpiresAt); err == nil {
+		placed.Order.Payment = p
 		placed.RedirectURL = p.RedirectURL
 	}
 	return placed, nil
 }
 
-// checkCOD refuses to let an order be paid at the door unless the store's own
-// courier brings it and the settings allow it (RFC 0023 §1).
-func (u *Usecase) checkCOD(ctx context.Context, rate *entity.ShippingRate, signedIn bool, total decimal.Decimal) error {
-	s, err := u.Shipping.Settings(ctx)
+// placed reads what a checkout became.
+func (u *Usecase) placed(ctx context.Context, checkoutID string) (*usecase.PlacedOrder, error) {
+	orders, err := u.Orders.OfCheckout(ctx, nil, checkoutID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if rate.CourierCode != entity.CourierStore || !s.StoreCourier.COD.Allows(signedIn, total) {
-		return apperror.New(apperror.CODUnavailable, "this order cannot be paid at the door; choose another way to pay")
+	if len(orders) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	o := lead(orders)
+	return &usecase.PlacedOrder{Order: o, Orders: orders, AccessToken: u.AccessToken(o)}, nil
+}
+
+// shipTo is where the parcels go; nil when the shopper collects all of them.
+// It still helps to pick the branch then, so the same address as in the quote
+// gives the same branches.
+func (u *Usecase) shipTo(ctx context.Context, in usecase.CheckoutInput) (*entity.Address, error) {
+	brought := false
+	for _, s := range in.Shipments {
+		brought = brought || s.CourierCode != entity.CourierPickup
+	}
+	if !brought {
+		addr, err := u.destination(ctx, in.Owner.CustomerID, in.Destination, false)
+		if apperror.Unexpected(err) {
+			return nil, err
+		}
+		return addr, nil
+	}
+	if in.Destination == nil {
+		return nil, invalid("address", "required")
+	}
+	return u.destination(ctx, in.Owner.CustomerID, in.Destination, true)
+}
+
+// sameBranches refuses a checkout that no longer ships as the shopper saw it.
+func sameBranches(groups []usecase.QuoteGroup, choices []usecase.ShipmentChoice) error {
+	seen := make([]string, len(choices))
+	for i, c := range choices {
+		seen[i] = c.BranchID
+	}
+	slices.Sort(seen)
+	if !slices.Equal(seen, branchesOf(groups)) {
+		return apperror.New(apperror.BranchChanged, "the items now ship from another branch; review the delivery")
 	}
 	return nil
 }
 
-// replay answers a repeated Place with the order the key already made.
+// outOfStock tells a checkout that lost the last items at one branch that
+// another one still has them; other errors pass through.
+func (u *Usecase) outOfStock(ctx context.Context, in usecase.CheckoutInput, lines []entity.CartLine, addr *entity.Address, err error) error {
+	var app *apperror.AppError
+	if !errors.As(err, &app) || app.BizCode != apperror.OutOfStock {
+		return err
+	}
+	groups, serr := u.split(ctx, in.Owner.CustomerID, lines, addr)
+	if serr != nil {
+		return err
+	}
+	if changed := sameBranches(groups, in.Shipments); changed != nil {
+		return changed
+	}
+	return err
+}
+
+// newOrder is what a group's order is before it has a price and a number.
+func newOrder(contact *entity.Order, g *usecase.QuoteGroup, addr *entity.Address) *entity.Order {
+	o, rate := *contact, g.Selected
+	o.BranchID = g.Branch.ID
+	if addr != nil && rate.CourierCode != entity.CourierPickup {
+		snap := entity.OrderAddressFrom(*addr)
+		o.Address = &snap
+	}
+	o.CourierCode, o.CourierName = rate.CourierCode, rate.CourierName
+	o.CourierService, o.ServiceName, o.ShippingEtd = rate.ServiceCode, rate.ServiceName, rate.Etd
+	o.ShippingProvider, o.ServiceGroup = rate.Provider, rate.Group
+	return &o
+}
+
+// price writes on an order what its group costs with its part of the promotions.
+func price(o *entity.Order, g *usecase.QuoteGroup, part *entity.PromotionPricing) {
+	o.Subtotal, o.TotalWeightGram = g.Subtotal, g.WeightGram
+	o.Discount = part.Discount
+	o.ShippingCost = g.Selected.Price.Sub(part.ShippingDiscount)
+	o.Total = discounted(g.Subtotal, g.Selected.Price, part)
+	o.Promotions = promotionsFrom(part)
+	o.Items = itemsFrom(g.Lines)
+}
+
+func partsOf(groups []usecase.QuoteGroup) []entity.PromotionPart {
+	out := make([]entity.PromotionPart, len(groups))
+	for i := range groups {
+		out[i].Shipping = groups[i].Selected.Price
+		for _, l := range groups[i].Lines {
+			out[i].VariantIDs = append(out[i].VariantIDs, l.Variant.ID)
+		}
+	}
+	return out
+}
+
+func byBranch(orders []*entity.Order) []*entity.Order {
+	out := slices.Clone(orders)
+	slices.SortFunc(out, func(a, b *entity.Order) int { return strings.Compare(a.BranchID, b.BranchID) })
+	return out
+}
+
+func hasFlash(lines []entity.CartLine) bool {
+	return slices.ContainsFunc(lines, func(l entity.CartLine) bool { return l.Flash() != nil })
+}
+
+// replay answers a repeated Place with the orders the key already made.
 func (u *Usecase) replay(ctx context.Context, in usecase.CheckoutInput) (*usecase.PlacedOrder, error) {
-	o, err := u.Orders.FindByIdempotencyKey(ctx, nil, in.IdempotencyKey)
+	c, err := u.Orders.CheckoutByKey(ctx, in.IdempotencyKey)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, internal(ctx, "failed to read order", err)
+		return nil, internal(ctx, "failed to read checkout", err)
 	}
-	mine := o.CustomerID == nil && in.Owner.CustomerID == "" ||
-		o.CustomerID != nil && *o.CustomerID == in.Owner.CustomerID
+	mine := c.CustomerID == nil && in.Owner.CustomerID == "" ||
+		c.CustomerID != nil && *c.CustomerID == in.Owner.CustomerID
 	if !mine {
 		return nil, apperror.New(apperror.IdempotencyConflict, "this checkout key belongs to another order")
 	}
-	placed := &usecase.PlacedOrder{Order: o, AccessToken: u.AccessToken(o)}
-	if o.Payment != nil && o.Payment.Status == entity.PaymentPending {
-		placed.RedirectURL = o.Payment.RedirectURL
+	placed, err := u.placed(ctx, c.ID)
+	if err != nil {
+		return nil, internal(ctx, "failed to load order", err)
+	}
+	if p := placed.Order.Payment; p != nil && p.Status == entity.PaymentPending {
+		placed.RedirectURL = p.RedirectURL
 	}
 	return placed, nil
 }
@@ -408,11 +513,11 @@ func (u *Usecase) checkContact(in usecase.CheckoutInput) (*entity.Order, error) 
 	return o, nil
 }
 
-// claimFlash takes the quota of the order's flash items. The per-customer
+// claimFlash takes the quota of a checkout's flash items. The per-customer
 // limit needs no lock of its own: the cart row lock serialises one
 // customer's checkouts, and the lines were read after it (RFC 0009 §3).
-func (u *Usecase) claimFlash(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
-	for _, it := range sortedItems(o.Items) {
+func (u *Usecase) claimFlash(ctx context.Context, tx *gorm.DB, items []entity.OrderItem) error {
+	for _, it := range sortedItems(items) {
 		if it.FlashSaleItemID == nil {
 			continue
 		}

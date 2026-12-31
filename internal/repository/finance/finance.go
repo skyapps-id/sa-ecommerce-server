@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/utils"
@@ -109,8 +110,9 @@ func transactions(db *gorm.DB) *gorm.DB {
 	return db.Table("cash_transactions t").
 		Select(`t.*, a.name AS cash_account, COALESCE(b.name, '') AS to_cash_account,
 			COALESCE(c.name, '') AS expense_category, COALESCE(u.name, '') AS created_by_name,
-			g.id AS ledger_account_id, COALESCE(g.name, '') AS ledger_account, COALESCE(g.name_en, '') AS ledger_account_en`).
+			COALESCE(br.name, '') AS branch, g.id AS ledger_account_id, COALESCE(g.name, '') AS ledger_account, COALESCE(g.name_en, '') AS ledger_account_en`).
 		Joins("JOIN cash_accounts a ON a.id = t.cash_account_id").
+		Joins("LEFT JOIN branches br ON br.id = t.branch_id").
 		Joins("LEFT JOIN cash_accounts b ON b.id = t.to_cash_account_id").
 		Joins("LEFT JOIN expense_categories c ON c.id = t.expense_category_id").
 		Joins("LEFT JOIN cash_transaction_accounts ga ON ga.cash_transaction_id = t.id").
@@ -119,7 +121,7 @@ func transactions(db *gorm.DB) *gorm.DB {
 }
 
 func (r *Repository) ListTransactions(ctx context.Context, f entity.CashTransactionFilter) (*entity.CashTransactionList, error) {
-	q := transactions(r.db.WithContext(ctx))
+	q := branch.Where(ctx, transactions(r.db.WithContext(ctx)), "t.branch_id")
 	if f.Type != "" {
 		q = q.Where("t.type = ?", f.Type)
 	}
@@ -157,16 +159,16 @@ func (r *Repository) GetTransaction(ctx context.Context, tx *gorm.DB, id string)
 			return nil, err
 		}
 	}
-	return one[entity.CashTransaction](transactions(r.conn(ctx, tx)).Where("t.id = ?", id))
+	return one[entity.CashTransaction](branch.Owned(ctx, transactions(r.conn(ctx, tx)), "t.branch_id").Where("t.id = ?", id))
 }
 
 func (r *Repository) TransactionByClientID(ctx context.Context, clientID string) (*entity.CashTransaction, error) {
-	return one[entity.CashTransaction](transactions(r.db.WithContext(ctx)).Where("t.client_id = ?", clientID))
+	return one[entity.CashTransaction](branch.Owned(ctx, transactions(r.db.WithContext(ctx)), "t.branch_id").Where("t.client_id = ?", clientID))
 }
 
 func (r *Repository) CreateTransaction(ctx context.Context, tx *gorm.DB, t *entity.CashTransaction) error {
 	if err := tx.WithContext(ctx).Table("cash_transactions").Create(map[string]any{
-		"id": t.ID, "client_id": t.ClientID, "number": t.Number, "type": t.Type, "business_date": t.BusinessDate,
+		"id": t.ID, "branch_id": t.BranchID, "client_id": t.ClientID, "number": t.Number, "type": t.Type, "business_date": t.BusinessDate,
 		"cash_account_id": t.CashAccountID, "to_cash_account_id": t.ToCashAccountID,
 		"expense_category_id": t.ExpenseCategoryID, "amount": t.Amount, "counted_balance": t.CountedBalance,
 		"payee": t.Payee, "description": t.Description, "status": t.Status, "created_by": t.CreatedBy,

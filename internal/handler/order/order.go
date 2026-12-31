@@ -61,7 +61,7 @@ func (h *OrderHandler) Get(c echo.Context) error {
 	}
 	out := model.ToOrderResponse(o).WithReviews(o, reviews, enabled)
 	if out.IsPickup {
-		s, err := h.shipping.Settings(ctx)
+		s, err := h.shipping.Settings(ctx, o.BranchID)
 		if err != nil {
 			return err
 		}

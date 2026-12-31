@@ -31,10 +31,13 @@ type AdminWithRole struct {
 	RoleCode        *string
 	RoleName        *string
 	RolePermissions JSONStrings
+	AllBranches     bool
+	BranchIDs       JSONStrings `gorm:"column:branch_ids"`
 }
 
 func (m *AdminWithRole) ToEntity() *entity.Admin {
 	a := m.Admin.ToEntity()
+	a.AllBranches, a.BranchIDs = m.AllBranches, m.BranchIDs
 	if m.RoleID != nil {
 		a.Role = &entity.Role{ID: *m.RoleID, Code: deref(m.RoleCode), Name: deref(m.RoleName), Permissions: m.RolePermissions}
 	}

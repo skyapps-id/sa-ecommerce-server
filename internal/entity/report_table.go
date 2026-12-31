@@ -66,11 +66,13 @@ type TableReport struct {
 	// Snapshot: as of now, so Period does not matter.
 	Snapshot bool
 	// AsOf: as of the period's last day; its first does not matter.
-	AsOf    bool
-	Grouped bool
-	Group   string
-	Columns []ReportColumn
-	Rows    []map[string]string
+	AsOf bool
+	// Branched: it follows the chosen branch; else it is the whole company's.
+	Branched bool
+	Grouped  bool
+	Group    string
+	Columns  []ReportColumn
+	Rows     []map[string]string
 	// Totals are over every page, for the columns with Total.
 	Totals  map[string]string
 	Page    int

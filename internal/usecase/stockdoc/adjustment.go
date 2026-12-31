@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/usecase/stockengine"
 	"sa-ecommerce/server/internal/utils"
@@ -250,12 +251,13 @@ func (u *Usecase) DeleteAdjustment(ctx context.Context, id string) error {
 }
 
 // QuickAdjust makes and posts a one-line adjustment: the product page's
-// "Atur stok". An empty warehouse means the online one.
+// "Atur stok". An empty warehouse means the
+// chosen branch's online one.
 func (u *Usecase) QuickAdjust(ctx context.Context, actor, warehouseID string, line entity.StockLineInput) (*entity.StockAdjustment, error) {
 	id := utils.NewID()
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		if strings.TrimSpace(warehouseID) == "" {
-			online, err := u.stock.OnlineWarehouseID(ctx, tx)
+			online, err := u.stock.OnlineWarehouseID(ctx, tx, branch.Default(ctx))
 			if err != nil {
 				return internal(ctx, "failed to read the online warehouse", err)
 			}
@@ -279,13 +281,13 @@ func (u *Usecase) QuickAdjust(ctx context.Context, actor, warehouseID string, li
 }
 
 // PostOpening posts the starting stock of new variants as one opening
-// adjustment in the online warehouse, inside the caller's transaction (the
+// adjustment in the chosen branch's online warehouse, inside the caller's transaction (the
 // product save). Each line carries its cost per base unit; none means 0.
 func (u *Usecase) PostOpening(ctx context.Context, tx *gorm.DB, actor string, lines []entity.StockLineInput) error {
 	if len(lines) == 0 {
 		return nil
 	}
-	wh, err := u.stock.OnlineWarehouseID(ctx, tx)
+	wh, err := u.stock.OnlineWarehouseID(ctx, tx, branch.Default(ctx))
 	if err != nil {
 		return internal(ctx, "failed to read the online warehouse", err)
 	}

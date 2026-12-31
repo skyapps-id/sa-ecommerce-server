@@ -23,14 +23,15 @@ import (
 var _ usecase.CartUsecase = (*Usecase)(nil)
 
 type Usecase struct {
-	carts repository.CartRepository
-	tm    usecase.TransactionManager
+	carts    repository.CartRepository
+	branches repository.BranchRepository
+	tm       usecase.TransactionManager
 	// promotions prices what is shown (RFC 0018).
 	promotions usecase.OrderPromotions
 }
 
-func NewUsecase(carts repository.CartRepository, promotions usecase.OrderPromotions, tm usecase.TransactionManager) *Usecase {
-	return &Usecase{carts: carts, promotions: promotions, tm: tm}
+func NewUsecase(carts repository.CartRepository, branches repository.BranchRepository, promotions usecase.OrderPromotions, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{carts: carts, branches: branches, promotions: promotions, tm: tm}
 }
 
 func (u *Usecase) Get(ctx context.Context, owner usecase.CartOwner) (*entity.CartView, error) {
@@ -272,11 +273,43 @@ func (u *Usecase) view(ctx context.Context, cart *entity.Cart, newToken string) 
 		in.CustomerID = *cart.CustomerID
 	}
 	if len(in.Lines) > 0 {
+		if err := u.group(ctx, out, &in); err != nil {
+			return nil, internal(ctx, "failed to split cart", err)
+		}
 		if out.Promotions, err = u.promotions.Cart(ctx, nil, in); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// group splits what is ready by the branch that would ship it, as checkout does
+// (RFC 0027 §3) but without an address: the shopper's main one stands in.
+func (u *Usecase) group(ctx context.Context, v *entity.CartView, in *usecase.PromotionCartInput) error {
+	ids := make([]string, len(in.Lines))
+	for i := range in.Lines {
+		ids[i] = in.Lines[i].Variant.ID
+	}
+	branches, err := u.branches.Shippers(ctx, nil, ids)
+	if err != nil || len(branches) < 2 {
+		return err
+	}
+	var lat, lng *float64
+	if in.CustomerID != "" {
+		if lat, lng, err = u.branches.HomeOf(ctx, in.CustomerID); err != nil {
+			return err
+		}
+	}
+	entity.NearestFirst(branches, lat, lng)
+	groups, ok, err := entity.SplitCart(branches, in.Lines, nil)
+	if err != nil || !ok {
+		return err
+	}
+	v.Groups, in.Lines = groups, nil
+	for _, g := range groups {
+		in.Lines = append(in.Lines, g.Lines...)
+	}
+	return nil
 }
 
 // expiry is a guest cart's new expiry after a change; customer carts keep none.

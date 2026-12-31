@@ -148,7 +148,7 @@ func (r *Repository) CustomerUsage(ctx context.Context, tx *gorm.DB, customerID 
 	return out, err
 }
 
-func (r *Repository) Claim(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.OrderPromotion, now time.Time) (bool, error) {
+func (r *Repository) Claim(ctx context.Context, tx *gorm.DB, customerID *string, p entity.OrderPromotion, now time.Time) (bool, error) {
 	db := tx.WithContext(ctx)
 	res := db.Exec(`
 UPDATE promotions p SET used = p.used + 1, discount_total = p.discount_total + @total
@@ -165,54 +165,69 @@ WHERE id = ? AND is_active AND (usage_limit IS NULL OR used < usage_limit)`, *p.
 			return false, res.Error
 		}
 	}
-	if o.CustomerID != nil {
+	if customerID != nil {
 		res = db.Exec(`
 INSERT INTO promotion_customer_usage (promotion_id, customer_id, used) VALUES (@id, @customer, 1)
 ON CONFLICT (promotion_id, customer_id) DO UPDATE SET used = promotion_customer_usage.used + 1
 WHERE promotion_customer_usage.used < COALESCE((SELECT per_customer_limit FROM promotions WHERE id = @id), 2147483647)`,
-			map[string]any{"id": p.PromotionID, "customer": *o.CustomerID})
+			map[string]any{"id": p.PromotionID, "customer": *customerID})
 		if res.Error != nil || res.RowsAffected == 0 {
 			return false, res.Error
-		}
-	}
-
-	p.ID, p.OrderID = utils.NewID(), o.ID
-	if err := db.Create(&model.OrderPromotion{ID: p.ID, OrderID: o.ID, PromotionID: p.PromotionID, VoucherID: p.VoucherID,
-		Name: p.Name, Code: p.Code, Discount: p.Discount, ShippingDiscount: p.ShippingDiscount}).Error; err != nil {
-		return false, err
-	}
-	for _, it := range o.Items {
-		if a := p.Items[it.VariantID]; a.IsPositive() {
-			if err := db.Exec(`INSERT INTO order_item_discounts (order_item_id, order_promotion_id, amount) VALUES (?, ?, ?)`,
-				it.ID, p.ID, a).Error; err != nil {
-				return false, err
-			}
 		}
 	}
 	return true, nil
 }
 
+func (r *Repository) SaveUses(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
+	db := tx.WithContext(ctx)
+	for i := range o.Promotions {
+		p := &o.Promotions[i]
+
+		p.ID, p.OrderID = utils.NewID(), o.ID
+		if err := db.Create(&model.OrderPromotion{ID: p.ID, OrderID: o.ID, PromotionID: p.PromotionID, VoucherID: p.VoucherID,
+			Name: p.Name, Code: p.Code, Discount: p.Discount, ShippingDiscount: p.ShippingDiscount}).Error; err != nil {
+			return err
+		}
+		for _, it := range o.Items {
+			if a := p.Items[it.VariantID]; a.IsPositive() {
+				if err := db.Exec(`INSERT INTO order_item_discounts (order_item_id, order_promotion_id, amount) VALUES (?, ?, ?)`,
+					it.ID, p.ID, a).Error; err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func (r *Repository) Release(ctx context.Context, tx *gorm.DB, o *entity.Order, now time.Time) error {
 	return move(tx.WithContext(ctx), o, `
-UPDATE order_promotions SET released_at = ? WHERE order_id = ? AND released_at IS NULL
-RETURNING promotion_id, voucher_id, discount + shipping_discount AS total`, -1, now, o.ID)
+UPDATE order_promotions op SET released_at = ? WHERE order_id = ? AND released_at IS NULL
+RETURNING promotion_id, voucher_id, discount + shipping_discount AS total, `+shared, -1, now, o.ID)
 }
 
 func (r *Repository) Reclaim(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
 	return move(tx.WithContext(ctx), o, `
-UPDATE order_promotions SET released_at = NULL WHERE order_id = ? AND released_at IS NOT NULL
-RETURNING promotion_id, voucher_id, discount + shipping_discount AS total`, 1, o.ID)
+UPDATE order_promotions op SET released_at = NULL WHERE order_id = ? AND released_at IS NOT NULL
+RETURNING promotion_id, voucher_id, discount + shipping_discount AS total, `+shared, 1, o.ID)
 }
+
+// shared: another order of the checkout still holds the same use.
+const shared = `EXISTS (
+    SELECT 1 FROM order_promotions x JOIN orders xo ON xo.id = x.order_id
+    WHERE x.promotion_id = op.promotion_id AND x.order_id <> op.order_id AND x.released_at IS NULL
+      AND xo.checkout_id = (SELECT checkout_id FROM orders WHERE id = op.order_id)) AS shared`
 
 // claimed is a promotion an order holds or held.
 type claimed struct {
 	PromotionID string
 	VoucherID   *string
 	Total       decimal.Decimal
+	Shared      bool
 }
 
 // move adds by to the counters of the promotions mark returns, in the order
-// Claim takes them.
+// Claim takes them. A use shared with another order is not counted again.
 func move(db *gorm.DB, o *entity.Order, mark string, by int, args ...any) error {
 	var rows []claimed
 	if err := db.Raw(mark, args...).Scan(&rows).Error; err != nil {
@@ -220,9 +235,16 @@ func move(db *gorm.DB, o *entity.Order, mark string, by int, args ...any) error 
 	}
 	slices.SortFunc(rows, func(a, b claimed) int { return cmp.Compare(a.PromotionID, b.PromotionID) })
 	for _, row := range rows {
+		uses := by
+		if row.Shared {
+			uses = 0
+		}
 		if err := db.Exec(`UPDATE promotions SET used = GREATEST(used + ?, 0), discount_total = discount_total + ? WHERE id = ?`,
-			by, row.Total.Mul(decimal.NewFromInt(int64(by))), row.PromotionID).Error; err != nil {
+			uses, row.Total.Mul(decimal.NewFromInt(int64(by))), row.PromotionID).Error; err != nil {
 			return err
+		}
+		if row.Shared {
+			continue
 		}
 		if row.VoucherID != nil {
 			if err := db.Exec(`UPDATE promotion_vouchers SET used = GREATEST(used + ?, 0) WHERE id = ?`, by, *row.VoucherID).Error; err != nil {

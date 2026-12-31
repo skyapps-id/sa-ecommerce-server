@@ -14,6 +14,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/pkg/money"
@@ -76,7 +77,10 @@ func (u *Usecase) SaveAccount(ctx context.Context, actor, id string, in entity.C
 		return nil, notFound()
 	}
 	var err error
-	a := entity.CashAccount{ID: id, Type: in.Type}
+	a := entity.CashAccount{ID: id, Type: in.Type, BranchID: in.BranchID}
+	if a.BranchID == "" && !branch.Company(ctx) || a.BranchID != "" && (!validID(a.BranchID) || !branch.Allows(ctx, a.BranchID)) {
+		return nil, invalid("branch_id", "choose one of your branches")
+	}
 	if a.Code, err = text("code", strings.ToUpper(in.Code), 20, true); err != nil {
 		return nil, err
 	}
@@ -125,6 +129,12 @@ func (u *Usecase) SaveAccount(ctx context.Context, actor, id string, in entity.C
 		if err != nil {
 			return internal(ctx, "failed to read cash account", err)
 		}
+		if !owned(ctx, cur) {
+			return notFound()
+		}
+		if cur.BranchID != a.BranchID && (cur.HasEntries || cur.IsSystem) {
+			return invalid("branch_id", "cannot change once the account has entries")
+		}
 		if cur.Type != a.Type && cur.HasEntries {
 			return invalid("type", "cannot change once the account has entries")
 		}
@@ -159,7 +169,16 @@ func (u *Usecase) get(ctx context.Context, id string) (*entity.CashAccount, erro
 	if err != nil {
 		return nil, internal(ctx, "failed to read cash account", err)
 	}
+	if !owned(ctx, a) {
+		return nil, notFound()
+	}
 	return a, nil
+}
+
+// owned is false for the company's account seen from one branch: it may be paid
+// from, but its book is not theirs.
+func owned(ctx context.Context, a *entity.CashAccount) bool {
+	return a.BranchID != "" || branch.Company(ctx)
 }
 
 // SetAccountActive switches an account off only when its balance is 0.
@@ -173,7 +192,7 @@ func (u *Usecase) SetAccountActive(ctx context.Context, id string, active bool) 
 			return internal(ctx, "failed to lock cash account", err)
 		}
 		a, ok := locked[id]
-		if !ok {
+		if !ok || !owned(ctx, a) {
 			return notFound()
 		}
 		if !active && !a.Balance.IsZero() {

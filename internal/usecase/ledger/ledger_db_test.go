@@ -24,6 +24,7 @@ import (
 	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/usecase"
 	"sa-ecommerce/server/internal/usecase/cash"
 	"sa-ecommerce/server/internal/usecase/cashengine"
@@ -262,7 +263,7 @@ func (f *fixture) checkBooks() {
 		f.t.Errorf("%d cash accounts differ from the ledger", bad)
 	}
 	f.get(&bad, `SELECT count(*) FROM (SELECT account_id, entry_date, sum(debit) AS d, sum(credit) AS c FROM ledger_lines GROUP BY 1, 2) l
-		FULL JOIN ledger_daily t ON t.account_id = l.account_id AND t.day = l.entry_date WHERE (l.d, l.c) IS DISTINCT FROM (t.debit, t.credit)`)
+		FULL JOIN (SELECT account_id, day, sum(debit) AS debit, sum(credit) AS credit FROM ledger_daily GROUP BY 1, 2) t ON t.account_id = l.account_id AND t.day = l.entry_date WHERE (l.d, l.c) IS DISTINCT FROM (t.debit, t.credit)`)
 	if bad > 0 {
 		f.t.Errorf("%d daily totals differ from their lines", bad)
 	}
@@ -276,12 +277,42 @@ func (f *fixture) checkBooks() {
 	if !tb.OpeningDebit.Equal(tb.OpeningCredit) || !tb.Debit.Equal(tb.Credit) || !tb.ClosingDebit.Equal(tb.ClosingCredit) {
 		f.t.Errorf("trial balance: %+v", tb)
 	}
+	f.checkBranches()
 	cf, err := f.uc.CashFlow(ctx, nil, nil)
 	f.must(err)
 	var cash decimal.Decimal
 	f.get(&cash, "SELECT sum(balance) FROM cash_accounts")
 	if !cf.Closing.Equal(cash) || !cf.Opening.Add(cf.Net).Equal(cf.Closing) {
 		f.t.Errorf("cash flow: %s + %s = %s, cash %s", cf.Opening, cf.Net, cf.Closing, cash)
+	}
+}
+
+// checkBranches: the branches and the company add up to everyone's profit.
+func (f *fixture) checkBranches() {
+	f.t.Helper()
+	to := clock.Today()
+	from := to.AddDate(-1, 0, 1)
+	all, err := f.uc.IncomeStatement(ctx, &from, &to, "")
+	f.must(err)
+	ids := []string{}
+	f.must(f.db.Raw("SELECT id FROM branches").Scan(&ids).Error)
+	sum := map[string]decimal.Decimal{}
+	for i, id := range append(ids, string(entity.ProfitOfCompany)) {
+		one, err := f.uc.IncomeStatement(ctx, &from, &to, entity.ProfitOf(id))
+		f.must(err)
+		sum["net"], sum["gross"] = sum["net"].Add(one.NetProfit), sum["gross"].Add(one.GrossProfit)
+		for _, b := range all.Branches {
+			if (b.BranchID != nil && *b.BranchID == id || b.BranchID == nil && i == len(ids)) &&
+				(!b.NetProfit.Equal(one.NetProfit) || !b.NetSales.Equal(one.NetSales) || !b.Operating.Equal(one.Operating)) {
+				f.t.Errorf("branch %q: %+v, its own statement %s net, %s sales", b.BranchName, b, one.NetProfit, one.NetSales)
+			}
+		}
+	}
+	if !sum["net"].Equal(all.NetProfit) || !sum["gross"].Equal(all.GrossProfit) {
+		f.t.Errorf("branches earn %s (gross %s), everyone %s (%s)", sum["net"], sum["gross"], all.NetProfit, all.GrossProfit)
+	}
+	if (len(ids) > 1) != (len(all.Branches) == len(ids)+1) {
+		f.t.Errorf("%d branches in the statement of %d", len(all.Branches), len(ids))
 	}
 }
 
@@ -301,12 +332,12 @@ func (f *fixture) order(goods, discount, shipping int64) order {
 	f.t.Helper()
 	o := order{id: utils.NewID(), payment: utils.NewID()}
 	total := goods - discount + shipping
-	f.exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
-		service_name, subtotal, discount, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-		VALUES (?, ?, 'PENDING_PAYMENT', 'Siti', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, ?, ?, ?, 1, ?, now())`,
-		o.id, "SA-"+o.id[24:], goods, discount, shipping, total, o.id)
-	f.exec(`INSERT INTO payments (id, order_id, provider, invoice_no, amount, status, expires_at)
-		VALUES (?, ?, 'doku', ?, ?, 'pending', now())`, o.payment, o.id, o.id, total)
+	f.exec(testsql.Checkout+`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+		service_name, subtotal, discount, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+		VALUES (?, ?, 'PENDING_PAYMENT', 'Siti', 'a@b.c', '1', 'x', 'x', 'x', 'x', ?, ?, ?, ?, 1, `+testsql.OrderKeys+`, now())`,
+		o.id, "SA-"+o.id[24:], goods, discount, shipping, total)
+	f.exec(testsql.Payment("id, provider, invoice_no, amount, status, expires_at", "?, 'doku', ?, ?, 'pending', now()"),
+		o.id, o.payment, o.id, total, o.id)
 	return o
 }
 
@@ -426,7 +457,7 @@ func TestOrders(t *testing.T) {
 	f.sync()
 	f.want(map[string]int64{"clearing": 125000, "BCA": 980000, "Biaya Payment Gateway (MDR)": 0})
 
-	is, err := f.uc.IncomeStatement(ctx, nil, nil)
+	is, err := f.uc.IncomeStatement(ctx, nil, nil, "")
 	f.must(err)
 	if !is.NetSales.Equal(rp(105000)) || !is.GrossProfit.Equal(rp(44999)) || !is.NetProfit.Equal(rp(21999)) {
 		t.Errorf("income statement: %+v", is)
@@ -473,7 +504,7 @@ func TestCashToAccounts(t *testing.T) {
 	f.must(err)
 	f.sync()
 	f.want(map[string]int64{"2-1401": 500000, "1-1501": 300000, "output_vat": -20000, "BCA": 1180000})
-	is, err := f.uc.IncomeStatement(ctx, nil, nil)
+	is, err := f.uc.IncomeStatement(ctx, nil, nil, "")
 	f.must(err)
 	cf, err := f.uc.CashFlow(ctx, nil, nil)
 	f.must(err)
@@ -912,6 +943,71 @@ func TestStartInThePast(t *testing.T) {
 	past.want(map[string]int64{"other_income": 50})
 }
 
+// One payment for the orders of two branches is one amount of money and two
+// debts; each branch earns its own order, and the company keeps the rest.
+func TestBranches(t *testing.T) {
+	f := setup(t)
+	f.start()
+	bandung := utils.NewID()
+	f.exec("INSERT INTO branches (id, code, name, city, is_active) VALUES (?, 'BDG', 'Bandung', 'Bandung', true)", bandung)
+	a, b := f.order(100000, 10000, 15000), f.order(40000, 0, 5000)
+	f.exec("DELETE FROM payments WHERE id = ?", b.payment)
+	f.exec("UPDATE orders SET branch_id = ?, checkout_id = (SELECT checkout_id FROM orders WHERE id = ?) WHERE id = ?", bandung, a.id, b.id)
+	f.exec("UPDATE payments SET amount = 150000 WHERE id = ?", a.payment)
+	f.exec("INSERT INTO payment_orders (payment_id, order_id, amount) VALUES (?, ?, 45000)", a.payment, b.id)
+	b.payment = a.payment
+	f.pay(a, 60000)
+	f.sync()
+	j, err := f.uc.Journals(ctx, entity.JournalFilter{Sources: []string{entity.LedgerOrderPayment}})
+	f.must(err)
+	one, err := f.uc.Journal(ctx, j.Items[0].ID)
+	f.must(err)
+	if len(j.Items) != 1 || len(one.Lines) != 3 || one.Lines[0].BranchID != nil || one.Lines[1].BranchID == nil ||
+		one.Lines[2].BranchName != "Bandung" || !one.Lines[2].Credit.Equal(rp(45000)) || !strings.Contains(one.SourceNumber, b.id[24:]) {
+		t.Fatalf("payment journal = %+v", one)
+	}
+	f.want(map[string]int64{"clearing": 150000, "customer_deposits": 150000})
+
+	f.exec("UPDATE orders SET status = 'PAID', paid_at = ? WHERE id = ?", clock.Now(), b.id)
+	f.complete(a)
+	f.complete(b)
+	rent := func(branch string, amount int64) {
+		f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, BranchID: branch, Amount: rp(amount), ExpenseCategoryID: f.category("rent")})
+	}
+	rent(bandung, 7000)
+	rent("", 3000)
+	f.sync()
+	check := func() {
+		t.Helper()
+		f.checkBooks()
+		is, err := f.uc.IncomeStatement(ctx, date("2027-01-01"), date("2027-12-31"), "")
+		f.must(err)
+		var got []string
+		for _, b := range is.Branches {
+			got = append(got, b.BranchName+" "+b.NetSales.String()+" "+b.NetProfit.String())
+		}
+		// a: 90.000 + 15.000 - 60.000 - 15.000 courier; b: 40.000 + 5.000 - 5.000 - 7.000 rent.
+		if want := "Pusat 105000 30000|Bandung 45000 33000| 0 -3000"; strings.Join(got, "|") != want || !is.NetProfit.Equal(rp(60000)) {
+			t.Errorf("branches = %q, want %q, net %s", got, want, is.NetProfit)
+		}
+	}
+	check()
+	setClock(t, "2028-01-15")
+	f.exec("UPDATE ledger_state SET closed_through = '2027-12-31'")
+	_, err = f.uc.CloseYear(ctx, "", 2027)
+	f.must(err)
+	check()
+	var left int
+	f.get(&left, `SELECT count(*) FROM (SELECT account_id, branch_id FROM ledger_daily d JOIN ledger_accounts a ON a.id = d.account_id
+		WHERE a.type IN ('income', 'cogs', 'expense') GROUP BY 1, 2 HAVING sum(debit) <> sum(credit)) x`)
+	if left != 0 {
+		t.Errorf("%d accounts still hold a branch's profit after closing", left)
+	}
+	_, err = f.uc.ReopenYear(ctx, "", 2027)
+	f.must(err)
+	check()
+}
+
 func TestYearClosing(t *testing.T) {
 	f := setup(t)
 	f.start()
@@ -945,7 +1041,7 @@ func TestYearClosing(t *testing.T) {
 			t.Errorf("retained earnings account = %s, want %d", got, account)
 		}
 		// The year's statement keeps its profit either way.
-		is, err := f.uc.IncomeStatement(ctx, date("2027-01-01"), date("2027-12-31"))
+		is, err := f.uc.IncomeStatement(ctx, date("2027-01-01"), date("2027-12-31"), "")
 		f.must(err)
 		if !is.NetProfit.Equal(rp(5000)) {
 			t.Errorf("2027 profit = %s", is.NetProfit)

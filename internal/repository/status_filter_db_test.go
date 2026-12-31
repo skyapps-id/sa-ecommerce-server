@@ -13,6 +13,7 @@ import (
 	"sa-ecommerce/server/internal/repository/product"
 	"sa-ecommerce/server/internal/repository/purchasing"
 	"sa-ecommerce/server/internal/repository/stockdoc"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -36,7 +37,7 @@ func TestStatusFilters(t *testing.T) {
 	ctx := context.Background()
 
 	wh := utils.NewID()
-	exec("INSERT INTO warehouses (id, code, name) VALUES (?, 'T', 'T')", wh)
+	exec("INSERT INTO warehouses (id, branch_id, code, name) VALUES (?, (SELECT id FROM branches WHERE is_hq), 'T', 'T')", wh)
 	for _, p := range []struct {
 		number, status string
 		total, paid    int
@@ -68,10 +69,10 @@ func TestStatusFilters(t *testing.T) {
 	}
 
 	for _, s := range []string{"PAID", "SHIPPED", "CANCELLED"} {
-		exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
-				service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-			VALUES (?, ?, ?, 'A', 'a@example.test', '1', 'x', 'x', 'x', 'x', 1, 0, 1, 1, ?, ?)`,
-			utils.NewID(), s, s, utils.NewID(), time.Now())
+		exec(testsql.Checkout+`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+				service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+			VALUES (?, ?, ?, 'A', 'a@example.test', '1', 'x', 'x', 'x', 'x', 1, 0, 1, 1, `+testsql.OrderKeys+`, ?)`,
+			utils.NewID(), s, s, time.Now())
 	}
 	orders, _, err := order.NewRepository(db).ListAdmin(ctx, entity.AdminOrderFilter{Page: 1, Limit: 20,
 		Statuses: []entity.OrderStatus{entity.OrderPaid, entity.OrderCancelled}})

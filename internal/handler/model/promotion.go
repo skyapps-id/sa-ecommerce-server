@@ -1,6 +1,7 @@
 package model
 
 import (
+	"github.com/shopspring/decimal"
 	"time"
 
 	"sa-ecommerce/server/internal/entity"
@@ -105,17 +106,9 @@ type PromotionPricingResponse struct {
 	Rejected []RejectedVoucherResponse  `json:"rejected"`
 }
 
-func toPromotionPricing(q *usecase.ShippingQuote, rate *entity.ShippingRate, loc string) PromotionPricingResponse {
-	var p entity.PromotionPricing
-	total := q.Subtotal
-	if rate == nil {
-		p = q.Promotions.Price(nil)
-	} else {
-		p = q.Promotions.Price(&rate.Price)
-		total = total.Add(rate.Price)
-	}
+func toPromotionPricing(p *entity.PromotionPricing, total decimal.Decimal, loc string) PromotionPricingResponse {
 	out := PromotionPricingResponse{Discount: money.String(p.Discount), ShippingDiscount: money.String(p.ShippingDiscount),
-		Total: money.String(total.Sub(p.Discount).Sub(p.ShippingDiscount)), Applied: toApplied(&p, loc),
+		Total: money.String(total), Applied: toApplied(p, loc),
 		Rejected: make([]RejectedVoucherResponse, len(p.Rejected))}
 	for i, r := range p.Rejected {
 		out.Rejected[i] = RejectedVoucherResponse{Code: r.Code, Reason: string(r.Reason),

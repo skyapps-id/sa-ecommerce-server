@@ -48,7 +48,7 @@ func TestProvidersFromTheDashboard(t *testing.T) {
 	}
 	owner.refused("PROVIDER_IN_USE", "DELETE", "/settings/providers/biteship", nil)
 	from := map[string]bool{}
-	for _, c := range owner.ok("GET", "/settings/shipping", nil).(obj)["couriers"].([]any) {
+	for _, c := range owner.ok("GET", "/branches/"+s.hq()+"/shipping", nil).(obj)["couriers"].([]any) {
 		from[fmt.Sprint(c.(obj)["provider"])] = true
 	}
 	if !from["sandbox"] || !from["biteship"] || len(from) != 2 {

@@ -18,6 +18,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/payment"
@@ -46,6 +47,7 @@ type Config struct {
 
 type Deps struct {
 	Orders   repository.OrderRepository
+	Branches repository.BranchRepository
 	Payments repository.PaymentRepository
 	// Bookings are the couriers asked for (RFC 0022 §4).
 	Bookings repository.BookingRepository
@@ -96,11 +98,12 @@ func NewUsecase(d Deps, cfg Config) *Usecase {
 
 func (u *Usecase) PaymentOptions() payment.Options { return u.Gateways.Options() }
 
-// AccessToken is HMAC(secret, order id): nothing to store, and the same token
-// comes back when a lost response is retried.
+// AccessToken is HMAC(secret, checkout id): nothing to store, the same token
+// comes back when a lost response is retried, and it opens every order of the
+// checkout.
 func (u *Usecase) AccessToken(o *entity.Order) string {
 	m := hmac.New(sha256.New, u.cfg.TokenSecret)
-	m.Write([]byte("order:" + o.ID))
+	m.Write([]byte("order:" + o.CheckoutID))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
@@ -190,8 +193,32 @@ func (u *Usecase) inTx(ctx context.Context, fn func(tx *gorm.DB) error) error {
 	}
 }
 
+// closeBill ends the unpaid orders of a checkout: one bill pays for all of
+// them, so none can go on without the others. They must be locked.
+func (u *Usecase) closeBill(ctx context.Context, tx *gorm.DB, orders []*entity.Order, to entity.OrderStatus, actor string, actorID *string, note string) error {
+	// An admin of one branch may cancel the whole bill.
+	ctx = branch.Everywhere(ctx)
+	var closed []*entity.Order
+	for _, o := range orders {
+		if o.Status != entity.OrderPendingPayment {
+			continue
+		}
+		if err := u.close(ctx, tx, o, to, actor, actorID, note); err != nil {
+			return err
+		}
+		closed = append(closed, o)
+	}
+	// Last: promotions are shared by every order.
+	for _, o := range closed {
+		if err := u.Promotions.Release(ctx, tx, o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // close ends an unpaid order (EXPIRED or CANCELLED): the reservation goes
-// back, pending payment attempts expire. o must be locked.
+// back, pending payment attempts expire. closeBill gives back the promotions.
 func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus, actor string, actorID *string, note string) error {
 	now := clock.Now()
 	ok, err := u.Orders.SetStatus(ctx, tx, o.ID, o.Status, to, now)
@@ -215,11 +242,7 @@ func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to en
 	if err := u.history(ctx, tx, o.ID, o.Status, to, actor, actorID, note); err != nil {
 		return err
 	}
-	if err := u.Mail.Order(ctx, tx, entity.EmailOrderCancelled, o, ""); err != nil {
-		return err
-	}
-	// Last: promotions are shared by every order.
-	return u.Promotions.Release(ctx, tx, o)
+	return u.Mail.Order(ctx, tx, entity.EmailOrderCancelled, o, "")
 }
 
 // releaseFlash gives back the flash sale quota of an order that will not be

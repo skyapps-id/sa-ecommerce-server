@@ -18,7 +18,7 @@ import (
 var _ usecase.OrderStock = (*Orders)(nil)
 
 // Orders posts online orders through the engine (RFC 0010 §7): checkout
-// reserves in the online warehouse, payment issues exactly the reserved
+// reserves in the online warehouse of the order's branch, payment issues exactly the reserved
 // cells, and a paid order cancelled with restock is reversed.
 type Orders struct{ e *Engine }
 
@@ -30,7 +30,7 @@ func orderRef(o *entity.Order) Ref {
 }
 
 func (x *Orders) Reserve(ctx context.Context, tx *gorm.DB, o *entity.Order) (string, error) {
-	wh, err := x.e.repo.OnlineWarehouseID(ctx, tx)
+	wh, err := x.e.repo.OnlineWarehouseID(ctx, tx, o.BranchID)
 	if err != nil {
 		return "", internal(ctx, "failed to read the online warehouse", err)
 	}

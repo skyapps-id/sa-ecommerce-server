@@ -236,6 +236,9 @@ type JournalLine struct {
 	Debit         decimal.Decimal
 	Credit        decimal.Decimal
 	Memo          string
+	// BranchID is whose income, cost or money it is; nil is the company itself.
+	BranchID   *string
+	BranchName string
 }
 
 type JournalInput struct {
@@ -316,10 +319,14 @@ type LedgerFacts struct {
 	CategoryID      *string
 	CategoryKey     string
 	LedgerAccountID *string
-	Amount          decimal.Decimal
-	Goods           decimal.Decimal
-	Discount        decimal.Decimal
-	Shipping        decimal.Decimal
+	// BranchID is the document's branch, nil when it belongs to the company.
+	BranchID *string
+	Amount   decimal.Decimal
+	// Orders are what each order takes of a payment.
+	Orders   []LedgerPart `gorm:"-"`
+	Goods    decimal.Decimal
+	Discount decimal.Decimal
+	Shipping decimal.Decimal
 	// CourierCost is what a completed order's courier charges the store.
 	CourierCost decimal.Decimal
 	Tax         decimal.Decimal
@@ -339,6 +346,8 @@ type LedgerPart struct {
 	CashAccountID string
 	CategoryID    string
 	Amount        decimal.Decimal
+	BranchID      *string
+	Memo          string
 }
 
 // LedgerOpening is the state of every other book when bookkeeping starts.
@@ -444,8 +453,36 @@ type StatementGroup struct {
 	Total decimal.Decimal
 }
 
+// ProfitOf is whose profit an income statement shows: "" is everyone's,
+// ProfitOfCompany what belongs to no branch, else a branch's id.
+type ProfitOf string
+
+const ProfitOfCompany ProfitOf = "company"
+
+// BranchSum is what one kind of account of a branch came to, credits less debits.
+type BranchSum struct {
+	BranchID   *string
+	BranchName string
+	Type       LedgerType
+	Amount     decimal.Decimal
+}
+
+// BranchProfit is one branch's line of the income statement, or without
+// BranchID the company's own.
+type BranchProfit struct {
+	BranchID    *string
+	BranchName  string
+	NetSales    decimal.Decimal
+	GrossProfit decimal.Decimal
+	Operating   decimal.Decimal
+	NetProfit   decimal.Decimal
+}
+
 type IncomeStatement struct {
-	Period      Period
+	Period Period
+	Of     ProfitOf
+	// Branches add up to everyone's profit; empty while there is one branch.
+	Branches    []BranchProfit
 	Groups      []StatementGroup
 	NetSales    decimal.Decimal
 	GrossProfit decimal.Decimal

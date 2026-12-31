@@ -46,10 +46,31 @@ func (r DestinationRequest) Destination() *usecase.Destination {
 	return &usecase.Destination{AddressID: r.AddressID, Address: r.Address.entity()}
 }
 
+// ShipmentChoiceRequest is the delivery picked for what one branch ships.
+type ShipmentChoiceRequest struct {
+	BranchID    string `json:"branch_id" validate:"required,uuid"`
+	CourierCode string `json:"courier_code" validate:"required,max=50"`
+	ServiceCode string `json:"service_code" validate:"required,max=50"`
+}
+
+func toShipmentChoices(rs []ShipmentChoiceRequest) []usecase.ShipmentChoice {
+	out := make([]usecase.ShipmentChoice, len(rs))
+	for i, r := range rs {
+		out[i] = usecase.ShipmentChoice{BranchID: r.BranchID, CourierCode: r.CourierCode, ServiceCode: r.ServiceCode}
+	}
+	return out
+}
+
 type CheckoutQuoteRequest struct {
 	DestinationRequest
+	// Shipments are the deliveries picked so far; a group without one gets its first option.
+	Shipments []ShipmentChoiceRequest `json:"shipments" validate:"max=20,dive"`
 	// VoucherCodes the shopper entered, at most 5; pricing says which apply.
 	VoucherCodes []string `json:"voucher_codes" validate:"max=5,dive,max=60" example:"HEMAT50"`
+}
+
+func (r CheckoutQuoteRequest) Choices() []usecase.ShipmentChoice {
+	return toShipmentChoices(r.Shipments)
 }
 
 type ShippingOptionResponse struct {
@@ -62,9 +83,12 @@ type ShippingOptionResponse struct {
 	Etd string `json:"etd" example:"2-3"`
 	// Kind is provider, store (the store's own courier) or pickup.
 	Kind string `json:"kind" enums:"provider,store,pickup"`
-	// Pricing is the cart's price with this delivery and promotions; absent in settings.
+	// Selected: it is the one priced for its group.
+	Selected bool `json:"selected"`
+	// Pricing is the whole checkout's price with this delivery, the other
+	// groups' as selected, and promotions; absent in settings.
 	Pricing *PromotionPricingResponse `json:"pricing,omitempty"`
-	// COD: with this delivery the order may be paid at the door (payment_method "cod").
+	// COD: with this delivery the checkout may be paid at the door (payment_method "cod").
 	COD bool `json:"cod"`
 }
 
@@ -75,16 +99,40 @@ type PickupResponse struct {
 	Instructions string `json:"instructions"`
 }
 
-type CheckoutQuoteResponse struct {
+// OrderBranchResponse is where an order ships from.
+type OrderBranchResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name" example:"Cabang Bandung"`
+	// Place is what shoppers call it: the city.
+	Place string `json:"place" example:"Bandung"`
+}
+
+// CheckoutLineResponse is one cart line in its group.
+type CheckoutLineResponse struct {
+	VariantID string `json:"variant_id"`
+	Quantity  int    `json:"quantity"`
+}
+
+// CheckoutGroupResponse is what one branch ships: one order.
+type CheckoutGroupResponse struct {
+	Branch     OrderBranchResponse      `json:"branch"`
+	Lines      []CheckoutLineResponse   `json:"lines"`
 	Subtotal   string                   `json:"subtotal" example:"150000"`
 	WeightGram int                      `json:"weight_gram"`
 	Options    []ShippingOptionResponse `json:"options"`
+	// Pickup is set when collecting at the branch is offered.
+	Pickup *PickupResponse `json:"pickup"`
+}
+
+type CheckoutQuoteResponse struct {
+	Subtotal   string `json:"subtotal" example:"150000"`
+	WeightGram int    `json:"weight_gram"`
+	// Groups are the orders the cart becomes, one per branch that ships; nearly always one.
+	Groups []CheckoutGroupResponse `json:"groups"`
 	// Pricing is the price before a delivery is chosen.
 	Pricing PromotionPricingResponse `json:"pricing"`
 	// Vouchers the shopper could pick, the best usable one first.
 	Vouchers []VoucherChoiceResponse `json:"vouchers"`
-	// Pickup is set when collecting at the store is offered.
-	Pickup *PickupResponse `json:"pickup"`
 }
 
 func ToShippingOptions(rates []entity.ShippingRate) []ShippingOptionResponse {
@@ -103,16 +151,38 @@ func ToShippingOptions(rates []entity.ShippingRate) []ShippingOptionResponse {
 	return out
 }
 
-func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, s *entity.ShippingSettings, loc string) CheckoutQuoteResponse {
-	out := CheckoutQuoteResponse{Subtotal: money.String(q.Subtotal), WeightGram: q.WeightGram,
-		Options: ToShippingOptions(q.Options), Pricing: toPromotionPricing(q, nil, loc), Vouchers: toVoucherChoices(q.Promotions, loc)}
-	for i := range q.Options {
-		out.Options[i].Pricing = new(toPromotionPricing(q, &q.Options[i], loc))
-		out.Options[i].COD = q.CODFor(&q.Options[i])
+func toOrderBranch(b *entity.Branch) OrderBranchResponse {
+	return OrderBranchResponse{ID: b.ID, Name: b.Name, Place: b.Place()}
+}
+
+func toPickup(p *entity.StorePickup) *PickupResponse {
+	if p == nil {
+		return nil
 	}
-	if s != nil && s.Pickup.Enabled {
-		out.Pickup = &PickupResponse{Name: s.Pickup.Name, Address: s.Pickup.Address,
-			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions}
+	return &PickupResponse{Name: p.Name, Address: p.Address, Hours: p.Hours, Instructions: p.Instructions}
+}
+
+func ToCheckoutQuoteResponse(q *usecase.ShippingQuote, loc string) CheckoutQuoteResponse {
+	goods := q.Promotions.Price(nil)
+	out := CheckoutQuoteResponse{Subtotal: money.String(q.Subtotal), WeightGram: q.WeightGram,
+		Groups: make([]CheckoutGroupResponse, len(q.Groups)), Vouchers: toVoucherChoices(q.Promotions, loc),
+		Pricing: toPromotionPricing(&goods, q.Subtotal.Sub(goods.Discount), loc)}
+	for i := range q.Groups {
+		g := &q.Groups[i]
+		r := CheckoutGroupResponse{Branch: toOrderBranch(&g.Branch),
+			Lines: make([]CheckoutLineResponse, len(g.Lines)), Subtotal: money.String(g.Subtotal), WeightGram: g.WeightGram,
+			Options: ToShippingOptions(g.Options), Pickup: toPickup(g.Pickup)}
+		for k, l := range g.Lines {
+			r.Lines[k] = CheckoutLineResponse{VariantID: l.Variant.ID, Quantity: l.Item.Quantity}
+		}
+		for k := range g.Options {
+			rate := &g.Options[k]
+			p, _, total := q.Price(i, rate)
+			r.Options[k].Pricing = new(toPromotionPricing(&p, total, loc))
+			r.Options[k].COD = q.CODFor(i, rate)
+			r.Options[k].Selected = rate == g.Selected
+		}
+		out.Groups[i] = r
 	}
 	return out
 }
@@ -122,9 +192,10 @@ type PlaceOrderRequest struct {
 	ContactName string `json:"contact_name" validate:"required,max=100"`
 	Email       string `json:"email" validate:"required,max=254"`
 	Phone       string `json:"phone" validate:"required,max=20"`
+	// The destination is the one that was quoted.
 	DestinationRequest
-	CourierCode string `json:"courier_code" validate:"required,max=50"`
-	ServiceCode string `json:"service_code" validate:"required,max=50"`
+	// Shipments has the delivery of every group of the quote; BRANCH_CHANGED when those are others now.
+	Shipments []ShipmentChoiceRequest `json:"shipments" validate:"required,min=1,max=20,dive"`
 	// ExpectedTotal is the total shown to the shopper; PRICE_CHANGED when it differs.
 	ExpectedTotal string `json:"expected_total" validate:"required" example:"168000"`
 	Note          string `json:"note" validate:"max=300"`
@@ -138,12 +209,9 @@ type PlaceOrderRequest struct {
 func (r PlaceOrderRequest) Input() (usecase.CheckoutInput, error) {
 	var dec DecimalFields
 	in := usecase.CheckoutInput{ContactName: r.ContactName, Email: r.Email, Phone: r.Phone,
-		CourierCode: r.CourierCode, ServiceCode: r.ServiceCode, Note: r.Note, PaymentMethod: r.PaymentMethod,
+		Destination: r.Destination(), Shipments: toShipmentChoices(r.Shipments), Note: r.Note, PaymentMethod: r.PaymentMethod,
 		VoucherCodes:  r.VoucherCodes,
 		ExpectedTotal: dec.Parse("expected_total", r.ExpectedTotal)}
-	if d := r.Destination(); d != nil {
-		in.Destination = *d
-	}
 	return in, dec.Err()
 }
 
@@ -179,6 +247,8 @@ type OrderItemResponse struct {
 type PaymentResponse struct {
 	Status string  `json:"status" enums:"pending,paid,failed,expired"`
 	Method *string `json:"method"`
+	// Amount is the whole bill's, more than the order's total when it pays for several.
+	Amount string `json:"amount" example:"168000"`
 	// RedirectURL is the payment page, while the attempt is pending; null when
 	// the shopper pays with Code.
 	RedirectURL *string `json:"redirect_url"`
@@ -190,8 +260,28 @@ type PaymentResponse struct {
 	PaidAt    *time.Time `json:"paid_at"`
 }
 
+// OrderBillResponse is a checkout that became several orders.
+type OrderBillResponse struct {
+	// Total is what one payment pays for all of them; for orders paid at the door, this order's own total.
+	Total string `json:"total" example:"318000"`
+	// Orders are the others of the checkout.
+	Orders []OrderSiblingResponse `json:"orders"`
+}
+
+type OrderSiblingResponse struct {
+	OrderNo string `json:"order_no" example:"SA-261228-7KQ2N"`
+	Status  string `json:"status" enums:"PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
+	Total   string `json:"total" example:"150000"`
+	// Place is the city it ships from.
+	Place string `json:"place" example:"Bandung"`
+}
+
 type OrderResponse struct {
-	OrderNo     string                `json:"order_no" example:"SA-261228-7KQ2M"`
+	OrderNo string `json:"order_no" example:"SA-261228-7KQ2M"`
+	// Branch it ships from; null when the store has only one.
+	Branch *OrderBranchResponse `json:"branch"`
+	// Bill is null when the checkout made this order only, and in lists.
+	Bill        *OrderBillResponse    `json:"bill"`
 	Status      string                `json:"status" enums:"PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED"`
 	ContactName string                `json:"contact_name"`
 	Email       string                `json:"email"`
@@ -328,6 +418,15 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		Promotions: toOrderPromotions(o.Promotions),
 		Items:      make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
 	}
+	if b := o.Branch; b != nil {
+		out.Branch = &OrderBranchResponse{ID: b.ID, Name: b.Name, Place: b.Place()}
+	}
+	if len(o.Siblings) > 0 {
+		out.Bill = &OrderBillResponse{Total: money.String(o.BillTotal()), Orders: make([]OrderSiblingResponse, len(o.Siblings))}
+		for i, s := range o.Siblings {
+			out.Bill.Orders[i] = OrderSiblingResponse{OrderNo: s.OrderNo, Status: string(s.Status), Total: money.String(s.Total), Place: s.Place}
+		}
+	}
 	if sh := o.Shipment; sh != nil {
 		out.Shipment = &ShipmentResponse{CourierCode: sh.CourierCode, CourierName: sh.CourierName,
 			ServiceName: sh.ServiceName, TrackingNo: sh.TrackingNo,
@@ -362,7 +461,7 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 			Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
 	}
 	if p := o.Payment; p != nil {
-		pr := &PaymentResponse{Status: p.Status, Method: p.Method, ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt}
+		pr := &PaymentResponse{Status: p.Status, Method: p.Method, Amount: money.String(p.Amount), ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt}
 		if p.Status == entity.PaymentPending && p.RedirectURL != "" {
 			url := p.RedirectURL
 			pr.RedirectURL = &url
@@ -447,12 +546,24 @@ func ToOrderedItemResponse(in *usecase.OrderedItem, loc string) OrderedItemRespo
 }
 
 type PlaceOrderResponse struct {
+	// Order is the one to show next.
 	Order OrderResponse `json:"order"`
-	// AccessToken opens the order without signing in: keep it (X-Order-Token).
+	// OrderNos are all the orders the checkout became.
+	OrderNos []string `json:"order_nos"`
+	// AccessToken opens each of them without signing in: keep it (X-Order-Token).
 	AccessToken string `json:"access_token"`
 	// RedirectURL is the payment page; empty when the order page has the code to
 	// pay with, or still has to ask for a method.
 	RedirectURL string `json:"redirect_url"`
+}
+
+func ToPlaceOrderResponse(p *usecase.PlacedOrder) PlaceOrderResponse {
+	out := PlaceOrderResponse{Order: ToOrderResponse(p.Order), OrderNos: make([]string, len(p.Orders)),
+		AccessToken: p.AccessToken, RedirectURL: p.RedirectURL}
+	for i, o := range p.Orders {
+		out.OrderNos[i] = o.OrderNo
+	}
+	return out
 }
 
 type CancelOrderRequest struct {

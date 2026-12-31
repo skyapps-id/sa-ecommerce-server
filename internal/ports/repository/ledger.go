@@ -56,8 +56,13 @@ type LedgerRepository interface {
 	// Sums is every account's movement before from (P&L accounts since the
 	// year of from began) and from there to to.
 	Sums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
-	// ClosingSums is what yearly closings booked in the period, by account.
-	ClosingSums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error)
+	// ProfitSums is what the P&L accounts of whose moved in the period, without
+	// what yearly closings booked.
+	ProfitSums(ctx context.Context, p entity.Period, whose entity.ProfitOf) ([]entity.LedgerSum, error)
+	// BranchSums is the same by branch and type of account; every branch has a row.
+	BranchSums(ctx context.Context, p entity.Period) ([]entity.BranchSum, error)
+	// ProfitLines undo the P&L accounts' movement in the period, by account and branch.
+	ProfitLines(ctx context.Context, tx *gorm.DB, p entity.Period) ([]entity.JournalLine, error)
 	// Years are the fiscal years from..to with their profit before closing.
 	Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error)
 	AddYear(ctx context.Context, tx *gorm.DB, y entity.LedgerYear, by *string) error

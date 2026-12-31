@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -71,7 +70,7 @@ func (u *Usecase) years(ctx context.Context, tx *gorm.DB, s *entity.LedgerState)
 }
 
 // CloseYear books the closing journal on the year's last day: every income and expense
-// account goes to 0, the difference to retained earnings.
+// account goes to 0 in every branch, the difference to retained earnings.
 func (u *Usecase) CloseYear(ctx context.Context, actor string, year int) ([]entity.LedgerYear, error) {
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
 		s, _, err := u.repo.LockState(ctx, tx, false)
@@ -98,34 +97,25 @@ func (u *Usecase) CloseYear(ctx context.Context, actor string, year int) ([]enti
 			return apperror.New(apperror.LedgerYearBlocked, "close every month of the year first")
 		}
 		// The lock keeps every other journal out, so this reads the final sums.
-		sums, err := u.repo.Sums(ctx, entity.Period{From: s.YearStart(year), To: s.YearEnd(year)})
+		lines, err := u.repo.ProfitLines(ctx, tx, entity.Period{From: s.YearStart(year), To: s.YearEnd(year)})
 		if err != nil {
 			return err
 		}
 		now := clock.Now()
 		y := entity.LedgerYear{Year: year, ClosedAt: &now}
-		var lines []entity.JournalLine
-		add := func(id string, amount decimal.Decimal) { // above 0 is a debit
-			switch {
-			case amount.IsPositive():
-				lines = append(lines, entity.JournalLine{AccountID: id, Debit: amount})
-			case amount.IsNegative():
-				lines = append(lines, entity.JournalLine{AccountID: id, Credit: amount.Neg()})
-			}
-		}
-		for _, a := range sums {
-			if a.Type.ProfitLoss() {
-				net := a.Credit.Sub(a.Debit)
-				y.Profit = y.Profit.Add(net)
-				add(a.AccountID, net)
-			}
+		for _, l := range lines {
+			y.Profit = y.Profit.Add(l.Debit).Sub(l.Credit)
 		}
 		if len(lines) > 0 {
 			b, err := u.book(ctx, tx, s)
 			if err != nil {
 				return err
 			}
-			add(b.keys[entity.LedgerKeyRetained], y.Profit.Neg())
+			if retained := b.keys[entity.LedgerKeyRetained]; y.Profit.IsPositive() {
+				lines = append(lines, entity.JournalLine{AccountID: retained, Credit: y.Profit})
+			} else if y.Profit.IsNegative() {
+				lines = append(lines, entity.JournalLine{AccountID: retained, Debit: y.Profit.Neg()})
+			}
 			j := &entity.Journal{ID: utils.NewID(), EntryDate: s.YearEnd(year), Source: entity.LedgerYearClosing,
 				SourceNumber: s.YearName(year), CreatedBy: actorPtr(actor), Lines: lines}
 			if err := u.write(ctx, tx, j); err != nil {

@@ -182,12 +182,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.ID, j.ClientID, j.Number, day(&j
 	}
 	// One statement: the balance check and the daily totals run once over all lines.
 	values := make([]string, len(j.Lines))
-	args := make([]any, 0, len(j.Lines)*6)
+	args := make([]any, 0, len(j.Lines)*7)
 	for i, l := range j.Lines {
-		values[i] = "(?, ?, ?, ?, ?, ?)"
-		args = append(args, j.ID, l.AccountID, day(&j.EntryDate), l.Debit, l.Credit, l.Memo)
+		values[i] = "(?, ?, ?, ?, ?, ?, ?)"
+		args = append(args, j.ID, l.AccountID, day(&j.EntryDate), l.Debit, l.Credit, l.Memo, l.BranchID)
 	}
-	return db.Exec("INSERT INTO ledger_lines (journal_id, account_id, entry_date, debit, credit, memo) VALUES "+
+	return db.Exec("INSERT INTO ledger_lines (journal_id, account_id, entry_date, debit, credit, memo, branch_id) VALUES "+
 		strings.Join(values, ", "), args...).Error
 }
 
@@ -206,8 +206,9 @@ func (r *Repository) journal(db *gorm.DB, where string, args ...any) (*entity.Jo
 		return nil, err
 	}
 	return j, db.Raw(`
-SELECT l.account_id, a.code AS account_code, a.name AS account_name, a.name_en AS account_name_en, l.debit, l.credit, l.memo
-FROM ledger_lines l JOIN ledger_accounts a ON a.id = l.account_id WHERE l.journal_id = ? ORDER BY l.id`, j.ID).
+SELECT l.account_id, a.code AS account_code, a.name AS account_name, a.name_en AS account_name_en, l.debit, l.credit, l.memo,
+       l.branch_id, COALESCE(b.name, '') AS branch_name
+FROM ledger_lines l JOIN ledger_accounts a ON a.id = l.account_id LEFT JOIN branches b ON b.id = l.branch_id WHERE l.journal_id = ? ORDER BY l.id`, j.ID).
 		Scan(&j.Lines).Error
 }
 
@@ -270,35 +271,68 @@ GROUP BY a.id
 ORDER BY a.code`, map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout)}).Scan(&out).Error
 }
 
-func (r *Repository) ClosingSums(ctx context.Context, p entity.Period) ([]entity.LedgerSum, error) {
+// earned is the movement of the P&L accounts from @from to @to by day and
+// branch. A yearly closing empties them; the year still earned its profit, so
+// that is taken out again.
+const earned = `(
+    SELECT account_id, day, branch_id, debit, credit FROM ledger_daily WHERE day BETWEEN CAST(@from AS date) AND CAST(@to AS date)
+    UNION ALL
+    SELECT l.account_id, j.entry_date, l.branch_id, -l.debit, -l.credit
+    FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id
+    WHERE j.source = '` + entity.LedgerYearClosing + `' AND j.entry_date BETWEEN CAST(@from AS date) AND CAST(@to AS date)
+  ) x JOIN ledger_accounts a ON a.id = x.account_id AND a.type IN ` + profitTypes
+
+func (r *Repository) ProfitSums(ctx context.Context, p entity.Period, whose entity.ProfitOf) ([]entity.LedgerSum, error) {
 	out := []entity.LedgerSum{}
+	cond := "TRUE"
+	switch whose {
+	case "":
+	case entity.ProfitOfCompany:
+		cond = "x.branch_id IS NULL"
+	default:
+		cond = "x.branch_id = CAST(@branch AS uuid)"
+	}
 	return out, r.db.WithContext(ctx).Raw(`
-SELECT l.account_id, sum(l.debit) AS debit, sum(l.credit) AS credit
-FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id
-WHERE j.source = ? AND j.entry_date BETWEEN CAST(? AS date) AND CAST(? AS date)
-GROUP BY l.account_id`, entity.LedgerYearClosing, day(&p.From), day(&p.To)).Scan(&out).Error
+SELECT a.id AS account_id, a.code, a.name, a.name_en, a.type, sum(x.debit) AS debit, sum(x.credit) AS credit
+FROM `+earned+` WHERE `+cond+` GROUP BY a.id ORDER BY a.code`, map[string]any{"from": day(&p.From), "to": day(&p.To),
+		"branch": string(whose)}).Scan(&out).Error
+}
+
+func (r *Repository) BranchSums(ctx context.Context, p entity.Period) ([]entity.BranchSum, error) {
+	out := []entity.BranchSum{}
+	return out, r.db.WithContext(ctx).Raw(`
+SELECT b.id AS branch_id, COALESCE(b.name, '') AS branch_name, COALESCE(s.type, 'income') AS type, COALESCE(s.amount, 0) AS amount
+FROM (SELECT id, name, is_hq FROM branches UNION ALL SELECT NULL, NULL, false) b
+LEFT JOIN (SELECT x.branch_id, a.type, sum(x.credit - x.debit) AS amount FROM `+earned+` GROUP BY 1, 2) s
+  ON s.branch_id IS NOT DISTINCT FROM b.id
+ORDER BY b.id IS NULL, b.is_hq DESC, b.name, b.id`, map[string]any{"from": day(&p.From), "to": day(&p.To)}).Scan(&out).Error
+}
+
+func (r *Repository) ProfitLines(ctx context.Context, tx *gorm.DB, p entity.Period) ([]entity.JournalLine, error) {
+	out := []entity.JournalLine{}
+	return out, r.conn(ctx, tx).Raw(`
+SELECT d.account_id, d.branch_id, greatest(sum(d.credit - d.debit), 0) AS debit, greatest(sum(d.debit - d.credit), 0) AS credit
+FROM ledger_daily d JOIN ledger_accounts a ON a.id = d.account_id AND a.type IN `+profitTypes+`
+LEFT JOIN branches b ON b.id = d.branch_id
+WHERE d.day BETWEEN CAST(? AS date) AND CAST(? AS date)
+GROUP BY d.account_id, a.code, d.branch_id, b.is_hq, b.name HAVING sum(d.debit) <> sum(d.credit)
+ORDER BY a.code, b.is_hq DESC NULLS LAST, b.name`, day(&p.From), day(&p.To)).Scan(&out).Error
 }
 
 func (r *Repository) Months(ctx context.Context, p entity.Period) ([]entity.LedgerMonth, error) {
 	out := []entity.LedgerMonth{}
 	return out, r.db.WithContext(ctx).Raw(`
 SELECT m.month, COALESCE(s.income, 0) AS income, COALESCE(s.cost, 0) AS cost
-FROM generate_series(CAST(@from AS timestamp), CAST(@to AS timestamp), interval '1 month') AS m(month)
+FROM generate_series(CAST(@from AS timestamp), CAST(@last AS timestamp), interval '1 month') AS m(month)
 LEFT JOIN (
   SELECT date_trunc('month', CAST(x.day AS timestamp)) AS month,
          sum(x.credit - x.debit) FILTER (WHERE a.type IN ('income', 'other_income'))      AS income,
          sum(x.debit - x.credit) FILTER (WHERE a.type NOT IN ('income', 'other_income')) AS cost
-  FROM (
-    SELECT account_id, day, debit, credit FROM ledger_daily WHERE day BETWEEN CAST(@from AS date) AND CAST(@end AS date)
-    UNION ALL
-    SELECT l.account_id, j.entry_date, -l.debit, -l.credit
-    FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id
-    WHERE j.source = @closing AND j.entry_date BETWEEN CAST(@from AS date) AND CAST(@end AS date)
-  ) x JOIN ledger_accounts a ON a.id = x.account_id AND a.type IN `+profitTypes+`
+  FROM `+earned+`
   GROUP BY 1
 ) s ON s.month = m.month
-ORDER BY m.month`, map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout),
-		"end": p.To.AddDate(0, 1, -1).Format(dateLayout), "closing": entity.LedgerYearClosing}).Scan(&out).Error
+ORDER BY m.month`, map[string]any{"from": p.From.Format(dateLayout), "last": p.To.Format(dateLayout),
+		"to": p.To.AddDate(0, 1, -1).Format(dateLayout)}).Scan(&out).Error
 }
 
 func (r *Repository) Years(ctx context.Context, tx *gorm.DB, from, to int) ([]entity.LedgerYear, error) {

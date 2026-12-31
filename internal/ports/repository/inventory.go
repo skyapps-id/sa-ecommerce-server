@@ -14,7 +14,9 @@ type InventoryRepository interface {
 	Ledger(ctx context.Context, f entity.LedgerFilter) (*entity.Ledger, error)
 	Batches(ctx context.Context, variantID string) ([]entity.BatchRow, error)
 
-	Warehouses(ctx context.Context) ([]entity.Warehouse, error)
+	// Warehouses lists those of the chosen branch, or with all of every branch
+	// the admin reaches.
+	Warehouses(ctx context.Context, all bool) ([]entity.Warehouse, error)
 	// Warehouse reads one; with tx it is locked FOR UPDATE.
 	Warehouse(ctx context.Context, tx *gorm.DB, id string) (*entity.Warehouse, error)
 	// UseWarehouse reads one for a document: it cannot be switched off until tx
@@ -24,7 +26,7 @@ type InventoryRepository interface {
 	CreateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error
 	UpdateWarehouse(ctx context.Context, tx *gorm.DB, w *entity.Warehouse) error
 	SetWarehouseActive(ctx context.Context, tx *gorm.DB, id string, active bool) error
-	// SetOnlineWarehouse makes id the only online warehouse.
+	// SetOnlineWarehouse makes id the only online warehouse of its branch.
 	SetOnlineWarehouse(ctx context.Context, tx *gorm.DB, id string) error
 	// WarehouseReserved reports whether orders still hold stock there.
 	WarehouseReserved(ctx context.Context, tx *gorm.DB, id string) (bool, error)

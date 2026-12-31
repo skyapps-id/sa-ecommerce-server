@@ -163,15 +163,17 @@ func (r *Repository) DropEmptyBatches(ctx context.Context, tx *gorm.DB) error {
 // the same transaction.
 const builtIn = "created_at IN (SELECT applied_at FROM migrations)"
 
+const headOffice = "(SELECT id FROM branches WHERE is_hq)"
+
 func (r *Repository) KeepBuiltIn(ctx context.Context, tx *gorm.DB, sessionID string) error {
 	db := tx.WithContext(ctx)
 	for _, q := range []string{
 		"DELETE FROM document_sequences",
 		"DELETE FROM units_of_measure WHERE NOT is_system",
 		"DELETE FROM warehouses WHERE NOT is_system",
-		"UPDATE warehouses SET is_active = true, is_online = true",
+		"UPDATE warehouses SET is_active = true, is_online = true, branch_id = " + headOffice,
 		"DELETE FROM cash_accounts WHERE NOT is_system",
-		"UPDATE cash_accounts SET balance = 0, is_active = true",
+		"UPDATE cash_accounts SET balance = 0, is_active = true, branch_id = " + headOffice,
 		"DELETE FROM expense_categories WHERE system_key IS NULL AND NOT " + builtIn,
 		`DELETE FROM ledger_links l WHERE NOT EXISTS (SELECT 1 FROM cash_accounts c WHERE c.id = l.ref_id)
 		    AND NOT EXISTS (SELECT 1 FROM expense_categories c WHERE c.id = l.ref_id)`,
@@ -193,6 +195,8 @@ func (r *Repository) KeepBuiltIn(ctx context.Context, tx *gorm.DB, sessionID str
 		`DELETE FROM admins a WHERE NOT EXISTS (SELECT 1 FROM admin_roles x JOIN roles r ON r.id = x.role_id
 		    WHERE x.admin_id = a.id AND r.code = 'owner')`,
 		"DELETE FROM roles WHERE code IS NULL",
+		"DELETE FROM branches WHERE NOT is_hq",
+		"UPDATE branches SET code = 'PUSAT', name = 'Pusat', city = '', phone = ''",
 	} {
 		if err := db.Exec(q).Error; err != nil {
 			return err

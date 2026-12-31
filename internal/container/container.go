@@ -28,6 +28,7 @@ import (
 	repobankaccount "sa-ecommerce/server/internal/repository/bankaccount"
 	repobanner "sa-ecommerce/server/internal/repository/banner"
 	repobooking "sa-ecommerce/server/internal/repository/booking"
+	repobranch "sa-ecommerce/server/internal/repository/branch"
 	repocart "sa-ecommerce/server/internal/repository/cart"
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repocategory "sa-ecommerce/server/internal/repository/category"
@@ -59,6 +60,7 @@ import (
 	usecaseaudit "sa-ecommerce/server/internal/usecase/audit"
 	usecaseauth "sa-ecommerce/server/internal/usecase/auth"
 	usecasebanner "sa-ecommerce/server/internal/usecase/banner"
+	usecasebranch "sa-ecommerce/server/internal/usecase/branch"
 	usecasecart "sa-ecommerce/server/internal/usecase/cart"
 	usecasecash "sa-ecommerce/server/internal/usecase/cash"
 	usecasecashengine "sa-ecommerce/server/internal/usecase/cashengine"
@@ -110,6 +112,7 @@ type Container struct {
 	FinanceUsecase     portsusecase.FinanceUsecase
 	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
+	BranchUsecase      portsusecase.BranchUsecase
 	ProviderUsecase    portsusecase.ProviderUsecase
 	StorageUsecase     portsusecase.StorageUsecase
 	StoreUsecase       portsusecase.StoreUsecase
@@ -194,9 +197,10 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	mediaUC := usecasemedia.NewUsecase(local.New(cfg.Upload.Dir), cfg.Upload.PublicURL, storageUC.Places(), maintenanceRepo)
 	storeUC := usecasestore.NewUsecase(settingsRepo)
 
+	branchRepo := repobranch.NewRepository(db)
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
 		repobankaccount.NewRepository(db), tm)
-	shippingUC := usecaseshipping.NewUsecase(settingsRepo, regionRepo, providerUC.Carriers())
+	shippingUC := usecaseshipping.NewUsecase(settingsRepo, branchRepo, regionRepo, providerUC.Carriers())
 	loyaltyUC := usecaseloyalty.NewUsecase(settingsRepo, repoloyalty.NewRepository(db))
 	promotionUC := usecasepromotion.NewUsecase(repopromotion.NewRepository(db), loyaltyUC, tm)
 	orderNumbers := usecasenumbering.NewOrders(settingsRepo)
@@ -205,6 +209,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	orderRepo := repoorder.NewRepository(db)
 	orderUC := usecaseorder.NewUsecase(usecaseorder.Deps{
 		Orders:     orderRepo,
+		Branches:   branchRepo,
 		Payments:   repopayment.NewRepository(db),
 		Bookings:   repobooking.NewRepository(db),
 		Carts:      cartRepo,
@@ -250,28 +255,29 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MediaUsecase:       mediaUC,
 		StorageUsecase:     storageUC,
 		AuthUsecase:        authUC,
-		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
+		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, branchRepo, tm),
 		AuditUsecase:       auditUC,
 		AccountUsecase:     accountUC,
 		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),
+		CartUsecase:        usecasecart.NewUsecase(cartRepo, branchRepo, promotionUC, tm),
 		BannerUsecase:      usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
 		FlashSaleUsecase:   usecaseflashsale.NewUsecase(flashRepo, tm),
 		PromotionUsecase:   promotionUC,
 		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
-		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, tm),
+		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, branchRepo, tm),
 		StockDocUsecase:    stockDocUC,
 		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
 		PurchasingUsecase:  purchasingUC,
 		FinanceUsecase:     financeUC,
 		LedgerUsecase:      ledgerUC,
 		ShippingUsecase:    shippingUC,
+		BranchUsecase:      usecasebranch.NewUsecase(branchRepo, tm),
 		ProviderUsecase:    providerUC,
 		StoreUsecase:       storeUC,
 		OrderUsecase:       orderUC,
 		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
 			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,
-			Shipping: shippingUC, Router: router(cfg)}),
+			Shipping: shippingUC, Branches: branchRepo, Router: router(cfg)}),
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
 		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
 		LoyaltyUsecase:     loyaltyUC,

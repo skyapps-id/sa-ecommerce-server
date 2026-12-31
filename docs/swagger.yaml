@@ -352,6 +352,14 @@ definitions:
         items:
           $ref: '#/definitions/AdminOrderHistoryResponse'
         type: array
+      bill:
+        allOf:
+        - $ref: '#/definitions/OrderBillResponse'
+        description: Bill is null when the checkout made this order only, and in lists.
+      branch:
+        allOf:
+        - $ref: '#/definitions/OrderBranchResponse'
+        description: Branch it ships from; null when the store has only one.
       can_review:
         description: |-
           CanReview: the shopper may write or change reviews of the items. Only on
@@ -650,6 +658,15 @@ definitions:
     type: object
   AdminResponse:
     properties:
+      all_branches:
+        description: |-
+          AllBranches also opens what belongs to the company: products, promotions,
+          settings and accounting. GET /v1/admin/branches lists the branches reached.
+        type: boolean
+      branch_ids:
+        items:
+          type: string
+        type: array
       email:
         type: string
       id:
@@ -1123,6 +1140,82 @@ definitions:
       warehouse_name:
         type: string
     type: object
+  BranchActiveRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
+  BranchProfitResponse:
+    properties:
+      branch_id:
+        type: string
+      branch_name:
+        type: string
+      gross_profit:
+        type: string
+      net_profit:
+        type: string
+      net_sales:
+        type: string
+      operating_profit:
+        type: string
+    type: object
+  BranchRequest:
+    properties:
+      city:
+        description: City is what shoppers read under a product; empty takes the city
+          of its address.
+        example: Bandung
+        maxLength: 40
+        type: string
+      code:
+        example: BDG
+        maxLength: 16
+        type: string
+      name:
+        example: Cabang Bandung
+        maxLength: 60
+        type: string
+      phone:
+        maxLength: 20
+        type: string
+    required:
+    - code
+    - name
+    type: object
+  BranchResponse:
+    properties:
+      address:
+        description: Address it ships from; empty until the shipping of the branch
+          is set.
+        type: string
+      city:
+        example: Bandung
+        type: string
+      code:
+        example: BDG
+        type: string
+      created_at:
+        type: string
+      has_pin:
+        type: boolean
+      id:
+        type: string
+      is_active:
+        type: boolean
+      is_hq:
+        description: IsHQ marks the head office, which is always active.
+        type: boolean
+      name:
+        example: Cabang Bandung
+        type: string
+      online_warehouse:
+        description: OnlineWarehouse is where its web orders ship from; empty when
+          none is chosen.
+        type: string
+      phone:
+        type: string
+    type: object
   CODSettingsRequest:
     properties:
       enabled:
@@ -1193,6 +1286,15 @@ definitions:
         type: string
     required:
     - variant_id
+    type: object
+  CartGroupResponse:
+    properties:
+      branch:
+        $ref: '#/definitions/OrderBranchResponse'
+      variant_ids:
+        items:
+          type: string
+        type: array
     type: object
   CartItemResponse:
     properties:
@@ -1273,6 +1375,13 @@ definitions:
     type: object
   CartResponse:
     properties:
+      groups:
+        description: |-
+          Groups are the parcels the cart becomes, one per branch that ships; empty when the store has one
+          branch. Lines with a problem are in none. The address given at checkout may change them.
+        items:
+          $ref: '#/definitions/CartGroupResponse'
+        type: array
       has_problems:
         type: boolean
       item_count:
@@ -1319,6 +1428,9 @@ definitions:
       bank_name:
         maxLength: 100
         type: string
+      branch_id:
+        description: 'BranchID: empty for an account every branch shares.'
+        type: string
       code:
         example: BCA
         maxLength: 20
@@ -1353,6 +1465,11 @@ definitions:
         description: Balance is empty for users without cash.view.
         type: string
       bank_name:
+        type: string
+      branch:
+        type: string
+      branch_id:
+        description: BranchID is empty for an account every branch shares.
         type: string
       code:
         type: string
@@ -1456,6 +1573,11 @@ definitions:
         description: Amount is required except for an adjustment.
         example: "425000"
         type: string
+      branch_id:
+        description: |-
+          BranchID: which branch money of a shared account is for; empty is the
+          company. A branch's own account always counts for its branch.
+        type: string
       business_date:
         example: "2026-12-29"
         type: string
@@ -1503,6 +1625,11 @@ definitions:
     properties:
       amount:
         description: Amount is above 0; an adjustment's is the signed difference.
+        type: string
+      branch:
+        type: string
+      branch_id:
+        description: BranchID is null for the company's own.
         type: string
       business_date:
         type: string
@@ -1759,12 +1886,48 @@ definitions:
     - recipient_name
     - region_code
     type: object
+  CheckoutGroupResponse:
+    properties:
+      branch:
+        $ref: '#/definitions/OrderBranchResponse'
+      lines:
+        items:
+          $ref: '#/definitions/CheckoutLineResponse'
+        type: array
+      options:
+        items:
+          $ref: '#/definitions/ShippingOptionResponse'
+        type: array
+      pickup:
+        allOf:
+        - $ref: '#/definitions/PickupResponse'
+        description: Pickup is set when collecting at the branch is offered.
+      subtotal:
+        example: "150000"
+        type: string
+      weight_gram:
+        type: integer
+    type: object
+  CheckoutLineResponse:
+    properties:
+      quantity:
+        type: integer
+      variant_id:
+        type: string
+    type: object
   CheckoutQuoteRequest:
     properties:
       address:
         $ref: '#/definitions/CheckoutAddressRequest'
       address_id:
         type: string
+      shipments:
+        description: Shipments are the deliveries picked so far; a group without one
+          gets its first option.
+        items:
+          $ref: '#/definitions/ShipmentChoiceRequest'
+        maxItems: 20
+        type: array
       voucher_codes:
         description: VoucherCodes the shopper entered, at most 5; pricing says which
           apply.
@@ -1777,14 +1940,12 @@ definitions:
     type: object
   CheckoutQuoteResponse:
     properties:
-      options:
+      groups:
+        description: Groups are the orders the cart becomes, one per branch that ships;
+          nearly always one.
         items:
-          $ref: '#/definitions/ShippingOptionResponse'
+          $ref: '#/definitions/CheckoutGroupResponse'
         type: array
-      pickup:
-        allOf:
-        - $ref: '#/definitions/PickupResponse'
-        description: Pickup is set when collecting at the store is offered.
       pricing:
         allOf:
         - $ref: '#/definitions/PromotionPricingResponse'
@@ -1997,6 +2158,10 @@ definitions:
     type: object
   CreateDriverRequest:
     properties:
+      branch_id:
+        description: BranchID must be one the user reaches; empty takes the branch
+          chosen in the dashboard.
+        type: string
       phone:
         example: "081234567890"
         maxLength: 20
@@ -2021,6 +2186,14 @@ definitions:
     type: object
   CreateUserRequest:
     properties:
+      all_branches:
+        description: AllBranches, or only BranchIDs; neither is no access to any document.
+        type: boolean
+      branch_ids:
+        items:
+          type: string
+        maxItems: 100
+        type: array
       email:
         maxLength: 254
         type: string
@@ -2208,6 +2381,12 @@ definitions:
     type: object
   DriverResponse:
     properties:
+      branch_id:
+        description: Only this branch's orders go on their trips.
+        type: string
+      branch_name:
+        example: Cabang Bandung
+        type: string
       email:
         type: string
       id:
@@ -2234,6 +2413,10 @@ definitions:
     type: object
   DriverSummaryResponse:
     properties:
+      branch:
+        description: Branch the driver works for; empty when the store has only one.
+        example: Cabang Bandung
+        type: string
       cash_held:
         description: CashHeld is not handed over to the store yet.
         example: "161000"
@@ -2684,6 +2867,11 @@ definitions:
     type: object
   IncomeStatementResponse:
     properties:
+      branches:
+        description: Branches add up to the whole; empty while the store has one branch.
+        items:
+          $ref: '#/definitions/BranchProfitResponse'
+        type: array
       gross_profit:
         type: string
       groups:
@@ -2695,6 +2883,10 @@ definitions:
       net_profit:
         type: string
       net_sales:
+        type: string
+      of:
+        description: Of is the branch shown, company for what belongs to none, empty
+          for all.
         type: string
       operating_profit:
         description: OperatingProfit is before other income and expenses.
@@ -2713,6 +2905,10 @@ definitions:
   JournalLineRequest:
     properties:
       account_id:
+        type: string
+      branch_id:
+        description: BranchID is whose income or cost it is; empty is the company
+          itself.
         type: string
       credit:
         example: ""
@@ -2736,6 +2932,11 @@ definitions:
       account_name:
         type: string
       account_name_en:
+        type: string
+      branch_id:
+        description: BranchID is null for the company itself.
+        type: string
+      branch_name:
         type: string
       credit:
         type: string
@@ -3511,6 +3712,31 @@ definitions:
       village:
         type: string
     type: object
+  OrderBillResponse:
+    properties:
+      orders:
+        description: Orders are the others of the checkout.
+        items:
+          $ref: '#/definitions/OrderSiblingResponse'
+        type: array
+      total:
+        description: Total is what one payment pays for all of them; for orders paid
+          at the door, this order's own total.
+        example: "318000"
+        type: string
+    type: object
+  OrderBranchResponse:
+    properties:
+      id:
+        type: string
+      name:
+        example: Cabang Bandung
+        type: string
+      place:
+        description: 'Place is what shoppers call it: the city.'
+        example: Bandung
+        type: string
+    type: object
   OrderDriverResponse:
     properties:
       heading:
@@ -3737,6 +3963,14 @@ definitions:
     properties:
       address:
         $ref: '#/definitions/OrderAddressResponse'
+      bill:
+        allOf:
+        - $ref: '#/definitions/OrderBillResponse'
+        description: Bill is null when the checkout made this order only, and in lists.
+      branch:
+        allOf:
+        - $ref: '#/definitions/OrderBranchResponse'
+        description: Branch it ships from; null when the store has only one.
       can_review:
         description: |-
           CanReview: the shopper may write or change reviews of the items. Only on
@@ -3872,6 +4106,31 @@ definitions:
       rating:
         type: integer
       reply:
+        type: string
+    type: object
+  OrderSiblingResponse:
+    properties:
+      order_no:
+        example: SA-261228-7KQ2N
+        type: string
+      place:
+        description: Place is the city it ships from.
+        example: Bandung
+        type: string
+      status:
+        enum:
+        - PENDING_PAYMENT
+        - PAID
+        - CONFIRMED
+        - PROCESSING
+        - SHIPPED
+        - DELIVERED
+        - COMPLETED
+        - EXPIRED
+        - CANCELLED
+        type: string
+      total:
+        example: "150000"
         type: string
     type: object
   OrderStopResponse:
@@ -4181,6 +4440,11 @@ definitions:
     type: object
   PaymentResponse:
     properties:
+      amount:
+        description: Amount is the whole bill's, more than the order's total when
+          it pays for several.
+        example: "168000"
+        type: string
       code:
         description: |-
           Code is what to pay with, while the attempt is pending: a virtual account
@@ -4297,9 +4561,6 @@ definitions:
       contact_name:
         maxLength: 100
         type: string
-      courier_code:
-        maxLength: 50
-        type: string
       email:
         maxLength: 254
         type: string
@@ -4321,9 +4582,14 @@ definitions:
       phone:
         maxLength: 20
         type: string
-      service_code:
-        maxLength: 50
-        type: string
+      shipments:
+        description: Shipments has the delivery of every group of the quote; BRANCH_CHANGED
+          when those are others now.
+        items:
+          $ref: '#/definitions/ShipmentChoiceRequest'
+        maxItems: 20
+        minItems: 1
+        type: array
       voucher_codes:
         description: 'VoucherCodes as sent to the quote. One that no longer applies
           is left out: expected_total guards the price.'
@@ -4333,19 +4599,25 @@ definitions:
         type: array
     required:
     - contact_name
-    - courier_code
     - email
     - expected_total
     - phone
-    - service_code
+    - shipments
     type: object
   PlaceOrderResponse:
     properties:
       access_token:
-        description: 'AccessToken opens the order without signing in: keep it (X-Order-Token).'
+        description: 'AccessToken opens each of them without signing in: keep it (X-Order-Token).'
         type: string
       order:
-        $ref: '#/definitions/OrderResponse'
+        allOf:
+        - $ref: '#/definitions/OrderResponse'
+        description: Order is the one to show next.
+      order_nos:
+        description: OrderNos are all the orders the checkout became.
+        items:
+          type: string
+        type: array
       redirect_url:
         description: |-
           RedirectURL is the payment page; empty when the order page has the code to
@@ -5440,6 +5712,15 @@ definitions:
         type: boolean
       name:
         type: string
+      places:
+        description: Places are the cities it ships from, the nearest first; empty
+          when the store has one branch.
+        example:
+        - Jakarta
+        - Bandung
+        items:
+          type: string
+        type: array
       price_max:
         example: "85000"
         type: string
@@ -5481,6 +5762,15 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      places:
+        description: Places are the cities it ships from, the nearest first; empty
+          when the store has one branch.
+        example:
+        - Jakarta
+        - Bandung
+        items:
+          type: string
+        type: array
       price:
         example: "75000"
         type: string
@@ -6850,6 +7140,21 @@ definitions:
         maxLength: 60
         type: string
     type: object
+  ShipmentChoiceRequest:
+    properties:
+      branch_id:
+        type: string
+      courier_code:
+        maxLength: 50
+        type: string
+      service_code:
+        maxLength: 50
+        type: string
+    required:
+    - branch_id
+    - courier_code
+    - service_code
+    type: object
   ShipmentEventResponse:
     properties:
       at:
@@ -6891,8 +7196,8 @@ definitions:
   ShippingOptionResponse:
     properties:
       cod:
-        description: 'COD: with this delivery the order may be paid at the door (payment_method
-          "cod").'
+        description: 'COD: with this delivery the checkout may be paid at the door
+          (payment_method "cod").'
         type: boolean
       courier_code:
         example: kilat
@@ -6917,8 +7222,12 @@ definitions:
       pricing:
         allOf:
         - $ref: '#/definitions/PromotionPricingResponse'
-        description: Pricing is the cart's price with this delivery and promotions;
-          absent in settings.
+        description: |-
+          Pricing is the whole checkout's price with this delivery, the other
+          groups' as selected, and promotions; absent in settings.
+      selected:
+        description: 'Selected: it is the one priced for its group.'
+        type: boolean
       service_code:
         example: REG
         type: string
@@ -7694,6 +8003,10 @@ definitions:
       as_of:
         description: 'AsOf: as of the last day of the period.'
         type: boolean
+      branched:
+        description: 'Branched: it follows the chosen branch; else it is about the
+          whole company.'
+        type: boolean
       code:
         example: sales-by-product
         type: string
@@ -8031,6 +8344,10 @@ definitions:
     type: object
   TripResponse:
     properties:
+      branch_id:
+        type: string
+      branch_name:
+        type: string
       cash_collected:
         description: CashCollected was taken at the doors; CashHeld is not handed
           over yet.
@@ -8145,6 +8462,10 @@ definitions:
     type: object
   UpdateDriverRequest:
     properties:
+      branch_id:
+        description: BranchID can change only without open trips and cash; empty keeps
+          it.
+        type: string
       is_active:
         type: boolean
       phone:
@@ -8187,6 +8508,14 @@ definitions:
     type: object
   UserRequest:
     properties:
+      all_branches:
+        description: AllBranches, or only BranchIDs; neither is no access to any document.
+        type: boolean
+      branch_ids:
+        items:
+          type: string
+        maxItems: 100
+        type: array
       email:
         maxLength: 254
         type: string
@@ -8204,6 +8533,13 @@ definitions:
     type: object
   UserResponse:
     properties:
+      all_branches:
+        description: AllBranches reaches every branch; without it only BranchIDs.
+        type: boolean
+      branch_ids:
+        items:
+          type: string
+        type: array
       created_at:
         type: string
       email:
@@ -8412,6 +8748,10 @@ definitions:
       address:
         maxLength: 500
         type: string
+      branch_id:
+        description: 'BranchID: empty keeps the branch, or takes the head office for
+          a new one.'
+        type: string
       code:
         example: TOKO1
         maxLength: 16
@@ -8426,6 +8766,10 @@ definitions:
   WarehouseResponse:
     properties:
       address:
+        type: string
+      branch:
+        type: string
+      branch_id:
         type: string
       code:
         type: string
@@ -8442,7 +8786,8 @@ definitions:
       is_active:
         type: boolean
       is_online:
-        description: 'IsOnline: online orders reserve and ship from this warehouse.'
+        description: 'IsOnline: its branch''s online orders reserve and ship from
+          this warehouse.'
         type: boolean
       is_system:
         type: boolean
@@ -9727,10 +10072,239 @@ paths:
       summary: Reorder banners
       tags:
       - Admin Banners
+  /v1/admin/branches:
+    get:
+      description: Those the admin may work in, the head office first. The branch
+        in the X-Branch-ID header narrows other lists, not this one.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/BranchResponse'
+                  type: array
+              type: object
+      summary: List branches
+      tags:
+      - Admin Branches
+    post:
+      consumes:
+      - application/json
+      description: It is off until it has an address with a pin and a warehouse for
+        web orders.
+      parameters:
+      - description: Branch
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BranchRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BranchResponse'
+              type: object
+        "400":
+          description: VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: BRANCH_CODE_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a branch
+      tags:
+      - Admin Branches
+  /v1/admin/branches/{id}:
+    get:
+      parameters:
+      - description: Branch ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BranchResponse'
+              type: object
+        "404":
+          description: BRANCH_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Get a branch
+      tags:
+      - Admin Branches
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Branch ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Branch
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BranchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BranchResponse'
+              type: object
+        "404":
+          description: BRANCH_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: BRANCH_CODE_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a branch
+      tags:
+      - Admin Branches
+  /v1/admin/branches/{id}/active:
+    put:
+      consumes:
+      - application/json
+      description: Open, it sells online. It cannot open before it can ship, nor close
+        while it holds stock, unfinished orders or trips.
+      parameters:
+      - description: Branch ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Open or closed
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BranchActiveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BranchResponse'
+              type: object
+        "409":
+          description: 'BRANCH_NOT_READY or BRANCH_IN_USE (details: what is missing
+            or left)'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Open or close a branch
+      tags:
+      - Admin Branches
+  /v1/admin/branches/{id}/shipping:
+    get:
+      description: Origin, provider couriers offered, the store's own courier and
+        pick-up; also the couriers of every provider in use.
+      parameters:
+      - description: Branch ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ShippingSettingsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: How a branch ships
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: enabled_couriers is saved for every branch. Region names are filled
+        from the codes. Errors are keyed like store_courier.zones[0].price.
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ShippingSettingsRequest'
+      - description: Branch ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ShippingSettingsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save how a branch ships
+      tags:
+      - Admin Settings
   /v1/admin/cash-accounts:
     get:
       parameters:
-      - description: Only active accounts
+      - description: 'Only active accounts, to pay from: also the ones every branch
+          shares'
         in: query
         name: active
         type: boolean
@@ -12246,6 +12820,11 @@ paths:
       - description: To date (yyyy-mm-dd), default today
         in: query
         name: to
+        type: string
+      - description: A branch id, or company for what belongs to no branch; empty
+          for everyone
+        in: query
+        name: of
         type: string
       produces:
       - application/json
@@ -15850,63 +16429,6 @@ paths:
       summary: Save SEO settings
       tags:
       - Admin Settings
-  /v1/admin/settings/shipping:
-    get:
-      description: Origin, provider couriers offered, the store's own courier and
-        pick-up; also the couriers of every provider in use.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/ShippingSettingsResponse'
-              type: object
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Shipping settings
-      tags:
-      - Admin Settings
-    put:
-      consumes:
-      - application/json
-      description: Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
-      parameters:
-      - description: Settings
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/ShippingSettingsRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/ShippingSettingsResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Save shipping settings
-      tags:
-      - Admin Settings
   /v1/admin/settings/shipping-routes:
     get:
       produces:
@@ -18114,7 +18636,7 @@ paths:
       consumes:
       - application/json
       description: Switching one off signs them out everywhere. Nobody changes their
-        own role or switches themselves off.
+        own role or branches, or switches themselves off.
       parameters:
       - description: User id
         in: path
@@ -18298,7 +18820,12 @@ paths:
       - Admin Stock Documents
   /v1/admin/warehouses:
     get:
-      description: Every warehouse, the online one first.
+      description: Those of the chosen branch, the online ones first.
+      parameters:
+      - description: Of every branch you reach, whichever is chosen
+        in: query
+        name: all
+        type: boolean
       produces:
       - application/json
       responses:
@@ -19005,8 +19532,9 @@ paths:
       consumes:
       - application/json
       description: Re-prices everything on the server, reserves the stock, empties
-        the cart and starts a payment. The same Idempotency-Key returns the same order
-        instead of a second one.
+        the cart and starts one payment. Items that ship from different branches become
+        an order each. The same Idempotency-Key returns the same orders instead of
+        new ones.
       parameters:
       - description: Guest cart token
         in: header
@@ -19052,8 +19580,9 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "409":
           description: 'CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total),
-            SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id),
-            PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT'
+            BRANCH_CHANGED (quote again), SHIPPING_UNAVAILABLE (details: branch_id),
+            COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP
+            (details: promotion, code) or IDEMPOTENCY_CONFLICT'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "422":
@@ -19091,8 +19620,10 @@ paths:
       - application/json
       description: 'Prices every way to deliver the cart: provider couriers the store
         offers, the store''s own courier inside its areas, and pick-up. Without an
-        address only pick-up is quoted. Each option carries the total with promotions
-        and the vouchers given.'
+        address only pick-up is quoted. The cart is split by the branch that ships
+        each item, nearly always one: every group is one order with its own delivery.
+        Each option carries the total of the whole checkout with that option, the
+        other groups as selected, promotions and the vouchers given.'
       parameters:
       - description: Guest cart token
         in: header

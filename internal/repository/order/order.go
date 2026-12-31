@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
@@ -31,6 +32,57 @@ func (r *Repository) conn(tx *gorm.DB) *gorm.DB {
 		return tx
 	}
 	return r.db
+}
+
+func (r *Repository) CreateCheckout(ctx context.Context, tx *gorm.DB, c *entity.Checkout) error {
+	c.ID = utils.NewID()
+	m := model.Checkout(*c)
+	if err := r.conn(tx).WithContext(ctx).Create(&m).Error; err != nil {
+		return err
+	}
+	c.CreatedAt = m.CreatedAt
+	return nil
+}
+
+func (r *Repository) CheckoutByKey(ctx context.Context, key string) (*entity.Checkout, error) {
+	var m model.Checkout
+	if err := r.db.WithContext(ctx).Where("idempotency_key = ?", key).Take(&m).Error; err != nil {
+		return nil, err
+	}
+	c := entity.Checkout(m)
+	return &c, nil
+}
+
+// lockCheckout is taken before any order of it.
+func lockCheckout(db *gorm.DB, id string) error {
+	var got string
+	err := db.Raw("SELECT id FROM checkouts WHERE id = ? FOR UPDATE", id).Scan(&got).Error
+	if err == nil && got == "" {
+		err = gorm.ErrRecordNotFound
+	}
+	return err
+}
+
+func (r *Repository) OfCheckout(ctx context.Context, tx *gorm.DB, checkoutID string) ([]*entity.Order, error) {
+	conn := r.conn(tx)
+	db := conn.WithContext(ctx)
+	if tx != nil {
+		if err := lockCheckout(db, checkoutID); err != nil {
+			return nil, err
+		}
+	}
+	var ids []string
+	if err := db.Raw("SELECT id FROM orders WHERE checkout_id = ? ORDER BY id", checkoutID).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
+	out := make([]*entity.Order, len(ids))
+	for i, id := range ids {
+		var err error
+		if out[i], err = r.find(ctx, conn, tx != nil, "id = ?", id); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (r *Repository) Create(ctx context.Context, tx *gorm.DB, o *entity.Order) error {
@@ -73,10 +125,6 @@ func (r *Repository) FindByNo(ctx context.Context, tx *gorm.DB, orderNo string) 
 	return r.find(ctx, r.conn(tx), false, "order_no = ?", orderNo)
 }
 
-func (r *Repository) FindByIdempotencyKey(ctx context.Context, tx *gorm.DB, key string) (*entity.Order, error) {
-	return r.find(ctx, r.conn(tx), false, "idempotency_key = ?", key)
-}
-
 func (r *Repository) NoByTracking(ctx context.Context, courierCode, trackingNo string) (string, error) {
 	var no string
 	err := r.db.WithContext(ctx).Raw(`
@@ -93,6 +141,17 @@ ORDER BY (o.status = @shipped) DESC, s.created_at DESC LIMIT 1`,
 }
 
 func (r *Repository) Lock(ctx context.Context, tx *gorm.DB, id string) (*entity.Order, error) {
+	var checkout string
+	db := tx.WithContext(ctx)
+	if err := db.Raw("SELECT checkout_id FROM orders WHERE id = ?", id).Scan(&checkout).Error; err != nil {
+		return nil, err
+	}
+	if checkout == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if err := lockCheckout(db, checkout); err != nil {
+		return nil, err
+	}
 	return r.find(ctx, tx, true, "id = ?", id)
 }
 
@@ -113,7 +172,10 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		return nil, err
 	}
 	var p model.Payment
-	err := db.Where("order_id = ?", o.ID).Order("created_at DESC").Limit(1).Take(&p).Error
+	// An order that costs nothing has no part of the payment, yet waits for it.
+	err := db.Where(`checkout_id = ? AND (EXISTS (
+	SELECT 1 FROM payment_orders po WHERE po.payment_id = payments.id AND po.order_id = ?) OR ?)`,
+		o.CheckoutID, o.ID, o.Status == entity.OrderPendingPayment).Order("created_at DESC").Limit(1).Take(&p).Error
 	if err == nil {
 		o.Payment = p.ToEntity()
 		if !lock {
@@ -176,6 +238,12 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		return o, nil
 	}
 	if err := loadShipmentEvents(db, o); err != nil {
+		return nil, err
+	}
+	if err := loadBranches(db, []*entity.Order{o}); err != nil {
+		return nil, err
+	}
+	if err := loadSiblings(db, o); err != nil {
 		return nil, err
 	}
 	var hs []model.OrderStatusHistory
@@ -287,12 +355,21 @@ func (r *Repository) SaveCancelRequest(ctx context.Context, tx *gorm.DB, c *enti
 	}).Create(model.ToOrderCancelRequestModel(c)).Error
 }
 
+// ofBranch keeps the cancel requests of the branches ctx lists.
+func ofBranch(ctx context.Context) string {
+	cond := branch.Cond(ctx, "o.branch_id")
+	if cond == "TRUE" {
+		return cond
+	}
+	return "EXISTS (SELECT 1 FROM orders o WHERE o.id = c.order_id AND " + cond + ")"
+}
+
 func (r *Repository) CountCancelRequests(ctx context.Context, limit int) (int, error) {
 	var n int
 	// Bounded, and served by the index of pending requests alone.
 	err := r.db.WithContext(ctx).Raw(`
 SELECT count(*) FROM (
-	SELECT 1 FROM order_cancel_requests WHERE status = 'pending' LIMIT ?
+	SELECT 1 FROM order_cancel_requests c WHERE c.status = 'pending' AND `+ofBranch(ctx)+` LIMIT ?
 ) x`, limit).Scan(&n).Error
 	return n, err
 }
@@ -415,6 +492,9 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 	if err := r.loadCODs(db, ptrs); err != nil {
 		return nil, false, err
 	}
+	if err := loadBranches(db, ptrs); err != nil {
+		return nil, false, err
+	}
 	return out, hasMore, r.loadCancelRequests(db, ptrs)
 }
 
@@ -443,7 +523,7 @@ func (r *Repository) CountByTab(ctx context.Context, customerID, query string) (
 func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) ([]entity.Order, bool, error) {
 	var rows []model.Order
 	db := r.db.WithContext(ctx)
-	q := db.Model(&model.Order{})
+	q := branch.Where(ctx, db.Model(&model.Order{}), "branch_id")
 	if len(f.Statuses) > 0 {
 		q = q.Where("status IN ?", f.Statuses)
 	}
@@ -495,6 +575,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if err := r.loadDeliveries(db, ptrs); err != nil {
 		return nil, false, err
 	}
+	if err := loadBranches(db, ptrs); err != nil {
+		return nil, false, err
+	}
 	return out, hasMore, r.loadShipments(db, ptrs)
 }
 
@@ -504,9 +587,9 @@ func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]
 		N      int
 		Refund int
 	}
-	// order_status_counts is kept by a trigger on orders (16 shards per status):
+	// order_status_counts is kept by a trigger on orders (16 shards per status and branch):
 	// the orders table itself is never counted.
-	if err := r.db.WithContext(ctx).Table("order_status_counts").
+	if err := branch.Where(ctx, r.db.WithContext(ctx).Table("order_status_counts"), "branch_id").
 		Select("status, sum(n) AS n, sum(refund) AS refund").
 		Group("status").Scan(&rows).Error; err != nil {
 		return nil, 0, err
@@ -525,18 +608,20 @@ func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]
 
 func (r *Repository) DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, skip []string) (string, error) {
 	// Orders delivered before the column existed have no delivered_at: their last change stands in.
-	return lockDue(ctx, tx, entity.OrderDelivered, "COALESCE(delivered_at, updated_at)", deliveredBefore, skip)
+	return lockDue(ctx, tx, "o.id", entity.OrderDelivered, "COALESCE(o.delivered_at, o.updated_at)", deliveredBefore, skip)
 }
 
-// lockDue locks the order of a status whose moment (a column) is furthest before t.
-func lockDue(ctx context.Context, tx *gorm.DB, status entity.OrderStatus, moment string, t time.Time, skip []string) (string, error) {
-	q, args := "SELECT id FROM orders WHERE status = ? AND "+moment+" < ?", []any{string(status), t}
+// lockDue is the order (id "o.id") or the checkout ("c.id") of a status whose
+// moment is furthest before t. The checkout alone is locked: orders come after it.
+func lockDue(ctx context.Context, tx *gorm.DB, id string, status entity.OrderStatus, moment string, t time.Time, skip []string) (string, error) {
+	q := "SELECT " + id + " FROM orders o JOIN checkouts c ON c.id = o.checkout_id WHERE o.status = ? AND " + moment + " < ?"
+	args := []any{string(status), t}
 	if len(skip) > 0 {
-		q, args = q+" AND id NOT IN ?", append(args, skip)
+		q, args = q+" AND "+id+" NOT IN ?", append(args, skip)
 	}
-	var id string
-	err := tx.WithContext(ctx).Raw(q+" ORDER BY "+moment+" LIMIT 1 FOR UPDATE SKIP LOCKED", args...).Scan(&id).Error
-	return id, err
+	var got string
+	err := tx.WithContext(ctx).Raw(q+" ORDER BY "+moment+" LIMIT 1 FOR UPDATE OF c SKIP LOCKED", args...).Scan(&got).Error
+	return got, err
 }
 
 // escapeLike makes % and _ in a search match themselves.
@@ -545,5 +630,5 @@ func escapeLike(s string) string {
 }
 
 func (r *Repository) DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, skip []string) (string, error) {
-	return lockDue(ctx, tx, entity.OrderPendingPayment, "expires_at", now, skip)
+	return lockDue(ctx, tx, "c.id", entity.OrderPendingPayment, "o.expires_at", now, skip)
 }

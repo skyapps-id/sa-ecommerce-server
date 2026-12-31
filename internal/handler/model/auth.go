@@ -42,10 +42,15 @@ type AdminResponse struct {
 	Role *UserRoleResponse `json:"role"`
 	// Permissions are all the role gives; the server checks them on every call.
 	Permissions []string `json:"permissions"`
+	// AllBranches also opens what belongs to the company: products, promotions,
+	// settings and accounting. GET /v1/admin/branches lists the branches reached.
+	AllBranches bool     `json:"all_branches"`
+	BranchIDs   []string `json:"branch_ids"`
 }
 
 func ToAdminResponse(a *entity.Admin) AdminResponse {
-	out := AdminResponse{ID: a.ID, Email: a.Email, Name: a.Name, LastLoginAt: a.LastLoginAt, Role: toUserRole(a.Role), Permissions: []string{}}
+	out := AdminResponse{ID: a.ID, Email: a.Email, Name: a.Name, LastLoginAt: a.LastLoginAt, Role: toUserRole(a.Role), Permissions: []string{},
+		AllBranches: a.AllBranches, BranchIDs: append([]string{}, a.BranchIDs...)}
 	if a.Role != nil {
 		out.Permissions = append(out.Permissions, a.Role.Allowed()...)
 	}

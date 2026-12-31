@@ -54,6 +54,8 @@ type CartLine struct {
 	Product        Product
 	CategoryActive bool
 	ImageURL       *string
+	// BranchID is the branch that ships the line, once that is decided.
+	BranchID string
 }
 
 // Buyable is whether the product may be sold at all, stock aside.
@@ -121,6 +123,9 @@ func (l CartLine) Total() decimal.Decimal {
 type CartView struct {
 	Cart  *Cart
 	Lines []CartLine
+	// Groups are the branches the ready lines ship from; nil when the store has
+	// only one.
+	Groups []BranchLines
 	// Promotions prices the lines; nil when there is no cart.
 	Promotions *PromotionCart
 	// Token is set only when a guest cart was just created: the caller must keep it.

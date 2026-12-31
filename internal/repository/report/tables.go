@@ -7,12 +7,15 @@ import (
 	"strings"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
+	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 )
 
 // tableDef is a report that is one query (RFC 0014 §6). The query may use the
 // named arguments of args, @group and @tax, and must return every column; its
-// other columns are only for sorting.
+// other columns are only for sorting. Its markers keep it to a branch (scoped);
+// a report without any is only for who reaches every branch.
 type tableDef struct {
 	columns  []entity.ReportColumn
 	query    string
@@ -33,11 +36,9 @@ func sum(key string, t entity.ReportColumnType) entity.ReportColumn {
 
 const (
 	// sold: orders o paid in the period and not cancelled.
-	sold = ` o.status IN @sales AND o.paid_at >= ` + since + ` AND o.paid_at < ` + until + ` `
-	// allWarehouses is the stock_variant_totals scope that sums every warehouse.
-	allWarehouses = `'00000000-0000-0000-0000-000000000000'`
-	variantName   = `p.name || COALESCE(' · ' || NULLIF(` + model.VariantLabelSQL + `, ''), '')`
-	itemName      = `i.product_name || COALESCE(' · ' || NULLIF(i.variant_label, ''), '')`
+	sold        = ` o.status IN @sales AND o.paid_at >= ` + since + ` AND o.paid_at < ` + until + ` AND {in o.branch_id} `
+	variantName = `p.name || COALESCE(' · ' || NULLIF(` + model.VariantLabelSQL + `, ''), '')`
+	itemName    = `i.product_name || COALESCE(' · ' || NULLIF(i.variant_label, ''), '')`
 	// itemDiscount is d.off, what promotions took off item i (RFC 0018).
 	itemDiscount = `
 JOIN LATERAL (SELECT COALESCE(sum(amount), 0) AS off FROM order_item_discounts WHERE order_item_id = i.id) d ON true`
@@ -106,10 +107,12 @@ FROM orders o WHERE` + sold + `GROUP BY 1`},
 		query: `
 SELECT x.provider, COALESCE(c.label, max(x.method), '') AS method, sum(x.n) AS payments, sum(x.amount) AS amount,
        sum(x.refund) AS refunds, sum(x.amount - x.refund) AS total
-FROM (SELECT provider, channel_id, method, 1 AS n, amount, 0 AS refund FROM payments WHERE status = 'paid' AND paid_date ` + dates + `
+FROM (SELECT p.provider, p.channel_id, p.method, 1 AS n, sum(po.amount) AS amount, 0 AS refund
+      FROM payments p JOIN payment_orders po ON po.payment_id = p.id JOIN orders o ON o.id = po.order_id
+      WHERE p.status = 'paid' AND p.paid_date ` + dates + ` AND {in o.branch_id} GROUP BY p.id
       UNION ALL
-      SELECT p.provider, p.channel_id, p.method, 0, 0, r.amount FROM order_refunds r JOIN payments p ON p.id = r.payment_id
-      WHERE r.refund_date ` + dates + `) x
+      SELECT p.provider, p.channel_id, p.method, 0, 0, r.amount FROM order_refunds r JOIN payments p ON p.id = r.payment_id JOIN orders o ON o.id = r.order_id
+      WHERE r.refund_date ` + dates + ` AND {in o.branch_id}) x
 LEFT JOIN payment_channels c ON c.id = x.channel_id
 GROUP BY x.provider, x.channel_id, c.label`},
 
@@ -158,7 +161,7 @@ WHERE` + sold + `GROUP BY p.id, op.code`},
 SELECT o.order_no, o.cancelled_at, o.contact_name AS customer, COALESCE(o.cancel_reason, '') AS reason, o.total,
        COALESCE((SELECT sum(amount) FROM order_refunds WHERE order_id = o.id), 0) AS refunded
 FROM orders o
-WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >= ` + since + ` AND o.cancelled_at < ` + until},
+WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >= ` + since + ` AND o.cancelled_at < ` + until + ` AND {in o.branch_id}`},
 
 	// Orders that never became a sale, by the day they were placed.
 	"sales-unpaid": {order: "created_at DESC, order_no",
@@ -169,9 +172,9 @@ WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >=
 SELECT o.order_no, o.created_at, o.contact_name AS customer, o.phone, COALESCE(m.method, '') AS method, o.status,
        COALESCE(o.cancel_reason, '') AS reason, o.total
 FROM orders o
-LEFT JOIN LATERAL (SELECT COALESCE(c.label, p.method) AS method FROM payments p LEFT JOIN payment_channels c ON c.provider = p.provider AND c.method = p.method
-                   WHERE p.order_id = o.id ORDER BY p.created_at DESC LIMIT 1) m ON true
-WHERE o.paid_at IS NULL AND o.status IN ('EXPIRED', 'CANCELLED') AND o.created_at >= ` + since + ` AND o.created_at < ` + until},
+LEFT JOIN LATERAL (SELECT COALESCE(c.label, p.method) AS method FROM payments p JOIN payment_orders po ON po.payment_id = p.id AND po.order_id = o.id
+                   LEFT JOIN payment_channels c ON c.provider = p.provider AND c.method = p.method ORDER BY p.created_at DESC LIMIT 1) m ON true
+WHERE o.paid_at IS NULL AND o.status IN ('EXPIRED', 'CANCELLED') AND o.created_at >= ` + since + ` AND o.created_at < ` + until + ` AND {in o.branch_id}`},
 
 	// Averages over the orders that got that far. Collected orders have no courier.
 	// A parcel's steps belong to its tracking number, as on the order page.
@@ -204,7 +207,7 @@ JOIN LATERAL (SELECT count(*) AS products, COALESCE(sum(quota), 0) AS quota FROM
 JOIN LATERAL (SELECT count(DISTINCT o.id) AS orders, COALESCE(sum(i.quantity), 0) AS items, COALESCE(sum(i.line_total), 0) AS sales,
                      COALESCE(sum(i.cogs_amount), 0) AS cogs
               FROM flash_sale_items fi JOIN order_items i ON i.flash_sale_item_id = fi.id
-              JOIN orders o ON o.id = i.order_id AND o.status IN @sales
+              JOIN orders o ON o.id = i.order_id AND o.status IN @sales AND {in o.branch_id}
               WHERE fi.flash_sale_id = f.id) x ON true
 WHERE f.starts_at >= ` + since + ` AND f.starts_at < ` + until},
 
@@ -232,9 +235,9 @@ SELECT period, count(*) AS buyers, count(*) FILTER (WHERE is_new) AS new_buyers,
 FROM (
     SELECT b.period, b.orders, b.total,
            b.period = min(b.period) OVER (PARTITION BY b.customer_id, b.email)
-           AND NOT EXISTS (SELECT 1 FROM orders p WHERE p.customer_id = b.customer_id AND p.status IN @sales AND p.paid_at < ` + since + `)
+           AND NOT EXISTS (SELECT 1 FROM orders p WHERE p.customer_id = b.customer_id AND p.status IN @sales AND p.paid_at < ` + since + ` AND {in p.branch_id})
            AND NOT EXISTS (SELECT 1 FROM orders p WHERE p.customer_id IS NULL AND lower(p.email) = b.email
-                           AND p.status IN @sales AND p.paid_at < ` + since + `) AS is_new
+                           AND p.status IN @sales AND p.paid_at < ` + since + ` AND {in p.branch_id}) AS is_new
     FROM (SELECT date_trunc(CAST(@group AS text), o.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS period, c.id AS customer_id,
                  COALESCE(c.email, lower(o.email)) AS email, count(*) AS orders, sum(o.total) AS total
           FROM orders o LEFT JOIN customers c ON c.id = o.customer_id OR (o.customer_id IS NULL AND c.email = lower(o.email))
@@ -275,6 +278,7 @@ WHERE r.created_at >= ` + since + ` AND r.created_at < ` + until + `
 GROUP BY p.id`},
 
 	// --- Finance ---
+	// One row for each order a payment pays.
 	"payments": {order: "paid_at DESC, order_no",
 		columns: []entity.ReportColumn{col("paid_at", entity.ColDateTime), col("order_no", entity.ColOrder), col("provider", entity.ColProvider),
 			col("method", entity.ColText), col("reference", entity.ColText), col("payout", entity.ColPayout),
@@ -282,11 +286,11 @@ GROUP BY p.id`},
 		query: `
 SELECT p.paid_at, o.order_no, p.provider, COALESCE(c.label, p.method, '') AS method, COALESCE(p.provider_ref, '') AS reference,
        CASE WHEN NOT p.requires_clearing THEN 'direct' WHEN s.id IS NULL THEN 'waiting' ELSE 'paid_out' END AS payout,
-       COALESCE(s.number, '') AS payout_no, p.amount
-FROM payments p JOIN orders o ON o.id = p.order_id
+       COALESCE(s.number, '') AS payout_no, po.amount
+FROM payments p JOIN payment_orders po ON po.payment_id = p.id JOIN orders o ON o.id = po.order_id
 LEFT JOIN payment_channels c ON c.id = p.channel_id
 LEFT JOIN clearing_settlements s ON s.id = p.clearing_settlement_id
-WHERE p.status = 'paid' AND p.paid_date ` + dates},
+WHERE p.status = 'paid' AND {in o.branch_id} AND p.paid_date ` + dates},
 
 	"cash-book": {order: "date DESC, occurred_at DESC, id",
 		columns: []entity.ReportColumn{col("date", entity.ColDate), col("account", entity.ColText), col("kind", entity.ColCashKind),
@@ -295,18 +299,18 @@ WHERE p.status = 'paid' AND p.paid_date ` + dates},
 SELECT e.business_date AS date, e.occurred_at, e.id, a.name AS account, e.entry_type AS kind, COALESCE(e.reference_number, '') AS number,
        COALESCE(e.notes, '') AS notes, greatest(e.amount, 0) AS cash_in, greatest(-e.amount, 0) AS cash_out
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id
-WHERE e.business_date ` + dates},
+WHERE {in a.branch_id} AND e.business_date ` + dates},
 
 	// Moving money between own accounts is not cash in or out.
 	"cash-flow": {order: "net DESC, kind",
 		columns: []entity.ReportColumn{col("kind", entity.ColCashKind), sum("cash_in", entity.ColMoney),
 			sum("cash_out", entity.ColMoney), sum("net", entity.ColMoney)},
 		query: `
-SELECT entry_type AS kind, COALESCE(sum(amount) FILTER (WHERE amount > 0), 0) AS cash_in,
-       COALESCE(-sum(amount) FILTER (WHERE amount < 0), 0) AS cash_out, sum(amount) AS net
-FROM cash_account_entries
-WHERE entry_type NOT IN ('transfer_in', 'transfer_out') AND business_date ` + dates + `
-GROUP BY entry_type`},
+SELECT e.entry_type AS kind, COALESCE(sum(e.amount) FILTER (WHERE e.amount > 0), 0) AS cash_in,
+       COALESCE(-sum(e.amount) FILTER (WHERE e.amount < 0), 0) AS cash_out, sum(e.amount) AS net
+FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id
+WHERE {in a.branch_id} AND e.entry_type NOT IN ('transfer_in', 'transfer_out') AND e.business_date ` + dates + `
+GROUP BY e.entry_type`},
 
 	"expenses": {order: "amount DESC, category",
 		columns: []entity.ReportColumn{col("category", entity.ColText), sum("entries", entity.ColInt), sum("amount", entity.ColMoney)},
@@ -326,7 +330,7 @@ FROM (SELECT date_trunc('month', o.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS
       FROM orders o WHERE` + sold + `GROUP BY 1
       UNION ALL
       SELECT date_trunc('month', business_date)::date, 0, 0, sum(total_amount - tax_amount), sum(tax_amount)
-      FROM purchases WHERE status = 'posted' AND tax_enabled AND tax_amount > 0 AND business_date ` + dates + ` GROUP BY 1) x
+      FROM purchases WHERE status = 'posted' AND tax_enabled AND tax_amount > 0 AND {in branch_id} AND business_date ` + dates + ` GROUP BY 1) x
 GROUP BY month`},
 
 	// --- Stock ---
@@ -338,7 +342,7 @@ SELECT * FROM (
     SELECT ` + variantName + ` AS product, v.sku, COALESCE(t.on_hand, 0) AS on_hand, COALESCE(t.reserved, 0) AS reserved,
            COALESCE(t.on_hand - t.reserved, 0) AS available, COALESCE(p.min_stock_qty, stock_low_threshold()) AS minimum, u.code AS unit
     FROM product_variants v JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
-    LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ` + allWarehouses + `
+    LEFT JOIN {totals} t ON t.variant_id = v.id
     WHERE v.is_active AND p.status = 'active') x
 WHERE available <= minimum`},
 
@@ -349,14 +353,14 @@ WHERE available <= minimum`},
 		query: `
 SELECT product, sku, on_hand, unit, CASE WHEN on_hand > 0 THEN round(value / on_hand) ELSE 0 END AS average_cost, round(value) AS value
 FROM (SELECT ` + variantName + ` AS product, v.sku, t.on_hand - COALESCE(x.qty, 0) AS on_hand, u.code AS unit, t.value - COALESCE(x.cost, 0) AS value
-      FROM stock_variant_totals t
+      FROM {totals} t
       JOIN product_variants v ON v.id = t.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
       LEFT JOIN (SELECT variant_id, sum(qty_base) AS qty, sum(total_cost) AS cost FROM stock_movements
-                 WHERE business_date > CAST(@to AS date) GROUP BY variant_id) x ON x.variant_id = t.variant_id
-      WHERE t.scope_id = ` + allWarehouses + `) y
+                 WHERE business_date > CAST(@to AS date) AND {at warehouse_id} GROUP BY variant_id) x ON x.variant_id = t.variant_id) y
 WHERE on_hand <> 0 OR round(value) <> 0`},
 
-	// Moves between warehouses do not change the total. The closing stock is
+	// Moves between warehouses do not change the total, moves between branches do
+	// for one of them. The closing stock is
 	// today's less what moved after the period, so old movements are not read.
 	"stock-movements": {order: "product, sku",
 		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), col("opening", entity.ColQty),
@@ -369,11 +373,11 @@ FROM (SELECT variant_id,
              COALESCE(-sum(qty_base) FILTER (WHERE qty_base < 0 AND business_date <= CAST(@to AS date)), 0) AS qty_out,
              COALESCE(sum(qty_base) FILTER (WHERE business_date > CAST(@to AS date)), 0) AS later
       FROM stock_movements
-      WHERE business_date >= CAST(@from AS date) AND movement_type NOT IN ('transfer_in', 'transfer_out')
+      WHERE business_date >= CAST(@from AS date) AND {at warehouse_id} AND {outside}
       GROUP BY variant_id
       HAVING bool_or(business_date <= CAST(@to AS date))) x
 JOIN product_variants v ON v.id = x.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
-LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ` + allWarehouses},
+LEFT JOIN {totals} t ON t.variant_id = v.id`},
 
 	"stock-slow": {order: "value DESC, on_hand DESC, product, sku",
 		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), col("last_sold", entity.ColDateTime),
@@ -381,10 +385,10 @@ LEFT JOIN stock_variant_totals t ON t.variant_id = v.id AND t.scope_id = ` + all
 		query: `
 SELECT ` + variantName + ` AS product, v.sku, t.on_hand, u.code AS unit, round(t.value) AS value,
        (SELECT max(o.paid_at) FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE i.variant_id = v.id AND o.status IN @sales) AS last_sold
-FROM stock_variant_totals t
+        WHERE i.variant_id = v.id AND o.status IN @sales AND {in o.branch_id}) AS last_sold
+FROM {totals} t
 JOIN product_variants v ON v.id = t.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
-WHERE t.scope_id = ` + allWarehouses + ` AND t.on_hand > 0
+WHERE t.on_hand > 0
   AND v.id NOT IN (SELECT i.variant_id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.variant_id IS NOT NULL AND` + sold + `)`},
 
 	"stock-expiry": {snapshot: true, order: "expiry, product, batch, warehouse",
@@ -397,7 +401,7 @@ SELECT sb.expiry_date AS expiry, sb.expiry_date - CAST(@today AS date) AS days_l
 FROM stock_batches sb JOIN stock_balances b ON b.batch_id = sb.id AND b.qty_on_hand > 0
 JOIN warehouses w ON w.id = b.warehouse_id
 JOIN product_variants v ON v.id = b.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
-WHERE sb.expiry_date <= CAST(@today AS date) + 90`},
+WHERE {in w.branch_id} AND sb.expiry_date <= CAST(@today AS date) + 90`},
 
 	"stock-opname": {order: "date DESC, number, product, sku",
 		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("warehouse", entity.ColText),
@@ -411,7 +415,7 @@ SELECT d.business_date AS date, d.number, w.name AS warehouse, ` + variantName +
 FROM stock_opnames d JOIN stock_opname_lines l ON l.stock_opname_id = d.id AND l.diff_qty <> 0
 JOIN warehouses w ON w.id = d.warehouse_id
 JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id
-WHERE d.status = 'posted' AND d.business_date ` + dates},
+WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates},
 
 	// --- Purchases ---
 	"purchases-by-product": {order: "amount DESC, product, sku",
@@ -423,11 +427,11 @@ SELECT ` + variantName + ` AS product, v.sku, x.bought, x.returned, u.code AS un
 FROM (SELECT variant_id, sum(bought) AS bought, sum(returned) AS returned, sum(amount) AS amount, sum(bought * unit_cost) AS cost
       FROM (SELECT l.variant_id, (l.qty + l.bonus_qty) * l.factor AS bought, 0 AS returned, l.line_amount AS amount, COALESCE(l.unit_cost_base, 0) AS unit_cost
             FROM purchases d JOIN purchase_lines l ON l.purchase_id = d.id
-            WHERE d.status = 'posted' AND d.business_date ` + dates + `
+            WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates + `
             UNION ALL
             SELECT l.variant_id, 0, l.qty * l.factor, 0, 0
             FROM purchase_returns d JOIN purchase_return_lines l ON l.purchase_return_id = d.id
-            WHERE d.status = 'posted' AND d.business_date ` + dates + `) y
+            WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates + `) y
       GROUP BY variant_id) x
 JOIN product_variants v ON v.id = x.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id`},
 }
@@ -438,6 +442,11 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	if !ok {
 		return nil, nil
 	}
+	branched := marker.MatchString(def.query)
+	if !branched && !branch.Company(ctx) {
+		// What no branch has a part of belongs to the company.
+		return nil, repository.ErrCompanyOnly
+	}
 	in := args(q.Period)
 	in["group"], in["tax"], in["today"] = q.Group, q.TaxRate, q.Today.Format(dateLayout)
 	in["tiers"], in["year"] = q.Tiers, q.Today.Year()
@@ -447,7 +456,7 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	}
 	in["limit"], in["offset"] = limit+1, (page-1)*limit
 
-	out := &entity.TableReport{Code: code, Period: q.Period, Snapshot: def.snapshot, AsOf: def.asOf, Grouped: def.grouped, Group: q.Group,
+	out := &entity.TableReport{Code: code, Period: q.Period, Snapshot: def.snapshot, AsOf: def.asOf, Branched: branched, Grouped: def.grouped, Group: q.Group,
 		Columns: def.columns, Page: page, Limit: limit, Totals: map[string]string{}, Rows: []map[string]string{}}
 	var shown, totals []string
 	var totalKeys []string
@@ -464,7 +473,7 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 		}
 	}
 	db := r.db.WithContext(ctx)
-	with := "WITH q AS (" + def.query + "\n) SELECT "
+	with := "WITH q AS (" + scoped(ctx, def.query) + "\n) SELECT "
 	rows, err := db.Raw(with+strings.Join(shown, ", ")+" FROM q ORDER BY "+def.order+" LIMIT @limit OFFSET @offset", in).Rows()
 	if err != nil {
 		return nil, err

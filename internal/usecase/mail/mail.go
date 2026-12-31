@@ -247,13 +247,30 @@ func (u *Usecase) orderView(ctx context.Context, e *entity.Email, l lang) (*view
 	if stale {
 		return nil, "the order moved on", nil
 	}
+	numbers := o.OrderNo
+	if e.Kind == entity.EmailOrderPlaced && !o.COD {
+		// One payment pays for every parcel, so the email shows them all.
+		for _, s := range o.Siblings {
+			x, err := u.OrderRepo.FindByNo(ctx, nil, s.OrderNo)
+			if err != nil {
+				return nil, "", err
+			}
+			numbers += ", " + x.OrderNo
+			o.Items = append(o.Items, x.Items...)
+			o.Subtotal, o.ShippingCost = o.Subtotal.Add(x.Subtotal), o.ShippingCost.Add(x.ShippingCost)
+			o.Discount, o.Total = o.Discount.Add(x.Discount), o.Total.Add(x.Total)
+			if !x.IsPickup() {
+				o.CourierCode = x.CourierCode
+			}
+		}
+	}
 	method := ""
 	if p := o.Payment; p != nil && p.Method != nil {
 		if m, ok := u.Orders.PaymentOptions().Find(*p.Method); ok {
 			method = m.Name
 		}
 	}
-	v := orderView(l, e, o, method, u.url(l, "/orders/"+o.OrderNo)+"?token="+u.Orders.AccessToken(o))
+	v := orderView(l, e, o, numbers, method, u.url(l, "/orders/"+o.OrderNo)+"?token="+u.Orders.AccessToken(o))
 	if v == nil {
 		return nil, "unknown kind", nil
 	}

@@ -2112,6 +2112,374 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/branches": {
+            "get": {
+                "description": "Those the admin may work in, the head office first. The branch in the X-Branch-ID header narrows other lists, not this one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Branches"
+                ],
+                "summary": "List branches",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/BranchResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "It is off until it has an address with a pin and a warehouse for web orders.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Branches"
+                ],
+                "summary": "Create a branch",
+                "parameters": [
+                    {
+                        "description": "Branch",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BranchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BranchResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "BRANCH_CODE_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/branches/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Branches"
+                ],
+                "summary": "Get a branch",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Branch ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BranchResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "BRANCH_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Branches"
+                ],
+                "summary": "Change a branch",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Branch ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Branch",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BranchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BranchResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "BRANCH_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "BRANCH_CODE_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/branches/{id}/active": {
+            "put": {
+                "description": "Open, it sells online. It cannot open before it can ship, nor close while it holds stock, unfinished orders or trips.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Branches"
+                ],
+                "summary": "Open or close a branch",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Branch ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Open or closed",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BranchActiveRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BranchResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "BRANCH_NOT_READY or BRANCH_IN_USE (details: what is missing or left)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/branches/{id}/shipping": {
+            "get": {
+                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "How a branch ships",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Branch ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "enabled_couriers is saved for every branch. Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save how a branch ships",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ShippingSettingsRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Branch ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ShippingSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/cash-accounts": {
             "get": {
                 "produces": [
@@ -2124,7 +2492,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "boolean",
-                        "description": "Only active accounts",
+                        "description": "Only active accounts, to pay from: also the ones every branch shares",
                         "name": "active",
                         "in": "query"
                     }
@@ -6226,6 +6594,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "To date (yyyy-mm-dd), default today",
                         "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A branch id, or company for what belongs to no branch; empty for everyone",
+                        "name": "of",
                         "in": "query"
                     }
                 ],
@@ -12063,100 +12437,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/settings/shipping": {
-            "get": {
-                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Settings"
-                ],
-                "summary": "Shipping settings",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/ShippingSettingsResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Settings"
-                ],
-                "summary": "Save shipping settings",
-                "parameters": [
-                    {
-                        "description": "Settings",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/ShippingSettingsRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/ShippingSettingsResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/v1/admin/settings/shipping-routes": {
             "get": {
                 "produces": [
@@ -15718,7 +15998,7 @@ const docTemplate = `{
                 }
             },
             "put": {
-                "description": "Switching one off signs them out everywhere. Nobody changes their own role or switches themselves off.",
+                "description": "Switching one off signs them out everywhere. Nobody changes their own role or branches, or switches themselves off.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16021,7 +16301,7 @@ const docTemplate = `{
         },
         "/v1/admin/warehouses": {
             "get": {
-                "description": "Every warehouse, the online one first.",
+                "description": "Those of the chosen branch, the online ones first.",
                 "produces": [
                     "application/json"
                 ],
@@ -16029,6 +16309,14 @@ const docTemplate = `{
                     "Admin Inventory"
                 ],
                 "summary": "Warehouses",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Of every branch you reach, whichever is chosen",
+                        "name": "all",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -17173,7 +17461,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Re-prices everything on the server, reserves the stock, empties the cart and starts a payment. The same Idempotency-Key returns the same order instead of a second one.",
+                "description": "Re-prices everything on the server, reserves the stock, empties the cart and starts one payment. Items that ship from different branches become an order each. The same Idempotency-Key returns the same orders instead of new ones.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17250,7 +17538,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), SHIPPING_UNAVAILABLE, COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT",
+                        "description": "CART_EMPTY, CART_NOT_READY, PRICE_CHANGED (details: total), BRANCH_CHANGED (quote again), SHIPPING_UNAVAILABLE (details: branch_id), COD_UNAVAILABLE, OUT_OF_STOCK (details: variant_id), PROMOTION_USED_UP (details: promotion, code) or IDEMPOTENCY_CONFLICT",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -17303,7 +17591,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. Each option carries the total with promotions and the vouchers given.",
+                "description": "Prices every way to deliver the cart: provider couriers the store offers, the store's own courier inside its areas, and pick-up. Without an address only pick-up is quoted. The cart is split by the branch that ships each item, nearly always one: every group is one order with its own delivery. Each option carries the total of the whole checkout with that option, the other groups as selected, promotions and the vouchers given.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19130,6 +19418,22 @@ const docTemplate = `{
                         "$ref": "#/definitions/AdminOrderHistoryResponse"
                     }
                 },
+                "bill": {
+                    "description": "Bill is null when the checkout made this order only, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderBillResponse"
+                        }
+                    ]
+                },
+                "branch": {
+                    "description": "Branch it ships from; null when the store has only one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderBranchResponse"
+                        }
+                    ]
+                },
                 "can_review": {
                     "description": "CanReview: the shopper may write or change reviews of the items. Only on\nthe order page and in the shopper's list.",
                     "type": "boolean"
@@ -19549,6 +19853,16 @@ const docTemplate = `{
         "AdminResponse": {
             "type": "object",
             "properties": {
+                "all_branches": {
+                    "description": "AllBranches also opens what belongs to the company: products, promotions,\nsettings and accounting. GET /v1/admin/branches lists the branches reached.",
+                    "type": "boolean"
+                },
+                "branch_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "email": {
                     "type": "string"
                 },
@@ -20232,6 +20546,110 @@ const docTemplate = `{
                 }
             }
         },
+        "BranchActiveRequest": {
+            "type": "object",
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "BranchProfitResponse": {
+            "type": "object",
+            "properties": {
+                "branch_id": {
+                    "type": "string"
+                },
+                "branch_name": {
+                    "type": "string"
+                },
+                "gross_profit": {
+                    "type": "string"
+                },
+                "net_profit": {
+                    "type": "string"
+                },
+                "net_sales": {
+                    "type": "string"
+                },
+                "operating_profit": {
+                    "type": "string"
+                }
+            }
+        },
+        "BranchRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "name"
+            ],
+            "properties": {
+                "city": {
+                    "description": "City is what shoppers read under a product; empty takes the city of its address.",
+                    "type": "string",
+                    "maxLength": 40,
+                    "example": "Bandung"
+                },
+                "code": {
+                    "type": "string",
+                    "maxLength": 16,
+                    "example": "BDG"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "Cabang Bandung"
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 20
+                }
+            }
+        },
+        "BranchResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address it ships from; empty until the shipping of the branch is set.",
+                    "type": "string"
+                },
+                "city": {
+                    "type": "string",
+                    "example": "Bandung"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "BDG"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "has_pin": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_hq": {
+                    "description": "IsHQ marks the head office, which is always active.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Cabang Bandung"
+                },
+                "online_warehouse": {
+                    "description": "OnlineWarehouse is where its web orders ship from; empty when none is chosen.",
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                }
+            }
+        },
         "CODSettingsRequest": {
             "type": "object",
             "properties": {
@@ -20334,6 +20752,20 @@ const docTemplate = `{
                 },
                 "variant_id": {
                     "type": "string"
+                }
+            }
+        },
+        "CartGroupResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "$ref": "#/definitions/OrderBranchResponse"
+                },
+                "variant_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -20447,6 +20879,13 @@ const docTemplate = `{
         "CartResponse": {
             "type": "object",
             "properties": {
+                "groups": {
+                    "description": "Groups are the parcels the cart becomes, one per branch that ships; empty when the store has one\nbranch. Lines with a problem are in none. The address given at checkout may change them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CartGroupResponse"
+                    }
+                },
                 "has_problems": {
                     "type": "boolean"
                 },
@@ -20514,6 +20953,10 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 100
                 },
+                "branch_id": {
+                    "description": "BranchID: empty for an account every branch shares.",
+                    "type": "string"
+                },
                 "code": {
                     "type": "string",
                     "maxLength": 20,
@@ -20554,6 +20997,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "bank_name": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "description": "BranchID is empty for an account every branch shares.",
                     "type": "string"
                 },
                 "code": {
@@ -20711,6 +21161,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "425000"
                 },
+                "branch_id": {
+                    "description": "BranchID: which branch money of a shared account is for; empty is the\ncompany. A branch's own account always counts for its branch.",
+                    "type": "string"
+                },
                 "business_date": {
                     "type": "string",
                     "example": "2026-12-29"
@@ -20766,6 +21220,13 @@ const docTemplate = `{
             "properties": {
                 "amount": {
                     "description": "Amount is above 0; an adjustment's is the signed difference.",
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "description": "BranchID is null for the company's own.",
                     "type": "string"
                 },
                 "business_date": {
@@ -21125,6 +21586,52 @@ const docTemplate = `{
                 }
             }
         },
+        "CheckoutGroupResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "$ref": "#/definitions/OrderBranchResponse"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CheckoutLineResponse"
+                    }
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ShippingOptionResponse"
+                    }
+                },
+                "pickup": {
+                    "description": "Pickup is set when collecting at the branch is offered.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PickupResponse"
+                        }
+                    ]
+                },
+                "subtotal": {
+                    "type": "string",
+                    "example": "150000"
+                },
+                "weight_gram": {
+                    "type": "integer"
+                }
+            }
+        },
+        "CheckoutLineResponse": {
+            "type": "object",
+            "properties": {
+                "quantity": {
+                    "type": "integer"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
         "CheckoutQuoteRequest": {
             "type": "object",
             "properties": {
@@ -21133,6 +21640,14 @@ const docTemplate = `{
                 },
                 "address_id": {
                     "type": "string"
+                },
+                "shipments": {
+                    "description": "Shipments are the deliveries picked so far; a group without one gets its first option.",
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "$ref": "#/definitions/ShipmentChoiceRequest"
+                    }
                 },
                 "voucher_codes": {
                     "description": "VoucherCodes the shopper entered, at most 5; pricing says which apply.",
@@ -21150,19 +21665,12 @@ const docTemplate = `{
         "CheckoutQuoteResponse": {
             "type": "object",
             "properties": {
-                "options": {
+                "groups": {
+                    "description": "Groups are the orders the cart becomes, one per branch that ships; nearly always one.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/ShippingOptionResponse"
+                        "$ref": "#/definitions/CheckoutGroupResponse"
                     }
-                },
-                "pickup": {
-                    "description": "Pickup is set when collecting at the store is offered.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/PickupResponse"
-                        }
-                    ]
                 },
                 "pricing": {
                     "description": "Pricing is the price before a delivery is chosen.",
@@ -21474,6 +21982,10 @@ const docTemplate = `{
                 "vehicle"
             ],
             "properties": {
+                "branch_id": {
+                    "description": "BranchID must be one the user reaches; empty takes the branch chosen in the dashboard.",
+                    "type": "string"
+                },
                 "phone": {
                     "type": "string",
                     "maxLength": 20,
@@ -21507,6 +22019,17 @@ const docTemplate = `{
                 "role_id"
             ],
             "properties": {
+                "all_branches": {
+                    "description": "AllBranches, or only BranchIDs; neither is no access to any document.",
+                    "type": "boolean"
+                },
+                "branch_ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "email": {
                     "type": "string",
                     "maxLength": 254
@@ -21768,6 +22291,14 @@ const docTemplate = `{
         "DriverResponse": {
             "type": "object",
             "properties": {
+                "branch_id": {
+                    "description": "Only this branch's orders go on their trips.",
+                    "type": "string"
+                },
+                "branch_name": {
+                    "type": "string",
+                    "example": "Cabang Bandung"
+                },
                 "email": {
                     "type": "string"
                 },
@@ -21805,6 +22336,11 @@ const docTemplate = `{
         "DriverSummaryResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "description": "Branch the driver works for; empty when the store has only one.",
+                    "type": "string",
+                    "example": "Cabang Bandung"
+                },
                 "cash_held": {
                     "description": "CashHeld is not handed over to the store yet.",
                     "type": "string",
@@ -22434,6 +22970,13 @@ const docTemplate = `{
         "IncomeStatementResponse": {
             "type": "object",
             "properties": {
+                "branches": {
+                    "description": "Branches add up to the whole; empty while the store has one branch.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/BranchProfitResponse"
+                    }
+                },
                 "gross_profit": {
                     "type": "string"
                 },
@@ -22448,6 +22991,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "net_sales": {
+                    "type": "string"
+                },
+                "of": {
+                    "description": "Of is the branch shown, company for what belongs to none, empty for all.",
                     "type": "string"
                 },
                 "operating_profit": {
@@ -22480,6 +23027,10 @@ const docTemplate = `{
                 "account_id": {
                     "type": "string"
                 },
+                "branch_id": {
+                    "description": "BranchID is whose income or cost it is; empty is the company itself.",
+                    "type": "string"
+                },
                 "credit": {
                     "type": "string",
                     "example": ""
@@ -22508,6 +23059,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "account_name_en": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "description": "BranchID is null for the company itself.",
+                    "type": "string"
+                },
+                "branch_name": {
                     "type": "string"
                 },
                 "credit": {
@@ -23598,6 +24156,40 @@ const docTemplate = `{
                 }
             }
         },
+        "OrderBillResponse": {
+            "type": "object",
+            "properties": {
+                "orders": {
+                    "description": "Orders are the others of the checkout.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderSiblingResponse"
+                    }
+                },
+                "total": {
+                    "description": "Total is what one payment pays for all of them; for orders paid at the door, this order's own total.",
+                    "type": "string",
+                    "example": "318000"
+                }
+            }
+        },
+        "OrderBranchResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Cabang Bandung"
+                },
+                "place": {
+                    "description": "Place is what shoppers call it: the city.",
+                    "type": "string",
+                    "example": "Bandung"
+                }
+            }
+        },
         "OrderDriverResponse": {
             "type": "object",
             "properties": {
@@ -23925,6 +24517,22 @@ const docTemplate = `{
                 "address": {
                     "$ref": "#/definitions/OrderAddressResponse"
                 },
+                "bill": {
+                    "description": "Bill is null when the checkout made this order only, and in lists.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderBillResponse"
+                        }
+                    ]
+                },
+                "branch": {
+                    "description": "Branch it ships from; null when the store has only one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderBranchResponse"
+                        }
+                    ]
+                },
                 "can_review": {
                     "description": "CanReview: the shopper may write or change reviews of the items. Only on\nthe order page and in the shopper's list.",
                     "type": "boolean"
@@ -24120,6 +24728,38 @@ const docTemplate = `{
                 },
                 "reply": {
                     "type": "string"
+                }
+            }
+        },
+        "OrderSiblingResponse": {
+            "type": "object",
+            "properties": {
+                "order_no": {
+                    "type": "string",
+                    "example": "SA-261228-7KQ2N"
+                },
+                "place": {
+                    "description": "Place is the city it ships from.",
+                    "type": "string",
+                    "example": "Bandung"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "PENDING_PAYMENT",
+                        "PAID",
+                        "CONFIRMED",
+                        "PROCESSING",
+                        "SHIPPED",
+                        "DELIVERED",
+                        "COMPLETED",
+                        "EXPIRED",
+                        "CANCELLED"
+                    ]
+                },
+                "total": {
+                    "type": "string",
+                    "example": "150000"
                 }
             }
         },
@@ -24560,6 +25200,11 @@ const docTemplate = `{
         "PaymentResponse": {
             "type": "object",
             "properties": {
+                "amount": {
+                    "description": "Amount is the whole bill's, more than the order's total when it pays for several.",
+                    "type": "string",
+                    "example": "168000"
+                },
                 "code": {
                     "description": "Code is what to pay with, while the attempt is pending: a virtual account\nnumber (code_kind va) or the text to draw as a QR (code_kind qris).",
                     "type": "string",
@@ -24713,11 +25358,10 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "contact_name",
-                "courier_code",
                 "email",
                 "expected_total",
                 "phone",
-                "service_code"
+                "shipments"
             ],
             "properties": {
                 "address": {
@@ -24729,10 +25373,6 @@ const docTemplate = `{
                 "contact_name": {
                     "type": "string",
                     "maxLength": 100
-                },
-                "courier_code": {
-                    "type": "string",
-                    "maxLength": 50
                 },
                 "email": {
                     "type": "string",
@@ -24757,9 +25397,14 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 20
                 },
-                "service_code": {
-                    "type": "string",
-                    "maxLength": 50
+                "shipments": {
+                    "description": "Shipments has the delivery of every group of the quote; BRANCH_CHANGED when those are others now.",
+                    "type": "array",
+                    "maxItems": 20,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/ShipmentChoiceRequest"
+                    }
                 },
                 "voucher_codes": {
                     "description": "VoucherCodes as sent to the quote. One that no longer applies is left out: expected_total guards the price.",
@@ -24775,11 +25420,23 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "access_token": {
-                    "description": "AccessToken opens the order without signing in: keep it (X-Order-Token).",
+                    "description": "AccessToken opens each of them without signing in: keep it (X-Order-Token).",
                     "type": "string"
                 },
                 "order": {
-                    "$ref": "#/definitions/OrderResponse"
+                    "description": "Order is the one to show next.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderResponse"
+                        }
+                    ]
+                },
+                "order_nos": {
+                    "description": "OrderNos are all the orders the checkout became.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "redirect_url": {
                     "description": "RedirectURL is the payment page; empty when the order page has the code to\npay with, or still has to ask for a method.",
@@ -26290,6 +26947,17 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "places": {
+                    "description": "Places are the cities it ships from, the nearest first; empty when the store has one branch.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Jakarta",
+                        "Bandung"
+                    ]
+                },
                 "price_max": {
                     "type": "string",
                     "example": "85000"
@@ -26350,6 +27018,17 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "places": {
+                    "description": "Places are the cities it ships from, the nearest first; empty when the store has one branch.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Jakarta",
+                        "Bandung"
+                    ]
                 },
                 "price": {
                     "type": "string",
@@ -28252,6 +28931,27 @@ const docTemplate = `{
                 }
             }
         },
+        "ShipmentChoiceRequest": {
+            "type": "object",
+            "required": [
+                "branch_id",
+                "courier_code",
+                "service_code"
+            ],
+            "properties": {
+                "branch_id": {
+                    "type": "string"
+                },
+                "courier_code": {
+                    "type": "string",
+                    "maxLength": 50
+                },
+                "service_code": {
+                    "type": "string",
+                    "maxLength": 50
+                }
+            }
+        },
         "ShipmentEventResponse": {
             "type": "object",
             "properties": {
@@ -28307,7 +29007,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "cod": {
-                    "description": "COD: with this delivery the order may be paid at the door (payment_method \"cod\").",
+                    "description": "COD: with this delivery the checkout may be paid at the door (payment_method \"cod\").",
                     "type": "boolean"
                 },
                 "courier_code": {
@@ -28337,12 +29037,16 @@ const docTemplate = `{
                     "example": "18000"
                 },
                 "pricing": {
-                    "description": "Pricing is the cart's price with this delivery and promotions; absent in settings.",
+                    "description": "Pricing is the whole checkout's price with this delivery, the other\ngroups' as selected, and promotions; absent in settings.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/PromotionPricingResponse"
                         }
                     ]
+                },
+                "selected": {
+                    "description": "Selected: it is the one priced for its group.",
+                    "type": "boolean"
                 },
                 "service_code": {
                     "type": "string",
@@ -29439,6 +30143,10 @@ const docTemplate = `{
                     "description": "AsOf: as of the last day of the period.",
                     "type": "boolean"
                 },
+                "branched": {
+                    "description": "Branched: it follows the chosen branch; else it is about the whole company.",
+                    "type": "boolean"
+                },
                 "code": {
                     "type": "string",
                     "example": "sales-by-product"
@@ -29922,6 +30630,12 @@ const docTemplate = `{
         "TripResponse": {
             "type": "object",
             "properties": {
+                "branch_id": {
+                    "type": "string"
+                },
+                "branch_name": {
+                    "type": "string"
+                },
                 "cash_collected": {
                     "description": "CashCollected was taken at the doors; CashHeld is not handed over yet.",
                     "type": "string"
@@ -30087,6 +30801,10 @@ const docTemplate = `{
                 "vehicle"
             ],
             "properties": {
+                "branch_id": {
+                    "description": "BranchID can change only without open trips and cash; empty keeps it.",
+                    "type": "string"
+                },
                 "is_active": {
                     "type": "boolean"
                 },
@@ -30150,6 +30868,17 @@ const docTemplate = `{
                 "role_id"
             ],
             "properties": {
+                "all_branches": {
+                    "description": "AllBranches, or only BranchIDs; neither is no access to any document.",
+                    "type": "boolean"
+                },
+                "branch_ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "email": {
                     "type": "string",
                     "maxLength": 254
@@ -30169,6 +30898,16 @@ const docTemplate = `{
         "UserResponse": {
             "type": "object",
             "properties": {
+                "all_branches": {
+                    "description": "AllBranches reaches every branch; without it only BranchIDs.",
+                    "type": "boolean"
+                },
+                "branch_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -30455,6 +31194,10 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 500
                 },
+                "branch_id": {
+                    "description": "BranchID: empty keeps the branch, or takes the head office for a new one.",
+                    "type": "string"
+                },
                 "code": {
                     "type": "string",
                     "maxLength": 16,
@@ -30470,6 +31213,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "address": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
                     "type": "string"
                 },
                 "code": {
@@ -30492,7 +31241,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "is_online": {
-                    "description": "IsOnline: online orders reserve and ship from this warehouse.",
+                    "description": "IsOnline: its branch's online orders reserve and ship from this warehouse.",
                     "type": "boolean"
                 },
                 "is_system": {

@@ -11,6 +11,7 @@ import (
 
 	"sa-ecommerce/server/internal/driver"
 	"sa-ecommerce/server/internal/migration"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -53,10 +54,10 @@ func TestOrderEvents(t *testing.T) {
 
 	id, other := utils.NewID(), utils.NewID()
 	for i, o := range []string{id, other} {
-		if _, err := db.Exec(`
+		if _, err := db.Exec(testsql.Checkout+`
 INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
-	service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP', '', 1000, 0, 1000, 1, $2, now())`,
+	service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP', '', 1000, 0, 1000, 1, `+testsql.OrderKeys+`, now())`,
 			o, "SA-"+string(rune('A'+i))); err != nil {
 			t.Fatal(err)
 		}
@@ -124,9 +125,9 @@ VALUES ($1, $2, 'PAID', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP',
 	hear(other)
 	hear(id)
 	placed := utils.NewID()
-	exec(`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
-	service_name, subtotal, shipping_cost, total, total_weight_gram, idempotency_key, expires_at)
-VALUES ($1, 'SA-N', 'PENDING_PAYMENT', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP', '', 1000, 0, 1000, 1, 'SA-N', now())`, placed)
+	exec(testsql.Checkout+`INSERT INTO orders (id, order_no, status, contact_name, email, phone, courier_code, courier_name, courier_service,
+	service_name, subtotal, shipping_cost, total, total_weight_gram, checkout_id, branch_id, expires_at)
+VALUES ($1, 'SA-N', 'PENDING_PAYMENT', 'Budi', 'b@x.test', '0812', 'pickup', 'Ambil', 'PICKUP', '', 1000, 0, 1000, 1, `+testsql.OrderKeys+`, now())`, placed)
 	hear(placed)
 	// Falling behind: the reader is told to look at everything again.
 	for i := range 100 {

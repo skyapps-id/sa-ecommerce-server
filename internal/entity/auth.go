@@ -10,7 +10,11 @@ type Admin struct {
 	PasswordHash string
 	IsActive     bool
 	// Role is nil only for one that was never given a role: they may do nothing.
-	Role        *Role
+	Role *Role
+	// AllBranches reaches every branch and what belongs to the company; the
+	// Owner always does. BranchIDs are for everyone else: none is no access.
+	AllBranches bool
+	BranchIDs   []string
 	LastLoginAt *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

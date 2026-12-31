@@ -20,6 +20,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/token"
 	"sa-ecommerce/server/internal/ports/payment"
+	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/ports/shipping"
 	"sa-ecommerce/server/internal/ports/usecase"
 	"sa-ecommerce/server/internal/utils"
@@ -32,9 +33,12 @@ type world struct {
 	items    []entity.CartItem
 	variants map[string]*entity.ProductVariant
 	products map[string]entity.Product
-	orders   map[string]*entity.Order
-	payments map[string]*entity.Payment
-	bookings []*entity.ShipmentBooking
+	// branches ship the orders; without any the head office has every variant.
+	branches  []entity.BranchStock
+	checkouts map[string]*entity.Checkout
+	orders    map[string]*entity.Order
+	payments  map[string]*entity.Payment
+	bookings  []*entity.ShipmentBooking
 	// movements logs what the order did to stock: reserve, issue, release, restock.
 	movements []string
 	history   []entity.OrderStatusHistory
@@ -50,6 +54,7 @@ type world struct {
 	autos    []entity.Promotion
 	vouchers map[string]entity.PromotionVoucherInput
 	claims   map[string]int
+	held     map[string]map[string]bool
 	usedUp   bool
 	// mails logs the emails queued for the shopper.
 	mails []string
@@ -82,8 +87,8 @@ func (fakeTM) WithTransaction(_ context.Context, fn func(tx *gorm.DB) error) err
 
 type fakeMail struct{ w *world }
 
-func (f fakeMail) Placed(_ context.Context, _ *gorm.DB, o *entity.Order, locale string) error {
-	if !o.Total.IsZero() {
+func (f fakeMail) Placed(_ context.Context, _ *gorm.DB, orders []*entity.Order, locale string) error {
+	if !billOf(orders).IsZero() {
 		f.w.mails = append(f.w.mails, "order_placed "+locale)
 	}
 	return nil
@@ -214,16 +219,65 @@ func (f fakeStock) Restock(_ context.Context, _ *gorm.DB, o *entity.Order) error
 	return nil
 }
 
+// Branches
+
+// hqID is the branch that ships everything unless a test sets world.branches.
+const hqID = "00000000-0000-0000-0000-0000000000b1"
+
+type fakeBranches struct {
+	repository.BranchRepository
+	w *world
+}
+
+func (f fakeBranches) Shippers(context.Context, *gorm.DB, []string) ([]entity.BranchStock, error) {
+	if f.w.branches != nil {
+		return slices.Clone(f.w.branches), nil
+	}
+	hq := entity.BranchStock{Branch: entity.Branch{ID: hqID, Name: "Pusat", IsHQ: true, IsActive: true}, Available: map[string]int{}}
+	for id, v := range f.w.variants {
+		hq.Available[id] = v.Available()
+	}
+	return []entity.BranchStock{hq}, nil
+}
+func (f fakeBranches) HomeOf(context.Context, string) (lat, lng *float64, err error) {
+	return nil, nil, nil
+}
+
 // Orders
 
 type fakeOrders struct{ w *world }
+
+func (f fakeOrders) CreateCheckout(_ context.Context, _ *gorm.DB, c *entity.Checkout) error {
+	c.ID = utils.NewID()
+	cp := *c
+	f.w.checkouts[c.ID] = &cp
+	return nil
+}
+func (f fakeOrders) CheckoutByKey(_ context.Context, key string) (*entity.Checkout, error) {
+	for _, c := range f.w.checkouts {
+		if c.IdempotencyKey == key {
+			return c, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+func (f fakeOrders) OfCheckout(_ context.Context, _ *gorm.DB, id string) ([]*entity.Order, error) {
+	var out []*entity.Order
+	for _, o := range f.w.orders {
+		if o.CheckoutID == id {
+			out = append(out, f.withPayment(o))
+		}
+	}
+	slices.SortFunc(out, func(a, b *entity.Order) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
 
 func (f fakeOrders) withPayment(o *entity.Order) *entity.Order {
 	cp := *o
 	cp.Items = append([]entity.OrderItem{}, o.Items...)
 	var latest *entity.Payment
 	for _, p := range f.w.payments {
-		if p.OrderID == o.ID && (latest == nil || p.InvoiceNo > latest.InvoiceNo) {
+		if p.CheckoutID == o.CheckoutID && (p.PartOf(o.ID).IsPositive() || o.Status == entity.OrderPendingPayment) && (latest == nil || p.InvoiceNo > latest.InvoiceNo) {
 			pc := *p
 			latest = &pc
 		}
@@ -259,14 +313,6 @@ func (f fakeOrders) ItemSnapshot(_ context.Context, itemID string) (*entity.Prod
 func (f fakeOrders) FindByNo(_ context.Context, _ *gorm.DB, no string) (*entity.Order, error) {
 	for _, o := range f.w.orders {
 		if o.OrderNo == no {
-			return f.withPayment(o), nil
-		}
-	}
-	return nil, gorm.ErrRecordNotFound
-}
-func (f fakeOrders) FindByIdempotencyKey(_ context.Context, _ *gorm.DB, key string) (*entity.Order, error) {
-	for _, o := range f.w.orders {
-		if o.IdempotencyKey == key {
 			return f.withPayment(o), nil
 		}
 	}
@@ -407,7 +453,8 @@ func (f fakeOrders) CountByTab(context.Context, string, string) (map[entity.Orde
 }
 func (f fakeOrders) DueForExpiry(_ context.Context, _ *gorm.DB, now time.Time, skip []string) (string, error) {
 	first := ""
-	for id, o := range f.w.orders {
+	for _, o := range f.w.orders {
+		id := o.CheckoutID
 		if o.Status == entity.OrderPendingPayment && o.ExpiresAt.Before(now) && !slices.Contains(skip, id) && (first == "" || id < first) {
 			first = id
 		}
@@ -441,10 +488,10 @@ func (f fakePayments) InvoiceByCode(_ context.Context, _, code string) (string, 
 	}
 	return "", gorm.ErrRecordNotFound
 }
-func (f fakePayments) CountForOrder(_ context.Context, _ *gorm.DB, orderID string) (int64, error) {
+func (f fakePayments) CountForCheckout(_ context.Context, _ *gorm.DB, checkoutID string) (int64, error) {
 	n := int64(0)
 	for _, p := range f.w.payments {
-		if p.OrderID == orderID {
+		if p.CheckoutID == checkoutID {
 			n++
 		}
 	}
@@ -467,7 +514,7 @@ func (f fakePayments) Unsettled(_ context.Context, provider string, after, befor
 }
 func (f fakePayments) ExpirePending(_ context.Context, _ *gorm.DB, orderID string, _ time.Time) error {
 	for _, p := range f.w.payments {
-		if p.OrderID == orderID && p.Status == entity.PaymentPending {
+		if p.PartOf(orderID).IsPositive() && p.Status == entity.PaymentPending {
 			p.Status = entity.PaymentExpired
 		}
 	}
@@ -525,7 +572,7 @@ func (fakeAccounts) FindAddress(context.Context, string, string) (*entity.Addres
 
 type fakeShipping struct{ usecase.ShippingUsecase }
 
-func (fakeShipping) Options(_ context.Context, dest *shipping.Location, _ int, _ decimal.Decimal) ([]entity.ShippingRate, error) {
+func (fakeShipping) Options(_ context.Context, _ string, dest *shipping.Location, _ int, _ decimal.Decimal) ([]entity.ShippingRate, error) {
 	out := []entity.ShippingRate{}
 	if dest != nil {
 		out = append(out, entity.ShippingRate{CourierCode: "kilat", CourierName: "Kilat", ServiceCode: "REG",
@@ -535,7 +582,7 @@ func (fakeShipping) Options(_ context.Context, dest *shipping.Location, _ int, _
 		ServiceCode: "PICKUP", Price: decimal.Zero}), nil
 }
 
-func (fakeShipping) Settings(context.Context) (*entity.ShippingSettings, error) {
+func (fakeShipping) Settings(context.Context, string) (*entity.ShippingSettings, error) {
 	return &entity.ShippingSettings{Origin: entity.ShippingOrigin{ContactName: "Toko", Phone: "0812", AddressLine: "Jl. A 1",
 		RegionCode: "32.73.01.1002", PostalCode: "40153"}}, nil
 }
@@ -616,7 +663,7 @@ func (fakeNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	w := &world{variants: map[string]*entity.ProductVariant{}, products: map[string]entity.Product{},
-		orders: map[string]*entity.Order{}, payments: map[string]*entity.Payment{},
+		checkouts: map[string]*entity.Checkout{}, orders: map[string]*entity.Order{}, payments: map[string]*entity.Payment{},
 		snapshots: map[string]*entity.ProductSnapshot{}}
 	p := entity.Product{ID: utils.NewID(), Name: "Kaos", Slug: "kaos", Status: entity.ProductActive}
 	w.products[p.ID] = p
@@ -632,7 +679,7 @@ func newFixture(t *testing.T) *fixture {
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
 	f.uc = NewUsecase(Deps{
-		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
+		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Branches: fakeBranches{w: w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},
 		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateways: payment.Only(f.gw), Carriers: shipping.Only(f.courier), TM: fakeTM{},
@@ -646,12 +693,17 @@ func (f *fixture) input(key string) usecase.CheckoutInput {
 	return usecase.CheckoutInput{
 		Owner:       usecase.CartOwner{Token: cartToken},
 		ContactName: "Budi", Email: "Budi@Example.com", Phone: "0812-3456-7890",
-		Destination: usecase.Destination{Address: &entity.Address{RecipientName: "Budi", Phone: "081234567890",
+		Destination: &usecase.Destination{Address: &entity.Address{RecipientName: "Budi", Phone: "081234567890",
 			AddressLine: "Jl. Mawar 1", RegionCode: "32.73.01.1001", PostalCode: "40153",
 			Latitude: ptr(-6.87), Longitude: ptr(107.59)}},
-		CourierCode: "kilat", ServiceCode: "REG", ExpectedTotal: rp(143000),
+		Shipments: ships("kilat", "REG"), ExpectedTotal: rp(143000),
 		IdempotencyKey: key, Locale: "en", PaymentMethod: "SANDBOX_CARD",
 	}
+}
+
+// ships is one parcel from the head office.
+func ships(courier, service string) []usecase.ShipmentChoice {
+	return []usecase.ShipmentChoice{{BranchID: hqID, CourierCode: courier, ServiceCode: service}}
 }
 
 func (f *fixture) place(key string) *usecase.PlacedOrder {
@@ -824,9 +876,9 @@ func TestPlaceRejects(t *testing.T) {
 		"bad key":         {func(_ *fixture, in *usecase.CheckoutInput) { in.IdempotencyKey = "short" }, apperror.ValidationFailed},
 		"bad email":       {func(_ *fixture, in *usecase.CheckoutInput) { in.Email = "budi" }, apperror.ValidationFailed},
 		"total changed":   {func(_ *fixture, in *usecase.CheckoutInput) { in.ExpectedTotal = rp(140000) }, apperror.PriceChanged},
-		"unknown courier": {func(_ *fixture, in *usecase.CheckoutInput) { in.CourierCode = "jne" }, apperror.ShippingUnavailable},
+		"unknown courier": {func(_ *fixture, in *usecase.CheckoutInput) { in.Shipments = ships("jne", "REG") }, apperror.ShippingUnavailable},
 		"no address": {func(_ *fixture, in *usecase.CheckoutInput) {
-			in.Destination = usecase.Destination{}
+			in.Destination = nil
 		}, apperror.ValidationFailed},
 		"no pin": {func(_ *fixture, in *usecase.CheckoutInput) {
 			in.Destination.Address.Latitude, in.Destination.Address.Longitude = nil, nil
@@ -851,8 +903,8 @@ func TestPlaceRejects(t *testing.T) {
 func TestPickupNeedsNoAddress(t *testing.T) {
 	f := newFixture(t)
 	in := f.input("key-pickup-000000001")
-	in.Destination = usecase.Destination{}
-	in.CourierCode, in.ServiceCode, in.ExpectedTotal = entity.CourierPickup, "PICKUP", rp(125000)
+	in.Destination = nil
+	in.Shipments, in.ExpectedTotal = ships(entity.CourierPickup, "PICKUP"), rp(125000)
 	placed, err := f.uc.Place(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)

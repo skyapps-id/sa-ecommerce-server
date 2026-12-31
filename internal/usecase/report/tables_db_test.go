@@ -6,6 +6,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/testsql"
 	"sa-ecommerce/server/internal/utils"
 
 	"github.com/shopspring/decimal"
@@ -174,8 +175,8 @@ func TestGatewaySource(t *testing.T) {
 	channel := utils.NewID()
 	f.exec("INSERT INTO payment_channels (id, provider, method, label) VALUES (?, 'doku', 'Q', 'QRIS')", channel)
 	o := f.order(entity.OrderPaid, "2026-12-01 10:00:00", 30000, 0, 0, nil)
-	f.exec(`INSERT INTO payments (id, order_id, provider, invoice_no, method, amount, status, expires_at, paid_at, paid_date, channel_id, requires_clearing)
-		VALUES (?, ?, 'doku', 'x', 'Q', 30000, 'paid', now(), '2026-12-01 10:00+07', '2026-12-01', ?, true)`, utils.NewID(), o, channel)
+	f.exec(testsql.Payment("id, provider, invoice_no, method, amount, status, expires_at, paid_at, paid_date, channel_id, requires_clearing",
+		"?, 'doku', 'x', 'Q', 30000, 'paid', now(), '2026-12-01 10:00+07', '2026-12-01', ?, true"), o, utils.NewID(), channel, o)
 	// Listed before any payout, with where it comes from.
 	r, err := f.uc.GatewayFees(ctx, nil, nil)
 	if err != nil || len(r.Channels) != 1 || r.Channels[0].Provider != "doku" || r.Channels[0].Received != 1 {

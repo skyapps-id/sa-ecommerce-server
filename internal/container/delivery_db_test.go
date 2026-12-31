@@ -35,6 +35,7 @@ func openRoad(t *testing.T) *road {
 	for id, name := range map[string]string{r.budi: "Budi", r.amrul: "Amrul"} {
 		s.exec("INSERT INTO admins (id, email, name, password_hash) VALUES (?, ?, ?, 'x')", id, strings.ToLower(name)+"@toko.test", name)
 		s.exec("INSERT INTO admin_roles (admin_id, role_id) SELECT ?, id FROM roles WHERE code = 'courier'", id)
+		s.exec("INSERT INTO admin_branches (admin_id) VALUES (?)", id)
 		if _, err := s.c.DeliveryUsecase.AddDriver(ctx, entity.Driver{ID: id, Phone: "0812-3456-7890", Vehicle: "motorcycle", PlateNo: "b 12 cd"}); err != nil {
 			t.Fatal(err)
 		}
@@ -43,9 +44,10 @@ func openRoad(t *testing.T) *road {
 }
 
 func (r *road) settings(guests bool) {
-	r.exec(`INSERT INTO store_settings (key, value) VALUES ('shipping', ?::jsonb) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-		fmt.Sprintf(`{"store_courier":{"enabled":true,"name":"Kurir Toko","zones":[{"region_code":%q,"name":"Sini","price":"5000","etd":"Hari ini"}],
-			"cod":{"enabled":true,"max_total":"100000","guest_allowed":%t}}}`, r.village, guests))
+	r.exec(`INSERT INTO branch_shipping (branch_id, store_courier) VALUES (?, ?::jsonb)
+		ON CONFLICT (branch_id) DO UPDATE SET store_courier = excluded.store_courier`, r.hq,
+		fmt.Sprintf(`{"enabled":true,"name":"Kurir Toko","zones":[{"region_code":%q,"name":"Sini","price":"5000","etd":"Hari ini"}],
+			"cod":{"enabled":true,"max_total":"100000","guest_allowed":%t}}`, r.village, guests))
 }
 
 // buy orders one of the first variant: 10.000 + 5.000.
@@ -55,8 +57,8 @@ func (r *road) buy(method string) (*usecase.PlacedOrder, error) {
 		return nil, err
 	}
 	return r.c.OrderUsecase.Place(ctx, usecase.CheckoutInput{Owner: usecase.CartOwner{Token: v.Token}, ContactName: "Siti", Email: "siti@mail.id",
-		Phone: "081234567890", CourierCode: entity.CourierStore, ServiceCode: r.village, ExpectedTotal: decimal.NewFromInt(15000),
-		Destination: usecase.Destination{Address: &entity.Address{RecipientName: "Siti", Phone: "081234567890", AddressLine: "Jl. A 1",
+		Phone: "081234567890", Shipments: r.ships(entity.CourierStore, r.village), ExpectedTotal: decimal.NewFromInt(15000),
+		Destination: &usecase.Destination{Address: &entity.Address{RecipientName: "Siti", Phone: "081234567890", AddressLine: "Jl. A 1",
 			RegionCode: r.village, PostalCode: r.postal, Latitude: new(-6.9), Longitude: new(107.6)}},
 		IdempotencyKey: utils.NewID(), PaymentMethod: method})
 }

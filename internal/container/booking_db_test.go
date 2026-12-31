@@ -43,8 +43,8 @@ func TestCourierBookingEndToEnd(t *testing.T) {
 	// Test orders are picked up at the store; send this one instead.
 	s.exec(`UPDATE orders SET courier_code = 'kilat', courier_name = 'Kilat', courier_service = 'REG',
 		shipping_address = '{"recipient_name":"Siti","phone":"0813","address_line":"Jl. B 2","region_code":"32.73.01.1001","postal_code":"40153"}' WHERE id = ?`, o.ID)
-	s.exec(`INSERT INTO store_settings (key, value) VALUES ('shipping', '{"origin":{"contact_name":"Toko","phone":"0812","address_line":"Jl. A","region_code":"32.73.01.1001","postal_code":"40153"}}')
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
+	s.exec(`INSERT INTO branch_shipping (branch_id, origin) VALUES (?, '{"contact_name":"Toko","phone":"0812","address_line":"Jl. A","region_code":"32.73.01.1001","postal_code":"40153"}')
+		ON CONFLICT (branch_id) DO UPDATE SET origin = EXCLUDED.origin`, s.hq)
 	uc := s.c.OrderUsecase
 	if _, err := uc.Process(ctx, o.OrderNo, s.admin); err != nil {
 		t.Fatal(err)

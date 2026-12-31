@@ -2,8 +2,10 @@ package payment
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -31,10 +33,35 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, p *entity.Payment)
 		return err
 	}
 	p.CreatedAt, p.UpdatedAt = m.CreatedAt, m.UpdatedAt
+	sum := decimal.Zero
+	parts := make([]model.PaymentOrder, len(p.Parts))
+	for i, x := range p.Parts {
+		sum = sum.Add(x.Amount)
+		parts[i] = model.PaymentOrder{PaymentID: p.ID, OrderID: x.OrderID, Amount: x.Amount}
+	}
+	if !sum.Equal(p.Amount) {
+		return fmt.Errorf("payment %s: its orders add up to %s, not %s", p.InvoiceNo, sum, p.Amount)
+	}
+	if err := r.conn(tx).WithContext(ctx).Create(&parts).Error; err != nil {
+		return err
+	}
 	if p.Code == "" {
 		return nil
 	}
 	return r.conn(tx).WithContext(ctx).Create(&model.PaymentCode{PaymentID: p.ID, Kind: p.CodeKind, Code: p.Code}).Error
+}
+
+// loadParts adds what each order takes of a payment.
+func loadParts(db *gorm.DB, p *entity.Payment) error {
+	var rows []model.PaymentOrder
+	if err := db.Where("payment_id = ?", p.ID).Order("order_id").Find(&rows).Error; err != nil {
+		return err
+	}
+	p.Parts = make([]entity.PaymentPart, len(rows))
+	for i, r := range rows {
+		p.Parts[i] = entity.PaymentPart{OrderID: r.OrderID, Amount: r.Amount}
+	}
+	return nil
 }
 
 // LoadCode fills in what the store shows to pay with, if the payment has it.
@@ -78,6 +105,9 @@ func (r *Repository) FindByInvoice(ctx context.Context, tx *gorm.DB, provider, i
 		return nil, err
 	}
 	p := m.ToEntity()
+	if err := loadParts(r.conn(tx).WithContext(ctx), p); err != nil {
+		return nil, err
+	}
 	if tx != nil {
 		// Locked to change its status: the code is not needed.
 		return p, nil
@@ -85,9 +115,9 @@ func (r *Repository) FindByInvoice(ctx context.Context, tx *gorm.DB, provider, i
 	return p, LoadCode(r.db.WithContext(ctx), p)
 }
 
-func (r *Repository) CountForOrder(ctx context.Context, tx *gorm.DB, orderID string) (int64, error) {
+func (r *Repository) CountForCheckout(ctx context.Context, tx *gorm.DB, checkoutID string) (int64, error) {
 	var n int64
-	err := r.conn(tx).WithContext(ctx).Model(&model.Payment{}).Where("order_id = ?", orderID).Count(&n).Error
+	err := r.conn(tx).WithContext(ctx).Model(&model.Payment{}).Where("checkout_id = ?", checkoutID).Count(&n).Error
 	return n, err
 }
 
@@ -121,7 +151,7 @@ func (r *Repository) Unsettled(ctx context.Context, provider string, createdAfte
 
 func (r *Repository) ExpirePending(ctx context.Context, tx *gorm.DB, orderID string, at time.Time) error {
 	return tx.WithContext(ctx).Model(&model.Payment{}).
-		Where("order_id = ? AND status = ?", orderID, entity.PaymentPending).
+		Where("status = ? AND id IN (SELECT payment_id FROM payment_orders WHERE order_id = ?)", entity.PaymentPending, orderID).
 		Updates(map[string]any{"status": entity.PaymentExpired, "updated_at": at}).Error
 }
 

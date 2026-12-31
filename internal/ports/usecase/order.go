@@ -24,24 +24,98 @@ type Destination struct {
 	Address   *entity.Address
 }
 
-type ShippingQuote struct {
+// QuoteGroup is what one branch ships: it becomes one order (RFC 0027 §3).
+type QuoteGroup struct {
+	Branch     entity.Branch
+	Lines      []entity.CartLine
 	Subtotal   decimal.Decimal
 	WeightGram int
 	Options    []entity.ShippingRate
-	// Promotions prices the cart for each option.
+	// Selected is the shopper's choice, or the first one that fits; nil when
+	// there are no options.
+	Selected *entity.ShippingRate
+	// Pickup is nil when the branch does not offer it.
+	Pickup *entity.StorePickup
+	COD    entity.CODSettings
+}
+
+type ShippingQuote struct {
+	Subtotal   decimal.Decimal
+	WeightGram int
+	// Groups are one per branch that ships; nearly always one.
+	Groups []QuoteGroup
+	// Promotions prices the cart for the deliveries chosen.
 	Promotions *entity.PromotionCart
-	// COD and SignedIn say whether paying at the door may be offered.
-	COD      entity.CODSettings
+	// SignedIn says, with each group's COD, whether paying at the door may be offered.
 	SignedIn bool
 }
 
-// CODFor is whether the cart, brought this way, may be paid at the door.
-func (q *ShippingQuote) CODFor(rate *entity.ShippingRate) bool {
-	if rate.CourierCode != entity.CourierStore {
-		return false
+// Price is the cart's price if group i is brought by rate and the others as
+// selected; i < 0 prices the selection. fee is what the couriers ask in all.
+func (q *ShippingQuote) Price(i int, rate *entity.ShippingRate) (p entity.PromotionPricing, fee, total decimal.Decimal) {
+	known := false
+	for k := range q.Groups {
+		r := q.Groups[k].Selected
+		if k == i {
+			r = rate
+		}
+		if r != nil {
+			known, fee = true, fee.Add(r.Price)
+		}
 	}
-	p := q.Promotions.Price(&rate.Price)
-	return q.COD.Allows(q.SignedIn, q.Subtotal.Add(rate.Price).Sub(p.Discount).Sub(p.ShippingDiscount))
+	if known {
+		p = q.Promotions.Price(&fee)
+	} else {
+		p = q.Promotions.Price(nil)
+	}
+	return p, fee, q.Subtotal.Add(fee).Sub(p.Discount).Sub(p.ShippingDiscount)
+}
+
+// Totals is what each group's order costs with the deliveries of Price.
+func (q *ShippingQuote) Totals(i int, rate *entity.ShippingRate) []decimal.Decimal {
+	p, _, _ := q.Price(i, rate)
+	parts := make([]entity.PromotionPart, len(q.Groups))
+	for k := range q.Groups {
+		g := &q.Groups[k]
+		r := g.Selected
+		if k == i {
+			r = rate
+		}
+		if r != nil {
+			parts[k].Shipping = r.Price
+		}
+		for _, l := range g.Lines {
+			parts[k].VariantIDs = append(parts[k].VariantIDs, l.Variant.ID)
+		}
+	}
+	out := make([]decimal.Decimal, len(parts))
+	for k, own := range p.Split(parts) {
+		out[k] = q.Groups[k].Subtotal.Add(parts[k].Shipping).Sub(own.Discount).Sub(own.ShippingDiscount)
+	}
+	return out
+}
+
+// CODFor is whether the checkout may be paid at the door when group i is
+// brought by rate: every order that costs something must allow it.
+func (q *ShippingQuote) CODFor(i int, rate *entity.ShippingRate) bool {
+	for k, total := range q.Totals(i, rate) {
+		g := &q.Groups[k]
+		r := g.Selected
+		if k == i {
+			r = rate
+		}
+		if r == nil || total.IsPositive() && (r.CourierCode != entity.CourierStore || !g.COD.Allows(q.SignedIn, total)) {
+			return false
+		}
+	}
+	return true
+}
+
+// ShipmentChoice is how the shopper wants what a branch ships.
+type ShipmentChoice struct {
+	BranchID    string
+	CourierCode string
+	ServiceCode string
 }
 
 type CheckoutInput struct {
@@ -49,10 +123,11 @@ type CheckoutInput struct {
 	ContactName string
 	Email       string
 	Phone       string
-	// Destination is ignored for pick-up.
-	Destination Destination
-	CourierCode string
-	ServiceCode string
+	// Destination is the one that was quoted; pick-up does not need any.
+	Destination *Destination
+	// Shipments has one choice per group of the quote; BRANCH_CHANGED when the
+	// cart now ships from other branches.
+	Shipments []ShipmentChoice
 	// ExpectedTotal is the total the shopper saw; PRICE_CHANGED when it differs.
 	ExpectedTotal  decimal.Decimal
 	Note           string
@@ -70,7 +145,10 @@ type CheckoutInput struct {
 // needs: a code to pay with, or the choice of a method (none chosen, or the
 // provider could not be reached).
 type PlacedOrder struct {
-	Order       *entity.Order
+	// Order is one to show, Orders are all of the checkout.
+	Order  *entity.Order
+	Orders []*entity.Order
+	// AccessToken opens each of them.
 	AccessToken string
 	RedirectURL string
 }
@@ -143,15 +221,16 @@ type OrderedItem struct {
 }
 
 type OrderUsecase interface {
-	// Quote prices the cart's delivery options to a destination (nil: pick-up only).
-	Quote(ctx context.Context, owner CartOwner, dest *Destination, voucherCodes []string) (*ShippingQuote, error)
-	// Place turns the cart into an order, reserving its stock, and starts a payment.
+	// Quote prices the cart's delivery options to a destination (nil: pick-up
+	// only), with the deliveries chosen so far.
+	Quote(ctx context.Context, owner CartOwner, dest *Destination, voucherCodes []string, choices []ShipmentChoice) (*ShippingQuote, error)
+	// Place turns the cart into an order per branch that ships, reserving its stock, and starts a payment.
 	// The same IdempotencyKey returns the same order.
 	Place(ctx context.Context, in CheckoutInput) (*PlacedOrder, error)
 	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
 	// OrderedItem is the order's item of a variant, as it was bought.
 	OrderedItem(ctx context.Context, orderNo string, access OrderAccess, variantID string) (*OrderedItem, error)
-	// AccessToken is the token that opens an order, for links to a guest's order.
+	// AccessToken is the token that opens an order and the others of its checkout, for links to a guest's order.
 	AccessToken(order *entity.Order) string
 	// ListMine lists a customer's orders under a tab, newest first, with the count of every tab.
 	ListMine(ctx context.Context, f entity.CustomerOrderFilter) (orders []entity.Order, hasMore bool, counts map[entity.OrderTab]int, err error)

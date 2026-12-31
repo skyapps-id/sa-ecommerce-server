@@ -17,6 +17,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/contact"
 	"sa-ecommerce/server/internal/pkg/logger"
@@ -43,9 +44,12 @@ type Deps struct {
 	Cash    usecase.CashDeposits
 	Numbers usecase.DocNumbers
 	TM      usecase.TransactionManager
-	// Shipping knows where the store is.
+	// Shipping knows where each branch is.
 	Shipping interface {
-		Settings(ctx context.Context) (*entity.ShippingSettings, error)
+		Settings(ctx context.Context, branchID string) (*entity.ShippingSettings, error)
+	}
+	Branches interface {
+		Get(ctx context.Context, tx *gorm.DB, id string) (*entity.Branch, error)
 	}
 	// Router is nil when no routing server is configured.
 	Router routing.Router
@@ -166,6 +170,9 @@ func (u *Usecase) AddDriver(ctx context.Context, d entity.Driver) (*entity.Drive
 	if err != nil || !a.IsActive || !a.Can(entity.PermDeliveryDrive) {
 		return nil, invalid("user_id", "an active user whose role may drive")
 	}
+	if err := u.placed(ctx, &d, a, branch.Default(ctx)); err != nil {
+		return nil, err
+	}
 	d.IsActive = true
 	if err := u.Repo.CreateDriver(ctx, &d); err != nil {
 		var pg *pgconn.PgError
@@ -177,12 +184,52 @@ func (u *Usecase) AddDriver(ctx context.Context, d entity.Driver) (*entity.Drive
 	return u.driver(ctx, nil, d.ID)
 }
 
+// placed gives a driver their branch, one their account reaches; from is used
+// when none is named.
+func (u *Usecase) placed(ctx context.Context, d *entity.Driver, a *entity.Admin, from string) error {
+	if d.BranchID == "" {
+		d.BranchID = from
+	}
+	b, err := u.Branches.Get(ctx, nil, d.BranchID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return invalid("branch_id", "unknown branch")
+	}
+	if err != nil {
+		return internal(ctx, "failed to read branch", err)
+	}
+	if d.BranchID = b.ID; !a.Reaches(b.ID) {
+		return invalid("branch_id", "this user has no access to the branch")
+	}
+	return nil
+}
+
 func (u *Usecase) UpdateDriver(ctx context.Context, d entity.Driver) (*entity.Driver, error) {
 	if err := cleanDriver(&d); err != nil {
 		return nil, err
 	}
-	if _, err := u.driver(ctx, nil, d.ID); err != nil {
+	old, err := u.driver(ctx, nil, d.ID)
+	if err != nil {
 		return nil, err
+	}
+	if d.BranchID == "" {
+		d.BranchID = old.BranchID
+	}
+	if d.BranchID != old.BranchID {
+		a, err := u.Admins.FindByID(ctx, d.ID)
+		if err != nil {
+			return nil, internal(ctx, "failed to read user", err)
+		}
+		if err := u.placed(ctx, &d, a, ""); err != nil {
+			return nil, err
+		}
+		work, err := u.Repo.DriverSummary(ctx, d.ID, clock.Now())
+		if err != nil {
+			return nil, internal(ctx, "failed to read a driver's work", err)
+		}
+		if old.OpenTrips > 0 || work.CashHeld.IsPositive() {
+			return nil, apperror.New(apperror.BranchInUse, "finish the driver's trips and cash first").
+				WithDetails(map[string]string{"branch_id": "has open trips or cash"})
+		}
 	}
 	if err := u.Repo.UpdateDriver(ctx, &d); err != nil {
 		return nil, internal(ctx, "failed to save driver", err)
@@ -355,7 +402,7 @@ func (u *Usecase) SaveTrip(ctx context.Context, actor, id string, in entity.Trip
 		if !d.IsActive && d.ID != t.Driver.ID {
 			return apperror.New(apperror.DriverInactive, "this driver is switched off")
 		}
-		t.Driver, t.Notes = *d, notes
+		t.Driver, t.BranchID, t.Notes = *d, d.BranchID, notes
 		byNo, err := u.Repo.OrderIDs(ctx, tx, nos)
 		if err != nil {
 			return err
@@ -370,7 +417,7 @@ func (u *Usecase) SaveTrip(ctx context.Context, actor, id string, in entity.Trip
 		t.Stops = nil
 		for _, no := range nos {
 			o := orders[byNo[no]]
-			if err := addable(o, no, id); err != nil {
+			if err := addable(o, no, id, t.BranchID); err != nil {
 				return err
 			}
 			t.Stops = append(t.Stops, entity.DeliveryStop{OrderID: o.ID})
@@ -393,11 +440,14 @@ func (u *Usecase) SaveTrip(ctx context.Context, actor, id string, in entity.Trip
 }
 
 // addable tells why o cannot go on the trip, which is new when id is "".
-func addable(o *entity.Order, no, id string) error {
+func addable(o *entity.Order, no, id, branchID string) error {
 	details := map[string]string{"order_no": no}
 	if o != nil && o.OnTrip() && o.Delivery.TripID != id {
 		details["trip"] = o.Delivery.TripNumber
 		return apperror.New(apperror.OrderInTrip, "this order is on another trip").WithDetails(details)
+	}
+	if o != nil && o.BranchID != branchID {
+		return apperror.New(apperror.BranchMismatch, "this order ships from another branch than the driver's").WithDetails(details)
 	}
 	// Its own place on this trip does not count against it.
 	if o != nil && o.OnTrip() {
@@ -431,7 +481,7 @@ func (u *Usecase) AddOrder(ctx context.Context, id, orderNo string) (*entity.Del
 		if o != nil && o.OnTrip() && o.Delivery.TripID == t.ID {
 			return nil // sent twice
 		}
-		if err := addable(o, orderNo, t.ID); err != nil {
+		if err := addable(o, orderNo, t.ID, t.BranchID); err != nil {
 			return err
 		}
 		if t.StopCount >= MaxStops {
@@ -680,7 +730,7 @@ func (u *Usecase) Deposit(ctx context.Context, actor, id string, in entity.TripD
 			return err
 		}
 		return u.Cash.DepositCOD(ctx, tx, actor, entity.CODDeposit{ClientID: in.ClientID, CashAccountID: in.CashAccountID,
-			PaymentIDs: ids, Amount: in.Amount, Reference: t.Number, Notes: strings.TrimSpace(t.Driver.Name + "\n" + in.Note)})
+			PaymentIDs: ids, BranchID: t.BranchID, Amount: in.Amount, Reference: t.Number, Notes: strings.TrimSpace(t.Driver.Name + "\n" + in.Note)})
 	})
 }
 
@@ -719,7 +769,7 @@ func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.O
 		return out, nil
 	}
 	out.Position = p
-	settings, err := u.Shipping.Settings(ctx)
+	settings, err := u.Shipping.Settings(ctx, t.BranchID)
 	if err != nil {
 		return usecase.OrderDriver{}, wrap(ctx, "failed to load the store's address", err)
 	}

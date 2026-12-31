@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/repository/model"
 )
@@ -41,7 +42,8 @@ const (
 	refundsWaiting = `
 SELECT o.order_no, o.status AS order_status, o.customer_id, o.contact_name, o.phone,
        CASE WHEN a.order_id IS NULL OR a.reject_reason <> '' THEN 'waiting_account' ELSE 'ready' END AS status,
-       GREATEST(COALESCE((SELECT sum(amount) FROM payments WHERE order_id = o.id AND status = 'paid'), 0)
+       GREATEST(COALESCE((SELECT sum(po.amount) FROM payment_orders po JOIN payments p ON p.id = po.payment_id
+           WHERE po.order_id = o.id AND p.status = 'paid'), 0)
          - COALESCE((SELECT sum(amount) FROM order_refunds WHERE order_id = o.id), 0)
          - CASE WHEN o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED') THEN o.total ELSE 0 END, 0) AS amount,
        COALESCE(o.cancelled_at, o.updated_at) AS at, o.cancel_reason AS reason,
@@ -69,6 +71,9 @@ func (r *Repository) ListRefunds(ctx context.Context, f entity.RefundFilter) ([]
 	search := ""
 	if f.Query != "" {
 		search = refundsQuery
+	}
+	if cond := branch.Cond(ctx, "o.branch_id"); cond != "TRUE" {
+		search += " AND " + cond
 	}
 	var parts []string
 	if has(entity.RefundWaitingAccount) || has(entity.RefundReady) {

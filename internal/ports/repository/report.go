@@ -2,11 +2,17 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"sa-ecommerce/server/internal/entity"
 )
 
+// ErrCompanyOnly: the report is about the whole company, not a branch.
+var ErrCompanyOnly = errors.New("the report belongs to no branch")
+
+// ReportRepository only counts the branches ctx may see, and those of one
+// branch when it is chosen (RFC 0027 §7).
 type ReportRepository interface {
 	// SalesByDay adds up sales paid in [from, to) per day in the time zone
 	// tz; days without sales are left out.
@@ -19,7 +25,8 @@ type ReportRepository interface {
 	// Purchases lists at most limit suppliers.
 	Purchases(ctx context.Context, p entity.Period, limit int) (*entity.PurchaseReport, error)
 	PayableAging(ctx context.Context, today time.Time) ([]entity.SupplierDebt, error)
-	// Table runs a report that is one table; nil when the code is unknown.
+	// Table runs a report that is one table; nil when the code is unknown,
+	// ErrCompanyOnly when it has no part for the branches of ctx.
 	Table(ctx context.Context, code string, q entity.TableQuery) (*entity.TableReport, error)
 	// GatewayFees shares each payout's fee over its channels, unrounded.
 	GatewayFees(ctx context.Context, p entity.Period) ([]entity.ChannelFees, error)

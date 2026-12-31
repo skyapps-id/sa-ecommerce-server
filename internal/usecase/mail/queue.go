@@ -30,17 +30,32 @@ type Queue struct {
 
 func NewQueue(repo repository.MailRepository) *Queue { return &Queue{repo: repo} }
 
-func (q *Queue) Placed(ctx context.Context, tx *gorm.DB, o *entity.Order, loc string) error {
+func (q *Queue) Placed(ctx context.Context, tx *gorm.DB, orders []*entity.Order, loc string) error {
 	loc = locale.Parse(loc)
-	if loc != locale.Default {
-		if err := q.repo.SetOrderLocale(ctx, tx, o.ID, loc); err != nil {
-			return err
+	for _, o := range orders {
+		if loc != locale.Default {
+			if err := q.repo.SetOrderLocale(ctx, tx, o.ID, loc); err != nil {
+				return err
+			}
 		}
 	}
-	// A free order is paid at once: that email says enough.
-	if o.Total.IsZero() {
-		return nil
+	for _, o := range orders {
+		// A free order is paid with the others, or at once: that email says enough.
+		if o.Total.IsZero() {
+			continue
+		}
+		if err := q.placed(ctx, tx, o, loc); err != nil {
+			return err
+		}
+		// One bill, one email; at the door every parcel is paid by itself.
+		if !o.COD {
+			break
+		}
 	}
+	return nil
+}
+
+func (q *Queue) placed(ctx context.Context, tx *gorm.DB, o *entity.Order, loc string) error {
 	return q.repo.Enqueue(ctx, tx, &entity.Email{Kind: entity.EmailOrderPlaced, OrderID: &o.ID, ToEmail: o.Email,
 		Locale: loc, NextTryAt: clock.Now().Add(placedDelay)})
 }

@@ -15,6 +15,8 @@ func financeMigration() Migration {
 -- engine; every change is one cash_account_entries row.
 CREATE TABLE cash_accounts (
     id             uuid          PRIMARY KEY,
+    -- NULL belongs to the company: a bank account every branch shares.
+    branch_id      uuid          REFERENCES branches (id),
     code           text          NOT NULL,
     name           text          NOT NULL,
     type           text          NOT NULL CHECK (type IN ('cash','bank','ewallet')),
@@ -30,8 +32,16 @@ CREATE TABLE cash_accounts (
 );
 CREATE UNIQUE INDEX uq_cash_accounts_code ON cash_accounts (upper(code));
 
-INSERT INTO cash_accounts (id, code, name, type, is_system)
-VALUES (gen_random_uuid(), 'KAS', 'Kas Toko', 'cash', true);
+INSERT INTO cash_accounts (id, branch_id, code, name, type, is_system)
+SELECT gen_random_uuid(), id, 'KAS', 'Kas Toko', 'cash', true FROM branches WHERE is_hq;
+
+-- Money of a branch's account is that branch's. From a shared account the
+-- document may still name the branch it was for.
+CREATE FUNCTION branch_from_cash_account() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    SELECT COALESCE(a.branch_id, NEW.branch_id) INTO NEW.branch_id FROM cash_accounts a WHERE a.id = NEW.cash_account_id;
+    RETURN NEW;
+END $$;
 
 -- Bank reconciliation (RFC 0012 §7). A ledger entry belongs to at most one.
 CREATE TABLE bank_reconciliations (
@@ -111,6 +121,7 @@ CREATE TABLE cash_transactions (
     type                text          NOT NULL CHECK (type IN ('expense','other_income','transfer','capital_in',
                                           'owner_draw','account_out','account_in','adjustment')),
     business_date       date          NOT NULL,
+    branch_id           uuid          REFERENCES branches (id),
     cash_account_id     uuid          NOT NULL REFERENCES cash_accounts (id),
     to_cash_account_id  uuid          REFERENCES cash_accounts (id),
     expense_category_id uuid          REFERENCES expense_categories (id),
@@ -130,6 +141,9 @@ CREATE TABLE cash_transactions (
     CONSTRAINT ck_cash_transactions_to CHECK ((type = 'transfer') = (to_cash_account_id IS NOT NULL)
         AND to_cash_account_id IS DISTINCT FROM cash_account_id)
 );
+CREATE TRIGGER trg_cash_transactions_branch BEFORE INSERT ON cash_transactions
+    FOR EACH ROW EXECUTE FUNCTION branch_from_cash_account();
+CREATE INDEX idx_cash_transactions_branch ON cash_transactions (branch_id, created_at DESC, id DESC);
 CREATE INDEX idx_cash_transactions_list ON cash_transactions (created_at DESC, id DESC);
 CREATE INDEX idx_cash_transactions_date ON cash_transactions (business_date, type);
 
@@ -185,6 +199,7 @@ DROP TABLE IF EXISTS expense_categories;
 DROP TABLE IF EXISTS cash_account_entries;
 DROP TABLE IF EXISTS bank_reconciliations;
 DROP TABLE IF EXISTS cash_accounts;
+DROP FUNCTION IF EXISTS branch_from_cash_account();
 `)
 		},
 	}

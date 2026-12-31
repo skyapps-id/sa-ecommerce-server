@@ -104,7 +104,7 @@ func linkView(l lang, link *entity.CustomerLink, c *entity.Customer, url string)
 }
 
 // orderView is nil for a kind that is not about an order.
-func orderView(l lang, e *entity.Email, o *entity.Order, method, url string) *view {
+func orderView(l lang, e *entity.Email, o *entity.Order, numbers, method, url string) *view {
 	no := o.OrderNo
 	v := &view{Lang: l, Button: &button{l.t("Lihat Pesanan", "View Order"), url}}
 	v.Paragraphs = []string{l.hello(o.ContactName)}
@@ -118,7 +118,7 @@ func orderView(l lang, e *entity.Email, o *entity.Order, method, url string) *vi
 		v.Heading = l.t(id, en)
 		v.Subject = v.Heading + " · " + no
 	}
-	row("Nomor pesanan", "Order number", no)
+	row("Nomor pesanan", "Order number", numbers)
 
 	switch e.Kind {
 	case entity.EmailOrderPlaced:

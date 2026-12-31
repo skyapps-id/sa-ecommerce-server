@@ -72,7 +72,7 @@ func (u *Usecase) BookCourier(ctx context.Context, orderNo, adminID string) (*en
 		}
 		return nil, errNotBookable("the shipping provider of this courier is not connected; ship it by hand")
 	}
-	s, err := u.Shipping.Settings(ctx)
+	s, err := u.Shipping.Settings(ctx, o.BranchID)
 	if err != nil {
 		return nil, err
 	}

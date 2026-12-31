@@ -3,8 +3,8 @@ package migration
 import "database/sql"
 
 // ledgerMigration is the general ledger of RFC 0017. Journals are append-only
-// and balanced by the database itself, and triggers keep one total per account
-// and day, so no report ever sums the lines.
+// and balanced by the database itself, and triggers keep one total per account,
+// day and branch, so no report ever sums the lines.
 //
 // Documents reach the ledger through ledger_queue: triggers on the document
 // tables add a row in the document's own transaction, and a worker writes the
@@ -112,6 +112,8 @@ CREATE TABLE ledger_lines (
     debit      numeric(18,2) NOT NULL DEFAULT 0 CHECK (debit >= 0),
     credit     numeric(18,2) NOT NULL DEFAULT 0 CHECK (credit >= 0),
     memo       text          NOT NULL DEFAULT '',
+    -- NULL is the company itself (RFC 0027 §7).
+    branch_id  uuid          REFERENCES branches (id),
     CHECK ((debit > 0) <> (credit > 0))
 );
 CREATE INDEX idx_ledger_lines_journal ON ledger_lines (journal_id);
@@ -122,7 +124,8 @@ CREATE TABLE ledger_daily (
     day        date          NOT NULL,
     debit      numeric(20,2) NOT NULL DEFAULT 0,
     credit     numeric(20,2) NOT NULL DEFAULT 0,
-    PRIMARY KEY (account_id, day)
+    branch_id  uuid          REFERENCES branches (id),
+    CONSTRAINT uq_ledger_daily UNIQUE NULLS NOT DISTINCT (account_id, day, branch_id)
 );
 
 -- A journal's lines come in one statement: refuse them unless they balance,
@@ -132,10 +135,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM new_rows GROUP BY journal_id HAVING sum(debit) <> sum(credit)) THEN
         RAISE EXCEPTION 'journal does not balance';
     END IF;
-    INSERT INTO ledger_daily AS d (account_id, day, debit, credit)
-    SELECT account_id, entry_date, sum(debit), sum(credit) FROM new_rows
-    GROUP BY account_id, entry_date ORDER BY account_id, entry_date
-    ON CONFLICT (account_id, day) DO UPDATE
+    INSERT INTO ledger_daily AS d (account_id, day, branch_id, debit, credit)
+    SELECT account_id, entry_date, branch_id, sum(debit), sum(credit) FROM new_rows
+    GROUP BY account_id, entry_date, branch_id ORDER BY account_id, entry_date, branch_id
+    ON CONFLICT (account_id, day, branch_id) DO UPDATE
         SET debit = d.debit + EXCLUDED.debit, credit = d.credit + EXCLUDED.credit;
     RETURN NULL;
 END $$;

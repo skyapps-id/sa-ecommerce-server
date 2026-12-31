@@ -35,10 +35,11 @@ VALUES (?, ?, 'K', 50000, 200, (SELECT id FROM units_of_measure LIMIT 1))`, vari
 	order := func(no, name string) *entity.Order {
 		t.Helper()
 		price := decimal.NewFromInt(50000)
-		o := &entity.Order{OrderNo: no, ContactName: name, Status: entity.OrderCompleted, IdempotencyKey: no, Subtotal: price,
+		c := &entity.Checkout{IdempotencyKey: no, Total: price, ExpiresAt: time.Now()}
+		o := &entity.Order{BranchID: hq(t, db), OrderNo: no, ContactName: name, Status: entity.OrderCompleted, Subtotal: price,
 			Total: price, ExpiresAt: time.Now(), Items: []entity.OrderItem{{ProductID: product, VariantID: variant,
 				ProductName: "Kaos", ProductSlug: "kaos", SKU: "K", Price: price, Quantity: 1, LineTotal: price}}}
-		if err := db.Transaction(func(tx *gorm.DB) error { return orders.Create(ctx, tx, o) }); err != nil {
+		if err := db.Transaction(func(tx *gorm.DB) error { return createOrder(ctx, orders, tx, c, o) }); err != nil {
 			t.Fatal(err)
 		}
 		return o

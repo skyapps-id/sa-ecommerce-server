@@ -36,6 +36,9 @@ func ToExpenseCategoryResponse(c *entity.ExpenseCategory) ExpenseCategoryRespons
 // --- Cash transactions ------------------------------------------------------------
 
 type CashTransactionRequest struct {
+	// BranchID: which branch money of a shared account is for; empty is the
+	// company. A branch's own account always counts for its branch.
+	BranchID string `json:"branch_id" validate:"omitempty,uuid"`
 	// ClientID makes a retry safe: the same id returns the first transaction.
 	ClientID          string  `json:"client_id" validate:"required,max=64"`
 	Type              string  `json:"type" validate:"required,oneof=expense other_income transfer capital_in owner_draw account_out account_in adjustment" enums:"expense,other_income,transfer,capital_in,owner_draw,account_out,account_in,adjustment"`
@@ -55,7 +58,7 @@ type CashTransactionRequest struct {
 
 func (r CashTransactionRequest) ToEntity() (entity.CashTransactionInput, error) {
 	var dec DecimalFields
-	in := entity.CashTransactionInput{ClientID: r.ClientID, Type: entity.CashTxType(r.Type),
+	in := entity.CashTransactionInput{BranchID: r.BranchID, ClientID: r.ClientID, Type: entity.CashTxType(r.Type),
 		BusinessDate: dec.Date("business_date", r.BusinessDate), CashAccountID: r.CashAccountID,
 		ToCashAccountID: r.ToCashAccountID, ExpenseCategoryID: r.ExpenseCategoryID, LedgerAccountID: r.LedgerAccountID,
 		Amount: optionalOrZero(&dec, "amount", r.Amount), CountedBalance: dec.Optional("counted_balance", r.CountedBalance),
@@ -71,7 +74,10 @@ func optionalOrZero(dec *DecimalFields, field string, s *string) decimal.Decimal
 }
 
 type CashTransactionResponse struct {
-	ID                string  `json:"id"`
+	ID string `json:"id"`
+	// BranchID is null for the company's own.
+	BranchID          *string `json:"branch_id"`
+	Branch            string  `json:"branch"`
 	Number            string  `json:"number"`
 	Type              string  `json:"type" enums:"expense,other_income,transfer,capital_in,owner_draw,account_out,account_in,adjustment"`
 	BusinessDate      string  `json:"business_date"`
@@ -96,7 +102,7 @@ type CashTransactionResponse struct {
 }
 
 func ToCashTransactionResponse(t *entity.CashTransaction) CashTransactionResponse {
-	return CashTransactionResponse{ID: t.ID, Number: t.Number, Type: string(t.Type),
+	return CashTransactionResponse{ID: t.ID, BranchID: t.BranchID, Branch: t.Branch, Number: t.Number, Type: string(t.Type),
 		BusinessDate: t.BusinessDate.Format(dateLayout), CashAccountID: t.CashAccountID, CashAccount: t.CashAccount,
 		ToCashAccountID: t.ToCashAccountID, ToCashAccount: t.ToCashAccount, ExpenseCategoryID: t.ExpenseCategoryID,
 		ExpenseCategory: t.ExpenseCategory, LedgerAccountID: t.LedgerAccountID, LedgerAccount: t.LedgerAccount,

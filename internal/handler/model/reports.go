@@ -240,6 +240,8 @@ type TableReportResponse struct {
 	Snapshot bool `json:"snapshot"`
 	// AsOf: as of the last day of the period.
 	AsOf bool `json:"as_of"`
+	// Branched: it follows the chosen branch; else it is about the whole company.
+	Branched bool `json:"branched"`
 	// Grouped: the group parameter applies.
 	Grouped bool                   `json:"grouped"`
 	Group   string                 `json:"group" enums:"day,week,month"`
@@ -251,7 +253,7 @@ type TableReportResponse struct {
 }
 
 func ToTableReportResponse(r *entity.TableReport) TableReportResponse {
-	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, AsOf: r.AsOf, Grouped: r.Grouped, Group: r.Group,
+	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, AsOf: r.AsOf, Branched: r.Branched, Grouped: r.Grouped, Group: r.Group,
 		Columns: Each(r.Columns, func(c *entity.ReportColumn) ReportColumnResponse {
 			return ReportColumnResponse{Key: c.Key, Type: string(c.Type)}
 		}), Rows: r.Rows, Totals: r.Totals,
