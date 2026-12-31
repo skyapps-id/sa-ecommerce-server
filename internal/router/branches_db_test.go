@@ -477,6 +477,52 @@ func TestTwoBranches(t *testing.T) {
 			t.Errorf("%s names no branch in %d rows", path, len(rows))
 		}
 	}
+
+	// Users: whoever works in the branch, also those of every branch.
+	people := func(query string) string {
+		t.Helper()
+		out := []string{}
+		for _, u := range list(owner.ok("GET", "/users?limit=100"+query, nil), "list") {
+			if e := str(u, "email"); e == ownerEmail || e == "bandung@toko.id" {
+				out = append(out, e)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	reach := []string{ownerEmail, "bandung@toko.id"}
+	slices.Sort(reach)
+	for query, want := range map[string]string{"": strings.Join(reach, ","), "&branch=" + bdg: strings.Join(reach, ","), "&branch=" + hq: ownerEmail} {
+		if got := people(query); got != want {
+			t.Errorf("users%s = %s, want %s", query, got, want)
+		}
+	}
+
+	// Journals: those with a line of the branch.
+	owner.ok("PUT", "/ledger/start", obj{"start_date": to})
+	account := func(code string) string {
+		var id string
+		s.db.Raw("SELECT id FROM ledger_accounts WHERE code = ?", code).Scan(&id)
+		return id
+	}
+	journal := func(from, to string) string {
+		return str(owner.ok("POST", "/ledger/journals", obj{"client_id": utils.NewID(), "entry_date": clock.Today().Format(time.DateOnly), "description": "Pindah biaya",
+			"lines": []obj{{"account_id": account("6-1006"), "debit": "1000", "branch_id": from}, {"account_id": account("7-1001"), "credit": "1000", "branch_id": to}}}), "id")
+	}
+	inA, inB, shared, company := journal(hq, hq), journal(bdg, bdg), journal(hq, bdg), journal("", "")
+	names := map[string]string{inA: "A", inB: "B", shared: "A+B", company: "company"}
+	for query, want := range map[string]string{"": "A,A+B,B,company", "&branch=" + hq: "A,A+B", "&branch=" + bdg: "A+B,B"} {
+		out := []string{}
+		for _, j := range list(owner.ok("GET", "/ledger/journals?limit=100"+query, nil), "list") {
+			if n := names[str(j, "id")]; n != "" {
+				out = append(out, n)
+			}
+		}
+		slices.Sort(out)
+		if got := strings.Join(out, ","); got != want {
+			t.Errorf("journals%s = %s, want %s", query, got, want)
+		}
+	}
 }
 
 // payAll pays the bill of an order in the sandbox, as the payment page does.

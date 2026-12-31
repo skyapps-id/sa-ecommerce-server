@@ -178,6 +178,9 @@ ledger_lines, ledger_daily   + branch_id
 - Setiap pengguna tetap punya satu role (RFC 0021 R1), ditambah daftar cabangnya. Owner selalu semua cabang.
 - Admin cabang hanya melihat dan mengubah pesanan, stok, pembelian, kas, dan perjalanan cabangnya. Dokumen cabang lain dijawab `404`.
 - Pemilih cabang ada di atas dashboard. **Semua cabang** hanya muncul bagi yang memegang lebih dari satu cabang.
+- Setiap daftar dan laporan yang datanya milik cabang juga punya **filter cabang** sendiri. Isinya mengikuti pemilih di atas dan bisa diganti khusus di halaman itu. Pengguna dengan satu cabang melihat cabangnya terkunci di sana.
+- Filter cabang di jurnal menampilkan jurnal yang punya minimal satu baris cabang itu. Di daftar pengguna, yang punya akses semua cabang ikut tampil.
+- Buku besar, neraca, arus kas, pencairan, dan rekonsiliasi tidak punya filter cabang karena milik perusahaan.
 - Produk, promo, pengaturan perusahaan, dan akuntansi hanya untuk pengguna dengan akses semua cabang.
 - Pengguna tanpa cabang tidak melihat apa pun. Kosong tidak pernah berarti semua.
 - Izin baru: `branch.manage`.

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
 )
@@ -237,6 +238,10 @@ func (r *Repository) Journals(ctx context.Context, f entity.JournalFilter) (*ent
 	}
 	if len(f.Sources) > 0 {
 		add("j.source IN ?", f.Sources)
+	}
+	// A journal can hold lines of several branches: any of them will do.
+	if cond := branch.Cond(ctx, "l.branch_id"); cond != "TRUE" {
+		add("EXISTS (SELECT 1 FROM ledger_lines l WHERE l.journal_id = j.id AND " + cond + ")")
 	}
 	if f.Search != "" {
 		p := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Search) + "%"

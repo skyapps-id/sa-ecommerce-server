@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/repository/model"
 	"sa-ecommerce/server/internal/utils"
@@ -65,6 +66,10 @@ func (r *Repository) List(ctx context.Context, f entity.AdminFilter) ([]entity.A
 	}
 	if f.Active != nil {
 		q = q.Where("a.is_active = ?", *f.Active)
+	}
+	// Whoever works in the branch, also those who work in all of them.
+	if cond := branch.Cond(ctx, "ab.branch_id"); cond != "TRUE" {
+		q = q.Where("(r.code = 'owner' OR EXISTS (SELECT 1 FROM admin_branches ab WHERE ab.admin_id = a.id AND " + branch.OrCompany(cond, "ab.branch_id") + "))")
 	}
 	var ms []model.AdminWithRole
 	if err := q.Order("a.is_active DESC, lower(a.name), a.id").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
