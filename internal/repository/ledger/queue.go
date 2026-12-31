@@ -115,14 +115,19 @@ FROM (SELECT source, id, is_void, movement_id, day,
     UNION ALL
     SELECT CASE reference_type WHEN 'order' THEN 'order_stock' ELSE reference_type END, reference_id, false, id, occurred_at, business_date
     FROM stock_movements WHERE reference_type IN ('order', 'stock_adjustment', 'stock_opname') AND total_cost <> 0
+    UNION ALL
+    SELECT 'stock_transfer', id, false, NULL, posted_at, business_date FROM stock_transfers
+    WHERE status = 'posted' AND source_branch_id <> dest_branch_id
 ) raw WHERE day >= CAST(? AS date)) e
 ORDER BY at, is_void`, day(&d)).Error
 }
 
 // courierCost is what order o's courier charges: the price it was booked at, or
-// else the rate the shopper was quoted. The store's own drivers send no bill.
+// else the rate the shopper was quoted, before any free shipping: the store pays
+// that part. The store's own drivers send no bill.
 const courierCost = `CASE WHEN o.courier_code IN ('store', 'pickup') THEN 0 ELSE COALESCE((SELECT b.price FROM shipment_bookings b
-        WHERE b.order_id = o.id AND b.price > 0 AND b.status NOT IN ('cancelled', 'failed')), o.shipping_cost) END`
+        WHERE b.order_id = o.id AND b.price > 0 AND b.status NOT IN ('cancelled', 'failed')),
+        o.shipping_cost + (SELECT COALESCE(sum(d.shipping_discount), 0) FROM order_promotions d WHERE d.order_id = o.id)) END`
 
 // movedIn is the branch of the warehouse a document's movements share.
 const movedIn = `(SELECT w.branch_id FROM warehouses w WHERE w.id = CAST(min(CAST(warehouse_id AS text)) AS uuid))`
@@ -170,6 +175,8 @@ SELECT min(reference_number) AS number, ` + movedIn + ` AS branch_id, min(busine
        COALESCE(sum(total_cost) FILTER (WHERE total_cost > 0), 0) AS found,
        COALESCE(sum(total_cost) FILTER (WHERE total_cost < 0), 0) AS loss
 FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
+	entity.LedgerStockTransfer: `
+SELECT number, dest_branch_id AS branch_id, business_date AS date, notes AS note, posted_by AS user_id FROM stock_transfers WHERE id = @id`,
 	// Input VAT is credited only while the store is PKP; otherwise it is in the cost.
 	entity.LedgerPurchase: `
 SELECT p.number, p.branch_id, p.business_date AS date, COALESCE(s.name, '') AS note, p.posted_by AS user_id, p.total_amount AS amount,
@@ -216,6 +223,10 @@ func (r *Repository) Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEv
 		err = tx.WithContext(ctx).Raw(`
 SELECT p.amount, o.branch_id, o.order_no AS memo FROM payment_orders p JOIN orders o ON o.id = p.order_id
 WHERE p.payment_id = ? ORDER BY o.id`, ev.SourceID).Scan(&f.Orders).Error
+	case entity.LedgerStockTransfer:
+		err = tx.WithContext(ctx).Raw(`
+SELECT sum(total_cost) AS amount, branch_id FROM stock_movements
+WHERE reference_type = 'stock_transfer' AND reference_id = ? GROUP BY branch_id ORDER BY branch_id`, ev.SourceID).Scan(&f.Shares).Error
 	case entity.LedgerSettlement:
 		// clearing_shares and clearing_fees are views, not tables (migration 2026122903).
 		if err = tx.WithContext(ctx).Raw("SELECT amount, branch_id FROM clearing_shares WHERE settlement_id = ? ORDER BY branch_id", ev.SourceID).

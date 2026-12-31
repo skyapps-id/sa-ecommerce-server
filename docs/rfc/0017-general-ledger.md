@@ -53,6 +53,7 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 | Pesanan batal, stok tidak kembali | Penghapusan persediaan | Barang dalam proses |
 | Refund | Uang muka pelanggan | Kas, atau dana gateway |
 | Pencairan | Kas (neto), Biaya gateway | Dana gateway (bruto) |
+| Transfer stok antar cabang | Persediaan (cabang tujuan) | Persediaan (cabang asal) |
 | Pembelian | Persediaan, PPN masukan (PKP) | Hutang usaha |
 | Retur pembelian | Hutang usaha, atau kas | Persediaan |
 | Bayar supplier | Hutang usaha | Kas |
@@ -62,9 +63,9 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 | Penyesuaian saldo kas | Selisih kas ↔ kas | |
 | Penyesuaian stok & opname | Persediaan ↔ surplus, selisih kurang, penghapusan, atau Ekuitas Saldo Awal (stok awal) | |
 
-- **Biaya kurir** satu pesanan = harga pengiriman yang dipesan ke provider; bila tidak ada, ongkir yang dibayar pembeli. Kurir toko dan ambil di toko tidak punya tagihan.
+- **Biaya kurir** satu pesanan = harga pengiriman yang dipesan ke provider; bila tidak ada, ongkir sebelum promo gratis ongkir, karena potongannya ditanggung toko. Kurir toko dan ambil di toko tidak punya tagihan.
 - Selisih pembulatan harga beli masuk **Selisih Pembelian**.
-- Transfer antar gudang dan hutang yang lunas oleh retur tidak membuat jurnal, karena nilainya tidak berubah.
+- Transfer antar gudang di satu cabang dan hutang yang lunas oleh retur tidak membuat jurnal, karena nilainya tidak berubah.
 - **Void** membalik jurnal aslinya, bertanggal hari void.
 - Tanggal sebelum pembukuan dimulai atau di bulan tertutup dipindah ke hari terbuka pertama.
 

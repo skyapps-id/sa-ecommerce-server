@@ -196,13 +196,14 @@ const (
 	LedgerCashOpening     = "cash_opening"
 	LedgerStockAdjustment = "stock_adjustment"
 	LedgerStockOpname     = "stock_opname"
+	LedgerStockTransfer   = "stock_transfer"
 	LedgerYearClosing     = "year_closing"
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
 	LedgerOrderCompleted, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
-	LedgerStockOpname, LedgerYearClosing}
+	LedgerStockOpname, LedgerStockTransfer, LedgerYearClosing}
 
 type Journal struct {
 	ID           string
@@ -331,7 +332,8 @@ type LedgerFacts struct {
 	Amount   decimal.Decimal
 	// Orders are what each order takes of a payment.
 	Orders []LedgerPart `gorm:"-"`
-	// Shares are what a payout pays for each branch, before its fee.
+	// Shares are what a payout pays for each branch, before its fee, or what a
+	// stock transfer adds to each branch's stock.
 	Shares []LedgerPart `gorm:"-"`
 	// Fees are each branch's part of a payout's fee.
 	Fees     []LedgerPart `gorm:"-"`

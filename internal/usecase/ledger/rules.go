@@ -66,6 +66,15 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.key(entity.LedgerKeyInventoryLoss, f.Loss.Neg())
 		b.key(entity.LedgerKeyWriteOff, f.WriteOff.Neg())
 
+	case entity.LedgerStockTransfer:
+		// The goods keep their cost; only the branch that holds them changes.
+		for _, p := range byBranch(f.Shares) {
+			b.key(entity.LedgerKeyInventory, p.Amount)
+			b.of(p.BranchID)
+		}
+		// FIFO layers are rounded one by one, so what comes in may be off by a little.
+		b.key(entity.LedgerKeyPurchaseDifference, b.sum.Neg())
+
 	case entity.LedgerPurchase:
 		b.key(entity.LedgerKeyInventory, f.Cost)
 		b.key(entity.LedgerKeyInputVAT, f.Tax)

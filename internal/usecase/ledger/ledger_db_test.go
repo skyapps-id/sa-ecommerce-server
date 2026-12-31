@@ -487,6 +487,74 @@ func TestCourierCost(t *testing.T) {
 	f.want(map[string]int64{"Ongkos Kirim ke Kurir": 27000, "courier_payable": 27000, "BCA": 1000000})
 }
 
+// Free shipping is the store's gift: the courier still charges the full rate.
+func TestCourierCostOfFreeShipping(t *testing.T) {
+	f := setup(t)
+	f.start()
+	free, booked := f.order(50000, 0, 0), f.order(50000, 0, 5000)
+	promo := utils.NewID()
+	f.exec(`INSERT INTO promotions (id, kind, name, starts_at, audience, scope, reward) VALUES (?, 'auto', 'Gratis ongkir', now(), 'everyone', 'all', 'free_shipping')`, promo)
+	for _, o := range []order{free, booked} {
+		f.exec("INSERT INTO order_promotions (id, order_id, promotion_id, name, shipping_discount) VALUES (?, ?, ?, 'Gratis ongkir', 15000)", utils.NewID(), o.id, promo)
+	}
+	f.exec("INSERT INTO shipment_bookings (id, order_id, provider, reference, status, price) VALUES (?, ?, 'x', 'a', 'delivered', 18000)", utils.NewID(), booked.id)
+	for _, o := range []order{free, booked} {
+		f.pay(o, 20000)
+		f.complete(o)
+	}
+	f.sync()
+	f.want(map[string]int64{"shipping_income": 5000, "Ongkos Kirim ke Kurir": 33000, "courier_payable": 33000})
+}
+
+// Goods sent to another branch become its stock at cost; within one branch
+// nothing is booked. Starting later writes the same journal.
+func TestStockTransfers(t *testing.T) {
+	scenario := func(f *fixture) {
+		branchID, far, near := utils.NewID(), utils.NewID(), utils.NewID()
+		f.exec("INSERT INTO branches (id, code, name, city, is_active) VALUES (?, 'JKT', 'Jakarta', 'Jakarta', true)", branchID)
+		f.exec("INSERT INTO warehouses (id, code, name, branch_id) VALUES (?, 'JKT', 'Gudang Jakarta', ?)", far, branchID)
+		f.exec("INSERT INTO warehouses (id, code, name, branch_id) SELECT ?, 'DEKAT', 'Gudang Dekat', branch_id FROM warehouses WHERE id = ?", near, f.store)
+		send := func(to string, cost, in int64) {
+			id := utils.NewID()
+			f.exec("INSERT INTO stock_transfers (id, source_warehouse_id, dest_warehouse_id, business_date) VALUES (?, ?, ?, ?)", id, f.store, to, clock.Today())
+			from := f.store
+			f.must(f.db.Transaction(func(tx *gorm.DB) error {
+				f.move(tx, "transfer_out", "stock_transfer", id, nil, -2, -cost)
+				f.store = to
+				f.move(tx, "transfer_in", "stock_transfer", id, nil, 2, in)
+				f.store = from
+				return tx.Exec("UPDATE stock_transfers SET status = 'posted', number = ?, posted_at = ? WHERE id = ?", id, clock.Now(), id).Error
+			}))
+		}
+		send(far, 30001, 30002) // rounded per FIFO layer
+		send(near, 7000, 7000)
+	}
+	check := func(f *fixture, inventory int64) {
+		t.Helper()
+		f.want(map[string]int64{"inventory": inventory, "purchase_difference": -1})
+		var got string
+		f.get(&got, `SELECT string_agg(b.name || ' ' || CAST(l.debit - l.credit AS bigint), '|' ORDER BY b.name)
+			FROM ledger_journals j JOIN ledger_lines l ON l.journal_id = j.id LEFT JOIN branches b ON b.id = l.branch_id WHERE j.source = 'stock_transfer'
+			AND l.account_id = (SELECT id FROM ledger_accounts WHERE system_key = 'inventory')`)
+		if want := "Jakarta 30002|Pusat -30001"; got != want {
+			t.Errorf("inventory by branch = %q, want %q", got, want)
+		}
+	}
+	live := setup(t)
+	live.start()
+	scenario(live)
+	live.sync()
+	check(live, 1)
+
+	past := setup(t)
+	scenario(past)
+	setClock(t, "2027-01-10")
+	_, err := past.uc.SetStart(ctx, date("2027-01-05"))
+	past.must(err)
+	past.sync()
+	check(past, 0) // the opening balance squares it with the stock book, empty here
+}
+
 // Money for an asset, a loan or VAT touches no cost or income.
 func TestCashToAccounts(t *testing.T) {
 	f := setup(t)

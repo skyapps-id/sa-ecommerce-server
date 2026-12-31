@@ -214,7 +214,8 @@ CREATE TRIGGER ledger_enqueue AFTER INSERT ON cash_account_entries
     FOR EACH ROW WHEN (NEW.entry_type = 'opening') EXECUTE FUNCTION ledger_enqueue_insert('cash_opening');
 
 -- Purchases and their returns take the stock's cost into their own journal,
--- and a transfer changes no value.
+-- and a transfer changes no value: only one between branches has a journal
+-- (migration 2027010101).
 CREATE FUNCTION ledger_enqueue_movement() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO ledger_queue (source, source_id, movement_id)
