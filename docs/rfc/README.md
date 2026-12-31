@@ -49,4 +49,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0024](0024-csv-import.md) | Impor CSV | Implemented |
 | [0025](0025-backup-reset-data.md) | Backup & Reset Data | Implemented |
 | [0026](0026-object-storage.md) | Penyimpanan File (Object Storage) | Implemented |
-| [0027](0027-multi-branch.md) | Multi Cabang | Draft |
+| [0027](0027-multi-branch.md) | Multi Cabang | Accepted |

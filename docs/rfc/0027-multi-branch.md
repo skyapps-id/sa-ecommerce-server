@@ -1,12 +1,12 @@
 # RFC 0027: Multi Cabang
 
-- **Status:** Draft, menunggu jawaban di §10
+- **Status:** Accepted, belum dikerjakan
 - **Tanggal:** 2026-12-31
-- **Terkait:** [RFC 0010](0010-inventory.md) (gudang), [RFC 0004](0004-core-commerce-flow.md) (checkout), [RFC 0023](0023-store-delivery-cod.md) (pengantaran toko), [RFC 0021](0021-users-roles-audit.md) (hak akses), [RFC 0017](0017-general-ledger.md) (jurnal), SA-POS RFC-006 (konsep cabang)
+- **Terkait:** [RFC 0010](0010-inventory.md) (gudang), [RFC 0004](0004-core-commerce-flow.md) (checkout), [RFC 0023](0023-store-delivery-cod.md) (pengantaran toko), [RFC 0021](0021-users-roles-audit.md) (hak akses), [RFC 0017](0017-general-ledger.md) (jurnal), [RFC 0018](0018-promotions-vouchers.md) (promo), SA-POS RFC-006 (konsep cabang)
 
 ## Ringkasan
 
-Satu perusahaan bisa punya beberapa cabang, misalnya Jakarta dan Bandung. **Toko online tetap satu**: satu alamat web, satu katalog, satu keranjang. Setiap barang diberi keterangan cabang yang punya stoknya. Pesanan dikirim dari **satu cabang**, dan pengantaran toko memakai alamat, wilayah, tarif, dan kurir cabang itu.
+Satu perusahaan bisa punya beberapa cabang, misalnya Jakarta dan Bandung. **Toko online tetap satu**: satu alamat web, satu katalog, satu keranjang. Setiap barang diberi keterangan cabang yang punya stoknya. Setiap pesanan dikirim dari **satu cabang**. Kalau isi keranjang berasal dari beberapa cabang, pembeli tetap checkout dan membayar **sekali**, lalu terbentuk satu pesanan per cabang. Pengantaran toko memakai alamat, wilayah, tarif, dan kurir cabang pengirimnya.
 
 Selama hanya ada satu cabang, tidak ada yang berubah: pilihan dan keterangan cabang tidak ditampilkan.
 
@@ -22,6 +22,10 @@ Selama hanya ada satu cabang, tidak ada yang berubah: pilihan dan keterangan cab
 | C4 | Stok yang boleh dibeli = stok di **satu cabang terbanyak**, bukan jumlah semua cabang. | Jakarta 3 dan Bandung 3 tidak bisa memenuhi pesanan 5 buah dari satu cabang. |
 | C5 | Produk, harga, promo, voucher, flash sale, pelanggan, poin, dan COA berlaku untuk semua cabang. | Pembeli melihat satu toko. |
 | C6 | Cabang dokumen ditentukan server dari gudang, kurir, atau kas yang dipakai, lalu disimpan di dokumen. | Tidak bisa dipalsukan dari browser, dan laporan tidak perlu join. |
+| C7 | Satu checkout = satu pembayaran, dan bisa berisi beberapa pesanan. | Seperti Shopee dan Tokopedia. Pembeli tidak membayar dua kali, dan promo tidak gugur hanya karena barangnya beda cabang. |
+| C8 | Syarat promo dihitung dari gabungan semua cabang. Potongannya dibagi prorate ke barang, sehingga setiap pesanan membawa bagiannya sendiri. | Pembagian per barang sudah ada (`order_item_discounts`). |
+| C9 | Membatalkan satu pesanan tidak mengubah pesanan lain dalam checkout yang sama. | Harga yang sudah dibayar tidak berubah, dan kerugian toko paling besar sebatas bagian prorate-nya. |
+| C10 | Harga sama di semua cabang. Rekening bank milik perusahaan dan dipakai bersama; kas tunai per cabang. | Uang payment gateway tetap masuk ke satu rekening. |
 
 ## 2. Yang dilihat pembeli
 
@@ -37,24 +41,77 @@ Kota yang ditulis pertama adalah cabang terdekat dari alamat utama pembeli. Tanp
 
 **Halaman produk:** daftar cabang yang punya stok varian terpilih, misalnya "Tersedia di Jakarta, Bandung". Jumlah stok per cabang tidak ditampilkan.
 
-**Checkout:** "Dikirim dari Bandung" tertulis di atas pilihan pengiriman. Untuk **Ambil di toko**, pembeli memilih cabang yang stoknya lengkap.
+**Keranjang & checkout:** barang dikelompokkan per cabang pengirim, dengan judul "Dikirim dari Bandung" dan pilihan pengiriman sendiri di setiap kelompok. Di bawahnya satu ringkasan dan satu tombol bayar. **Ambil di toko** dipilih per kelompok. Kalau semua barang ada di satu cabang, hanya ada satu kelompok.
 
-**Halaman pesanan:** cabang pengirim, dan alamat cabang untuk pesanan yang diambil sendiri.
+**Pembayaran:** satu halaman dengan satu tagihan, berisi semua nomor pesanannya.
 
-## 3. Memilih cabang pengirim
+**Daftar pesanan:** satu baris per pesanan. **Halaman pesanan:** cabang pengirim, tautan ke pesanan lain dari checkout yang sama, dan alamat cabang untuk pesanan yang diambil sendiri.
 
-1. Ambil cabang aktif yang gudang onlinenya punya **semua** barang di keranjang.
-2. Urutkan menurut jarak garis lurus dari titik peta alamat ke titik cabang. Jarak sama: cabang utama dulu.
-3. Ongkir dihitung dari alamat cabang pertama. Kalau cabang itu tidak punya satu pun pilihan kirim ke alamat tersebut, coba cabang berikutnya.
-4. Cabang yang dipakai dikirim balik bersama ongkirnya. Saat pesanan dibuat, stok dicek lagi. Kalau cabangnya berubah, checkout ditolak dengan `BRANCH_CHANGED` dan ongkir dihitung ulang. Ongkir tidak pernah berubah diam-diam.
+## 3. Checkout
 
-**Bayar terlambat:** stok hanya dicari lagi di cabang pesanan itu, karena ongkirnya sudah dibayar dari sana.
+### Memilih cabang pengirim
 
-### Keranjang dari beberapa cabang
+1. Ambil cabang aktif yang gudang onlinenya punya **semua** barang di keranjang. Kalau ada, yang terdekat dari alamat dipakai dan hasilnya satu pesanan.
+2. Kalau tidak ada, pilih cabang yang memenuhi baris barang **terbanyak**. Ulangi untuk sisa barangnya. Dengan begitu barang yang ada di beberapa cabang ikut ke kelompok yang sudah terbentuk, dan paketnya sesedikit mungkin.
+3. Jarak dihitung garis lurus dari titik peta alamat ke titik cabang. Kalau sama, cabang utama lebih dulu. Tanpa alamat, cabang utama lebih dulu.
+4. Cabang yang tidak punya satu pun pilihan kirim ke alamat itu dilewati.
+5. Satu baris barang tidak dipecah ke dua cabang (C4).
 
-Bisa terjadi A hanya ada di Jakarta dan B hanya ada di Bandung. Keranjang mengelompokkan barang per cabang pengirim, dan pembeli melakukan **checkout satu kelompok dalam satu waktu**. Barang lain tetap di keranjang. Akibatnya ada dua pesanan, dua ongkir, dan dua pembayaran.
+Pembagiannya dikirim balik bersama ongkirnya. Saat pesanan dibuat, stok dicek lagi. Kalau pembagiannya berubah, checkout ditolak dengan `BRANCH_CHANGED` dan ongkir dihitung ulang. Ongkir tidak pernah berubah diam-diam.
 
-Satu pembayaran untuk beberapa pesanan tidak dikerjakan di tahap ini: `payments` menempel ke satu pesanan, sehingga refund, kliring, promo, dan jurnal ikut berubah.
+### Satu pembayaran, beberapa pesanan
+
+Contoh: A Rp 100.000 hanya ada di Jakarta, B Rp 50.000 hanya ada di Bandung. Voucher potongan Rp 30.000 dengan minimal belanja Rp 150.000.
+
+| | Pesanan 1 · Jakarta | Pesanan 2 · Bandung | Tagihan |
+|---|---|---|---|
+| Barang | 100.000 | 50.000 | 150.000 |
+| Bagian promo | −20.000 | −10.000 | −30.000 |
+| Ongkir | 18.000 | 10.000 | 28.000 |
+| **Total** | **98.000** | **50.000** | **148.000** |
+
+| Milik checkout | Milik setiap pesanan |
+|---|---|
+| Pembayaran, batas waktu, kunci idempotensi | Nomor pesanan, invoice |
+| Pemakaian kuota promo dan voucher | Bagian potongan barang dan ongkir |
+| | Cabang, kurir, ongkir, resi, status |
+| | Pembatalan, refund, poin, jurnal penjualan |
+
+- Semua pesanan dibuat dalam satu transaksi database: semuanya jadi, atau tidak ada yang jadi.
+- Total tagihan = jumlah total pesanannya. Bagian setiap pesanan disimpan di `payment_orders`.
+- **Batas waktu** satu untuk semua. Kalau ada barang flash sale di salah satu pesanan, batas 30 menit berlaku untuk semuanya. Kalau lewat, semua pesanan kedaluwarsa bersama.
+- **Lunas:** semua pesanan menjadi `PAID` dalam satu transaksi, lalu berjalan sendiri-sendiri. Pesanan yang totalnya nol karena promo ikut menunggu tagihannya lunas.
+- **Bayar terlambat:** stok dicari lagi hanya di cabang masing-masing, karena ongkirnya sudah dibayar dari sana. Pesanan yang stoknya habis ditandai perlu refund sebesar bagiannya, dan yang lain tetap jalan.
+- **COD** hanya bisa dipilih kalau **semua** kelompok mendukungnya. Setiap kurir menagih total pesanannya sendiri, jadi pembayarannya tercatat per pesanan. Kalau tidak semua mendukung, checkout dibayar di muka.
+
+### Promo
+
+| Jenis | Perlakuan |
+|---|---|
+| Persen & nominal | Syarat dan potongan dihitung dari gabungan, lalu dibagi prorate ke barang seperti RFC 0018 |
+| Gratis ongkir | Batas maksimalnya berlaku untuk jumlah semua ongkir, lalu dibagi prorate menurut ongkir setiap pesanan |
+| Beli X gratis Y | Dihitung **per kelompok cabang**: barang yang dibeli dan yang gratis harus di pesanan yang sama |
+
+Aturan terakhir menutup celah: tanpa itu, pembeli bisa membatalkan pesanan berisi barang yang dibayar dan tetap menerima yang gratis. Saat ini belum ada promo jenis itu, tetapi bisa dibuat dari dashboard.
+
+**Kuota:** satu checkout dihitung satu kali pakai, berapa pun jumlah pesanannya. Ini berlaku untuk kuota promosi, kode, dan batas per pelanggan.
+
+### Pembatalan
+
+| Keadaan | Akibat |
+|---|---|
+| Belum dibayar | Tagihannya satu, jadi membatalkan berarti membatalkan **semua** pesanan. Stok dan kuota kembali. Pembeli dan admin diberi tahu sebelum mengonfirmasi. |
+| Sudah dibayar, batal satu | Refund = total pesanan itu, yaitu setelah bagian promonya. Pesanan lain dan potongannya tetap. Kuota **belum** kembali. |
+| Sudah dibayar, batal semua | Refund per pesanan. Kuota kembali saat pesanan terakhir batal. |
+| COD, batal atau gagal antar satu | Tidak ada uang yang dikembalikan. Kuota mengikuti aturan yang sama. |
+
+Pada contoh di atas, kalau pesanan 1 batal setelah dibayar:
+
+- Refund Rp 98.000.
+- Bagian promo Rp 20.000 hangus. Tidak pindah ke pesanan 2 dan tidak bisa dipakai lagi.
+- Pesanan 2 tetap Rp 50.000 dengan potongan Rp 10.000, walaupun sisa belanjanya di bawah minimal.
+
+Aturan ini sama untuk pembatalan oleh pembeli maupun toko.
 
 ## 4. Pengantaran toko
 
@@ -79,12 +136,16 @@ Satu pembayaran untuk beberapa pesanan tidak dikerjakan di tahap ini: `payments`
 ## 5. Data
 
 ```
+checkouts         id, customer_id NULL, idempotency_key, total, expires_at, created_at
+payment_orders    payment_id → payments, order_id → orders, amount > 0, PK (payment_id, order_id)
+
 branches          id, code UNIQUE, name, city, phone, is_hq (tepat satu), is_active, created_at, updated_at
 branch_shipping   branch_id PK → branches, origin jsonb, store_courier jsonb, pickup jsonb
 admin_branches    admin_id → admins, branch_id → branches NULL (NULL = semua cabang)
 
 warehouses        + branch_id NOT NULL      -- is_online unik per cabang, bukan per toko
-orders            + branch_id NOT NULL
+orders            + branch_id NOT NULL, checkout_id NOT NULL    -- idempotency_key pindah ke checkouts
+payments          + checkout_id NOT NULL, order_id dihapus       -- diganti payment_orders
 delivery_drivers  + branch_id NOT NULL
 delivery_trips    + branch_id NOT NULL
 cash_accounts     + branch_id NULL          -- NULL = milik perusahaan, misalnya rekening bank bersama
@@ -94,6 +155,11 @@ stock_transfers   + source_branch_id, dest_branch_id
 ledger_lines, ledger_daily   + branch_id
 ```
 
+- Setiap pesanan punya checkout, termasuk yang tunggal, supaya hanya ada satu alur.
+- `sum(payment_orders.amount)` = `payments.amount`, dicek saat pembayaran dibuat. Batas refund sebuah pesanan memakai bagiannya di `payment_orders`, bukan jumlah pembayaran.
+- `order_promotions` tetap per pesanan. `promotions.used` naik sekali per checkout, dan turun saat baris terakhir promosi itu di checkout tersebut dilepas. `discount_total` turun sebesar bagian pesanan yang batal.
+- **Urutan kunci:** checkout, lalu pesanan menurut `id`, lalu stok, lalu promosi. Baris checkout harus dikunci saat membatalkan, supaya dua pembatalan bersamaan tidak sama-sama mengira dirinya bukan yang terakhir.
+- Worker kedaluwarsa memproses satu checkout per transaksi, dan yang gagal dilewati seperti sekarang (RFC 0004).
 - View `variant_online_stock` diganti `variant_branch_stock (variant_id, branch_id, on_hand, reserved, available)`. Katalog, keranjang, dan flash sale mengambil baris dengan `available` terbanyak (C4).
 - Keterangan cabang dibaca untuk produk di halaman itu saja, dalam satu query. Tidak ada `count(*)`.
 - Alamat asal, kurir toko, dan ambil di toko pindah dari pengaturan pengiriman ke `branch_shipping`.
@@ -120,6 +186,8 @@ ledger_lines, ledger_daily   + branch_id
 - **Laba rugi** bisa per cabang atau gabungan. Biaya milik perusahaan masuk kolom "Pusat".
 - **Neraca hanya gabungan.** Neraca per cabang butuh akun hubungan antar cabang.
 - Tutup bulan dan tutup tahun tetap satu untuk perusahaan.
+- **Pembayaran** dijurnal satu kali: sisi uang satu baris milik perusahaan sesuai mutasi payment gateway, dan sisi lawannya satu baris per pesanan dengan cabangnya. Kliring dan rekonsiliasi tetap per pembayaran.
+- Penjualan, potongan, HPP, dan refund dijurnal per pesanan, jadi otomatis masuk ke cabangnya.
 - Transfer antar cabang memindahkan persediaan sebesar HPP, tanpa laba.
 - Laporan penjualan, stok, pembelian, dan kas mendapat filter cabang.
 
@@ -130,7 +198,8 @@ Jurnal tidak bisa diubah setelah ditulis. Karena itu kolom cabang di jurnal dibu
 | Tahap | Isi | Selesai bila |
 |---|---|---|
 | **A. Fondasi** | Master cabang, kolom `branch_id`, hak akses, pemilih cabang | Dengan satu cabang, semua tes lama lulus dan tampilan tidak berubah |
-| **B. Toko online** | Keterangan cabang, pemilihan cabang pengirim, keranjang per cabang, ongkir, ambil di toko | Pesanan dari alamat Bandung keluar dari stok Bandung |
+| **B1. Satu bayar, banyak pesanan** | `checkouts`, `payment_orders`, kuota per checkout, kedaluwarsa, batal, refund, dan jurnal | Dengan satu cabang, semua tes lama lulus. Tes dengan dua pesanan: jumlah bagian = tagihan, batal satu tidak mengubah yang lain |
+| **B2. Toko online** | Keterangan cabang, pemilihan cabang pengirim, keranjang per cabang, ongkir, ambil di toko | Pesanan dari alamat Bandung keluar dari stok Bandung, dan keranjang campuran menjadi dua pesanan dengan satu tagihan |
 | **C. Pengantaran toko** | Wilayah, tarif, kurir, perjalanan, peta, setoran per cabang | Kurir Jakarta tidak bisa diberi pesanan Bandung |
 | **D. Laporan** | Laba rugi per cabang, filter cabang di laporan | Jumlah semua cabang + Pusat = angka gabungan |
 
@@ -142,13 +211,19 @@ Cabang kedua baru bisa diaktifkan setelah A sampai C selesai, supaya tidak ada p
 |---|---|
 | Query lupa menyaring cabang, data cabang lain terlihat | Satu fungsi penyaring untuk semua repository, dan tes isolasi untuk setiap route admin |
 | Dua pembeli mengambil unit terakhir di cabang yang sama | Kunci stok yang sekarang tetap dipakai, cabang ditentukan sebelum stok dikunci |
+| Bagian promo atau ongkir tidak pas karena pembulatan | Rupiah bulat, sisa pembulatan masuk ke baris yang masih punya ruang, dan jumlahnya dicek sebelum disimpan |
+| Pembayaran masuk bersamaan dengan pembatalan | Keduanya mengunci checkout lebih dulu |
+| Pembeli menambah barang demi promo, lalu membatalkannya | Diterima (C9): kerugian paling besar bagian prorate pesanan yang tersisa |
 | Stok total banyak, tetapi terbagi kecil-kecil di tiap cabang | Transfer antar cabang; pembeli hanya bisa membeli sebanyak stok satu cabang |
 
-## 10. Pertanyaan terbuka
+## 10. Pertanyaan yang sudah dijawab
 
-1. **Keranjang dari beberapa cabang:** checkout per cabang (usulan, §3), atau satu kali bayar untuk beberapa pesanan? Yang kedua lebih nyaman untuk pembeli, tetapi mengubah pembayaran, refund, promo, dan jurnal.
-2. **Harga:** sama di semua cabang (usulan), atau boleh berbeda per cabang? Kalau berbeda, harga di kartu produk bergantung pada cabang pengirim.
-3. **Rekening bank:** satu rekening bersama (usulan), atau setiap cabang punya rekening sendiri? Uang dari payment gateway tetap masuk ke satu rekening.
+| Pertanyaan | Jawaban |
+|---|---|
+| Keranjang dari beberapa cabang | Satu kali bayar, satu pesanan per cabang (C7) |
+| Promo saat satu pesanan dibatalkan | Pesanan lain tetap memakai bagian prorate-nya (C9) |
+| Harga per cabang | Sama di semua cabang (C10) |
+| Rekening bank | Satu rekening bersama, kas tunai per cabang (C10) |
 
 ## Belum termasuk
 
@@ -156,3 +231,5 @@ Cabang kedua baru bisa diaktifkan setelah A sampai C selesai, supaya tidak ada p
 - Filter lokasi di pencarian.
 - Transfer antar cabang dengan status "dalam perjalanan".
 - Kode cabang di nomor dokumen.
+- Pembatalan atau refund sebagian barang di dalam satu pesanan.
+- Memilih sendiri cabang pengirim, selain untuk ambil di toko.
