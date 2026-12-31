@@ -68,13 +68,15 @@ disposable-domains:
 	go run ./internal/pkg/disposable/gen
 	go test ./internal/pkg/disposable
 
-# Roads for the routing server (RFC 0023 §8), from OpenStreetMap. BBOX is south,west,north,east.
+# Roads for the routing server (RFC 0023 §8), from OpenStreetMap. BBOX is south,west,north,east;
+# several areas are separated by a space, one around each branch that delivers itself.
 # For a whole province, put a Geofabrik extract at data/osrm/area.osm.pbf and run the same three osrm steps on it.
-BBOX ?= -7.02,107.50,-6.80,107.76
-OSRM = docker run --rm -v "$(CURDIR)/data/osrm:/data" ghcr.io/project-osrm/osrm-backend:latest
+BBOX ?= -7.02,107.50,-6.80,107.76 -6.31,106.76,-6.16,106.86
+OSRM_DIR ?= data/osrm
+OSRM = docker run --rm -v "$(CURDIR)/$(OSRM_DIR):/data" ghcr.io/project-osrm/osrm-backend:latest
 routing-data:
-	mkdir -p data/osrm
-	curl -fsS --compressed -m 900 -A routing-setup/1.0 -o data/osrm/area.osm --data-urlencode 'data=[out:xml][timeout:180];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|.*_link)$$"]($(BBOX));rel["type"="restriction"]($(BBOX)););(._;>;);out;' https://overpass-api.de/api/interpreter
+	mkdir -p $(OSRM_DIR)
+	curl -fsS --compressed -m 900 -A routing-setup/1.0 -o $(OSRM_DIR)/area.osm --data-urlencode 'data=[out:xml][timeout:180];($(foreach b,$(BBOX),way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|.*_link)$$"]($(b));rel["type"="restriction"]($(b));));(._;>;);out;' https://overpass-api.de/api/interpreter
 	$(OSRM) osrm-extract -p /opt/car.lua /data/area.osm
 	$(OSRM) osrm-partition /data/area.osrm
 	$(OSRM) osrm-customize /data/area.osrm
