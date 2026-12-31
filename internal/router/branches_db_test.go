@@ -523,6 +523,19 @@ func TestTwoBranches(t *testing.T) {
 			t.Errorf("journals%s = %s, want %s", query, got, want)
 		}
 	}
+
+	// A cash purchase pays itself, from a till or a shared account, for the branch of its warehouse.
+	bank := str(owner.ok("POST", "/cash-accounts", obj{"code": "BANKX", "name": "Bank Bersama", "type": "bank", "opening_balance": "100000"}), "id")
+	for _, account := range []string{kasB, bank} {
+		id := str(owner.ok("POST", "/purchases", obj{"supplier_id": supplier, "warehouse_id": whB, "payment_type": "cash", "cash_account_id": account,
+			"lines": []obj{{"variant_id": sku["B-1"], "qty": "1", "unit_price": "1000"}}}), "id")
+		owner.ok("POST", "/purchases/"+id+"/post", obj{})
+		var of string
+		s.db.Raw("SELECT p.branch_id FROM supplier_payments p JOIN supplier_payment_allocations a ON a.supplier_payment_id = p.id WHERE a.purchase_id = ?", id).Scan(&of)
+		if of != bdg {
+			t.Fatalf("a cash purchase of %s was paid for branch %q", bdg, of)
+		}
+	}
 }
 
 // payAll pays the bill of an order in the sandbox, as the payment page does.

@@ -351,7 +351,7 @@ func (u *Usecase) PostPurchase(ctx context.Context, actor, id string) (*entity.P
 		if err != nil {
 			return err
 		}
-		p.CreatedBy = draft.CreatedBy
+		p.CreatedBy, p.BranchID = draft.CreatedBy, draft.BranchID
 		number, err := u.Numbers.Next(ctx, tx, entity.DocPurchase, p.BusinessDate)
 		if err != nil {
 			return internal(ctx, "failed to take document number", err)
