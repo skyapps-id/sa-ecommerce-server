@@ -16,7 +16,13 @@ type MaintenanceUsecase interface {
 	StartBackup(ctx context.Context, by DataActor) (*entity.DataJob, error)
 	OpenBackup(ctx context.Context, by DataActor, name string) (io.ReadSeekCloser, *entity.Backup, error)
 	DeleteBackup(ctx context.Context, name string) error
-	// RunDaily makes today's backup once it is due.
+	// CopyBackups brings the copies elsewhere up to date, when the Owner chose a
+	// place for them (RFC 0026). Copies tells how that went.
+	CopyBackups(ctx context.Context)
+	Copies() entity.BackupCopies
+	// StartMoveImages answers DATA_BUSY while another job runs.
+	StartMoveImages(ctx context.Context, by DataActor) (*entity.DataJob, error)
+	// RunDaily makes today's backup once it is due, and copies what has none.
 	RunDaily(ctx context.Context)
 
 	PreviewPurge(ctx context.Context) (*entity.PurgePreview, error)

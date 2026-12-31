@@ -43,7 +43,7 @@ func (h *MaintenanceHandler) Backups(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToBackupListResponse(list, h.uc.KeepDaily(), h.uc.Job()))
+	return response.OK(c, model.ToBackupListResponse(list, h.uc.KeepDaily(), h.uc.Job(), h.uc.Copies()))
 }
 
 // @Summary Make a backup
@@ -86,7 +86,7 @@ func (h *MaintenanceHandler) Download(c echo.Context) error {
 }
 
 // @Summary Delete a backup
-// @Description Owner only.
+// @Description Owner only. Its copy in object storage goes too.
 // @Tags Admin Data
 // @Produce json
 // @Param name path string true "File name"
@@ -137,6 +137,22 @@ func (h *MaintenanceHandler) Purge(c echo.Context) error {
 		PurgeOptions: entity.PurgeOptions{Scope: entity.PurgeScope(req.Scope), KeepStock: req.KeepStock, KeepCash: req.KeepCash,
 			ResetNumbers: req.ResetNumbers},
 		Password: req.Password, StoreName: req.StoreName})
+	if err != nil {
+		return err
+	}
+	return accepted(c, j)
+}
+
+// @Summary Move images to where new ones go
+// @Description Owner only. Goes on after the answer; the progress is in job.images of the list of backups. The old files stay.
+// @Tags Admin Data
+// @Produce json
+// @Success 202 {object} response.SuccessResponse{data=model.DataJobResponse}
+// @Failure 403 {object} response.ErrorResponse "FORBIDDEN"
+// @Failure 409 {object} response.ErrorResponse "DATA_BUSY"
+// @Router /v1/admin/data/images/move [post]
+func (h *MaintenanceHandler) MoveImages(c echo.Context) error {
+	j, err := h.uc.StartMoveImages(c.Request().Context(), actor(c))
 	if err != nil {
 		return err
 	}

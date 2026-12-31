@@ -9,6 +9,7 @@ import (
 const (
 	ProviderPayment  = "payment"
 	ProviderShipping = "shipping"
+	ProviderStorage  = "storage"
 )
 
 // PaymentKinds are the kinds of payment a gateway can be chosen for, in the
@@ -25,6 +26,43 @@ const (
 )
 
 var ServiceGroups = []string{ServiceInstant, ServiceSameDay, ServiceNextDay, ServiceRegular, ServiceCargo}
+
+// What object storage can be used for (RFC 0026).
+const (
+	StorageImages  = "images"
+	StorageBackups = "backups"
+)
+
+var StorageUses = []string{StorageImages, StorageBackups}
+
+// Reasons a storage account is refused, next to the provider's own codes.
+const (
+	// StorageImageURL: visitors do not get the images at the address given.
+	StorageImageURL = "IMAGE_URL"
+	// StorageBackupPublic: everyone can read the backups.
+	StorageBackupPublic = "BACKUP_PUBLIC"
+)
+
+// Reasons for ProviderFieldError.
+const (
+	ReasonURL        = "must be a https url"
+	ReasonFormat     = "not in the right form"
+	ReasonBucketName = "not a bucket name"
+	ReasonNoBucket   = "fill in a bucket"
+	ReasonSameBucket = "must be another bucket"
+	ReasonInUse      = "in use"
+)
+
+// ProviderFieldError is an adapter's no to one of its fields.
+type ProviderFieldError struct{ Key, Reason string }
+
+func (e *ProviderFieldError) Error() string { return e.Key + ": " + e.Reason }
+
+// StorageRoutes says which account holds what; empty is this server alone.
+type StorageRoutes struct {
+	Images  string `json:"images"`
+	Backups string `json:"backups"`
+}
 
 // ProviderField is one thing the admin fills in to connect a provider.
 type ProviderField struct {
@@ -48,7 +86,7 @@ type ProviderSpec struct {
 	// Sandbox is built in: nothing to fill in, development only.
 	Sandbox bool
 	Fields  []ProviderField
-	// Groups are the PaymentKinds or ServiceGroups it can be chosen for.
+	// Groups are the PaymentKinds, ServiceGroups or StorageUses it can be chosen for.
 	Groups []string
 	// Hosted: its own page can ask the shopper how to pay.
 	Hosted bool

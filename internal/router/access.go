@@ -68,6 +68,15 @@ func adminAccess() map[string]middleware.Access {
 	t.owner(del, "/data/backups/:name", "data.delete_backup")
 	t.owner(http.MethodGet, "/data/purge", "")
 	t.owner(post, "/data/purge", "")
+	t.owner(post, "/data/images/move", "")
+
+	// Where images and backups go: backups hold every customer.
+	t.owner(http.MethodGet, "/storage/providers", "")
+	t.owner(put, "/storage/providers/:provider", "storage.update_provider")
+	t.owner(del, "/storage/providers/:provider", "storage.disconnect_provider")
+	t.owner(post, "/storage/providers/:provider/test", "storage.test_provider")
+	t.owner(http.MethodGet, "/storage/routes", "")
+	t.owner(put, "/storage/routes", "storage.update_routes")
 
 	// Catalog
 	t.lookup("/categories")

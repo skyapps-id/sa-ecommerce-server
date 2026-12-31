@@ -316,7 +316,7 @@ func (s *Store) List() ([]entity.Backup, error) {
 			out = append(out, *b)
 		}
 	}
-	slices.SortFunc(out, func(a, b entity.Backup) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	slices.SortFunc(out, newestFirst)
 	return out, nil
 }
 
@@ -350,6 +350,22 @@ func (s *Store) rotate() error {
 	}
 	return nil
 }
+
+func (s *Store) Expired(names []string) []string {
+	if s.cfg.KeepDaily < 1 {
+		return nil
+	}
+	var list []entity.Backup
+	for _, name := range names {
+		if b, ok := parseName(name); ok {
+			list = append(list, b)
+		}
+	}
+	slices.SortFunc(list, newestFirst)
+	return expired(list, s.cfg.KeepDaily)
+}
+
+func newestFirst(a, b entity.Backup) int { return b.CreatedAt.Compare(a.CreatedAt) }
 
 // expired are the daily backups beyond the newest keep, except the first of
 // each of the last months. list has the newest first.

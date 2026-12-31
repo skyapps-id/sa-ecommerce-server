@@ -16,6 +16,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/backup"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/ports/storage"
 	"sa-ecommerce/server/internal/ports/usecase"
 	"sa-ecommerce/server/internal/usecase/cashengine"
 	"sa-ecommerce/server/internal/utils"
@@ -40,15 +41,21 @@ type Deps struct {
 	Stock Stock
 	Cash  *cashengine.Engine
 	// Reload has the providers read their settings again.
-	Reload    func(ctx context.Context) error
+	Reload func(ctx context.Context) error
+	// Files says where copies of backups go, Images moves the store's.
+	Files     storage.Places
+	Images    usecase.MediaUsecase
 	TM        usecase.TransactionManager
 	KeepDaily int
 }
 
 type Usecase struct {
 	Deps
-	mu  sync.Mutex
-	job *entity.DataJob
+	mu     sync.Mutex
+	job    *entity.DataJob
+	copies entity.BackupCopies
+	// copying is held by the one that copies or deletes backups elsewhere.
+	copying sync.Mutex
 }
 
 func NewUsecase(d Deps) *Usecase { return &Usecase{Deps: d} }
@@ -90,6 +97,18 @@ func (u *Usecase) OpenBackup(ctx context.Context, by usecase.DataActor, name str
 }
 
 func (u *Usecase) DeleteBackup(ctx context.Context, name string) error {
+	if !u.copying.TryLock() {
+		return busy()
+	}
+	defer u.copying.Unlock()
+	f, _, err := u.Store.Open(name)
+	if err != nil {
+		return fileErr(ctx, err)
+	}
+	_ = f.Close()
+	if err := u.deleteCopy(ctx, name); err != nil {
+		return err
+	}
 	if err := u.Store.Delete(name); err != nil {
 		return fileErr(ctx, err)
 	}
@@ -117,6 +136,9 @@ func (u *Usecase) begin(kind entity.DataJobKind, scope entity.PurgeScope) (*enti
 	}
 	u.job = &entity.DataJob{ID: utils.NewID(), Kind: kind, Scope: scope, Status: entity.DataJobRunning,
 		Step: entity.DataStepBackup, StartedAt: clock.Now()}
+	if kind == entity.DataJobImages {
+		u.job.Step = entity.DataStepCopy
+	}
 	j := *u.job
 	return &j, nil
 }
@@ -186,6 +208,7 @@ func (u *Usecase) StartBackup(ctx context.Context, by usecase.DataActor) (*entit
 		b, err := u.create(ctx, entity.BackupManual)
 		if err == nil {
 			u.record(ctx, by, "data.backup", b.Name, nil)
+			go u.CopyBackups(ctx)
 		}
 		return err
 	})
@@ -194,6 +217,11 @@ func (u *Usecase) StartBackup(ctx context.Context, by usecase.DataActor) (*entit
 
 // RunDaily also catches up after the server was off at the hour itself.
 func (u *Usecase) RunDaily(ctx context.Context) {
+	u.daily(ctx)
+	u.CopyBackups(ctx)
+}
+
+func (u *Usecase) daily(ctx context.Context) {
 	if u.Deps.KeepDaily < 1 {
 		return
 	}

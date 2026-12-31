@@ -382,7 +382,7 @@ Penyesuaian saat M1 (katalog) dikerjakan, 2026-12-28:
 - **Deskripsi berupa teks biasa**, ditampilkan dengan baris baru apa adanya. Tidak perlu sanitasi HTML. Bisa diganti markdown nanti.
 - **`product_images` belum punya `variant_id`.** Gambar per varian menyusul bila dibutuhkan.
 - **`stock_movements` belum punya `actor_id`**, ditambahkan bersama auth (M2).
-- **Upload gambar memakai port `ObjectStorage`** dengan driver disk lokal (`UPLOAD_DIR`, disajikan di `/uploads`). Driver S3/R2 ditambahkan setelah pertanyaan terbuka no. 2 diputuskan.
+- **Upload gambar memakai port `ObjectStorage`** dengan driver disk lokal (`UPLOAD_DIR`, disajikan di `/uploads`). Object storage: RFC 0026.
 - **`GET /v1/categories` publik hanya mengembalikan kategori aktif**; admin memakai `GET /v1/admin/categories`.
 - Kode error tambahan: `PRODUCT_IN_USE`, `VARIANT_IN_USE`, `STOCK_BELOW_RESERVED`, `IMAGE_INVALID`.
 
@@ -451,7 +451,7 @@ Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026
 ## Pertanyaan Terbuka
 
 1. Konfirmasi asumsi A1 sampai A8, terutama guest checkout (A4), Midtrans (A5), dan Biteship (A6).
-2. Object storage yang dipakai: S3, Cloudflare R2, atau MinIO self-hosted?
+2. ~~Object storage yang dipakai?~~ Dipilih Owner di dashboard (RFC 0026).
 3. ~~Layanan email untuk konfirmasi pesanan?~~ Mailjet (RFC 0020).
 4. Perlukah batas jumlah per produk per pesanan (mis. untuk barang promo)?
 5. Refund: cukup manual di dashboard Midtrans di MVP, atau perlu API refund?

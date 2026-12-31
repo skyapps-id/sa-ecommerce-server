@@ -14,13 +14,41 @@ import (
 	"testing"
 
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/ports/storage"
+	"sa-ecommerce/server/internal/storage/local"
 )
 
-type fakeStorage struct{ keys []string }
+// place is an account whose buckets are folders.
+type place struct {
+	name, url string
+	images    storage.Bucket
+}
 
-func (f *fakeStorage) Put(_ context.Context, key, _ string, _ []byte) (string, error) {
-	f.keys = append(f.keys, key)
-	return "https://cdn.test/" + key, nil
+func (p place) Name() string            { return p.name }
+func (p place) Images() storage.Bucket  { return p.images }
+func (p place) ImageURL() string        { return p.url }
+func (p place) Backups() storage.Bucket { return nil }
+
+type places struct {
+	now storage.Remote
+	all []storage.Remote
+}
+
+func (p places) Images() storage.Remote  { return p.now }
+func (p places) Backups() storage.Remote { return nil }
+func (p places) All() []storage.Remote   { return p.all }
+
+func keysIn(t *testing.T, b storage.Bucket) []string {
+	t.Helper()
+	list, err := b.List(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, o := range list {
+		out = append(out, o.Key)
+	}
+	return out
 }
 
 func pngBytes(t *testing.T) []byte {
@@ -57,14 +85,14 @@ func TestUploadImageAccepts(t *testing.T) {
 	}
 	cases := map[string][]byte{"png": pngBytes(t), "jpg": jpegBytes(t), "webp": webpData}
 	for ext, data := range cases {
-		store := &fakeStorage{}
-		url, err := NewUsecase(store).UploadImage(context.Background(), data)
+		store := local.New(t.TempDir())
+		url, err := NewUsecase(store, "https://cdn.test/", places{}, nil).UploadImage(context.Background(), data)
 		if err != nil {
 			t.Errorf("%s: %v", ext, err)
 			continue
 		}
-		if !strings.HasPrefix(store.keys[0], "products/") || !strings.HasSuffix(url, "."+ext) {
-			t.Errorf("%s: key %q url %q", ext, store.keys[0], url)
+		if key := keysIn(t, store)[0]; !imageKey.MatchString(key) || !strings.HasSuffix(key, "."+ext) || url != "https://cdn.test/"+key {
+			t.Errorf("%s: key %q url %q", ext, key, url)
 		}
 	}
 }
@@ -87,13 +115,13 @@ func TestUploadImageRejects(t *testing.T) {
 		"too large":          append(append([]byte{}, valid...), make([]byte, MaxImageBytes)...),
 	}
 	for label, data := range cases {
-		store := &fakeStorage{}
-		_, err := NewUsecase(store).UploadImage(context.Background(), data)
+		store := local.New(t.TempDir())
+		_, err := NewUsecase(store, "https://cdn.test", places{}, nil).UploadImage(context.Background(), data)
 		var appErr *apperror.AppError
 		if !errors.As(err, &appErr) || appErr.BizCode != apperror.ImageInvalid {
 			t.Errorf("%s: error = %v, want IMAGE_INVALID", label, err)
 		}
-		if len(store.keys) != 0 {
+		if len(keysIn(t, store)) != 0 {
 			t.Errorf("%s: stored although rejected", label)
 		}
 	}

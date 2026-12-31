@@ -805,8 +805,26 @@ definitions:
         description: UserID is empty for a failed sign-in and the command line.
         type: string
     type: object
+  BackupCopiesResponse:
+    properties:
+      at:
+        type: string
+      failed:
+        description: Failed is about the last round, at At; null before the first.
+        type: boolean
+      provider:
+        description: Provider keeps the copies.
+        example: r2
+        type: string
+      running:
+        type: boolean
+    type: object
   BackupListResponse:
     properties:
+      copies:
+        allOf:
+        - $ref: '#/definitions/BackupCopiesResponse'
+        description: Copies in object storage, null when none are kept.
       job:
         allOf:
         - $ref: '#/definitions/DataJobResponse'
@@ -823,6 +841,9 @@ definitions:
     properties:
       bytes:
         type: integer
+      copied:
+        description: 'Copied: object storage has it too.'
+        type: boolean
       created_at:
         type: string
       kind:
@@ -2063,10 +2084,15 @@ definitions:
         type: string
       id:
         type: string
+      images:
+        allOf:
+        - $ref: '#/definitions/ImageMoveResponse'
+        description: Images is for a job of that kind.
       kind:
         enum:
         - backup
         - purge
+        - images
         type: string
       scope:
         enum:
@@ -2086,6 +2112,7 @@ definitions:
         enum:
         - backup
         - delete
+        - copy
         type: string
     type: object
   DebtAgingResponse:
@@ -2557,6 +2584,16 @@ definitions:
       limit:
         type: integer
       page:
+        type: integer
+    type: object
+  ImageMoveResponse:
+    properties:
+      done:
+        type: integer
+      missing:
+        description: Missing ones are linked to and nowhere to be found.
+        type: integer
+      total:
         type: integer
     type: object
   ImageUploadResponse:
@@ -5158,8 +5195,8 @@ definitions:
           $ref: '#/definitions/ProviderFieldResponse'
         type: array
       groups:
-        description: Groups are the payment kinds or service groups it can be chosen
-          for; UsedFor those that go to it.
+        description: Groups are the payment kinds, service groups or storage uses
+          it can be chosen for; UsedFor those that go to it.
         items:
           type: string
         type: array
@@ -5175,6 +5212,7 @@ definitions:
         enum:
         - payment
         - shipping
+        - storage
         type: string
       name:
         example: DOKU
@@ -7249,6 +7287,15 @@ definitions:
         description: Variants with stock on hand.
         example: 34
         type: integer
+    type: object
+  StorageRoutes:
+    properties:
+      backups:
+        example: ""
+        type: string
+      images:
+        example: r2
+        type: string
     type: object
   StoreCourierRequest:
     properties:
@@ -10644,7 +10691,7 @@ paths:
       - Admin Data
   /v1/admin/data/backups/{name}:
     delete:
-      description: Owner only.
+      description: Owner only. Its copy in object storage goes too.
       parameters:
       - description: File name
         in: path
@@ -10699,6 +10746,33 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Download a backup
+      tags:
+      - Admin Data
+  /v1/admin/data/images/move:
+    post:
+      description: Owner only. Goes on after the answer; the progress is in job.images
+        of the list of backups. The old files stay.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DataJobResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DATA_BUSY
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Move images to where new ones go
       tags:
       - Admin Data
   /v1/admin/data/purge:
@@ -17197,6 +17271,215 @@ paths:
       summary: Post a transfer
       tags:
       - Admin Stock Documents
+  /v1/admin/storage/providers:
+    get:
+      description: Owner only. What each needs, whether it is connected and what it
+        holds. Secrets are never returned, only a hint of them.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProviderListResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Object storage accounts
+      tags:
+      - Admin Storage
+  /v1/admin/storage/providers/{provider}:
+    delete:
+      description: Owner only. Forgets its keys; the files stay there. Refused while
+        it is in use.
+      parameters:
+      - description: Provider
+        in: path
+        name: provider
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProviderListResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: PROVIDER_IN_USE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Disconnect an object storage account
+      tags:
+      - Admin Storage
+    put:
+      consumes:
+      - application/json
+      description: Owner only. The account is checked first, with a small file in
+        each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty
+        when there was no answer.
+      parameters:
+      - description: Provider
+        enum:
+        - s3
+        - gcs
+        - wasabi
+        - r2
+        - s3compatible
+        in: path
+        name: provider
+        required: true
+        type: string
+      - description: Fields
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProviderListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: SETTINGS_SECRET_MISSING
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "422":
+          description: STORAGE_REFUSED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Connect an object storage account or change it
+      tags:
+      - Admin Storage
+  /v1/admin/storage/providers/{provider}/test:
+    post:
+      consumes:
+      - application/json
+      description: Owner only. Writes, reads and deletes a small file in each bucket.
+        Saves nothing.
+      parameters:
+      - description: Provider
+        in: path
+        name: provider
+        required: true
+        type: string
+      - description: Fields
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProviderTestResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Test an object storage account
+      tags:
+      - Admin Storage
+  /v1/admin/storage/routes:
+    get:
+      description: Owner only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StorageRoutes'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Where images and copies of backups go
+      tags:
+      - Admin Storage
+    put:
+      consumes:
+      - application/json
+      description: Owner only. Applies to new images at once; older ones stay where
+        they are until they are moved. Backups are copied right away.
+      parameters:
+      - description: Routes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StorageRoutes'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StorageRoutes'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "422":
+          description: STORAGE_REFUSED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Choose where images and copies of backups go
+      tags:
+      - Admin Storage
   /v1/admin/supplier-payments:
     get:
       parameters:

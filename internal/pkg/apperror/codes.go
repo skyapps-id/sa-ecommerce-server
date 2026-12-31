@@ -123,7 +123,12 @@ const (
 	// SettingsSecretMissing: the server cannot encrypt keys yet.
 	SettingsSecretMissing = "SETTINGS_SECRET_MISSING"
 	// ProviderInUse: payments or parcels still go to this provider.
-	ProviderInUse         = "PROVIDER_IN_USE"
+	ProviderInUse = "PROVIDER_IN_USE"
+	// StorageRefused: the storage account did not pass its check (RFC 0026).
+	// details.connection says why, empty when there was no answer.
+	StorageRefused = "STORAGE_REFUSED"
+	// StorageFailed: the storage account did not do what was asked.
+	StorageFailed         = "STORAGE_FAILED"
 	PaymentAmountMismatch = "PAYMENT_AMOUNT_MISMATCH"
 
 	// Flash sales (RFC 0009)
@@ -331,6 +336,8 @@ var codeMap = map[string]int{
 	DriverInactive:           http.StatusConflict,
 	SettingsSecretMissing:    http.StatusConflict,
 	ProviderInUse:            http.StatusConflict,
+	StorageRefused:           http.StatusUnprocessableEntity,
+	StorageFailed:            http.StatusBadGateway,
 	PaymentAmountMismatch:    http.StatusBadRequest,
 
 	FlashSaleNotFound:      http.StatusNotFound,

@@ -48,3 +48,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0023](0023-store-delivery-cod.md) | Pengantaran Toko & Bayar di Tempat (COD) | Implemented |
 | [0024](0024-csv-import.md) | Impor CSV | Implemented |
 | [0025](0025-backup-reset-data.md) | Backup & Reset Data | Implemented |
+| [0026](0026-object-storage.md) | Penyimpanan File (Object Storage) | Implemented |

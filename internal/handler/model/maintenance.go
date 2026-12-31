@@ -13,21 +13,41 @@ type BackupResponse struct {
 	Kind      string    `json:"kind" enums:"daily,manual,pre-wipe,pre-restore"`
 	CreatedAt time.Time `json:"created_at"`
 	Bytes     int64     `json:"bytes"`
+	// Copied: object storage has it too.
+	Copied bool `json:"copied"`
 }
 
 type DataJobResponse struct {
 	ID     string `json:"id"`
-	Kind   string `json:"kind" enums:"backup,purge"`
+	Kind   string `json:"kind" enums:"backup,purge,images"`
 	Scope  string `json:"scope,omitempty" enums:"transactions,all"`
 	Status string `json:"status" enums:"running,done,failed"`
 	// Step says what a running job is doing.
-	Step       string     `json:"step" enums:"backup,delete"`
+	Step       string     `json:"step" enums:"backup,delete,copy"`
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
 	// Backup is the file made; for a purge, the one to restore from.
 	Backup string `json:"backup,omitempty"`
 	// Error is a business code.
 	Error string `json:"error,omitempty"`
+	// Images is for a job of that kind.
+	Images *ImageMoveResponse `json:"images,omitempty"`
+}
+
+type ImageMoveResponse struct {
+	Total int `json:"total"`
+	Done  int `json:"done"`
+	// Missing ones are linked to and nowhere to be found.
+	Missing int `json:"missing"`
+}
+
+type BackupCopiesResponse struct {
+	// Provider keeps the copies.
+	Provider string `json:"provider" example:"r2"`
+	Running  bool   `json:"running"`
+	// Failed is about the last round, at At; null before the first.
+	Failed bool       `json:"failed"`
+	At     *time.Time `json:"at"`
 }
 
 type BackupListResponse struct {
@@ -36,20 +56,30 @@ type BackupListResponse struct {
 	KeepDaily int `json:"keep_daily"`
 	// Job is the last backup or purge, null when there was none.
 	Job *DataJobResponse `json:"job"`
+	// Copies in object storage, null when none are kept.
+	Copies *BackupCopiesResponse `json:"copies"`
 }
 
 func ToDataJobResponse(j *entity.DataJob) *DataJobResponse {
 	if j == nil {
 		return nil
 	}
-	return &DataJobResponse{ID: j.ID, Kind: string(j.Kind), Scope: string(j.Scope), Status: string(j.Status),
+	out := &DataJobResponse{ID: j.ID, Kind: string(j.Kind), Scope: string(j.Scope), Status: string(j.Status),
 		Step: string(j.Step), StartedAt: j.StartedAt, FinishedAt: j.FinishedAt, Backup: j.Backup, Error: j.Error}
+	if j.Kind == entity.DataJobImages {
+		out.Images = &ImageMoveResponse{Total: j.Images.Total, Done: j.Images.Done, Missing: j.Images.Missing}
+	}
+	return out
 }
 
-func ToBackupListResponse(list []entity.Backup, keepDaily int, j *entity.DataJob) BackupListResponse {
-	return BackupListResponse{KeepDaily: keepDaily, Job: ToDataJobResponse(j), List: Each(list, func(b *entity.Backup) BackupResponse {
-		return BackupResponse{Name: b.Name, Kind: string(b.Kind), CreatedAt: b.CreatedAt, Bytes: b.Bytes}
+func ToBackupListResponse(list []entity.Backup, keepDaily int, j *entity.DataJob, copies entity.BackupCopies) BackupListResponse {
+	out := BackupListResponse{KeepDaily: keepDaily, Job: ToDataJobResponse(j), List: Each(list, func(b *entity.Backup) BackupResponse {
+		return BackupResponse{Name: b.Name, Kind: string(b.Kind), CreatedAt: b.CreatedAt, Bytes: b.Bytes, Copied: copies.Names[b.Name]}
 	})}
+	if copies.Provider != "" {
+		out.Copies = &BackupCopiesResponse{Provider: copies.Provider, Running: copies.Running, Failed: copies.Failed, At: copies.At}
+	}
+	return out
 }
 
 type PurgeCountResponse struct {

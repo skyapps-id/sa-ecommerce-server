@@ -39,3 +39,18 @@ type ProviderUsecase interface {
 	ShippingRoutes() entity.ShippingRoutes
 	SaveShippingRoutes(ctx context.Context, in entity.ShippingRoutes) error
 }
+
+// StorageUsecase connects object storage from the dashboard (RFC 0026). A
+// change is refused unless the account passes its check.
+type StorageUsecase interface {
+	Load(ctx context.Context) error
+	CanStoreKeys() bool
+	States() []entity.ProviderState
+	Save(ctx context.Context, id string, in entity.ProviderInput) error
+	Test(ctx context.Context, id string, in entity.ProviderInput) (*ProviderTest, error)
+	// Disconnect forgets the keys. The files stay with the provider.
+	Disconnect(ctx context.Context, id string) error
+	StorageRoutes() entity.StorageRoutes
+	// SaveStorageRoutes says where new files go; those there are stay put.
+	SaveStorageRoutes(ctx context.Context, in entity.StorageRoutes) error
+}

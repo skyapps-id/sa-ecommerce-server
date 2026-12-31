@@ -32,3 +32,11 @@ type MaintenanceRepository interface {
 	// every user but the Owners, and every session but one.
 	KeepBuiltIn(ctx context.Context, tx *gorm.DB, sessionID string) error
 }
+
+// ImageLinkRepository finds and changes the image links the store has saved
+// (RFC 0026). base is what comes before "/products/".
+type ImageLinkRepository interface {
+	ImageKeys(ctx context.Context, base string) ([]string, error)
+	// Rebase has the links under from start with to.
+	Rebase(ctx context.Context, from, to string) error
+}

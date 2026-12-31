@@ -11,7 +11,7 @@ Terakhir diperbarui: 2026-12-30
 | Milestone | Isi | RFC | Progres |
 |---|---|---|---|
 | M0 | Setup proyek | 0001, 0002, 0003 | 🟡 tinggal CI & Dockerfile UI |
-| M1 | Katalog produk & banner | 0004 §1–2, 0008 | 🟡 inti selesai, tinggal object storage |
+| M1 | Katalog produk & banner | 0004 §1–2, 0008, 0026 | ✅ selesai |
 | ML | Multi bahasa (id & en) | 0005 | 🟢 selesai |
 | M2 | Auth admin & customer, alamat | 0006, 0007 | 🟡 inti selesai, tinggal Google |
 | MU | Pengguna, role & audit log | 0021 | ✅ role & izin, kelola pengguna, audit log |
@@ -22,7 +22,7 @@ Terakhir diperbarui: 2026-12-30
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5, 0022 | 🟡 alur, sandbox & adapter DOKU selesai, tinggal uji dengan akun asli |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6, 0022 | 🟡 alur admin, panggil kurir & pelacakan selesai, tinggal uji dengan akun asli |
-| M6 | Hardening & deploy | 0001, 0025 | 🟡 berjalan |
+| M6 | Hardening & deploy | 0001, 0025, 0026 | 🟡 berjalan |
 
 ## Keputusan yang Masih Terbuka
 
@@ -42,7 +42,7 @@ Terakhir diperbarui: 2026-12-30
 - [ ] ❓ Kas & bank: pola pencairan DOKU, impor settlement, peran pemilik (RFC 0012)
 - [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
-- [ ] ❓ Object storage gambar (RFC 0004 no. 2) — sementara disk lokal
+- [x] Object storage: S3, Google, Wasabi, R2, atau disk server, dipilih Owner di dashboard (RFC 0026)
 - [x] Layanan email: Mailjet atau SMTP, sandbox untuk development (RFC 0020)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
 - [ ] ❓ Hosting server, front, dan admin (RFC 0001 no. 6, RFC 0003 no. 3)
@@ -82,8 +82,9 @@ Terakhir diperbarui: 2026-12-30
 - [x] Admin: CRUD produk (draft/active/archived)
 - [x] Admin: varian disimpan bersama produk (SKU unik, harga, harga coret, berat)
 - [x] Admin: penyesuaian stok + ledger
-- [x] Upload gambar (disk lokal, port `ObjectStorage`)
-- [ ] ❓ Driver object storage (S3/R2/MinIO) untuk produksi
+- [x] Upload gambar ke disk lokal
+- [x] Object storage S3/Google/Wasabi/R2 dan pemindahan gambar lama (RFC 0026)
+- [ ] Coba dengan akun penyedia asli
 - [x] Publik: `GET /v1/products` (filter kategori, cari, urutan, pagination)
 - [x] Publik: `GET /v1/products/slug/:slug`
 - [x] Test usecase produk, varian, stok
@@ -298,7 +299,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Backup database & gambar: harian, manual, dan pemulihan lewat terminal (RFC 0025)
 - [x] Hapus semua transaksi atau kosongkan toko, khusus Owner, dengan backup otomatis (RFC 0025)
 - [ ] Hapus data lama sampai tanggal tertentu (RFC 0025 §5)
-- [ ] Kirim backup otomatis ke penyimpanan di luar server (RFC 0025 §5)
+- [x] Kirim backup otomatis ke penyimpanan di luar server (RFC 0026 §4)
 - [ ] Deploy server, front, admin
 - [ ] Uji beban checkout
 - [x] Perbaiki deadlock stok saat checkout & kedaluwarsa bersamaan, plus test konkurensinya (RFC 0010 §4)

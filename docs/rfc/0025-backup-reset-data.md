@@ -34,7 +34,7 @@ Backup dan penghapusan berjalan setelah jawaban dikirim, karena bisa lebih lama 
 Yang perlu diperhatikan:
 
 - **File berisi seluruh data pelanggan dan tidak dienkripsi.** Simpan di tempat yang aman.
-- **Backup ada di disk server.** Salin juga ke komputer lain, supaya tidak hilang bersama servernya.
+- **Backup ada di disk server.** Aktifkan salinan ke cloud (RFC 0026), supaya tidak hilang bersama servernya.
 - **`SETTINGS_SECRET` tidak ikut.** Tanpa nilai yang sama, kunci penyedia pembayaran dan pengiriman harus diisi ulang setelah pemulihan.
 
 ### Pemulihan
@@ -91,5 +91,4 @@ Kalau tabel tidak bisa dikunci dalam 10 detik sebanyak tiga kali, jawabannya `DA
 ## 5. Belum termasuk
 
 - Menghapus data lama sampai tanggal tertentu. Perlu saldo awal per tanggal itu dan bulan yang sudah ditutup.
-- Pengiriman backup otomatis ke penyimpanan lain (S3 dan sejenisnya).
 - Enkripsi file backup.

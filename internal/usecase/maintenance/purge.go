@@ -72,6 +72,8 @@ func (u *Usecase) StartPurge(ctx context.Context, by usecase.DataActor, in useca
 // purge deletes all or nothing. The backup is made while the tables are held,
 // so it has exactly what is then deleted.
 func (u *Usecase) purge(ctx context.Context, by usecase.DataActor, opts entity.PurgeOptions, schema []string) error {
+	// A wipe deletes its keys, and this backup should have a copy too.
+	elsewhere := u.Files.Backups()
 	var made *entity.Backup
 	var err error
 	for range lockTries {
@@ -102,14 +104,20 @@ func (u *Usecase) purge(ctx context.Context, by usecase.DataActor, opts entity.P
 		return err
 	}
 	u.record(ctx, by, "data.purge", made.Name, changes(opts))
-	if opts.Scope == entity.PurgeAll {
-		// The files have no owner any more. A leftover only takes up space.
-		if err := u.Store.RemoveUploads(ctx, made.Name); err != nil {
-			logger.WarnCtx(ctx, "failed to delete uploads after a wipe", "error", err)
-		}
-		if err := u.Reload(ctx); err != nil {
-			logger.WarnCtx(ctx, "failed to reload providers after a wipe", "error", err)
-		}
+	if opts.Scope != entity.PurgeAll {
+		go u.CopyBackups(ctx)
+		return nil
+	}
+	u.update(func(j *entity.DataJob) { j.Step = entity.DataStepCopy })
+	u.copying.Lock()
+	u.copyBackups(ctx, elsewhere)
+	u.copying.Unlock()
+	// The files have no owner any more. A leftover only takes up space.
+	if err := u.Store.RemoveUploads(ctx, made.Name); err != nil {
+		logger.WarnCtx(ctx, "failed to delete uploads after a wipe", "error", err)
+	}
+	if err := u.Reload(ctx); err != nil {
+		logger.WarnCtx(ctx, "failed to reload providers after a wipe", "error", err)
 	}
 	return nil
 }

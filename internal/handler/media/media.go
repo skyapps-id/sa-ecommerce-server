@@ -1,8 +1,10 @@
 package media
 
 import (
+	"errors"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/labstack/echo/v4"
 
@@ -51,4 +53,25 @@ func (h *MediaHandler) UploadImage(c echo.Context) error {
 		return err
 	}
 	return response.Created(c, model.ImageUploadResponse{URL: url})
+}
+
+// Serve is where images without another address are read: from disk, else from
+// object storage that visitors cannot reach themselves (RFC 0026).
+func (h *MediaHandler) Serve(disk echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		err := disk(c)
+		if !errors.Is(err, echo.ErrNotFound) {
+			return err
+		}
+		body, contentType, size, err := h.uc.OpenImage(c.Request().Context(), c.Param("*"))
+		if err != nil {
+			return err
+		}
+		defer body.Close()
+		head := c.Response().Header()
+		head.Set(echo.HeaderContentLength, strconv.FormatInt(size, 10))
+		// A changed image gets another name.
+		head.Set(echo.HeaderCacheControl, "public, max-age=31536000, immutable")
+		return c.Stream(http.StatusOK, contentType, body)
+	}
 }

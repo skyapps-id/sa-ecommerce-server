@@ -1,4 +1,5 @@
-// Package media accepts image uploads for the catalog.
+// Package media accepts image uploads, and keeps them where the Owner chose
+// (RFC 0026).
 package media
 
 import (
@@ -10,12 +11,14 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"strings"
 
 	"golang.org/x/image/webp"
 
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
+	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/ports/storage"
 	"sa-ecommerce/server/internal/utils"
 )
@@ -57,11 +60,27 @@ func (f format) check(data []byte) error {
 }
 
 type Usecase struct {
-	storage storage.ObjectStorage
+	disk storage.Bucket
+	// url is where this server serves disk, and what other places cannot.
+	url    string
+	places storage.Places
+	links  repository.ImageLinkRepository
 }
 
-func NewUsecase(s storage.ObjectStorage) *Usecase {
-	return &Usecase{storage: s}
+func NewUsecase(disk storage.Bucket, url string, places storage.Places, links repository.ImageLinkRepository) *Usecase {
+	return &Usecase{disk: disk, url: strings.TrimRight(url, "/"), places: places, links: links}
+}
+
+// target is where new images go, and what their links start with.
+func (u *Usecase) target() (storage.Bucket, string) {
+	r := u.places.Images()
+	if r == nil {
+		return u.disk, u.url
+	}
+	if r.ImageURL() == "" {
+		return r.Images(), u.url
+	}
+	return r.Images(), r.ImageURL()
 }
 
 // UploadImage stores a product image under products/YYYY/MM/<uuid>.<ext>.
@@ -79,10 +98,10 @@ func (u *Usecase) UploadImage(ctx context.Context, data []byte) (string, error) 
 	}
 	now := clock.Now()
 	key := fmt.Sprintf("products/%04d/%02d/%s.%s", now.Year(), now.Month(), utils.NewID(), f.ext)
-	url, err := u.storage.Put(ctx, key, contentType, data)
-	if err != nil {
+	to, base := u.target()
+	if err := to.Put(ctx, key, contentType, int64(len(data)), bytes.NewReader(data)); err != nil {
 		logger.ErrorCtx(ctx, "failed to store image", "error", err)
-		return "", apperror.New(apperror.InternalError, "failed to store image")
+		return "", apperror.New(apperror.StorageFailed, "failed to store image").WithCause(err)
 	}
-	return url, nil
+	return base + "/" + key, nil
 }

@@ -2,7 +2,9 @@
 package container
 
 import (
+	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -109,6 +111,7 @@ type Container struct {
 	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
 	ProviderUsecase    portsusecase.ProviderUsecase
+	StorageUsecase     portsusecase.StorageUsecase
 	StoreUsecase       portsusecase.StoreUsecase
 	OrderUsecase       portsusecase.OrderUsecase
 	DeliveryUsecase    portsusecase.DeliveryUsecase
@@ -183,6 +186,12 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	}
 	mailRepo, linkRepo := repomail.NewRepository(db), repomail.NewLinks(db)
 	mailQueue := usecasemail.NewQueue(mailRepo)
+	storageUC, err := fileStores(cfg, settingsRepo)
+	if err != nil {
+		return nil, err
+	}
+	maintenanceRepo := repomaintenance.NewRepository(db)
+	mediaUC := usecasemedia.NewUsecase(local.New(cfg.Upload.Dir), cfg.Upload.PublicURL, storageUC.Places(), maintenanceRepo)
 	storeUC := usecasestore.NewUsecase(settingsRepo)
 
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
@@ -227,8 +236,10 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 			return nil, err
 		}
 		maintenanceUC = usecasemaintenance.NewUsecase(usecasemaintenance.Deps{
-			Repo: repomaintenance.NewRepository(db), Store: store, Auth: authUC, Audit: auditUC, Shop: storeUC,
-			Stock: stockDocUC, Cash: cashBook, Reload: providerUC.Load, TM: tm, KeepDaily: cfg.Backup.KeepDaily,
+			Repo: maintenanceRepo, Store: store, Auth: authUC, Audit: auditUC, Shop: storeUC,
+			Stock: stockDocUC, Cash: cashBook, TM: tm, Files: storageUC.Places(), Images: mediaUC,
+			Reload:    func(ctx context.Context) error { return errors.Join(providerUC.Load(ctx), storageUC.Load(ctx)) },
+			KeepDaily: cfg.Backup.KeepDaily,
 		})
 	}
 
@@ -236,7 +247,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		MaintenanceUsecase: maintenanceUC,
 		CategoryUsecase:    usecasecategory.NewUsecase(categoryRepo, tm),
 		ProductUsecase:     productUC,
-		MediaUsecase:       usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
+		MediaUsecase:       mediaUC,
+		StorageUsecase:     storageUC,
 		AuthUsecase:        authUC,
 		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
 		AuditUsecase:       auditUC,

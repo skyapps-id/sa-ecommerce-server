@@ -20,7 +20,7 @@ type ProviderFieldResponse struct {
 type ProviderResponse struct {
 	ID   string `json:"id" example:"doku"`
 	Name string `json:"name" example:"DOKU"`
-	Kind string `json:"kind" enums:"payment,shipping"`
+	Kind string `json:"kind" enums:"payment,shipping,storage"`
 	// Configured: everything needed is filled in.
 	Configured bool `json:"configured"`
 	// Unreadable: the saved keys were encrypted with another SETTINGS_SECRET and must be filled in again.
@@ -32,7 +32,7 @@ type ProviderResponse struct {
 	// Hosted: its own page can ask how to pay.
 	Hosted     bool   `json:"hosted"`
 	WebhookURL string `json:"webhook_url"`
-	// Groups are the payment kinds or service groups it can be chosen for; UsedFor those that go to it.
+	// Groups are the payment kinds, service groups or storage uses it can be chosen for; UsedFor those that go to it.
 	Groups  []string                `json:"groups"`
 	UsedFor []string                `json:"used_for"`
 	Fields  []ProviderFieldResponse `json:"fields"`
@@ -120,4 +120,10 @@ func ToPaymentRoutesResponse(r entity.PaymentRoutes, all []usecase.PaymentMethod
 type ShippingRoutes struct {
 	// Routes maps a service group (instant, same_day, next_day, regular, cargo) to a provider; one left out is off.
 	Routes map[string]string `json:"routes"`
+}
+
+// StorageRoutes names the account that holds each; empty is this server alone.
+type StorageRoutes struct {
+	Images  string `json:"images" example:"r2"`
+	Backups string `json:"backups" example:""`
 }

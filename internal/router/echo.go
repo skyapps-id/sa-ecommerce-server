@@ -4,6 +4,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
 	echoSwagger "github.com/swaggo/echo-swagger"
+	"os"
 
 	_ "sa-ecommerce/server/docs"
 
@@ -40,6 +41,7 @@ import (
 	handlerreview "sa-ecommerce/server/internal/handler/review"
 	handlershipping "sa-ecommerce/server/internal/handler/shipping"
 	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
+	handlerstorage "sa-ecommerce/server/internal/handler/storage"
 	handlerstore "sa-ecommerce/server/internal/handler/store"
 	handleruser "sa-ecommerce/server/internal/handler/user"
 	"sa-ecommerce/server/internal/middleware"
@@ -87,6 +89,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)
 	deliveryH := handlerdelivery.NewDeliveryHandler(ctn.DeliveryUsecase)
 	dataH := handlermaintenance.NewMaintenanceHandler(ctn.MaintenanceUsecase)
+	storageH := handlerstorage.NewStorageHandler(ctn.StorageUsecase, ctn.MaintenanceUsecase)
 	providerH := handlerprovider.NewProviderHandler(ctn.ProviderUsecase)
 
 	e := echo.New()
@@ -114,12 +117,12 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		e.GET("/swagger/*", echoSwagger.WrapHandler)
 	}
 
-	// Local uploads (development); object storage serves them later.
+	// Images, unless visitors read them from object storage (RFC 0026).
 	// The browser must keep to the image type and never run a file as a page.
-	e.Group("/uploads", echomw.SecureWithConfig(echomw.SecureConfig{
+	e.GET("/uploads/*", mediaH.Serve(echo.StaticDirectoryHandler(os.DirFS(cfg.Upload.Dir), false)), echomw.SecureWithConfig(echomw.SecureConfig{
 		ContentTypeNosniff:    "nosniff",
 		ContentSecurityPolicy: "default-src 'none'; sandbox",
-	})).Static("", cfg.Upload.Dir)
+	}))
 
 	v1 := e.Group("/v1")
 
@@ -246,6 +249,15 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	data.DELETE("/backups/:name", dataH.Delete)
 	data.GET("/purge", dataH.Preview)
 	data.POST("/purge", dataH.Purge)
+	data.POST("/images/move", dataH.MoveImages)
+
+	files := admin.Group("/storage", signedIn)
+	files.GET("/providers", storageH.List)
+	files.PUT("/providers/:provider", storageH.Save)
+	files.DELETE("/providers/:provider", storageH.Disconnect)
+	files.POST("/providers/:provider/test", storageH.Test)
+	files.GET("/routes", storageH.Routes)
+	files.PUT("/routes", storageH.SaveRoutes)
 
 	categories := admin.Group("/categories", signedIn)
 	categories.GET("", categoryH.List)

@@ -24,6 +24,7 @@ import (
 	"sa-ecommerce/server/internal/ports/payment"
 	"sa-ecommerce/server/internal/ports/repository"
 	"sa-ecommerce/server/internal/ports/shipping"
+	"sa-ecommerce/server/internal/ports/storage"
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
@@ -53,7 +54,8 @@ type Adapter struct {
 	Spec entity.ProviderSpec
 	// Methods are all a gateway can offer.
 	Methods []payment.Method
-	// Build makes the payment.Gateway or shipping.Carrier from its fields.
+	// Build makes the payment.Gateway, shipping.Carrier or storage.Remote from
+	// its fields.
 	Build func(fields map[string]string) (any, error)
 	// Env are its fields from the environment, used until the dashboard saves
 	// something; nil when there are none.
@@ -91,6 +93,8 @@ type state struct {
 	conns    map[string]*connection // by ref
 	gateways []payment.Gateway
 	carriers []shipping.Carrier
+	remotes  []storage.Remote
+	store    entity.StorageRoutes
 	pay      entity.PaymentRoutes
 	ship     entity.ShippingRoutes
 	methods  []payment.Method
@@ -115,7 +119,7 @@ func NewUsecase(settings repository.SettingsRepository, cfg Config) (*Usecase, e
 		u.box = box
 	}
 	// Until Load: what the environment says.
-	u.now.Store(u.assemble(context.Background(), nil, map[string]*record{}, cfg.Payment, cfg.Shipping))
+	u.now.Store(u.assemble(context.Background(), nil, map[string]*record{}, cfg.Payment, cfg.Shipping, entity.StorageRoutes{}))
 	return u, nil
 }
 
@@ -157,14 +161,18 @@ func (u *Usecase) load(ctx context.Context) error {
 	if !found {
 		ship = u.cfg.Shipping
 	}
-	u.now.Store(u.assemble(ctx, u.now.Load(), records, pay, ship))
+	var store entity.StorageRoutes
+	if _, err = u.settings.Get(ctx, storageKey, &store); err != nil {
+		return internal(ctx, "failed to read storage routes", err)
+	}
+	u.now.Store(u.assemble(ctx, u.now.Load(), records, pay, ship, store))
 	return nil
 }
 
 // assemble builds the adapters; one whose fields did not change is kept with
 // what it remembers.
-func (u *Usecase) assemble(ctx context.Context, old *state, records map[string]*record, pay entity.PaymentRoutes, ship entity.ShippingRoutes) *state {
-	st := &state{conns: map[string]*connection{}, pay: pay, ship: ship, owner: map[string]string{}}
+func (u *Usecase) assemble(ctx context.Context, old *state, records map[string]*record, pay entity.PaymentRoutes, ship entity.ShippingRoutes, store entity.StorageRoutes) *state {
+	st := &state{conns: map[string]*connection{}, pay: pay, ship: ship, store: store, owner: map[string]string{}}
 	for i := range u.cfg.Adapters {
 		a := &u.cfg.Adapters[i]
 		id, at := a.Spec.ID, ref(a.Spec.Kind, a.Spec.ID)
@@ -207,6 +215,8 @@ func (u *Usecase) assemble(ctx context.Context, old *state, records map[string]*
 			st.gateways = append(st.gateways, x)
 		case shipping.Carrier:
 			st.carriers = append(st.carriers, x)
+		case storage.Remote:
+			st.remotes = append(st.remotes, x)
 		}
 	}
 	if st.pay.Hosted == "" {
@@ -274,7 +284,10 @@ func (s *state) gateway(name string) payment.Gateway {
 // usedFor are the groups that go to a provider.
 func (s *state) usedFor(spec entity.ProviderSpec) []string {
 	routes, groups := s.ship.Routes, entity.ServiceGroups
-	if spec.Kind == entity.ProviderPayment {
+	switch spec.Kind {
+	case entity.ProviderStorage:
+		routes, groups = map[string]string{entity.StorageImages: s.store.Images, entity.StorageBackups: s.store.Backups}, entity.StorageUses
+	case entity.ProviderPayment:
 		if s.pay.Hosted != "" {
 			if s.pay.Hosted == spec.ID {
 				return []string{"hosted"}
@@ -306,7 +319,7 @@ func (u *Usecase) States() []entity.ProviderState {
 				s.Hints[f.Key] = hint(v)
 			}
 		}
-		if !a.Spec.Sandbox {
+		if !a.Spec.Sandbox && a.Spec.Kind != entity.ProviderStorage {
 			path := "/v1/webhooks/payments/"
 			if a.Spec.Kind == entity.ProviderShipping {
 				path = "/v1/webhooks/shipping/"
@@ -421,8 +434,20 @@ func (u *Usecase) Save(ctx context.Context, id string, in entity.ProviderInput) 
 	if err != nil {
 		return err
 	}
-	if _, err := a.Build(fields); err != nil {
-		return apperror.New(apperror.ValidationFailed, err.Error())
+	made, err := a.Build(fields)
+	if err != nil {
+		return refusedField(err)
+	}
+	if r, ok := made.(storage.Remote); ok {
+		for _, use := range u.now.Load().usedFor(a.Spec) {
+			if bucketFor(r, use) == nil {
+				return invalid(map[string]string{entity.StorageImages: "values.image_bucket", entity.StorageBackups: "values.backup_bucket"}[use],
+					entity.ReasonInUse)
+			}
+		}
+		if err := mustWork(ctx, id, made); err != nil {
+			return err
+		}
 	}
 	old := u.now.Load().conns[ref(a.Spec.Kind, id)]
 	r := record{Values: map[string]string{}, Secrets: map[string]string{}, KeysUpdatedAt: old.keysAt}
@@ -462,25 +487,21 @@ func (u *Usecase) Test(ctx context.Context, id string, in entity.ProviderInput) 
 	}
 	made, err := a.Build(fields)
 	if err != nil {
-		return nil, apperror.New(apperror.ValidationFailed, err.Error())
+		return nil, refusedField(err)
 	}
-	p, ok := made.(Pinger)
-	if !ok {
+	ok, reason, tested := ping(ctx, id, made)
+	if !tested {
 		return nil, apperror.New(apperror.NotFound, "this provider cannot be tested")
 	}
-	ctx, cancel := context.WithTimeout(ctx, testTimeout)
-	defer cancel()
-	err = p.Ping(ctx)
-	if err == nil {
-		return &usecase.ProviderTest{OK: true}, nil
+	return &usecase.ProviderTest{OK: ok, Reason: reason}, nil
+}
+
+func refusedField(err error) error {
+	var f *entity.ProviderFieldError
+	if errors.As(err, &f) {
+		return invalid("values."+f.Key, f.Reason)
 	}
-	logger.WarnCtx(ctx, "provider test failed", "provider", id, "error", err)
-	out := &usecase.ProviderTest{}
-	var no interface{ KeysRefused() string }
-	if errors.As(err, &no) {
-		out.Reason = no.KeysRefused()
-	}
-	return out, nil
+	return apperror.New(apperror.ValidationFailed, err.Error())
 }
 
 func (u *Usecase) Disconnect(ctx context.Context, id string) error {

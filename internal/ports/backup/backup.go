@@ -23,6 +23,9 @@ type Store interface {
 	List() ([]entity.Backup, error)
 	Open(name string) (io.ReadSeekCloser, *entity.Backup, error)
 	Delete(name string) error
+	// Expired are the daily backups among names that need not be kept, by the
+	// rule List follows.
+	Expired(names []string) []string
 	// RemoveUploads deletes the uploads that the backup holds, and no others.
 	RemoveUploads(ctx context.Context, name string) error
 }

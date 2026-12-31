@@ -22,7 +22,7 @@ var unloggedWrites = []string{"POST /v1/admin/uploads/images", "POST /v1/admin/s
 	"POST /v1/admin/stock-adjustments/import/preview", "POST /v1/admin/stock-opnames/import/preview",
 	"POST /v1/admin/stock-opnames/:id/import/preview",
 	// These are logged by the job they start.
-	"POST /v1/admin/data/backups", "POST /v1/admin/data/purge"}
+	"POST /v1/admin/data/backups", "POST /v1/admin/data/purge", "POST /v1/admin/data/images/move"}
 
 func TestEveryAdminRouteHasAccess(t *testing.T) {
 	table := adminAccess()

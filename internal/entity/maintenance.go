@@ -75,6 +75,8 @@ type DataJobKind string
 const (
 	DataJobBackup DataJobKind = "backup"
 	DataJobPurge  DataJobKind = "purge"
+	// DataJobImages moves images to where new ones go (RFC 0026).
+	DataJobImages DataJobKind = "images"
 )
 
 type DataJobStatus string
@@ -90,6 +92,7 @@ type DataJobStep string
 const (
 	DataStepBackup DataJobStep = "backup"
 	DataStepDelete DataJobStep = "delete"
+	DataStepCopy   DataJobStep = "copy"
 )
 
 // DataJob is a backup or purge at work. It outlives the request that asked for
@@ -106,6 +109,25 @@ type DataJob struct {
 	Backup string
 	// Error is a business code.
 	Error string
+	// Images is how far moving them is.
+	Images ImageMove
+}
+
+// ImageMove counts images. Missing ones are linked to and nowhere to be found.
+type ImageMove struct {
+	Total   int
+	Done    int
+	Missing int
+}
+
+// BackupCopies are the backups kept elsewhere too, as far as this server knows.
+type BackupCopies struct {
+	Provider string
+	Names    map[string]bool
+	Running  bool
+	// Failed is about the last round, at At.
+	Failed bool
+	At     *time.Time
 }
 
 // StockCell is what one place holds of a variant, at one cost: a FIFO layer,
