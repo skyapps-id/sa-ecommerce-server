@@ -23,7 +23,7 @@ Terakhir diperbarui: 2026-12-31
 | M4 | Pembayaran | 0004 §5, 0022 | 🟡 alur, sandbox & adapter DOKU selesai, tinggal uji dengan akun asli |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6, 0022 | 🟡 alur admin, panggil kurir & pelacakan selesai, tinggal uji dengan akun asli |
 | M6 | Hardening & deploy | 0001, 0025, 0026 | 🟡 berjalan |
-| MB | Multi cabang | 0027 | ⚪ RFC disetujui, belum dikerjakan |
+| MB | Multi cabang | 0027 | 🟢 selesai |
 
 ## Keputusan yang Masih Terbuka
 
@@ -295,14 +295,14 @@ Terakhir diperbarui: 2026-12-31
 
 ## MB — Multi Cabang (RFC 0027, konsep SA-POS)
 
-- [ ] A. Fondasi: master cabang, `branch_id` di gudang, dokumen, kas, dan jurnal, hak akses per cabang, pemilih cabang
-- [ ] A. Tes isolasi: admin satu cabang tidak bisa membuka data cabang lain, untuk setiap route
-- [ ] B1. Satu checkout berisi beberapa pesanan dengan satu pembayaran: batas waktu, lunas, kedaluwarsa, refund, dan jurnal per pesanan
-- [ ] B1. Promo lintas cabang dibagi prorate, kuota sekali per checkout, batal satu tidak mengubah yang lain
-- [ ] B2. Toko online: keterangan cabang di kartu & halaman produk, stok per cabang
-- [ ] B2. Pilih cabang pengirim otomatis, keranjang per cabang, ongkir dan ambil di toko per cabang
-- [ ] C. Pengantaran toko: alamat, wilayah, tarif, COD, kurir, perjalanan, peta, dan setoran per cabang
-- [ ] D. Laba rugi per cabang dan filter cabang di laporan
+- [x] A. Fondasi: master cabang, `branch_id` di gudang, dokumen, kas, dan jurnal, hak akses per cabang, pemilih cabang
+- [x] A. Tes isolasi: admin satu cabang tidak bisa membuka data cabang lain, untuk setiap route
+- [x] B1. Satu checkout berisi beberapa pesanan dengan satu pembayaran: batas waktu, lunas, kedaluwarsa, refund, dan jurnal per pesanan
+- [x] B1. Promo lintas cabang dibagi prorate, kuota sekali per checkout, batal satu tidak mengubah yang lain
+- [x] B2. Toko online: keterangan cabang di kartu & halaman produk, stok per cabang
+- [x] B2. Pilih cabang pengirim otomatis, keranjang per cabang, ongkir dan ambil di toko per cabang
+- [x] C. Pengantaran toko: alamat, wilayah, tarif, COD, kurir, perjalanan, peta, dan setoran per cabang
+- [x] D. Laba rugi per cabang dan filter cabang di laporan
 
 ## M6 — Hardening & Deploy
 

@@ -1,6 +1,6 @@
 # RFC 0027: Multi Cabang
 
-- **Status:** Accepted, belum dikerjakan
+- **Status:** Implemented
 - **Tanggal:** 2026-12-31
 - **Terkait:** [RFC 0010](0010-inventory.md) (gudang), [RFC 0004](0004-core-commerce-flow.md) (checkout), [RFC 0023](0023-store-delivery-cod.md) (pengantaran toko), [RFC 0021](0021-users-roles-audit.md) (hak akses), [RFC 0017](0017-general-ledger.md) (jurnal), [RFC 0018](0018-promotions-vouchers.md) (promo), SA-POS RFC-006 (konsep cabang)
 
@@ -178,7 +178,7 @@ ledger_lines, ledger_daily   + branch_id
 - Pemilih cabang ada di atas dashboard. **Semua cabang** hanya muncul bagi yang memegang lebih dari satu cabang.
 - Produk, promo, pengaturan perusahaan, dan akuntansi hanya untuk pengguna dengan akses semua cabang.
 - Pengguna tanpa cabang tidak melihat apa pun. Kosong tidak pernah berarti semua.
-- Izin baru: `branches.manage`.
+- Izin baru: `branch.manage`.
 
 ## 7. Akuntansi & laporan
 
