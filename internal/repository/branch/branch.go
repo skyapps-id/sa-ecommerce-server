@@ -165,8 +165,10 @@ func (r *Repository) Stocked(ctx context.Context, productIDs []string) ([]entity
 		return out, nil
 	}
 	// variant_branch_stock is a view, not a table (migration 2026122811).
+	// OFFSET 0 keeps it per variant; without it the whole view is summed up.
 	err := r.db.WithContext(ctx).Raw(`SELECT v.product_id, v.id AS variant_id, s.branch_id
-FROM product_variants v JOIN variant_branch_stock s ON s.variant_id = v.id
+FROM product_variants v
+CROSS JOIN LATERAL (SELECT * FROM variant_branch_stock WHERE variant_id = v.id OFFSET 0) s
 WHERE v.product_id IN ? AND v.is_active AND floor(s.on_hand) - ceil(s.reserved) > 0`, productIDs).Scan(&out).Error
 	return out, err
 }

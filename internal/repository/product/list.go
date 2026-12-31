@@ -3,6 +3,7 @@ package product
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"sa-ecommerce/server/internal/entity"
@@ -67,6 +68,35 @@ LEFT JOIN LATERAL (
 ) img ON true
 LEFT JOIN product_rating_totals rt ON rt.product_id = p.id`
 
+// listRank finds the products of a page by price, without the stock, image and
+// rating of every product that listSelect reads. Its agg follows the same price
+// rules, %s included.
+const listRank = `
+SELECT p.id
+FROM products p
+JOIN categories c ON c.id = p.category_id
+LEFT JOIN (
+    SELECT e.product_id, MIN(e.price) AS price_min,
+           (array_agg(e.compare_at ORDER BY e.price, e.sort_order))[1] AS compare_at_price
+    FROM (
+        SELECT v.product_id, v.sort_order,
+               COALESCE(fl.flash_price, v.price) AS price,
+               CASE WHEN fl.flash_price IS NULL THEN v.compare_at_price
+                    ELSE GREATEST(v.price, COALESCE(v.compare_at_price, v.price)) END AS compare_at
+        FROM product_variants v
+        LEFT JOIN (
+            SELECT DISTINCT ON (fi.variant_id) fi.variant_id, fi.flash_price
+            FROM flash_sale_items fi
+            JOIN flash_sales fs ON fs.id = fi.flash_sale_id
+            WHERE %s AND fs.is_active
+              AND fs.starts_at <= now() AND now() < fs.ends_at AND fi.sold < fi.quota
+            ORDER BY fi.variant_id, fs.starts_at
+        ) fl ON fl.variant_id = v.id
+        WHERE v.is_active
+    ) e
+    GROUP BY e.product_id
+) agg ON agg.product_id = p.id`
+
 // publicOnly keeps what the storefront may show.
 const publicOnly = "p.status = 'active' AND c.is_active AND agg.price_min IS NOT NULL"
 
@@ -104,13 +134,13 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 
 	if f.Place != "" {
 		// variant_branch_stock is a view, not a table (migration 2026122811).
-		// The same rule as the places on the card (branch.Stocked).
-		where = append(where, `EXISTS (
-    SELECT 1 FROM product_variants pv
-    JOIN variant_branch_stock bs ON bs.variant_id = pv.id
-    JOIN branches b ON b.id = bs.branch_id
-    WHERE pv.product_id = p.id AND pv.is_active AND floor(bs.on_hand) - ceil(bs.reserved) > 0
-      AND COALESCE(NULLIF(b.city, ''), b.name) = ?)`)
+		// The same rule as the places on the card (branch.Stocked). The branches
+		// go in as an array, so that the view sums up their stock only.
+		where = append(where, `p.id = ANY(ARRAY(
+    SELECT pv.product_id FROM variant_branch_stock bs
+    JOIN product_variants pv ON pv.id = bs.variant_id
+    WHERE bs.branch_id = ANY(ARRAY(SELECT b.id FROM branches b WHERE COALESCE(NULLIF(b.city, ''), b.name) = ?))
+      AND pv.is_active AND floor(bs.on_hand) - ceil(bs.reserved) > 0))`)
 		args = append(args, f.Place)
 	}
 
@@ -118,27 +148,45 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 	if f.PublicOnly {
 		flash = "true"
 	}
-	query := fmt.Sprintf(listSelect, flash)
+	rest := ""
 	if len(where) > 0 {
-		query += "\nWHERE " + strings.Join(where, " AND ")
+		rest = "\nWHERE " + strings.Join(where, " AND ")
 	}
+	order := "p.created_at DESC, p.id DESC"
 	switch f.Sort {
 	case entity.SortPriceAsc:
-		query += "\nORDER BY price_min ASC, p.id"
+		order = "COALESCE(agg.price_min, 0) ASC, p.id"
 	case entity.SortPriceDesc:
-		query += "\nORDER BY price_min DESC, p.id"
+		order = "COALESCE(agg.price_min, 0) DESC, p.id"
 	case entity.SortDiscount:
 		// Same percentage the storefront shows: cheapest variant against its compare-at price.
-		query += "\nORDER BY (agg.compare_at_price - agg.price_min) / NULLIF(agg.compare_at_price, 0) DESC NULLS LAST, p.created_at DESC, p.id DESC"
-	default:
-		query += "\nORDER BY p.created_at DESC, p.id DESC"
+		order = "(agg.compare_at_price - agg.price_min) / NULLIF(agg.compare_at_price, 0) DESC NULLS LAST, " + order
 	}
-	query += "\nLIMIT ? OFFSET ?"
+	rest += "\nORDER BY " + order + "\nLIMIT ? OFFSET ?"
 	args = append(args, f.Limit+1, (f.Page-1)*f.Limit)
 
+	db := r.db.WithContext(ctx)
 	var rows []model.ProductSummaryRow
-	if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
-		return nil, err
+	if (f.Sort == "" || f.Sort == entity.SortNewest) && !f.OnSale && f.Place == "" {
+		// Read off the index of created_at, which stops at the end of the page.
+		if err := db.Raw(fmt.Sprintf(listSelect, flash)+rest, args...).Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+	} else {
+		var ids []string
+		if err := db.Raw(fmt.Sprintf(listRank, flash)+rest, args...).Scan(&ids).Error; err != nil {
+			return nil, err
+		}
+		if len(ids) > 0 {
+			if err := db.Raw(fmt.Sprintf(listSelect, flash)+"\nWHERE p.id IN ?", ids).Scan(&rows).Error; err != nil {
+				return nil, err
+			}
+		}
+		at := make(map[string]int, len(ids))
+		for i, id := range ids {
+			at[id] = i
+		}
+		slices.SortFunc(rows, func(a, b model.ProductSummaryRow) int { return at[a.ID] - at[b.ID] })
 	}
 
 	hasMore := len(rows) > f.Limit
