@@ -61,12 +61,14 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/categories", "category.create", entity.PermProductManage)
 	t.write(put, "/categories/:id", "category.update", entity.PermProductManage)
 	t.write(del, "/categories/:id", "category.delete", entity.PermProductManage)
+	imports(t, "/categories", "category", entity.PermProductManage)
 	products := []string{entity.PermProductView, entity.PermPromotionView, entity.PermStockView, entity.PermPurchaseView}
 	t.read("/products", products...)
 	t.read("/products/:id", products...)
 	t.write(post, "/products", "product.create", entity.PermProductManage)
 	t.write(put, "/products/:id", "product.update", entity.PermProductManage)
 	t.write(del, "/products/:id", "product.delete", entity.PermProductManage)
+	imports(t, "/products", "product", entity.PermProductManage)
 	t.read("/variants", products...)
 	t.lookup("/units")
 	t.write(post, "/units", "unit.create", entity.PermProductManage)
@@ -160,11 +162,14 @@ func adminAccess() map[string]middleware.Access {
 	t.write(put, "/warehouses/:id/active", "warehouse.set_active", entity.PermWarehouseManage)
 	t.write(post, "/warehouses/:id/online", "warehouse.set_online", entity.PermWarehouseManage)
 	documents(t, "/stock-adjustments", "stock_adjustment", entity.PermStockView, entity.PermStockAdjust)
+	imports(t, "/stock-adjustments", "stock_adjustment", entity.PermStockAdjust)
 	documents(t, "/stock-transfers", "stock_transfer", entity.PermStockView, entity.PermStockTransfer)
 	documents(t, "/stock-opnames", "stock_opname", entity.PermStockView, entity.PermStockOpname)
 	delete(t, middleware.AccessKey(put, adminPath+"/stock-opnames/:id"))
 	t.read("/stock-opnames/:id/items", entity.PermStockView)
 	t.unlogged(post, "/stock-opnames/:id/counts", entity.PermStockOpname)
+	imports(t, "/stock-opnames", "stock_opname", entity.PermStockOpname)
+	imports(t, "/stock-opnames/:id", "stock_opname", entity.PermStockOpname)
 
 	// Purchasing
 	t.read("/suppliers", entity.PermPurchaseView, entity.PermSupplierManage)
@@ -173,6 +178,7 @@ func adminAccess() map[string]middleware.Access {
 	t.write(put, "/suppliers/:id", "supplier.update", entity.PermSupplierManage)
 	t.write(put, "/suppliers/:id/active", "supplier.set_active", entity.PermSupplierManage)
 	t.write(del, "/suppliers/:id", "supplier.delete", entity.PermSupplierManage)
+	imports(t, "/suppliers", "supplier", entity.PermSupplierManage)
 	documents(t, "/purchases", "purchase", entity.PermPurchaseView, entity.PermPurchaseManage)
 	t.unlogged(post, "/purchases/calculate", entity.PermPurchaseManage)
 	t.write(post, "/purchases/:id/void", "purchase.void", entity.PermPurchaseVoid)
@@ -274,6 +280,14 @@ func adminAccess() map[string]middleware.Access {
 	t.read("/settings/shipping-routes", entity.PermIntegration)
 	t.write(put, "/settings/shipping-routes", "settings.update_shipping_routes", entity.PermIntegration)
 	return t
+}
+
+// imports are the routes of a CSV import (RFC 0024): the template, a preview
+// that saves nothing, and the import.
+func imports(t accessTable, path, name, manage string) {
+	t.read(path+"/import", manage)
+	t.unlogged(http.MethodPost, path+"/import/preview", manage)
+	t.write(http.MethodPost, path+"/import", name+".import", manage)
 }
 
 // documents lists the routes every stock and purchase document has; only a

@@ -127,6 +127,8 @@ Terakhir diperbarui: 2026-12-30
 - [x] Tahap 1 server: pesanan online lewat mesin posting (reserve, issue + HPP, unreserve, reverse)
 - [x] Tahap 1 server: dokumen penyesuaian, opname, transfer
 - [x] Tahap 1 UI: menu Inventori (stok per gudang, kartu stok, batch, penyesuaian, opname, transfer, gudang, satuan), field stok di form produk
+- [x] Impor CSV (RFC 0024): kategori, produk, supplier, penyesuaian stok, dan opname, dengan pemeriksaan tiap baris sebelum disimpan
+- [ ] Ekspor data master untuk diubah lalu diimpor lagi
 - [x] Tahap 2 server (RFC 0011): akun kas minimal + buku kas (RFC 0012 §1–2), supplier, pembelian + HPP & pratinjau, toggle PKP, hutang & pembayaran, void, retur pembelian
 - [x] Tahap 2 UI: menu Pembelian (pembelian, retur, hutang, supplier), akun kas, toggle PKP, harga beli terakhir di form produk
 - [x] Pengaturan → Penomoran: format nomor per jenis dokumen (awalan, token tanggal, digit, nomor awal, reset)
@@ -273,6 +275,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Tampilan kurir di HP: tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
 - [x] COD: tunai atau QRIS di tempat (bisa diuji lewat simulator sandbox), batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
+- [x] Riwayat pesanan mencatat "Sedang diantar" saat kurir menekan "Menuju ke sini"
 - [x] Tugaskan kurir dari halaman pesanan lewat modal: gabung ke perjalanan yang belum berangkat atau buat baru (RFC 0023 §2)
 - [x] Tampilan kurir: kartu tujuan berikutnya, angka hari ini (sampai, sisa, akan ditagih, uang di tangan), grafik 7 hari, ringkasan perjalanan
 - [x] Desain ulang aplikasi kurir: tab Beranda / Riwayat / Akun, peta dengan panel, satu tombol utama di bawah, nominal uang cepat, tampilan desktop (RFC 0023 §4)

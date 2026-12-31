@@ -38,6 +38,13 @@ type StockDocUsecase interface {
 	// QuickAdjust makes and posts a one-line adjustment (the product's "Atur stok").
 	QuickAdjust(ctx context.Context, actor, warehouseID string, line entity.StockLineInput) (*entity.StockAdjustment, error)
 
+	// ImportAdjustment makes a draft from a CSV file, ImportOpname fills the
+	// draft id or a new one (RFC 0024); without commit nothing is saved.
+	AdjustmentImportTemplate() entity.ImportTemplate
+	ImportAdjustment(ctx context.Context, actor string, in entity.AdjustmentInput, data []byte, commit bool) (*entity.ImportResult, error)
+	OpnameImportTemplate(ctx context.Context, id string) (entity.ImportTemplate, error)
+	ImportOpname(ctx context.Context, actor, id string, in entity.OpnameInput, data []byte, commit bool) (*entity.ImportResult, error)
+
 	ListOpnames(ctx context.Context, f entity.StockDocFilter) (*entity.StockDocList, error)
 	GetOpname(ctx context.Context, id string) (*entity.StockOpname, error)
 	CreateOpname(ctx context.Context, actor string, in entity.OpnameInput) (*entity.StockOpname, error)

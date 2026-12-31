@@ -13,5 +13,8 @@ type CategoryUsecase interface {
 	GetActiveBySlug(ctx context.Context, slug string) (*entity.Category, error)
 	Create(ctx context.Context, in entity.Category) (*entity.Category, error)
 	Update(ctx context.Context, in entity.Category) (*entity.Category, error)
+	// ImportTemplate and Import are RFC 0024; without commit nothing is saved.
+	ImportTemplate() entity.ImportTemplate
+	Import(ctx context.Context, data []byte, commit bool) (*entity.ImportResult, error)
 	Delete(ctx context.Context, id string) error
 }

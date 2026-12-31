@@ -29,6 +29,9 @@ const (
 	// Media
 	ImageInvalid = "IMAGE_INVALID"
 
+	// ImportInvalid: the CSV file as a whole cannot be used; details.reason says why (RFC 0024).
+	ImportInvalid = "IMPORT_INVALID"
+
 	// Reviews (RFC 0016). ReviewNotAllowed: the order is not completed, or the store takes none.
 	ReviewNotFound   = "REVIEW_NOT_FOUND"
 	ReviewNotAllowed = "REVIEW_NOT_ALLOWED"
@@ -255,7 +258,8 @@ var codeMap = map[string]int{
 	VariantInUse:        http.StatusConflict,
 	StockBelowReserved:  http.StatusConflict,
 
-	ImageInvalid: http.StatusBadRequest,
+	ImageInvalid:  http.StatusBadRequest,
+	ImportInvalid: http.StatusBadRequest,
 
 	ReviewNotFound:   http.StatusNotFound,
 	ReviewNotAllowed: http.StatusConflict,

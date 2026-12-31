@@ -324,6 +324,14 @@ type OpnameInput struct {
 	Notes        string
 }
 
+// StockItem is a variant found by what a file calls it: its SKU or barcode.
+type StockItem struct {
+	VariantID  string
+	SKU        string
+	Name       string
+	CategoryID string
+}
+
 // OpnameItem is an item in an opname's scope, counted or not.
 type OpnameItem struct {
 	VariantID    string

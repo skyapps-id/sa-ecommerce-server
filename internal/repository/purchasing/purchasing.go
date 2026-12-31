@@ -99,6 +99,21 @@ func (r *Repository) GetSupplier(ctx context.Context, tx *gorm.DB, id string) (*
 	return &s, nil
 }
 
+func (r *Repository) SupplierByCode(ctx context.Context, tx *gorm.DB, code string) (*entity.Supplier, error) {
+	var row supplierRow
+	if err := r.conn(ctx, tx).Model(&model.Supplier{}).Where("upper(code) = upper(?)", code).Take(&row.Supplier).Error; err != nil {
+		return nil, err
+	}
+	s := row.toEntity()
+	return &s, nil
+}
+
+func (r *Repository) SupplierNameTaken(ctx context.Context, tx *gorm.DB, name string) (bool, error) {
+	var taken bool
+	err := r.conn(ctx, tx).Raw(`SELECT EXISTS (SELECT 1 FROM suppliers WHERE lower(name) = lower(?))`, name).Scan(&taken).Error
+	return taken, err
+}
+
 func supplierModel(s *entity.Supplier) model.Supplier {
 	return model.Supplier{ID: s.ID, Code: s.Code, Name: s.Name, ContactName: s.ContactName, Phone: s.Phone,
 		Email: s.Email, Address: s.Address, TaxID: s.TaxID, PaymentTermDays: s.PaymentTermDays, BankName: s.BankName,

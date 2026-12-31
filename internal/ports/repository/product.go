@@ -25,6 +25,12 @@ type ProductRepository interface {
 	SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, exceptIDs []string) ([]string, error)
 	// BarcodesTaken is SKUsTaken for barcodes.
 	BarcodesTaken(ctx context.Context, tx *gorm.DB, barcodes []string, exceptIDs []string) ([]string, error)
+	// ProductsBySKU maps those of skus that exist to their product's id.
+	ProductsBySKU(ctx context.Context, tx *gorm.DB, skus []string) (map[string]string, error)
+	// IDBySlug is the product with this slug in the default language, "" without one.
+	IDBySlug(ctx context.Context, tx *gorm.DB, slug string) (string, error)
+	// UnitIDs maps the upper-case codes of active units to their ids.
+	UnitIDs(ctx context.Context) (map[string]string, error)
 	// CreateVariant assigns v.ID; stock is posted separately (RFC 0010).
 	CreateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error
 	UpdateVariant(ctx context.Context, tx *gorm.DB, v *entity.ProductVariant) error

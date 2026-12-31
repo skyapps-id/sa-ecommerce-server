@@ -32,6 +32,9 @@ type CashRepository interface {
 type PurchasingRepository interface {
 	ListSuppliers(ctx context.Context, f entity.SupplierFilter) (*entity.SupplierList, error)
 	GetSupplier(ctx context.Context, tx *gorm.DB, id string) (*entity.Supplier, error)
+	// SupplierByCode ignores case; the debt is not read.
+	SupplierByCode(ctx context.Context, tx *gorm.DB, code string) (*entity.Supplier, error)
+	SupplierNameTaken(ctx context.Context, tx *gorm.DB, name string) (bool, error)
 	CreateSupplier(ctx context.Context, tx *gorm.DB, s *entity.Supplier) error
 	UpdateSupplier(ctx context.Context, tx *gorm.DB, s *entity.Supplier) error
 	SetSupplierActive(ctx context.Context, tx *gorm.DB, id string, active bool) error

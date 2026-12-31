@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -86,31 +87,38 @@ func (u *Usecase) buildAdjustment(ctx context.Context, tx *gorm.DB, id, actor st
 	a := &entity.StockAdjustment{ID: id, WarehouseID: in.WarehouseID, BusinessDate: day, Status: entity.DocDraft,
 		Notes: n, CreatedBy: actorPtr(actor)}
 	for i := range in.Lines {
-		l := &in.Lines[i]
-		field := fmt.Sprintf("lines[%d]", i)
-		if !l.Reason.Valid() {
-			return nil, invalid(field+".reason", "opening, found, loss, damage, scrap or expiry")
-		}
-		r, err := u.resolveLine(ctx, tx, i, l, day, l.Reason.Positive(), false)
+		l, err := u.adjustmentLine(ctx, tx, i, &in.Lines[i], day)
 		if err != nil {
 			return nil, err
 		}
-		if l.UnitCost != nil && (l.UnitCost.IsNegative() || !l.Reason.Positive()) {
-			return nil, invalid(field+".unit_cost", "only for stock coming in, and not below 0")
-		}
-		qty := l.Qty.Abs()
-		if !l.Reason.Positive() {
-			qty = qty.Neg()
-		}
-		ln, err := notes(l.Notes)
-		if err != nil {
-			return nil, invalid(field+".notes", "at most 500 characters")
-		}
-		a.Lines = append(a.Lines, entity.AdjustmentLine{ID: utils.NewID(), LineNumber: i + 1, VariantID: r.VariantID,
-			BatchID: r.BatchID, UnitID: r.UnitID, Factor: r.Factor, Reason: l.Reason, Qty: qty, UnitCost: l.UnitCost,
-			Notes: ln})
+		a.Lines = append(a.Lines, *l)
 	}
 	return a, nil
+}
+
+// adjustmentLine checks line i of an adjustment dated day.
+func (u *Usecase) adjustmentLine(ctx context.Context, tx *gorm.DB, i int, l *entity.StockLineInput, day time.Time) (*entity.AdjustmentLine, error) {
+	field := fmt.Sprintf("lines[%d]", i)
+	if !l.Reason.Valid() {
+		return nil, invalid(field+".reason", "opening, found, loss, damage, scrap or expiry")
+	}
+	r, err := u.resolveLine(ctx, tx, i, l, day, l.Reason.Positive(), false)
+	if err != nil {
+		return nil, err
+	}
+	if l.UnitCost != nil && (l.UnitCost.IsNegative() || !l.Reason.Positive()) {
+		return nil, invalid(field+".unit_cost", "only for stock coming in, and not below 0")
+	}
+	qty := l.Qty.Abs()
+	if !l.Reason.Positive() {
+		qty = qty.Neg()
+	}
+	ln, err := notes(l.Notes)
+	if err != nil {
+		return nil, invalid(field+".notes", "at most 500 characters")
+	}
+	return &entity.AdjustmentLine{ID: utils.NewID(), LineNumber: i + 1, VariantID: r.VariantID, BatchID: r.BatchID,
+		UnitID: r.UnitID, Factor: r.Factor, Reason: l.Reason, Qty: qty, UnitCost: l.UnitCost, Notes: ln}, nil
 }
 
 func (u *Usecase) lockAdjustment(ctx context.Context, tx *gorm.DB, id string) (*entity.StockAdjustment, error) {

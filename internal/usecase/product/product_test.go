@@ -136,6 +136,14 @@ func (f *fakeStore) BarcodesTaken(_ context.Context, _ *gorm.DB, barcodes []stri
 	return taken, nil
 }
 
+func (f *fakeStore) ProductsBySKU(context.Context, *gorm.DB, []string) (map[string]string, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) IDBySlug(context.Context, *gorm.DB, string) (string, error) { return "", nil }
+
+func (f *fakeStore) UnitIDs(context.Context) (map[string]string, error) { return nil, nil }
+
 func (f *fakeStore) CreateVariant(_ context.Context, _ *gorm.DB, v *entity.ProductVariant) error {
 	v.ID = utils.NewID()
 	f.variants[v.ID] = *v

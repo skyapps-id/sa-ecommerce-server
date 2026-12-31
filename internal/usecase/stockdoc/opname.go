@@ -41,6 +41,17 @@ func (u *Usecase) GetOpname(ctx context.Context, id string) (*entity.StockOpname
 }
 
 func (u *Usecase) CreateOpname(ctx context.Context, actor string, in entity.OpnameInput) (*entity.StockOpname, error) {
+	o, err := newOpname(actor, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error { return u.createOpname(ctx, tx, o) }); err != nil {
+		return nil, err
+	}
+	return u.GetOpname(ctx, o.ID)
+}
+
+func newOpname(actor string, in entity.OpnameInput) (*entity.StockOpname, error) {
 	switch in.Scope {
 	case entity.ScopeAll, entity.ScopeItems:
 		in.CategoryID = nil
@@ -59,24 +70,21 @@ func (u *Usecase) CreateOpname(ctx context.Context, actor string, in entity.Opna
 	if err != nil {
 		return nil, err
 	}
-	o := &entity.StockOpname{ID: utils.NewID(), WarehouseID: in.WarehouseID, BusinessDate: day, Scope: in.Scope,
-		CategoryID: in.CategoryID, Status: entity.DocDraft, Notes: n, CreatedBy: actorPtr(actor)}
-	err = u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if _, err := u.checkWarehouse(ctx, tx, in.WarehouseID, "warehouse_id"); err != nil {
-			return err
-		}
-		if err := u.docs.CreateOpname(ctx, tx, o); err != nil {
-			if isForeignKeyViolation(err) {
-				return invalid("category_id", "not found")
-			}
-			return internal(ctx, "failed to create stock count", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+	return &entity.StockOpname{ID: utils.NewID(), WarehouseID: in.WarehouseID, BusinessDate: day, Scope: in.Scope,
+		CategoryID: in.CategoryID, Status: entity.DocDraft, Notes: n, CreatedBy: actorPtr(actor)}, nil
+}
+
+func (u *Usecase) createOpname(ctx context.Context, tx *gorm.DB, o *entity.StockOpname) error {
+	if _, err := u.checkWarehouse(ctx, tx, o.WarehouseID, "warehouse_id"); err != nil {
+		return err
 	}
-	return u.GetOpname(ctx, o.ID)
+	if err := u.docs.CreateOpname(ctx, tx, o); err != nil {
+		if isForeignKeyViolation(err) {
+			return invalid("category_id", "not found")
+		}
+		return internal(ctx, "failed to create stock count", err)
+	}
+	return nil
 }
 
 func (u *Usecase) lockOpname(ctx context.Context, tx *gorm.DB, id string) (*entity.StockOpname, error) {
@@ -119,23 +127,8 @@ func (u *Usecase) CountOpname(ctx context.Context, actor, id string, lines []ent
 			}
 		}
 		for i := range lines {
-			l := &lines[i]
-			if l.Qty.IsNegative() {
-				return invalid(fmt.Sprintf("lines[%d].qty", i), "must be 0 or more")
-			}
-			r, err := u.resolveLine(ctx, tx, i, l, o.BusinessDate, true, true)
-			if err != nil {
+			if _, err := u.countLine(ctx, tx, actor, o, i, &lines[i]); err != nil {
 				return err
-			}
-			system, err := u.stock.OnHand(ctx, tx, r.VariantID, o.WarehouseID, r.BatchID)
-			if err != nil {
-				return internal(ctx, "failed to read stock", err)
-			}
-			line := &entity.OpnameLine{ID: utils.NewID(), VariantID: r.VariantID, BatchID: r.BatchID, UnitID: r.UnitID,
-				Factor: r.Factor, SystemQty: system, CountedQty: l.Qty.Mul(r.Factor).Round(3), CountedAt: clock.Now(),
-				CountedBy: actorPtr(actor)}
-			if err := u.docs.UpsertOpnameLine(ctx, tx, id, line); err != nil {
-				return internal(ctx, "failed to save counted line", err)
 			}
 		}
 		return nil
@@ -144,6 +137,28 @@ func (u *Usecase) CountOpname(ctx context.Context, actor, id string, lines []ent
 		return nil, err
 	}
 	return u.GetOpname(ctx, id)
+}
+
+// countLine records line i of a locked draft with the stock of this moment.
+func (u *Usecase) countLine(ctx context.Context, tx *gorm.DB, actor string, o *entity.StockOpname, i int, l *entity.StockLineInput) (*entity.OpnameLine, error) {
+	if l.Qty.IsNegative() {
+		return nil, invalid(fmt.Sprintf("lines[%d].qty", i), "must be 0 or more")
+	}
+	r, err := u.resolveLine(ctx, tx, i, l, o.BusinessDate, true, true)
+	if err != nil {
+		return nil, err
+	}
+	system, err := u.stock.OnHand(ctx, tx, r.VariantID, o.WarehouseID, r.BatchID)
+	if err != nil {
+		return nil, internal(ctx, "failed to read stock", err)
+	}
+	line := &entity.OpnameLine{ID: utils.NewID(), VariantID: r.VariantID, BatchID: r.BatchID, UnitID: r.UnitID,
+		Factor: r.Factor, SystemQty: system, CountedQty: l.Qty.Mul(r.Factor).Round(3), CountedAt: clock.Now(),
+		CountedBy: actorPtr(actor)}
+	if err := u.docs.UpsertOpnameLine(ctx, tx, o.ID, line); err != nil {
+		return nil, internal(ctx, "failed to save counted line", err)
+	}
+	return line, nil
 }
 
 func (u *Usecase) OpnameItems(ctx context.Context, id, search string, uncountedOnly bool) ([]entity.OpnameItem, error) {

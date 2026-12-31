@@ -28,6 +28,10 @@ type PurchasingUsecase interface {
 	SetSupplierActive(ctx context.Context, id string, active bool) (*entity.Supplier, error)
 	DeleteSupplier(ctx context.Context, id string) error
 
+	// SupplierImportTemplate and ImportSuppliers are RFC 0024; without commit nothing is saved.
+	SupplierImportTemplate() entity.ImportTemplate
+	ImportSuppliers(ctx context.Context, data []byte, commit bool) (*entity.ImportResult, error)
+
 	ListPurchases(ctx context.Context, f entity.PurchaseFilter) (*entity.PurchaseList, error)
 	GetPurchase(ctx context.Context, id string) (*entity.Purchase, error)
 	// CalculatePurchase prices a purchase without saving it (the form's preview).

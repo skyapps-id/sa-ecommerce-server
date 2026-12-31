@@ -17,6 +17,9 @@ type ProductUsecase interface {
 	// documents (RFC 0010).
 	Create(ctx context.Context, actor string, in entity.Product) (*entity.Product, error)
 	Update(ctx context.Context, actor string, in entity.Product) (*entity.Product, error)
+	// ImportTemplate and Import are RFC 0024; without commit nothing is saved.
+	ImportTemplate() entity.ImportTemplate
+	Import(ctx context.Context, actor string, data []byte, commit bool) (*entity.ImportResult, error)
 	Delete(ctx context.Context, id string) error
 
 	// Storefront

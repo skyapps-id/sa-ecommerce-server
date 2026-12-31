@@ -47,6 +47,9 @@ type StockDocRepository interface {
 	SetAdjustmentStatus(ctx context.Context, tx *gorm.DB, a *entity.StockAdjustment) error
 	DeleteAdjustment(ctx context.Context, tx *gorm.DB, id string) error
 
+	// ItemsByCode finds variants by exact SKU, or else barcode, keyed by the code asked for.
+	ItemsByCode(ctx context.Context, tx *gorm.DB, codes []string) (map[string]entity.StockItem, error)
+
 	ListOpnames(ctx context.Context, f entity.StockDocFilter) (*entity.StockDocList, error)
 	GetOpname(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StockOpname, error)
 	CreateOpname(ctx context.Context, tx *gorm.DB, o *entity.StockOpname) error

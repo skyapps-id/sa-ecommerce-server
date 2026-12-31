@@ -2463,6 +2463,87 @@ definitions:
       url:
         type: string
     type: object
+  ImportColumnResponse:
+    properties:
+      name:
+        example: sku
+        type: string
+      required:
+        type: boolean
+    type: object
+  ImportResponse:
+    properties:
+      blank:
+        description: Blank lines of a count sheet were not counted.
+        type: integer
+      created:
+        type: integer
+      document_id:
+        description: DocumentID is the draft a stock import made or filled.
+        type: string
+      failed:
+        type: integer
+      ignored:
+        description: Ignored columns are not in the template.
+        items:
+          type: string
+        type: array
+      rows:
+        items:
+          $ref: '#/definitions/ImportRowResponse'
+        type: array
+      saved:
+        description: Saved is false for a preview, and for a stock document with a
+          bad line.
+        type: boolean
+      updated:
+        type: integer
+    type: object
+  ImportRowResponse:
+    properties:
+      code:
+        type: string
+      column:
+        description: |-
+          Column and Reason say what is wrong with an error; column is empty when
+          it is not about one cell.
+        type: string
+      line:
+        description: Line in the file; the header is line 1.
+        type: integer
+      name:
+        type: string
+      note:
+        type: string
+      reason:
+        type: string
+      status:
+        enum:
+        - new
+        - update
+        - error
+        type: string
+      values:
+        additionalProperties:
+          type: string
+        description: Values as they were understood, by column.
+        type: object
+    type: object
+  ImportTemplateResponse:
+    properties:
+      columns:
+        items:
+          $ref: '#/definitions/ImportColumnResponse'
+        type: array
+      rows:
+        description: Rows are examples, or the items of a count sheet, in the order
+          of the columns.
+        items:
+          items:
+            type: string
+          type: array
+        type: array
+    type: object
   IncomeStatementResponse:
     properties:
       gross_profit:
@@ -9969,6 +10050,85 @@ paths:
       summary: Update category
       tags:
       - Admin Categories
+  /v1/admin/categories/import:
+    get:
+      description: The columns and example rows.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+      summary: CSV template of categories
+      tags:
+      - Admin Categories
+    post:
+      consumes:
+      - multipart/form-data
+      description: Saves every line that is right; the others come back with their
+        reason.
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import categories from CSV
+      tags:
+      - Admin Categories
+  /v1/admin/categories/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of categories
+      tags:
+      - Admin Categories
   /v1/admin/clearing-settlements:
     get:
       parameters:
@@ -13139,6 +13299,85 @@ paths:
       summary: Update product
       tags:
       - Admin Products
+  /v1/admin/products/import:
+    get:
+      description: The columns and example rows.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+      summary: CSV template of products
+      tags:
+      - Admin Products
+    post:
+      consumes:
+      - multipart/form-data
+      description: Saves every line that is right; the others come back with their
+        reason.
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import products from CSV
+      tags:
+      - Admin Products
+  /v1/admin/products/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of products
+      tags:
+      - Admin Products
   /v1/admin/promotions:
     get:
       description: Newest first, without targets.
@@ -15693,6 +15932,111 @@ paths:
       summary: Post an adjustment
       tags:
       - Admin Stock Documents
+  /v1/admin/stock-adjustments/import:
+    get:
+      description: The columns and example rows.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+      summary: CSV template of stock adjustments
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - multipart/form-data
+      description: Makes one draft of at most 500 lines; one bad line and nothing
+        is saved.
+      parameters:
+      - description: Warehouse
+        in: formData
+        name: warehouse_id
+        required: true
+        type: string
+      - description: Defaults to today (yyyy-mm-dd)
+        in: formData
+        name: business_date
+        type: string
+      - description: Notes
+        in: formData
+        name: notes
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import a draft stock adjustment from CSV
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-adjustments/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: Warehouse
+        in: formData
+        name: warehouse_id
+        required: true
+        type: string
+      - description: Defaults to today (yyyy-mm-dd)
+        in: formData
+        name: business_date
+        type: string
+      - description: Notes
+        in: formData
+        name: notes
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of a stock adjustment
+      tags:
+      - Admin Stock Documents
   /v1/admin/stock-movements:
     get:
       description: Stock movements, newest first, each with the cell's stock right
@@ -15956,6 +16300,121 @@ paths:
       summary: Record counted quantities
       tags:
       - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/import:
+    get:
+      description: Its items that are not counted yet, to fill in and import.
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Count sheet of a stock count
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - multipart/form-data
+      description: The system quantity is taken now; counting a cell again replaces
+        it.
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import counted quantities into a draft
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/{id}/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: Stock count ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of counted quantities
+      tags:
+      - Admin Stock Documents
   /v1/admin/stock-opnames/{id}/items:
     get:
       description: Active variants in the count's scope with their stock in its warehouse
@@ -16026,6 +16485,111 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Post a stock count
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/import:
+    get:
+      description: The columns and example rows.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+      summary: CSV template of a stock count
+      tags:
+      - Admin Stock Documents
+    post:
+      consumes:
+      - multipart/form-data
+      description: Lines without a quantity are left out; one bad line and nothing
+        is saved.
+      parameters:
+      - description: Warehouse
+        in: formData
+        name: warehouse_id
+        required: true
+        type: string
+      - description: Defaults to today (yyyy-mm-dd)
+        in: formData
+        name: business_date
+        type: string
+      - description: Notes
+        in: formData
+        name: notes
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import a new draft stock count from CSV
+      tags:
+      - Admin Stock Documents
+  /v1/admin/stock-opnames/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: Warehouse
+        in: formData
+        name: warehouse_id
+        required: true
+        type: string
+      - description: Defaults to today (yyyy-mm-dd)
+        in: formData
+        name: business_date
+        type: string
+      - description: Notes
+        in: formData
+        name: notes
+        type: string
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of a new stock count
       tags:
       - Admin Stock Documents
   /v1/admin/stock-transfers:
@@ -16609,6 +17173,85 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Switch a supplier on or off
+      tags:
+      - Admin Purchasing
+  /v1/admin/suppliers/import:
+    get:
+      description: The columns and example rows.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportTemplateResponse'
+              type: object
+      summary: CSV template of suppliers
+      tags:
+      - Admin Purchasing
+    post:
+      consumes:
+      - multipart/form-data
+      description: Saves every line that is right; the others come back with their
+        reason.
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Import suppliers from CSV
+      tags:
+      - Admin Purchasing
+  /v1/admin/suppliers/import/preview:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Says what importing the file would do, line by line, without saving
+        anything (RFC 0024).
+      parameters:
+      - description: CSV file, at most 2 MB and 2000 lines
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ImportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Check a CSV file of suppliers
       tags:
       - Admin Purchasing
   /v1/admin/units:

@@ -210,47 +210,50 @@ func cleanSupplier(in entity.Supplier) (entity.Supplier, error) {
 }
 
 func (u *Usecase) SaveSupplier(ctx context.Context, id string, in entity.Supplier) (*entity.Supplier, error) {
-	create := id == ""
-	if !create && !validID(id) {
+	if id != "" && !validID(id) {
 		return nil, supplierNotFound()
 	}
 	s, err := cleanSupplier(in)
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if create {
-			s.ID = uuid.NewString()
-			if s.Code == "" {
-				if s.Code, err = u.Numbers.Next(ctx, tx, entity.DocSupplier, clock.Today()); err != nil {
-					return internal(ctx, "failed to number supplier", err)
-				}
-			}
-			err = u.Repo.CreateSupplier(ctx, tx, &s)
-		} else {
-			cur, gerr := u.supplier(ctx, tx, id)
-			if gerr != nil {
-				return gerr
-			}
-			s.ID = id
-			if s.Code == "" {
-				s.Code = cur.Code
-			}
-			err = u.Repo.UpdateSupplier(ctx, tx, &s)
-		}
-		if isUnique(err) {
-			return apperror.New(apperror.SupplierCodeTaken, "another supplier has this code").
-				WithDetails(map[string]string{"code": "taken"})
-		}
-		if err != nil {
-			return internal(ctx, "failed to save supplier", err)
-		}
-		return nil
-	})
-	if err != nil {
+	s.ID = id
+	if err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error { return u.saveSupplierTx(ctx, tx, &s) }); err != nil {
 		return nil, err
 	}
 	return u.supplier(ctx, nil, s.ID)
+}
+
+// saveSupplierTx writes a cleaned supplier in the caller's transaction; without
+// an id it is a new one.
+func (u *Usecase) saveSupplierTx(ctx context.Context, tx *gorm.DB, s *entity.Supplier) error {
+	var err error
+	if s.ID == "" {
+		if s.Code == "" {
+			if s.Code, err = u.Numbers.Next(ctx, tx, entity.DocSupplier, clock.Today()); err != nil {
+				return internal(ctx, "failed to number supplier", err)
+			}
+		}
+		s.ID = uuid.NewString()
+		err = u.Repo.CreateSupplier(ctx, tx, s)
+	} else {
+		cur, gerr := u.supplier(ctx, tx, s.ID)
+		if gerr != nil {
+			return gerr
+		}
+		if s.Code == "" {
+			s.Code = cur.Code
+		}
+		err = u.Repo.UpdateSupplier(ctx, tx, s)
+	}
+	if isUnique(err) {
+		return apperror.New(apperror.SupplierCodeTaken, "another supplier has this code").
+			WithDetails(map[string]string{"code": "taken"})
+	}
+	if err != nil {
+		return internal(ctx, "failed to save supplier", err)
+	}
+	return nil
 }
 
 func (u *Usecase) SetSupplierActive(ctx context.Context, id string, active bool) (*entity.Supplier, error) {

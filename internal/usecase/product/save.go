@@ -35,60 +35,67 @@ func (u *Usecase) save(ctx context.Context, actor string, in *entity.Product, cr
 	}
 
 	err := u.tm.WithTransaction(ctx, func(tx *gorm.DB) error {
-		var existing []entity.ProductVariant
-		if !create {
-			current, err := u.products.FindByID(ctx, in.ID, tx)
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return errNotFound()
-			}
-			if err != nil {
-				return internal(ctx, "failed to read product", err)
-			}
-			existing = current.Variants
-			keepUnits(in, existing)
-			if err := checkLocked(in, current); err != nil {
-				return err
-			}
-		}
-
-		if _, err := u.categories.FindByID(ctx, in.CategoryID, tx); errors.Is(err, gorm.ErrRecordNotFound) {
-			return invalid("category_id", "not found")
-		} else if err != nil {
-			return internal(ctx, "failed to read category", err)
-		}
-		if err := u.checkSlugs(ctx, tx, in); err != nil {
-			return err
-		}
-		if err := u.checkSKUs(ctx, tx, in, existing); err != nil {
-			return err
-		}
-		if err := u.checkBarcodes(ctx, tx, in, existing); err != nil {
-			return err
-		}
-
-		if create {
-			if err := u.products.Create(ctx, tx, in); err != nil {
-				return saveError(ctx, "failed to save product", err)
-			}
-		} else if err := u.products.Update(ctx, tx, in); err != nil {
-			return saveError(ctx, "failed to save product", err)
-		}
-		opening, err := u.saveVariants(ctx, tx, in, existing)
+		opening, err := u.saveTx(ctx, tx, in, create)
 		if err != nil {
 			return err
 		}
-		if err := u.opening.PostOpening(ctx, tx, actor, opening); err != nil {
-			return err
-		}
-		if err := u.products.ReplaceImages(ctx, tx, in.ID, in.Images); err != nil {
-			return internal(ctx, "failed to save product images", err)
-		}
-		return nil
+		return u.opening.PostOpening(ctx, tx, actor, opening)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return u.Get(ctx, in.ID)
+}
+
+// saveTx writes a normalized product in the caller's transaction and returns
+// the opening stock still to post.
+func (u *Usecase) saveTx(ctx context.Context, tx *gorm.DB, in *entity.Product, create bool) ([]entity.StockLineInput, error) {
+	var existing []entity.ProductVariant
+	if !create {
+		current, err := u.products.FindByID(ctx, in.ID, tx)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errNotFound()
+		}
+		if err != nil {
+			return nil, internal(ctx, "failed to read product", err)
+		}
+		existing = current.Variants
+		keepUnits(in, existing)
+		if err := checkLocked(in, current); err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err := u.categories.FindByID(ctx, in.CategoryID, tx); errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, invalid("category_id", "not found")
+	} else if err != nil {
+		return nil, internal(ctx, "failed to read category", err)
+	}
+	if err := u.checkSlugs(ctx, tx, in); err != nil {
+		return nil, err
+	}
+	if err := u.checkSKUs(ctx, tx, in, existing); err != nil {
+		return nil, err
+	}
+	if err := u.checkBarcodes(ctx, tx, in, existing); err != nil {
+		return nil, err
+	}
+
+	if create {
+		if err := u.products.Create(ctx, tx, in); err != nil {
+			return nil, saveError(ctx, "failed to save product", err)
+		}
+	} else if err := u.products.Update(ctx, tx, in); err != nil {
+		return nil, saveError(ctx, "failed to save product", err)
+	}
+	opening, err := u.saveVariants(ctx, tx, in, existing)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.products.ReplaceImages(ctx, tx, in.ID, in.Images); err != nil {
+		return nil, internal(ctx, "failed to save product images", err)
+	}
+	return opening, nil
 }
 
 // checkSKUs refuses SKUs used by another product. SKUs of this product's own

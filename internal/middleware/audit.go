@@ -22,6 +22,14 @@ const maxAuditBody = 1 << 20
 // snapshotKey marks the log's own reads: they are not checked or logged again.
 const snapshotKey = "audit.snapshot"
 
+// changesKey holds what SetAuditChanges was given.
+const changesKey = "audit.changes"
+
+// SetAuditChanges says what a request changed, for one that sends no JSON or
+// answers with more than the log should keep, such as an import. An "id" is the
+// document's; nil means that nothing changed and nothing is logged.
+func SetAuditChanges(c echo.Context, changes map[string]any) { c.Set(changesKey, changes) }
+
 // Audit logs every change that succeeds, on routes with an Action. What
 // changed comes from reading the same document before and after (RFC 0021 A2).
 func Audit(table map[string]Access, uc usecase.AuditUsecase) echo.MiddlewareFunc {
@@ -54,6 +62,12 @@ func Audit(table map[string]Access, uc usecase.AuditUsecase) echo.MiddlewareFunc
 				after = snapshot(c, doc)
 			case req.Method == http.MethodPost && auditdiff.ID(answer) != "":
 				after = answer
+			}
+			if set, ok := c.Get(changesKey).(map[string]any); ok {
+				if set == nil {
+					return nil
+				}
+				before, after, body, answer = nil, set, nil, set
 			}
 			ent, verb, _ := strings.Cut(action, ".")
 			admin := AdminFrom(c).Subject

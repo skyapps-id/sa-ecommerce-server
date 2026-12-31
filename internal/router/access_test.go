@@ -17,7 +17,10 @@ var noSession = []string{"POST /v1/admin/auth/login", "POST /v1/admin/auth/logou
 // unloggedWrites change nothing worth a line in the audit log (RFC 0021 A6).
 var unloggedWrites = []string{"POST /v1/admin/uploads/images", "POST /v1/admin/stock-opnames/:id/counts",
 	"POST /v1/admin/purchases/calculate", "POST /v1/admin/bank-reconciliations/:id/tick",
-	"PUT /v1/admin/delivery-trips/:id/position"}
+	"PUT /v1/admin/delivery-trips/:id/position", "POST /v1/admin/categories/import/preview",
+	"POST /v1/admin/products/import/preview", "POST /v1/admin/suppliers/import/preview",
+	"POST /v1/admin/stock-adjustments/import/preview", "POST /v1/admin/stock-opnames/import/preview",
+	"POST /v1/admin/stock-opnames/:id/import/preview"}
 
 func TestEveryAdminRouteHasAccess(t *testing.T) {
 	table := adminAccess()
