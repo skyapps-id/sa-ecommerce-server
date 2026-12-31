@@ -51,16 +51,12 @@ func (u *Usecase) AccountLedger(ctx context.Context, id string, from, to *time.T
 	if limit < 1 || limit > 200 {
 		limit = 50
 	}
-	sums, err := u.repo.Sums(ctx, p)
+	s, shared, err := u.repo.AccountSum(ctx, a.ID, p)
 	if err != nil {
 		return nil, internal(ctx, "failed to sum account", err)
 	}
-	out := &entity.AccountLedger{Account: *a, Period: p}
-	for _, s := range sums {
-		if s.AccountID == a.ID {
-			out.Opening, out.Debit, out.Credit = a.Type.Balance(s.OpeningDebit, s.OpeningCredit), s.Debit, s.Credit
-		}
-	}
+	out := &entity.AccountLedger{Account: *a, Period: p, Opening: a.Type.Balance(s.OpeningDebit, s.OpeningCredit),
+		Debit: s.Debit, Credit: s.Credit, Shared: shared}
 	out.Closing = out.Opening.Add(a.Type.Balance(out.Debit, out.Credit))
 	rows, skipped, more, err := u.repo.Entries(ctx, a.ID, p, page, limit)
 	if err != nil {

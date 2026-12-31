@@ -227,6 +227,15 @@ CREATE TABLE clearing_settlement_lines (
 );
 CREATE INDEX idx_clearing_settlement_lines ON clearing_settlement_lines (settlement_id, item_date, order_no);
 
+-- What a payout pays for each branch: its orders' part of the payments, less its refunds.
+CREATE VIEW clearing_shares AS
+SELECT l.settlement_id, o.branch_id, sum(COALESCE(p.amount, l.amount)) AS amount
+FROM clearing_settlement_lines l
+LEFT JOIN payment_orders p ON p.payment_id = l.payment_id
+LEFT JOIN order_refunds r ON r.id = l.order_refund_id
+JOIN orders o ON o.id = COALESCE(p.order_id, r.order_id)
+GROUP BY l.settlement_id, o.branch_id;
+
 -- A payout's fee by the branches whose orders it pays for, in proportion to
 -- their amounts and in whole rupiah; the last one takes what is left.
 CREATE VIEW clearing_fees AS
@@ -250,6 +259,7 @@ WHERE s.fee_amount > 0;
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
 DROP VIEW IF EXISTS clearing_fees;
+DROP VIEW IF EXISTS clearing_shares;
 DROP TABLE IF EXISTS clearing_settlement_lines;
 DROP TABLE IF EXISTS order_refunds;
 DROP TABLE IF EXISTS payment_notifications;

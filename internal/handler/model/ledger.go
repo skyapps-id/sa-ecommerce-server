@@ -277,12 +277,14 @@ type AccountLedgerResponse struct {
 	Entries []LedgerEntryResponse `json:"entries"`
 	Page    int                   `json:"page"`
 	HasMore bool                  `json:"has_more"`
+	// Shared is true when the chosen branch leaves out lines of no branch.
+	Shared bool `json:"shared"`
 }
 
 func ToAccountLedgerResponse(a *entity.AccountLedger, page int) AccountLedgerResponse {
 	return AccountLedgerResponse{Account: ToLedgerAccountResponse(&a.Account), Period: toPeriod(a.Period),
 		Opening: a.Opening.String(), Debit: a.Debit.String(), Credit: a.Credit.String(), Closing: a.Closing.String(),
-		Page: page, HasMore: a.HasMore, Entries: Each(a.Entries, func(e *entity.LedgerEntry) LedgerEntryResponse {
+		Page: page, HasMore: a.HasMore, Shared: a.Shared, Entries: Each(a.Entries, func(e *entity.LedgerEntry) LedgerEntryResponse {
 			return LedgerEntryResponse{JournalID: e.JournalID, JournalNumber: e.JournalNumber,
 				EntryDate: e.EntryDate.Format(dateLayout), Source: e.Source, SourceID: e.SourceID, SourceNumber: e.SourceNumber,
 				IsVoid: e.IsVoid, Description: e.Description, Memo: e.Memo, Debit: e.Debit.String(), Credit: e.Credit.String(),

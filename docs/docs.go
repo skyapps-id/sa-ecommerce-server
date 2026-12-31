@@ -6287,6 +6287,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Only the lines of this branch",
+                        "name": "branch",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page (default 1)",
                         "name": "page",
@@ -19042,6 +19048,10 @@ const docTemplate = `{
                 },
                 "period": {
                     "$ref": "#/definitions/PeriodResponse"
+                },
+                "shared": {
+                    "description": "Shared is true when the chosen branch leaves out lines of no branch.",
+                    "type": "boolean"
                 }
             }
         },

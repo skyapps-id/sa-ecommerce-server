@@ -255,6 +255,7 @@ func (h *LedgerHandler) DeleteAccount(c echo.Context) error {
 // @Param id path string true "ID"
 // @Param from query string false "From date (yyyy-mm-dd), default the first of the month"
 // @Param to query string false "To date (yyyy-mm-dd), default today"
+// @Param branch query string false "Only the lines of this branch"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (max 100)"
 // @Success 200 {object} response.SuccessResponse{data=model.AccountLedgerResponse}

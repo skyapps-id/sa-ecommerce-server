@@ -217,6 +217,10 @@ func (r *Repository) Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEv
 SELECT p.amount, o.branch_id, o.order_no AS memo FROM payment_orders p JOIN orders o ON o.id = p.order_id
 WHERE p.payment_id = ? ORDER BY o.id`, ev.SourceID).Scan(&f.Orders).Error
 	case entity.LedgerSettlement:
+		if err = tx.WithContext(ctx).Raw("SELECT amount, branch_id FROM clearing_shares WHERE settlement_id = ? ORDER BY branch_id", ev.SourceID).
+			Scan(&f.Shares).Error; err != nil {
+			return nil, err
+		}
 		err = tx.WithContext(ctx).Raw("SELECT amount, branch_id FROM clearing_fees WHERE settlement_id = ? ORDER BY branch_id", ev.SourceID).
 			Scan(&f.Fees).Error
 	}

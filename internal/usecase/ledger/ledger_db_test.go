@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/migration"
 	"sa-ecommerce/server/internal/pkg/apperror"
+	"sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repofinance "sa-ecommerce/server/internal/repository/finance"
@@ -726,6 +728,60 @@ func TestAccountLedgerPages(t *testing.T) {
 	}
 }
 
+// The ledger of a branch has its own lines and balances, and says when the
+// account also holds what belongs to no branch.
+func TestAccountLedgerOfBranch(t *testing.T) {
+	f := setup(t)
+	f.start()
+	setClock(t, "2027-01-20")
+	var hq string
+	f.get(&hq, "SELECT id FROM branches WHERE is_hq")
+	bandung := utils.NewID()
+	f.exec("INSERT INTO branches (id, code, name, city, is_active) VALUES (?, 'BDG', 'Bandung', 'Bandung', true)", bandung)
+	post := func(day, of string, amount int64) {
+		var id *string
+		if of != "" {
+			id = &of
+		}
+		_, err := f.uc.CreateJournal(ctx, "", entity.JournalInput{ClientID: utils.NewID(), EntryDate: date(day), Description: "uji",
+			Lines: []entity.JournalLine{{AccountID: f.id("6-1006"), Debit: rp(amount), BranchID: id}, {AccountID: f.id("1-1509"), Credit: rp(amount), BranchID: id}}})
+		f.must(err)
+	}
+	post("2027-01-11", hq, 1)
+	post("2027-01-12", bandung, 10)
+	post("2027-01-13", hq, 100)
+	post("2027-01-14", bandung, 1000)
+	post("2027-01-15", bandung, 10000)
+	check := func(of, from, want string) {
+		t.Helper()
+		in := branch.With(ctx, branch.Scope{All: true, Selected: of})
+		var got []string
+		for page := 1; page <= 9; page++ {
+			l, err := f.uc.AccountLedger(in, f.id("6-1006"), date(from), date("2027-01-20"), page, 1)
+			f.must(err)
+			if page == 1 {
+				got = append(got, l.Opening.String(), l.Closing.String(), fmt.Sprint(l.Shared))
+			}
+			for _, e := range l.Entries {
+				got = append(got, e.Balance.String())
+			}
+			if !l.HasMore {
+				break
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("ledger of %q from %s = %q, want %q", of, from, s, want)
+		}
+	}
+	check("", "2027-01-13", "11 11111 false 111 1111 11111")
+	check(hq, "2027-01-13", "1 101 false 101")
+	check(bandung, "2027-01-13", "10 11010 false 1010 11010")
+	post("2027-01-16", "", 5)
+	check("", "2027-01-15", "1111 11116 false 11111 11116")
+	check(hq, "2027-01-15", "101 101 true")
+	check(bandung, "2027-01-15", "1010 11010 true 11010")
+}
+
 func TestAccounts(t *testing.T) {
 	f := setup(t)
 	f.start()
@@ -962,8 +1018,9 @@ func TestBranches(t *testing.T) {
 	f.must(err)
 	one, err := f.uc.Journal(ctx, j.Items[0].ID)
 	f.must(err)
-	if len(j.Items) != 1 || len(one.Lines) != 3 || one.Lines[0].BranchID != nil || one.Lines[1].BranchID == nil ||
-		one.Lines[2].BranchName != "Bandung" || !one.Lines[2].Credit.Equal(rp(45000)) || !strings.Contains(one.SourceNumber, b.id[24:]) {
+	if len(j.Items) != 1 || len(one.Lines) != 4 || one.Lines[0].BranchName != "Pusat" || !one.Lines[0].Debit.Equal(rp(105000)) ||
+		one.Lines[1].BranchName != "Bandung" || !one.Lines[1].Debit.Equal(rp(45000)) || one.Lines[2].BranchName != "Pusat" ||
+		one.Lines[3].BranchName != "Bandung" || !one.Lines[3].Credit.Equal(rp(45000)) || !strings.Contains(one.SourceNumber, b.id[24:]) {
 		t.Fatalf("payment journal = %+v", one)
 	}
 	f.want(map[string]int64{"clearing": 150000, "customer_deposits": 150000})
@@ -994,27 +1051,32 @@ func TestBranches(t *testing.T) {
 	check()
 	// The gateway's fee is split by what each branch's orders are worth:
 	// 105.000 and 45.000 of 150.000. Cancelling the payout takes both back.
-	fee := func() string {
+	of := func(account string) string {
 		t.Helper()
 		var got []string
 		f.must(f.db.Raw(`SELECT COALESCE(b.name, '-') || ' ' || trim_scale(sum(l.debit - l.credit)) FROM ledger_lines l
 			JOIN ledger_accounts a ON a.id = l.account_id LEFT JOIN branches b ON b.id = l.branch_id
-			WHERE a.code = '6-2001' GROUP BY b.name ORDER BY b.name DESC`).Scan(&got).Error)
+			WHERE a.id = ? AND l.journal_id IN (SELECT id FROM ledger_journals WHERE source IN ('order_payment', 'clearing_settlement'))
+			GROUP BY b.name ORDER BY b.name DESC`, account).Scan(&got).Error)
 		return strings.Join(got, "|")
 	}
 	s, err := f.fin.CreateSettlement(ctx, "", entity.ClearingSettlementInput{ClientID: "split", CashAccountID: f.bank, Fee: rp(1001),
 		PaymentIDs: []string{a.payment}})
 	f.must(err)
 	f.sync()
-	if got := fee(); got != "Pusat 701|Bandung 300" && got != "Pusat 700|Bandung 301" {
-		t.Errorf("fee by branch = %q", got)
+	fee, clearing, bank := f.id("6-2001"), f.id("clearing"), ""
+	f.get(&bank, "SELECT account_id FROM ledger_links WHERE ref_id = ?", f.bank)
+	got := of(fee) + " / " + of(bank) + " / " + of(clearing)
+	if got != "Pusat 701|Bandung 300 / Pusat 104299|Bandung 44700 / Pusat 0|Bandung 0" &&
+		got != "Pusat 700|Bandung 301 / Pusat 104300|Bandung 44699 / Pusat 0|Bandung 0" {
+		t.Errorf("fee, bank and clearing by branch = %q", got)
 	}
 	f.checkBooks()
 	_, err = f.fin.CancelSettlement(ctx, "", s.ID, "salah")
 	f.must(err)
 	f.sync()
-	if got := fee(); got != "Pusat 0|Bandung 0" {
-		t.Errorf("fee by branch after cancelling = %q", got)
+	if got := of(fee) + " / " + of(bank) + " / " + of(clearing); got != "Pusat 0|Bandung 0 / Pusat 0|Bandung 0 / Pusat 105000|Bandung 45000" {
+		t.Errorf("fee, bank and clearing by branch after cancelling = %q", got)
 	}
 	check()
 	setClock(t, "2028-01-15")

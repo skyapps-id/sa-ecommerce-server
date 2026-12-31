@@ -79,7 +79,10 @@ type LedgerRepository interface {
 	UnreconciledBanks(ctx context.Context, p entity.Period) ([]string, error)
 	// ClearingUpTo is what gateways still owed for payments up to day.
 	ClearingUpTo(ctx context.Context, day time.Time) (count int, amount decimal.Decimal, err error)
-	// Entries is one page of an account's lines, with skipped the sum of the
+	// AccountSum is one account over the period, of the chosen branch if any;
+	// shared is true when that leaves out lines of no branch.
+	AccountSum(ctx context.Context, accountID string, p entity.Period) (sum entity.LedgerSum, shared bool, err error)
+	// Entries is one page of an account's lines, of the chosen branch if any, with skipped the sum of the
 	// lines on the pages before.
 	Entries(ctx context.Context, accountID string, p entity.Period, page, limit int) (rows []entity.LedgerEntry, skipped entity.LedgerSum, more bool, err error)
 }

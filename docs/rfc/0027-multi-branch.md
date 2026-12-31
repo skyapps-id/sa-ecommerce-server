@@ -180,7 +180,8 @@ ledger_lines, ledger_daily   + branch_id
 - Tidak ada pemilih cabang di navbar: satu pilihan yang diam-diam menyaring semua halaman membingungkan.
 - Setiap daftar dan laporan yang datanya milik cabang punya **filter cabang** sendiri, juga beranda dashboard. Awalnya **Semua cabang**. Pengguna dengan satu cabang melihat cabangnya terkunci di sana.
 - Filter cabang di jurnal menampilkan jurnal yang punya minimal satu baris cabang itu. Di daftar pengguna, yang punya akses semua cabang ikut tampil.
-- Buku besar, neraca, arus kas, pencairan, dan rekonsiliasi tidak punya filter cabang karena milik perusahaan.
+- **Buku besar** bisa per cabang: baris, saldo awal, dan saldo akhirnya hanya milik cabang itu. Bila akunnya juga berisi baris tanpa cabang (misalnya saldo awal bank bersama), halaman memberi keterangan bahwa saldonya bukan seluruh uang cabang.
+- Neraca saldo, neraca, arus kas, pencairan, dan rekonsiliasi tidak punya filter cabang karena milik perusahaan.
 - Produk, promo, pengaturan perusahaan, dan akuntansi hanya untuk pengguna dengan akses semua cabang.
 - Pengguna tanpa cabang tidak melihat apa pun. Kosong tidak pernah berarti semua.
 - Izin baru: `branch.manage`.
@@ -195,7 +196,7 @@ ledger_lines, ledger_daily   + branch_id
 - **Jurnal manual dan transaksi kas** selalu memilih cabang; tidak ada pilihan "Perusahaan".
 - **Neraca hanya gabungan.** Neraca per cabang butuh akun hubungan antar cabang.
 - Tutup bulan dan tutup tahun tetap satu untuk perusahaan.
-- **Pembayaran** dijurnal satu kali: sisi uang satu baris milik perusahaan sesuai mutasi payment gateway, dan sisi lawannya satu baris per pesanan dengan cabangnya. Kliring dan rekonsiliasi tetap per pembayaran.
+- **Pembayaran** dijurnal satu kali: sisi uang satu baris per cabang (dana gateway atau kas) dan sisi lawannya satu baris per pesanan. Pencairan membagi uang masuk bank, biaya, dan dana gateway ke cabang yang sama (view `clearing_shares`), jadi buku besar bank per cabang tidak minus karena uang masuknya tidak bercabang. Kliring dan rekonsiliasi tetap per pembayaran.
 - Penjualan, potongan, HPP, dan refund dijurnal per pesanan, jadi otomatis masuk ke cabangnya.
 - Transfer antar cabang memindahkan persediaan sebesar HPP, tanpa laba.
 - Laporan penjualan, stok, pembelian, dan kas mendapat filter cabang.

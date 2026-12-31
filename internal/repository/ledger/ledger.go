@@ -377,12 +377,33 @@ WHERE a.type IN `+profitTypes+` AND d.day < CAST(? AS date)`, d.Format(dateLayou
 	return *s, nil
 }
 
+func (r *Repository) AccountSum(ctx context.Context, accountID string, p entity.Period) (entity.LedgerSum, bool, error) {
+	cond := branch.Cond(ctx, "d.branch_id")
+	s, err := one[struct {
+		entity.LedgerSum
+		Shared bool
+	}](r.db.WithContext(ctx).Raw(`
+SELECT COALESCE(sum(d.debit) FILTER (WHERE d.day < CAST(@from AS date) AND `+cond+`), 0)   AS opening_debit,
+       COALESCE(sum(d.credit) FILTER (WHERE d.day < CAST(@from AS date) AND `+cond+`), 0)  AS opening_credit,
+       COALESCE(sum(d.debit) FILTER (WHERE d.day >= CAST(@from AS date) AND `+cond+`), 0)  AS debit,
+       COALESCE(sum(d.credit) FILTER (WHERE d.day >= CAST(@from AS date) AND `+cond+`), 0) AS credit,
+       COALESCE(bool_or(d.branch_id IS NULL AND (`+cond+`) IS NOT TRUE), false)            AS shared
+FROM ledger_accounts a
+JOIN ledger_daily d ON d.account_id = a.id AND d.day <= CAST(@to AS date)
+ AND (a.type NOT IN `+profitTypes+` OR d.day >= (SELECT ledger_year_start(CAST(@from AS date))))
+WHERE a.id = @id`, map[string]any{"id": accountID, "from": day(&p.From), "to": day(&p.To)}))
+	if err != nil {
+		return entity.LedgerSum{}, false, err
+	}
+	return s.LedgerSum, s.Shared, nil
+}
+
 func (r *Repository) Entries(ctx context.Context, accountID string, p entity.Period, page, limit int) ([]entity.LedgerEntry, entity.LedgerSum, bool, error) {
 	db := r.db.WithContext(ctx)
 	in := map[string]any{"id": accountID, "from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout),
 		"offset": (page - 1) * limit, "limit": limit + 1}
-	const lines = `FROM ledger_lines l
-WHERE l.account_id = @id AND l.entry_date BETWEEN CAST(@from AS date) AND CAST(@to AS date)
+	lines := `FROM ledger_lines l
+WHERE l.account_id = @id AND ` + branch.Cond(ctx, "l.branch_id") + ` AND l.entry_date BETWEEN CAST(@from AS date) AND CAST(@to AS date)
 ORDER BY l.entry_date, l.id`
 	var skipped struct{ Debit, Credit decimal.Decimal }
 	if page > 1 {

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/shopspring/decimal"
 
@@ -14,12 +15,15 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	var b builder
 	switch source {
 	case entity.LedgerOrderPayment:
-		// The money is one amount and the company's; to the shoppers it is a debt
-		// of each order's branch until that order is completed.
-		if f.CashAccountID != nil {
-			b.cash(f.CashAccountID, f.Amount)
-		} else {
-			b.key(entity.LedgerKeyClearing, f.Amount)
+		// The money is that of the branches whose orders it pays for; to the
+		// shoppers it is their debt until the order is completed.
+		for _, p := range byBranch(f.Orders) {
+			if f.CashAccountID != nil {
+				b.cash(f.CashAccountID, p.Amount)
+			} else {
+				b.key(entity.LedgerKeyClearing, p.Amount)
+			}
+			b.of(p.BranchID)
 		}
 		for _, o := range f.Orders {
 			b.add(entity.LedgerPart{Key: entity.LedgerKeyDeposits, Amount: o.Amount.Neg(), BranchID: o.BranchID, Memo: orderMemo(f, o.Memo)})
@@ -92,12 +96,22 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.key(entity.LedgerKeyOpening, f.Amount.Neg())
 
 	case entity.LedgerSettlement:
-		b.cash(f.CashAccountID, f.Amount.Sub(f.Fee))
+		net := f.Shares
+		for _, p := range f.Fees {
+			net = append(net, entity.LedgerPart{Amount: p.Amount.Neg(), BranchID: p.BranchID})
+		}
+		for _, p := range byBranch(net) {
+			b.cash(f.CashAccountID, p.Amount)
+			b.of(p.BranchID)
+		}
 		for _, p := range f.Fees {
 			b.category(f.CategoryID, p.Amount)
-			b.parts[len(b.parts)-1].BranchID = p.BranchID
+			b.of(p.BranchID)
 		}
-		b.key(entity.LedgerKeyClearing, f.Amount.Neg())
+		for _, p := range byBranch(f.Shares) {
+			b.key(entity.LedgerKeyClearing, p.Amount.Neg())
+			b.of(p.BranchID)
+		}
 
 	case entity.LedgerCashTransaction:
 		switch entity.CashTxType(f.Kind) {
@@ -145,6 +159,20 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	return ps, err
 }
 
+// byBranch adds up ps to one part per branch, without those that come to 0.
+func byBranch(ps []entity.LedgerPart) []entity.LedgerPart {
+	var out []entity.LedgerPart
+	for _, p := range ps {
+		i := slices.IndexFunc(out, func(o entity.LedgerPart) bool { return deref(o.BranchID) == deref(p.BranchID) })
+		if i < 0 {
+			i = len(out)
+			out = append(out, entity.LedgerPart{BranchID: p.BranchID})
+		}
+		out[i].Amount = out[i].Amount.Add(p.Amount)
+	}
+	return slices.DeleteFunc(out, func(p entity.LedgerPart) bool { return p.Amount.IsZero() })
+}
+
 // orderMemo tells the orders of one payment apart.
 func orderMemo(f *entity.LedgerFacts, no string) string {
 	if len(f.Orders) < 2 {
@@ -183,6 +211,13 @@ func (b *builder) add(p entity.LedgerPart) {
 	}
 	b.parts = append(b.parts, p)
 	b.sum = b.sum.Add(p.Amount)
+}
+
+// of says whose the last part is; only for one that was not 0.
+func (b *builder) of(branch *string) {
+	if b.err == nil {
+		b.parts[len(b.parts)-1].BranchID = branch
+	}
 }
 
 func (b *builder) key(key string, amount decimal.Decimal) {

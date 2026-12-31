@@ -294,6 +294,9 @@ type AccountLedger struct {
 	Closing decimal.Decimal
 	Entries []LedgerEntry
 	HasMore bool
+	// Shared is true when a chosen branch leaves out lines of no branch: the
+	// balance is not all of the branch's money.
+	Shared bool
 }
 
 // --- Automatic journals ----------------------------------------------------------------
@@ -328,6 +331,8 @@ type LedgerFacts struct {
 	Amount   decimal.Decimal
 	// Orders are what each order takes of a payment.
 	Orders []LedgerPart `gorm:"-"`
+	// Shares are what a payout pays for each branch, before its fee.
+	Shares []LedgerPart `gorm:"-"`
 	// Fees are each branch's part of a payout's fee.
 	Fees     []LedgerPart `gorm:"-"`
 	Goods    decimal.Decimal
