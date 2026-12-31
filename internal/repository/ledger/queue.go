@@ -102,8 +102,8 @@ SELECT source, id, is_void, movement_id, day, value, COALESCE(at, CAST(day AS ti
            amount AS value
     FROM payments WHERE status = 'paid'
     UNION ALL
-    SELECT 'order_completed', id, false, NULL, completed_at, CAST(completed_at AT TIME ZONE 'Asia/Jakarta' AS date), 1
-    FROM orders WHERE status = 'COMPLETED'
+    SELECT 'order_delivered', id, false, NULL, delivered_at, CAST(delivered_at AT TIME ZONE 'Asia/Jakarta' AS date), 1
+    FROM orders WHERE status IN ('DELIVERED', 'COMPLETED')
     UNION ALL
     SELECT 'order_cancelled', id, false, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date), (SELECT sum(total_cost) FROM stock_movements m
            WHERE m.reference_type = 'order' AND m.reference_id = orders.id)
@@ -177,6 +177,13 @@ const courierCost = `CASE WHEN o.courier_code IN ('store', 'pickup') THEN 0 ELSE
         WHERE b.order_id = o.id AND b.price > 0 AND b.status NOT IN ('cancelled', 'failed')),
         o.shipping_cost + (SELECT COALESCE(sum(d.shipping_discount), 0) FROM order_promotions d WHERE d.order_id = o.id)) END`
 
+// returned is the part of refund f that gives back what order o was sold for:
+// after delivery only what was paid beyond the order's total is still a deposit.
+const returned = `CASE WHEN o.delivered_at <= f.created_at THEN GREATEST(0, LEAST(f.amount, o.total
+        + (SELECT sum(e.amount) FROM order_refunds e WHERE e.order_id = o.id AND (e.created_at, e.id) <= (f.created_at, f.id))
+        - (SELECT COALESCE(sum(po.amount), 0) FROM payment_orders po JOIN payments p ON p.id = po.payment_id
+           WHERE po.order_id = o.id AND p.status = 'paid'))) ELSE 0 END`
+
 // movedIn is the branch of the warehouse a document's movements share.
 const movedIn = `(SELECT w.branch_id FROM warehouses w WHERE w.id = CAST(min(CAST(warehouse_id AS text)) AS uuid))`
 
@@ -190,10 +197,11 @@ SELECT (SELECT string_agg(o.order_no, ', ' ORDER BY o.id) FROM payment_orders po
         WHERE reference_type = 'order_payment' AND reference_id = p.id LIMIT 1) AS cash_account_id
 FROM payments p LEFT JOIN payment_channels c ON c.id = p.channel_id WHERE p.id = @id`,
 	entity.LedgerOrderRefund: `
-SELECT o.order_no AS number, o.branch_id, f.refund_date AS date, f.amount, f.note, f.via AS kind, f.cash_account_id, f.created_by AS user_id
+SELECT o.order_no AS number, o.branch_id, f.refund_date AS date, f.amount, f.note, f.via AS kind, f.cash_account_id, f.created_by AS user_id,
+       ` + returned + ` AS returned
 FROM order_refunds f JOIN orders o ON o.id = f.order_id WHERE f.id = @id`,
-	entity.LedgerOrderCompleted: `
-SELECT o.order_no AS number, o.branch_id, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
+	entity.LedgerOrderDelivered: `
+SELECT o.order_no AS number, o.branch_id, CAST(o.delivered_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
        o.total AS amount, o.subtotal AS goods, o.discount, o.shipping_cost AS shipping,
        ` + courierCost + ` AS courier_cost,
        (SELECT id FROM expense_categories WHERE system_key = 'courier') AS category_id,
@@ -217,11 +225,12 @@ SELECT min(m.reference_number) AS number, ` + movedIn + ` AS branch_id, min(m.bu
        COALESCE(sum(m.total_cost) FILTER (WHERE l.reason IN ('damage', 'scrap', 'expiry')), 0) AS write_off
 FROM stock_movements m JOIN stock_adjustment_lines l ON l.id = m.reference_line_id
 WHERE m.reference_id = @id AND m.id IN @moves HAVING count(*) > 0`,
+	// Undoing a count takes back its own gain or loss.
 	entity.LedgerStockOpname: `
 SELECT min(reference_number) AS number, ` + movedIn + ` AS branch_id, min(business_date) AS date, min(notes) AS note,
        CAST(min(CAST(user_id AS text)) AS uuid) AS user_id, sum(total_cost) AS cost,
-       COALESCE(sum(total_cost) FILTER (WHERE total_cost > 0), 0) AS found,
-       COALESCE(sum(total_cost) FILTER (WHERE total_cost < 0), 0) AS loss
+       COALESCE(sum(total_cost) FILTER (WHERE (total_cost > 0) = (reversal_of_id IS NULL)), 0) AS found,
+       COALESCE(sum(total_cost) FILTER (WHERE (total_cost < 0) = (reversal_of_id IS NULL)), 0) AS loss
 FROM stock_movements WHERE reference_id = @id AND id IN @moves HAVING count(*) > 0`,
 	entity.LedgerStockTransfer: `
 SELECT number, dest_branch_id AS branch_id, business_date AS date, notes AS note, posted_by AS user_id FROM stock_transfers WHERE id = @id`,
@@ -295,7 +304,7 @@ func (r *Repository) Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOp
 		Scan(&out.Cash).Error; err != nil {
 		return nil, err
 	}
-	// Deposits: what shoppers paid, less what went back and what completed
+	// Deposits: what shoppers paid, less what went back and what delivered
 	// orders earned.
 	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, CourierPayable, Deposits decimal.Decimal }
 	if err := db.Raw(`
@@ -305,14 +314,14 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
         WHERE scope_id = '00000000-0000-0000-0000-000000000000') AS inventory,
        (SELECT COALESCE(-sum(m.total_cost), 0) FROM orders o
         JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
-        WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED')) AS goods_in_progress,
+        WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED')) AS goods_in_progress,
        (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
-       (SELECT COALESCE(sum(` + courierCost + `), 0) FROM orders o WHERE o.status = 'COMPLETED')
+       (SELECT COALESCE(sum(` + courierCost + `), 0) FROM orders o WHERE o.status IN ('DELIVERED', 'COMPLETED'))
      - (SELECT COALESCE(sum(t.amount), 0) FROM cash_transactions t JOIN expense_categories c ON c.id = t.expense_category_id
         WHERE t.status = 'posted' AND c.system_key = 'courier') AS courier_payable,
        (SELECT COALESCE(sum(amount), 0) FROM payments WHERE status = 'paid')
-     - (SELECT COALESCE(sum(amount), 0) FROM order_refunds)
-     - (SELECT COALESCE(sum(total), 0) FROM orders WHERE status = 'COMPLETED') AS deposits`).Scan(&sums).Error; err != nil {
+     - (SELECT COALESCE(sum(f.amount - ` + returned + `), 0) FROM order_refunds f JOIN orders o ON o.id = f.order_id)
+     - (SELECT COALESCE(sum(total), 0) FROM orders WHERE status IN ('DELIVERED', 'COMPLETED')) AS deposits`).Scan(&sums).Error; err != nil {
 		return nil, err
 	}
 	out.Clearing, out.Inventory, out.GoodsInProgress = sums.Clearing, sums.Inventory, sums.GoodsInProgress

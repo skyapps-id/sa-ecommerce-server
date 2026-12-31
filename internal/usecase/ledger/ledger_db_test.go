@@ -370,9 +370,17 @@ func (f *fixture) post(source, id string) {
 	f.must(f.journals.Post(ctx, f.db, source, id))
 }
 
-func (f *fixture) complete(o order) {
-	f.exec("UPDATE orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", clock.Now(), o.id)
-	f.post(entity.LedgerOrderCompleted, o.id)
+func (f *fixture) deliver(o order) {
+	f.exec("UPDATE orders SET status = 'DELIVERED', delivered_at = ? WHERE id = ?", clock.Now(), o.id)
+	f.post(entity.LedgerOrderDelivered, o.id)
+}
+
+func (f *fixture) refund(o order, amount int64) {
+	f.t.Helper()
+	id := utils.NewID()
+	f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, amount, via, refund_date, created_at)
+		VALUES (?, ?, ?, ?, ?, 'gateway', ?, ?)`, id, o.id, o.payment, f.channel, amount, clock.Today(), clock.Now())
+	f.post(entity.LedgerOrderRefund, id)
 }
 
 func (f *fixture) record(in entity.CashTransactionInput) *entity.CashTransaction {
@@ -395,7 +403,7 @@ func TestOpeningBalanceCoversEarlierDocuments(t *testing.T) {
 	f := setup(t)
 	done, open := f.order(50000, 0, 10000), f.order(30000, 0, 0)
 	f.pay(done, 20000)
-	f.complete(done)
+	f.deliver(done)
 	f.pay(open, 12000)
 	f.exec(`INSERT INTO stock_balances (id, variant_id, warehouse_id, qty_on_hand, avg_cost) VALUES (?, ?, ?, 10, 2500)`, utils.NewID(), f.variant, f.store)
 	f.exec(`INSERT INTO purchases (id, supplier_id, warehouse_id, business_date, status, payment_type, due_date, subtotal_amount,
@@ -423,7 +431,7 @@ func TestOpeningBalanceCoversEarlierDocuments(t *testing.T) {
 	wantCode(t, err, apperror.LedgerStarted)
 
 	// What comes after carries on from it.
-	f.complete(open)
+	f.deliver(open)
 	f.sync()
 	f.want(map[string]int64{"goods_in_progress": 0, "customer_deposits": 0, "sales": 30000, "cogs": 12000, "clearing": 90000})
 }
@@ -442,7 +450,7 @@ func TestOrders(t *testing.T) {
 		t.Errorf("%d stock journals, want one per order", n)
 	}
 
-	f.complete(a)
+	f.deliver(a)
 	// b goes back on the shelf, c does not; both are refunded, b at the gateway.
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		f.must(tx.Exec("UPDATE orders SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?", clock.Now(), b.id).Error)
@@ -494,7 +502,7 @@ func TestCourierCost(t *testing.T) {
 	f.exec("UPDATE orders SET courier_code = 'store' WHERE id = ?", own.id)
 	for _, o := range []order{quoted, booked, own} {
 		f.pay(o, 20000)
-		f.complete(o)
+		f.deliver(o)
 	}
 	bill := f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(20000), ExpenseCategoryID: f.category("courier")})
 	f.sync()
@@ -518,7 +526,7 @@ func TestCourierCostOfFreeShipping(t *testing.T) {
 	f.exec("INSERT INTO shipment_bookings (id, order_id, provider, reference, status, price) VALUES (?, ?, 'x', 'a', 'delivered', 18000)", utils.NewID(), booked.id)
 	for _, o := range []order{free, booked} {
 		f.pay(o, 20000)
-		f.complete(o)
+		f.deliver(o)
 	}
 	f.sync()
 	f.want(map[string]int64{"shipping_income": 5000, "Ongkos Kirim ke Kurir": 33000, "courier_payable": 33000})
@@ -633,9 +641,31 @@ func TestVATStore(t *testing.T) {
 	f.start()
 	o := f.order(111000, 0, 5000)
 	f.pay(o, 50000)
-	f.complete(o)
+	f.deliver(o)
 	f.sync()
 	f.want(map[string]int64{"sales": 100000, "output_vat": 11000, "shipping_income": 5000, "cogs": 50000})
+
+	// Once delivered, a refund takes back the sale and its VAT.
+	f.refund(o, 22200)
+	f.sync()
+	f.want(map[string]int64{"sales": 80000, "output_vat": 8800, "customer_deposits": 0, "clearing": 93800})
+}
+
+// What was paid twice is a deposit still, whatever the order's status.
+func TestRefundAfterDelivery(t *testing.T) {
+	f := setup(t)
+	f.start()
+	o := f.order(50000, 0, 0)
+	f.pay(o, 20000)
+	f.deliver(o)
+	f.exec("UPDATE payments SET amount = 60000 WHERE id = ?", o.payment)
+	f.exec("UPDATE payment_orders SET amount = 60000 WHERE payment_id = ?", o.payment)
+	f.sync()
+	f.want(map[string]int64{"customer_deposits": 10000, "sales": 50000})
+	f.refund(o, 7000)
+	f.refund(o, 8000)
+	f.sync()
+	f.want(map[string]int64{"customer_deposits": 0, "sales": 45000, "clearing": 45000})
 }
 
 func TestPurchasesAndStock(t *testing.T) {
@@ -1026,15 +1056,15 @@ func TestMissingJournals(t *testing.T) {
 	f.sync()
 	f.want(map[string]int64{"other_income": 10})
 
-	f.exec("UPDATE orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", clock.Now(), o.id)
-	if got := missing(); got != entity.LedgerOrderCompleted {
+	f.exec("UPDATE orders SET status = 'DELIVERED', delivered_at = ? WHERE id = ?", clock.Now(), o.id)
+	if got := missing(); got != entity.LedgerOrderDelivered {
 		t.Errorf("missing = %q", got)
 	}
 	c, err := f.uc.CheckClose(ctx)
 	if f.must(err); !c.Waiting {
 		t.Error("the month closes without a document")
 	}
-	f.post(entity.LedgerOrderCompleted, o.id)
+	f.post(entity.LedgerOrderDelivered, o.id)
 	f.exec("UPDATE cash_transactions SET status = 'voided', void_reason = 'x', voided_at = ? WHERE id = ?", clock.Now(), kept.ID)
 	if got := missing(); got != entity.LedgerCashTransaction {
 		t.Errorf("missing = %q", got)
@@ -1042,6 +1072,24 @@ func TestMissingJournals(t *testing.T) {
 	if err := f.journals.Post(ctx, f.db, "nonsense", kept.ID); err == nil {
 		t.Error("an unknown source is accepted")
 	}
+}
+
+// A count that is undone leaves neither a gain nor a loss.
+func TestOpnameReversed(t *testing.T) {
+	f := setup(t)
+	f.start()
+	op := utils.NewID()
+	f.move(f.db, "adjustment", "stock_opname", op, nil, -1, -800)
+	f.sync()
+	f.want(map[string]int64{"inventory_loss": 800, "inventory": -800})
+	var lost string
+	f.get(&lost, "SELECT id FROM stock_movements WHERE reference_id = ?", op)
+	f.must(f.db.Transaction(func(tx *gorm.DB) error {
+		f.move(tx, "reversal", "stock_opname", op, nil, 1, 800)
+		return tx.Exec("UPDATE stock_movements SET reversal_of_id = ? WHERE reference_id = ? AND id <> ?", lost, op, lost).Error
+	}))
+	f.sync()
+	f.want(map[string]int64{"inventory_loss": 0, "inventory_gain": 0, "inventory": 0})
 }
 
 // Starting while documents pour in loses and doubles nothing.
@@ -1091,7 +1139,7 @@ func TestStartInThePast(t *testing.T) {
 		start()
 		var late order
 		var rent *entity.CashTransaction
-		step("2027-01-12", func() { f.complete(early) })
+		step("2027-01-12", func() { f.deliver(early) })
 		step("2027-01-13", func() {
 			late = f.order(30000, 0, 0)
 			f.pay(late, 12000)
@@ -1104,6 +1152,7 @@ func TestStartInThePast(t *testing.T) {
 			f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, amount, via, refund_date)
 				VALUES (?, ?, ?, ?, 500, 'gateway', ?)`, back, late.id, late.payment, f.channel, clock.Today())
 			f.post(entity.LedgerOrderRefund, back)
+			f.refund(early, 300) // a sale given back
 			f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(40)})
 			f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(6000), ExpenseCategoryID: f.category("courier")})
 		})
@@ -1172,8 +1221,8 @@ func TestBranches(t *testing.T) {
 	f.want(map[string]int64{"clearing": 150000, "customer_deposits": 150000})
 
 	f.exec("UPDATE orders SET status = 'PAID', paid_at = ? WHERE id = ?", clock.Now(), b.id)
-	f.complete(a)
-	f.complete(b)
+	f.deliver(a)
+	f.deliver(b)
 	rent := func(branch string, amount int64) {
 		f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, BranchID: branch, Amount: rp(amount), ExpenseCategoryID: f.category("rent")})
 	}

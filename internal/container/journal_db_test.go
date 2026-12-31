@@ -147,7 +147,7 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 	must(s.db.Raw(`SELECT source || CASE WHEN is_void THEN ' void' ELSE '' END || ' ' || count(DISTINCT source_id)
 		FROM ledger_queue GROUP BY source, is_void ORDER BY source, is_void`).Scan(&got).Error)
 	want := []string{"cash_opening 2", "cash_transaction 2", "cash_transaction void 1", "clearing_settlement 1", "clearing_settlement void 1",
-		"order_cancelled 1", "order_completed 1", "order_payment 2", "order_refund 1", "order_stock 2", "purchase 2", "purchase void 1",
+		"order_cancelled 1", "order_delivered 1", "order_payment 2", "order_refund 1", "order_stock 2", "purchase 2", "purchase void 1",
 		"purchase_return 1", "stock_adjustment 1", "stock_opname 1", "stock_transfer 1", "supplier_payment 2", "supplier_payment void 2"}
 	slices.Sort(got)
 	slices.Sort(want)

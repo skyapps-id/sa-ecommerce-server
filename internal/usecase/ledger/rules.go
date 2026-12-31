@@ -16,7 +16,7 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	switch source {
 	case entity.LedgerOrderPayment:
 		// The money is that of the branches whose orders it pays for; to the
-		// shoppers it is their debt until the order is completed.
+		// shoppers it is their debt until the order is delivered.
 		for _, p := range byBranch(f.Orders) {
 			if f.CashAccountID != nil {
 				b.cash(f.CashAccountID, p.Amount)
@@ -30,7 +30,9 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		}
 
 	case entity.LedgerOrderRefund:
-		b.key(entity.LedgerKeyDeposits, f.Amount)
+		b.key(entity.LedgerKeyDeposits, f.Amount.Sub(f.Returned))
+		b.key(entity.LedgerKeySales, f.Returned.Sub(f.Tax))
+		b.key(entity.LedgerKeyOutputVAT, f.Tax)
 		if entity.RefundVia(f.Kind) == entity.RefundAccount {
 			b.cash(f.CashAccountID, f.Amount.Neg())
 		} else {
@@ -43,7 +45,8 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.key(entity.LedgerKeyGoodsInProgress, f.Cost.Neg())
 		b.key(entity.LedgerKeyInventory, f.Cost)
 
-	case entity.LedgerOrderCompleted:
+	case entity.LedgerOrderDelivered:
+		// The goods are the shopper's now, so this is the sale (RFC 0017, A2).
 		b.key(entity.LedgerKeyDeposits, f.Amount)
 		b.key(entity.LedgerKeyDiscount, f.Discount)
 		b.key(entity.LedgerKeySales, f.Goods.Sub(f.Tax).Neg())

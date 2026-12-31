@@ -311,8 +311,13 @@ func (b *book) journal(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent)
 	if err != nil {
 		return nil, fmt.Errorf("read document: %w", err)
 	}
-	if ev.Source == entity.LedgerOrderCompleted && b.taxRate.IsPositive() {
-		f.Tax = taxInside(f.Goods.Sub(f.Discount), b.taxRate)
+	if b.taxRate.IsPositive() {
+		switch ev.Source {
+		case entity.LedgerOrderDelivered:
+			f.Tax = taxInside(f.Goods.Sub(f.Discount), b.taxRate)
+		case entity.LedgerOrderRefund:
+			f.Tax = taxInside(f.Returned, b.taxRate)
+		}
 	}
 	j := &entity.Journal{ID: utils.NewID(), EntryDate: f.Date, Source: ev.Source, SourceID: &ev.SourceID,
 		SourceNumber: f.Number, IsVoid: ev.IsVoid, Description: f.Note, CreatedBy: f.UserID}

@@ -220,15 +220,16 @@ func (u *Usecase) closeBill(ctx context.Context, tx *gorm.DB, orders []*entity.O
 }
 
 // advance moves a locked order on; ok is false when it changed meanwhile. Every
-// status change goes through it: the end of an order has a journal. Payments,
+// status change goes through it: a delivered order is a sale and has a journal,
+// and so does the loss of a cancelled one. Payments,
 // refunds and stock have theirs where they are booked.
 func (u *Usecase) advance(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus, at time.Time) (ok bool, err error) {
 	if ok, err = u.Orders.SetStatus(ctx, tx, o.ID, o.Status, to, at); err != nil || !ok {
 		return ok, err
 	}
 	switch {
-	case to == entity.OrderCompleted:
-		err = u.Journals.Post(ctx, tx, entity.LedgerOrderCompleted, o.ID)
+	case to == entity.OrderDelivered:
+		err = u.Journals.Post(ctx, tx, entity.LedgerOrderDelivered, o.ID)
 	case to == entity.OrderCancelled && o.TookStock():
 		err = u.Journals.Post(ctx, tx, entity.LedgerOrderCancelled, o.ID)
 	}

@@ -185,7 +185,7 @@ const (
 	LedgerOpeningBalance  = "opening_balance"
 	LedgerOrderPayment    = "order_payment"
 	LedgerOrderStock      = "order_stock"
-	LedgerOrderCompleted  = "order_completed"
+	LedgerOrderDelivered  = "order_delivered"
 	LedgerOrderCancelled  = "order_cancelled"
 	LedgerOrderRefund     = "order_refund"
 	LedgerSettlement      = "clearing_settlement"
@@ -201,7 +201,7 @@ const (
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
-	LedgerOrderCompleted, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
+	LedgerOrderDelivered, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
 	LedgerStockOpname, LedgerStockTransfer, LedgerYearClosing}
 
@@ -340,7 +340,10 @@ type LedgerFacts struct {
 	Goods    decimal.Decimal
 	Discount decimal.Decimal
 	Shipping decimal.Decimal
-	// CourierCost is what a completed order's courier charges the store.
+	// Returned is the part of a refund that gives back a sale, not a deposit:
+	// the order had been delivered.
+	Returned decimal.Decimal
+	// CourierCost is what a delivered order's courier charges the store.
 	CourierCost decimal.Decimal
 	Tax         decimal.Decimal
 	Fee         decimal.Decimal

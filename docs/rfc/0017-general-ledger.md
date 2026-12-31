@@ -13,13 +13,13 @@ Toko punya bagan akun (COA), jurnal, buku besar, neraca saldo, laba rugi, neraca
 | # | Keputusan | Alasan |
 |---|---|---|
 | A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (nanti, hari ini, atau sampai 366 hari ke belakang). Pada tanggal itu saldo kas, dana gateway, stok, hutang (juga ke kurir), dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen sebelum tanggal itu tidak perlu dijurnal ulang. |
-| A2 | Penjualan diakui saat pesanan **selesai**, bukan saat dibayar. Sebelum itu uangnya adalah uang muka pelanggan. | Uang pesanan yang batal bukan pendapatan. |
+| A2 | Penjualan diakui saat pesanan **diterima pembeli** (`DELIVERED`), bukan saat dibayar atau saat pesanan selesai. Sebelum itu uangnya adalah uang muka pelanggan. | Barang sudah berpindah ke pembeli (PSAK 115). Pesanan selesai bisa 3 hari kemudian dan jatuh di bulan lain. |
 | A3 | Jurnal ditulis worker dari **antrean**, bukan di transaksi dokumennya. | Pembayaran pembeli tidak pernah menunggu atau gagal karena pembukuan. |
 | A4 | Jurnal tidak bisa diubah atau dihapus. Koreksi = jurnal kebalikan. | Jejaknya utuh. |
 | A5 | Akun yang nilainya dijaga buku lain (kas & bank, dana gateway, persediaan, barang dalam proses, hutang usaha, uang muka) menolak jurnal manual. | Buku besar selalu sama dengan buku kas, stok, dan hutang. |
 | A6 | Laporan membaca **total per akun per hari** (`ledger_daily`), dijaga trigger. | Tidak menjumlah seluruh baris jurnal. |
 | A7 | Tahun ditutup dengan **jurnal penutup** ke Laba Ditahan. Selama belum ditutup, akun laba rugi tetap dihitung dari awal tahun buku dan laba tahun lalu tampil di baris sendiri. | Laporan tetap benar walau tutup tahun terlambat. |
-| A8 | Ongkir kurir menjadi beban saat pesanannya **selesai**, bukan saat tagihannya dibayar. | Pendapatan ongkir dan bebannya jatuh di bulan yang sama. |
+| A8 | Ongkir kurir menjadi beban saat pesanannya **diterima**, bukan saat tagihannya dibayar. | Pendapatan ongkir dan bebannya jatuh di bulan yang sama. |
 
 **Tidak dikerjakan:** cabang, pusat biaya, anggaran, giro, aset tetap dengan penyusutan otomatis, dan ekspor.
 
@@ -43,7 +43,7 @@ Kode `1-xxxx` aset, `2-` kewajiban, `3-` ekuitas, `4-` pendapatan, `5-` HPP, `6-
 |---|---|
 | `stockengine` (`save`) | semua gerakan stok pesanan, penyesuaian, dan opname |
 | `cashengine` (`post`) | saldo awal kas |
-| `order` (`advance`, satu-satunya jalan ganti status) | pesanan selesai, pesanan batal |
+| `order` (`advance`, satu-satunya jalan ganti status) | pesanan diterima, pesanan batal |
 | `finance` | pembayaran, refund, pencairan, transaksi kas |
 | `purchasing` | pembelian, retur, bayar supplier |
 | `stockdoc` (`PostTransfer`) | transfer antar cabang |
@@ -64,9 +64,9 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 |---|---|---|
 | Pesanan dibayar | Dana gateway belum cair (atau kas) | Uang muka pelanggan |
 | Stok keluar untuk pesanan | Barang dalam proses | Persediaan |
-| Pesanan selesai | Uang muka pelanggan, Diskon penjualan, HPP, Ongkos kirim ke kurir | Penjualan, Pendapatan ongkir, PPN keluaran (PKP), Barang dalam proses, Hutang ongkir kurir |
+| Pesanan diterima | Uang muka pelanggan, Diskon penjualan, HPP, Ongkos kirim ke kurir | Penjualan, Pendapatan ongkir, PPN keluaran (PKP), Barang dalam proses, Hutang ongkir kurir |
 | Pesanan batal, stok tidak kembali | Penghapusan persediaan | Barang dalam proses |
-| Refund | Uang muka pelanggan | Kas, atau dana gateway |
+| Refund | Uang muka pelanggan; Penjualan dan PPN keluaran untuk bagian yang sudah jadi penjualan (pesanan sudah diterima) | Kas, atau dana gateway |
 | Pencairan | Kas (neto), Biaya gateway | Dana gateway (bruto) |
 | Transfer stok antar cabang | Persediaan (cabang tujuan) | Persediaan (cabang asal) |
 | Pembelian | Persediaan, PPN masukan (PKP) | Hutang usaha |
@@ -121,5 +121,5 @@ Semua di `/v1/admin/ledger`:
 ## Batasan
 
 - Status PKP dibaca saat jurnal ditulis, bukan disimpan per pesanan (sama dengan RFC 0014).
-- Tagihan kurir biasanya datang sebelum semua pesanannya selesai, jadi Hutang Ongkir Kurir bisa bersaldo debit untuk sementara. Bila tagihan aslinya beda dari tarif, sisanya tinggal di akun itu dan dirapikan dengan jurnal manual.
+- Tagihan kurir biasanya datang sebelum semua pesanannya diterima, jadi Hutang Ongkir Kurir bisa bersaldo debit untuk sementara. Bila tagihan aslinya beda dari tarif, sisanya tinggal di akun itu dan dirapikan dengan jurnal manual.
 - Barang tanpa HPP dijurnal bernilai 0, sehingga laba tampak terlalu besar.
