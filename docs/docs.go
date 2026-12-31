@@ -2372,7 +2372,7 @@ const docTemplate = `{
         },
         "/v1/admin/branches/{id}/shipping": {
             "get": {
-                "description": "Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.",
+                "description": "Origin, the store's own courier and pick-up.",
                 "produces": [
                     "application/json"
                 ],
@@ -2417,7 +2417,7 @@ const docTemplate = `{
                 }
             },
             "put": {
-                "description": "enabled_couriers is saved for every branch. Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.",
+                "description": "Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11578,6 +11578,99 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "ROLE_LOCKED, ROLE_IN_USE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/couriers": {
+            "get": {
+                "description": "The same in every branch; also lists the couriers of every provider in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Provider couriers offered at checkout",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CourierSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Choose the provider couriers offered",
+                "parameters": [
+                    {
+                        "description": "Couriers",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CourierSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/CourierSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -21974,6 +22067,37 @@ const docTemplate = `{
                 }
             }
         },
+        "CourierSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "enabled_couriers": {
+                    "description": "EnabledCouriers are \"provider:code\" to offer; a provider with none offers all of its couriers.",
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "CourierSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "couriers": {
+                    "description": "Couriers are those of the providers in use.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CourierResponse"
+                    }
+                },
+                "enabled_couriers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "CreateDriverRequest": {
             "type": "object",
             "required": [
@@ -29142,14 +29266,6 @@ const docTemplate = `{
         "ShippingSettingsRequest": {
             "type": "object",
             "properties": {
-                "enabled_couriers": {
-                    "description": "EnabledCouriers are \"provider:code\" to offer; a provider with none offers all of its couriers.",
-                    "type": "array",
-                    "maxItems": 200,
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "origin": {
                     "$ref": "#/definitions/ShippingOriginRequest"
                 },
@@ -29164,19 +29280,6 @@ const docTemplate = `{
         "ShippingSettingsResponse": {
             "type": "object",
             "properties": {
-                "couriers": {
-                    "description": "Couriers are those of the providers in use.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/CourierResponse"
-                    }
-                },
-                "enabled_couriers": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "origin": {
                     "$ref": "#/definitions/ShippingOriginResponse"
                 },

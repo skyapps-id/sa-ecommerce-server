@@ -923,11 +923,14 @@ type StorePickupRequest struct {
 }
 
 type ShippingSettingsRequest struct {
-	Origin ShippingOriginRequest `json:"origin"`
+	Origin       ShippingOriginRequest `json:"origin"`
+	StoreCourier StoreCourierRequest   `json:"store_courier"`
+	Pickup       StorePickupRequest    `json:"pickup"`
+}
+
+type CourierSettingsRequest struct {
 	// EnabledCouriers are "provider:code" to offer; a provider with none offers all of its couriers.
-	EnabledCouriers []string            `json:"enabled_couriers" validate:"max=200"`
-	StoreCourier    StoreCourierRequest `json:"store_courier"`
-	Pickup          StorePickupRequest  `json:"pickup"`
+	EnabledCouriers []string `json:"enabled_couriers" validate:"max=200"`
 }
 
 func (r ShippingSettingsRequest) Entity() (entity.ShippingSettings, error) {
@@ -936,7 +939,6 @@ func (r ShippingSettingsRequest) Entity() (entity.ShippingSettings, error) {
 		Origin: entity.ShippingOrigin{ContactName: r.Origin.ContactName, Phone: r.Origin.Phone,
 			AddressLine: r.Origin.AddressLine, RegionCode: r.Origin.RegionCode, PostalCode: r.Origin.PostalCode,
 			Latitude: r.Origin.Latitude, Longitude: r.Origin.Longitude},
-		EnabledCouriers: append([]string{}, r.EnabledCouriers...),
 		StoreCourier: entity.StoreCourier{Enabled: r.StoreCourier.Enabled, Name: r.StoreCourier.Name,
 			MaxWeightGram: r.StoreCourier.MaxWeightGram},
 		Pickup: entity.StorePickup{Enabled: r.Pickup.Enabled, Name: r.Pickup.Name, Address: r.Pickup.Address,
@@ -1002,35 +1004,41 @@ type CourierResponse struct {
 }
 
 type ShippingSettingsResponse struct {
-	Origin          ShippingOriginResponse `json:"origin"`
-	EnabledCouriers []string               `json:"enabled_couriers"`
-	StoreCourier    StoreCourierResponse   `json:"store_courier"`
-	Pickup          StorePickupResponse    `json:"pickup"`
+	Origin       ShippingOriginResponse `json:"origin"`
+	StoreCourier StoreCourierResponse   `json:"store_courier"`
+	Pickup       StorePickupResponse    `json:"pickup"`
+}
+
+type CourierSettingsResponse struct {
+	EnabledCouriers []string `json:"enabled_couriers"`
 	// Couriers are those of the providers in use.
 	Couriers []CourierResponse `json:"couriers"`
 }
 
-func ToShippingSettingsResponse(s *entity.ShippingSettings, couriers []entity.Courier) ShippingSettingsResponse {
+func ToCourierSettingsResponse(enabled []string, couriers []entity.Courier) CourierSettingsResponse {
+	out := CourierSettingsResponse{EnabledCouriers: append([]string{}, enabled...), Couriers: make([]CourierResponse, len(couriers))}
+	for i, c := range couriers {
+		out.Couriers[i] = CourierResponse{Provider: c.Provider, Code: c.Code, Name: c.Name}
+	}
+	return out
+}
+
+func ToShippingSettingsResponse(s *entity.ShippingSettings) ShippingSettingsResponse {
 	o := s.Origin
 	out := ShippingSettingsResponse{
 		Origin: ShippingOriginResponse{ContactName: o.ContactName, Phone: o.Phone, AddressLine: o.AddressLine,
 			RegionCode: o.RegionCode, Village: o.Village, District: o.District, City: o.City, Province: o.Province,
 			PostalCode: o.PostalCode, Latitude: o.Latitude, Longitude: o.Longitude},
-		EnabledCouriers: append([]string{}, s.EnabledCouriers...),
 		StoreCourier: StoreCourierResponse{Enabled: s.StoreCourier.Enabled, Name: s.StoreCourier.Name,
 			MaxWeightGram: s.StoreCourier.MaxWeightGram, Zones: make([]StoreCourierZoneResponse, len(s.StoreCourier.Zones))},
 		Pickup: StorePickupResponse{Enabled: s.Pickup.Enabled, Name: s.Pickup.Name, Address: s.Pickup.Address,
 			Hours: s.Pickup.Hours, Instructions: s.Pickup.Instructions},
-		Couriers: make([]CourierResponse, len(couriers)),
 	}
 	cod := s.StoreCourier.COD
 	out.StoreCourier.COD = CODSettingsResponse{Enabled: cod.Enabled, MaxTotal: money.String(cod.MaxTotal), GuestAllowed: cod.GuestAllowed}
 	for i, z := range s.StoreCourier.Zones {
 		out.StoreCourier.Zones[i] = StoreCourierZoneResponse{RegionCode: z.RegionCode, Name: z.Name,
 			Price: money.String(z.Price), Etd: z.Etd}
-	}
-	for i, c := range couriers {
-		out.Couriers[i] = CourierResponse{Provider: c.Provider, Code: c.Code, Name: c.Name}
 	}
 	return out
 }

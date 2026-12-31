@@ -374,6 +374,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/branches/:id/active", branchH.SetActive, signedIn)
 	admin.GET("/branches/:id/shipping", shippingH.Get, signedIn)
 	admin.PUT("/branches/:id/shipping", shippingH.Put, signedIn)
+	admin.GET("/settings/couriers", shippingH.Couriers, signedIn)
+	admin.PUT("/settings/couriers", shippingH.SaveCouriers, signedIn)
 	admin.GET("/settings/providers", providerH.List, signedIn)
 	admin.PUT("/settings/providers/:provider", providerH.Save, signedIn)
 	admin.DELETE("/settings/providers/:provider", providerH.Disconnect, signedIn)

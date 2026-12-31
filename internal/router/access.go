@@ -300,6 +300,8 @@ func adminAccess() map[string]middleware.Access {
 	}
 	t.write(put, "/settings/order-number", "settings.update_order_number", entity.PermSettingsManage)
 	t.write(put, "/settings/numbering/:doc_type", "settings.update_numbering", entity.PermSettingsManage)
+	t.read("/settings/couriers", entity.PermSettingsManage)
+	t.write(put, "/settings/couriers", "settings.update_couriers", entity.PermSettingsManage)
 	t.write(post, "/settings/email/test", "settings.test_email", entity.PermSettingsManage)
 	t.write(post, "/emails/:id/retry", "email.retry", entity.PermSettingsManage)
 

@@ -2156,6 +2156,28 @@ definitions:
         example: biteship
         type: string
     type: object
+  CourierSettingsRequest:
+    properties:
+      enabled_couriers:
+        description: EnabledCouriers are "provider:code" to offer; a provider with
+          none offers all of its couriers.
+        items:
+          type: string
+        maxItems: 200
+        type: array
+    type: object
+  CourierSettingsResponse:
+    properties:
+      couriers:
+        description: Couriers are those of the providers in use.
+        items:
+          $ref: '#/definitions/CourierResponse'
+        type: array
+      enabled_couriers:
+        items:
+          type: string
+        type: array
+    type: object
   CreateDriverRequest:
     properties:
       branch_id:
@@ -7293,13 +7315,6 @@ definitions:
     type: object
   ShippingSettingsRequest:
     properties:
-      enabled_couriers:
-        description: EnabledCouriers are "provider:code" to offer; a provider with
-          none offers all of its couriers.
-        items:
-          type: string
-        maxItems: 200
-        type: array
       origin:
         $ref: '#/definitions/ShippingOriginRequest'
       pickup:
@@ -7309,15 +7324,6 @@ definitions:
     type: object
   ShippingSettingsResponse:
     properties:
-      couriers:
-        description: Couriers are those of the providers in use.
-        items:
-          $ref: '#/definitions/CourierResponse'
-        type: array
-      enabled_couriers:
-        items:
-          type: string
-        type: array
       origin:
         $ref: '#/definitions/ShippingOriginResponse'
       pickup:
@@ -10233,8 +10239,7 @@ paths:
       - Admin Branches
   /v1/admin/branches/{id}/shipping:
     get:
-      description: Origin, provider couriers offered, the store's own courier and
-        pick-up; also the couriers of every provider in use.
+      description: Origin, the store's own courier and pick-up.
       parameters:
       - description: Branch ID
         in: path
@@ -10263,8 +10268,7 @@ paths:
     put:
       consumes:
       - application/json
-      description: enabled_couriers is saved for every branch. Region names are filled
-        from the codes. Errors are keyed like store_courier.zones[0].price.
+      description: Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
       parameters:
       - description: Settings
         in: body
@@ -15912,6 +15916,62 @@ paths:
       summary: Change a role
       tags:
       - Admin Users
+  /v1/admin/settings/couriers:
+    get:
+      description: The same in every branch; also lists the couriers of every provider
+        in use.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CourierSettingsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Provider couriers offered at checkout
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Couriers
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CourierSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/CourierSettingsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Choose the provider couriers offered
+      tags:
+      - Admin Settings
   /v1/admin/settings/email:
     get:
       description: The provider and sender come from the server's environment; the

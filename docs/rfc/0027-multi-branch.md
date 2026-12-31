@@ -130,7 +130,8 @@ Aturan ini sama untuk pembatalan oleh pembeli maupun toko.
 - **Tugaskan kurir** di halaman pesanan hanya menampilkan kurir dan perjalanan cabang pesanan itu. Server menolak yang lain dengan `BRANCH_MISMATCH`.
 - Kurir tidak bisa dipindah cabang selama perjalanannya belum selesai atau uang COD-nya belum disetor.
 - **Kurir toko hanya ditawarkan dari cabang pengirim.** Pembeli di Bandung yang barangnya hanya ada di Jakarta melihat kurir ekspedisi, tanpa kurir toko dan tanpa COD.
-- Kurir ekspedisi yang aktif tetap satu daftar untuk semua cabang. Alamat jemputnya memakai alamat cabang pesanan.
+- Alamat pengirim, kurir toko, dan ambil di toko diatur di **Cabang → Atur pengiriman**. Pengaturan → Pengiriman hanya berisi yang berlaku untuk semua cabang: akun layanan kurir, pembagian layanan, dan kurir ekspedisi.
+- Kurir ekspedisi yang aktif tetap satu daftar untuk semua cabang (`/v1/admin/settings/couriers`). Alamat jemputnya memakai alamat cabang pesanan.
 - Aplikasi driver tidak berubah tampilannya. Nama cabang tampil di beranda kurir.
 
 ## 5. Data

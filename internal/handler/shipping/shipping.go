@@ -19,7 +19,7 @@ func NewShippingHandler(uc usecase.ShippingUsecase) *ShippingHandler {
 }
 
 // @Summary How a branch ships
-// @Description Origin, provider couriers offered, the store's own courier and pick-up; also the couriers of every provider in use.
+// @Description Origin, the store's own courier and pick-up.
 // @Tags Admin Settings
 // @Produce json
 // @Success 200 {object} response.SuccessResponse{data=model.ShippingSettingsResponse}
@@ -31,11 +31,11 @@ func (h *ShippingHandler) Get(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToShippingSettingsResponse(s, h.uc.ProviderCouriers()))
+	return response.OK(c, model.ToShippingSettingsResponse(s))
 }
 
 // @Summary Save how a branch ships
-// @Description enabled_couriers is saved for every branch. Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
+// @Description Region names are filled from the codes. Errors are keyed like store_courier.zones[0].price.
 // @Tags Admin Settings
 // @Accept json
 // @Produce json
@@ -58,5 +58,41 @@ func (h *ShippingHandler) Put(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToShippingSettingsResponse(s, h.uc.ProviderCouriers()))
+	return response.OK(c, model.ToShippingSettingsResponse(s))
+}
+
+// @Summary Provider couriers offered at checkout
+// @Description The same in every branch; also lists the couriers of every provider in use.
+// @Tags Admin Settings
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=model.CourierSettingsResponse}
+// @Failure 401 {object} response.ErrorResponse
+// @Router /v1/admin/settings/couriers [get]
+func (h *ShippingHandler) Couriers(c echo.Context) error {
+	enabled, err := h.uc.Couriers(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToCourierSettingsResponse(enabled, h.uc.ProviderCouriers()))
+}
+
+// @Summary Choose the provider couriers offered
+// @Tags Admin Settings
+// @Accept json
+// @Produce json
+// @Param body body model.CourierSettingsRequest true "Couriers"
+// @Success 200 {object} response.SuccessResponse{data=model.CourierSettingsResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Router /v1/admin/settings/couriers [put]
+func (h *ShippingHandler) SaveCouriers(c echo.Context) error {
+	var req model.CourierSettingsRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	enabled, err := h.uc.SaveCouriers(c.Request().Context(), req.EnabledCouriers)
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToCourierSettingsResponse(enabled, h.uc.ProviderCouriers()))
 }

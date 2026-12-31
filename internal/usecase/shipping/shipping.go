@@ -139,11 +139,9 @@ func (u *Usecase) read(ctx context.Context, id string) (*entity.ShippingSettings
 	if err != nil {
 		return nil, internal(ctx, "failed to read shipping settings", err)
 	}
-	var all companySettings
-	if _, err := u.settings.Get(ctx, settingsKey, &all); err != nil {
-		return nil, internal(ctx, "failed to read shipping settings", err)
+	if s.EnabledCouriers, err = u.Couriers(ctx); err != nil {
+		return nil, err
 	}
-	s.EnabledCouriers = u.qualify(all.EnabledCouriers)
 	if s.StoreCourier.Zones == nil {
 		s.StoreCourier.Zones = []entity.StoreCourierZone{}
 	}
@@ -170,10 +168,29 @@ func (u *Usecase) SaveSettings(ctx context.Context, branchID string, in entity.S
 	if err := u.branches.SaveShipping(ctx, id, s); err != nil {
 		return nil, internal(ctx, "failed to save shipping settings", err)
 	}
-	if err := u.settings.Put(ctx, settingsKey, companySettings{EnabledCouriers: s.EnabledCouriers}); err != nil {
+	return u.read(ctx, id)
+}
+
+func (u *Usecase) Couriers(ctx context.Context) ([]string, error) {
+	var all companySettings
+	if _, err := u.settings.Get(ctx, settingsKey, &all); err != nil {
+		return nil, internal(ctx, "failed to read shipping settings", err)
+	}
+	return u.qualify(all.EnabledCouriers), nil
+}
+
+func (u *Usecase) SaveCouriers(ctx context.Context, codes []string) ([]string, error) {
+	// Only ones a connected carrier has, once each.
+	for i, code := range codes {
+		if len(u.qualify([]string{code})) == 0 {
+			return nil, invalid(fmt.Sprintf("enabled_couriers[%d]", i), "unknown courier")
+		}
+	}
+	codes = u.qualify(codes)
+	if err := u.settings.Put(ctx, settingsKey, companySettings{EnabledCouriers: codes}); err != nil {
 		return nil, internal(ctx, "failed to save shipping settings", err)
 	}
-	return u.read(ctx, id)
+	return codes, nil
 }
 
 func (u *Usecase) Options(ctx context.Context, branchID string, dest *portshipping.Location, weightGram int, value decimal.Decimal) ([]entity.ShippingRate, error) {
@@ -273,13 +290,8 @@ func (u *Usecase) clean(ctx context.Context, in entity.ShippingSettings) (entity
 		return s, invalid("origin.latitude", "outside Indonesia")
 	}
 
-	// Provider couriers: only ones a connected carrier has, once each.
-	for i, code := range s.EnabledCouriers {
-		if len(u.qualify([]string{code})) == 0 {
-			return s, invalid(fmt.Sprintf("enabled_couriers[%d]", i), "unknown courier")
-		}
-	}
-	s.EnabledCouriers = u.qualify(s.EnabledCouriers)
+	// Shared by every branch, so not the branch's to save (SaveCouriers).
+	s.EnabledCouriers = nil
 
 	if err := u.cleanStoreCourier(ctx, &s.StoreCourier); err != nil {
 		return s, err
