@@ -271,6 +271,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
 - [x] COD: tunai atau QRIS di tempat, batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
+- [x] Tugaskan kurir dari halaman pesanan lewat modal: gabung ke perjalanan yang belum berangkat atau buat baru (RFC 0023 §2)
 - [x] Tampilan kurir: kartu tujuan berikutnya, angka hari ini (sampai, sisa, akan ditagih, uang di tangan), grafik 7 hari, ringkasan perjalanan
 - [x] Rute di peta mengikuti jalan OpenStreetMap lewat OSRM sendiri, dengan jarak dan perkiraan waktu (RFC 0023 §8)
 - [x] Mode demo: posisi kurir disimulasikan mengikuti rute lewat flag `PUBLIC_DEMO_GPS`; bawaannya mati, produksi memakai GPS asli (RFC 0023 §4)

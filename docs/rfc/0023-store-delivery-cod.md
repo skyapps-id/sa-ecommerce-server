@@ -60,6 +60,7 @@ Tujuan:      pending ──► heading ──► delivered
 6. **Selesai**: otomatis bila semua sampai, atau ditekan kurir bila ada yang gagal. Pesanan yang gagal bisa masuk perjalanan lain, atau dibatalkan admin dengan stok kembali.
 
 - Sebuah pesanan hanya ada di satu perjalanan yang belum selesai.
+- Dari halaman pesanan, **Tugaskan kurir** membuka modal: gabung ke perjalanan yang belum berangkat (menjadi tujuan terakhir), atau langsung membuat perjalanan baru untuk satu kurir. Perjalanan yang sudah jalan tidak bisa ditambah, karena barangnya masih di toko.
 - Selama belum jalan, isi perjalanan bisa diubah. Pesanan yang dibatalkan otomatis keluar dari perjalanan.
 - Admin bisa menekan tombol yang sama atas nama kurir, misalnya bila HP kurir mati.
 
@@ -82,6 +83,7 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 
 - HP kurir mengirim posisi tiap ±10 detik selama perjalanan berjalan. Hanya posisi terakhir yang disimpan, tanpa riwayat.
 - Pembeli hanya melihat posisinya saat kurir **sedang menuju ke alamatnya**, dan hanya bila umurnya di bawah 15 menit. Nama, nomor HP, dan plat terlihat selama pesanannya di jalan.
+- Petanya ada di modal **Lacak paket**, di atas riwayat paket. Halaman pesanan sendiri hanya menampilkan perkiraan menit dan jaraknya.
 - Selama itu pembeli juga melihat garis jalan dari kurir ke alamatnya sendiri, jarak, dan perkiraan menitnya. Tujuan lain di perjalanan yang sama tidak pernah ikut terkirim.
 - Tulisan utamanya mengikuti jarak: "N menit lagi", lalu "Sebentar lagi" (≤ 300 m), lalu "{nama kurir} sampai" (≤ 50 m). Posisi yang lebih tua dari 2 menit tidak lagi dipakai untuk menyebut menit.
 - **Batasan browser:** posisi hanya terkirim selama halaman kurir terbuka dan layar menyala. Halaman menjaga layar tetap menyala, tetapi pindah ke aplikasi lain menghentikannya. Pelacakan di latar belakang butuh aplikasi Android/iOS. Browser juga hanya mengizinkan lokasi di HTTPS (atau localhost).
@@ -106,6 +108,7 @@ Admin dan kurir, di bawah `/v1/admin`:
 |---|---|
 | `GET`, `POST /drivers`, `PUT /drivers/:id`, `GET /drivers/candidates` | manage |
 | `GET`, `POST /delivery-trips`, `PUT /delivery-trips/:id`, `POST …/:id/cancel` | manage |
+| `POST /delivery-trips/:id/orders`: tambah satu pesanan di urutan terakhir, aman diulang | manage |
 | `GET /delivery-trips/ready-orders` | manage |
 | `GET /delivery-trips/:id` | manage, deposit, drive |
 | `GET /delivery-trips/:id/route` | manage, deposit, drive |

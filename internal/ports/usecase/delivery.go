@@ -61,6 +61,8 @@ type DeliveryUsecase interface {
 	Pin(ctx context.Context, actor TripActor, id, stopID string, p entity.Point) (*entity.DeliveryTrip, error)
 	// SaveTrip creates (id "") or changes a trip that has not started.
 	SaveTrip(ctx context.Context, actor, id string, in entity.TripInput) (*entity.DeliveryTrip, error)
+	// AddOrder puts one more order at the end of a trip that has not started.
+	AddOrder(ctx context.Context, id, orderNo string) (*entity.DeliveryTrip, error)
 	CancelTrip(ctx context.Context, id string) (*entity.DeliveryTrip, error)
 
 	Start(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)

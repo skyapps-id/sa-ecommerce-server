@@ -7610,6 +7610,14 @@ definitions:
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
     type: object
+  TripOrderRequest:
+    properties:
+      order_no:
+        maxLength: 60
+        type: string
+    required:
+    - order_no
+    type: object
   TripOrderResponse:
     properties:
       address:
@@ -10435,6 +10443,46 @@ paths:
       summary: End a trip
       tags:
       - Driver
+  /v1/admin/delivery-trips/{id}/orders:
+    post:
+      consumes:
+      - application/json
+      description: It becomes the last stop. Safe to repeat.
+      parameters:
+      - description: Trip id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Order
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TripOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TripResponse'
+              type: object
+        "404":
+          description: TRIP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: TRIP_INVALID_STATE, ORDER_IN_TRIP, ORDER_NOT_DELIVERABLE, DRIVER_INACTIVE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add an order to a trip that has not started
+      tags:
+      - Admin Delivery
   /v1/admin/delivery-trips/{id}/position:
     put:
       consumes:

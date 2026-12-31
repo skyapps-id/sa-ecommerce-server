@@ -270,6 +270,10 @@ type TripRequest struct {
 	OrderNos []string `json:"order_nos" validate:"required,min=1,max=100,dive,max=60"`
 }
 
+type TripOrderRequest struct {
+	OrderNo string `json:"order_no" validate:"required,max=60"`
+}
+
 type ArriveRequest struct {
 	ReceiverName string `json:"receiver_name" validate:"required,max=100" example:"Ibu Siti"`
 	Note         string `json:"note" validate:"max=300"`

@@ -296,6 +296,52 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	}
 }
 
+// The order page puts an order on a trip that has not started.
+func TestAddOrderToTrip(t *testing.T) {
+	r := openRoad(t)
+	uc := r.c.DeliveryUsecase
+	a, b, c, d := r.packed(), r.packed(), r.packed(), r.packed()
+	trip, other := r.trip(r.budi, a), r.trip(r.amrul, d)
+	add := func(id string, o *usecase.PlacedOrder, code string) *entity.DeliveryTrip {
+		t.Helper()
+		got, err := uc.AddOrder(ctx, id, o.Order.OrderNo)
+		if bizCode(err) != code {
+			t.Fatalf("add: %v, want %q", err, code)
+		}
+		return got
+	}
+
+	// Many clicks and a cancelled neighbour at once: each order once, in no lost place.
+	var wg sync.WaitGroup
+	for range 4 {
+		for _, o := range []*usecase.PlacedOrder{b, c} {
+			wg.Go(func() {
+				if _, err := uc.AddOrder(ctx, trip.ID, o.Order.OrderNo); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	wg.Go(func() {
+		if _, err := r.c.OrderUsecase.AdminCancel(ctx, a.Order.OrderNo, r.admin, usecase.AdminCancelInput{Reason: "x"}); err != nil {
+			t.Error(err)
+		}
+	})
+	wg.Wait()
+	got := add(trip.ID, b, "")
+	if len(got.Stops) != 2 || got.Stops[0].Seq == got.Stops[1].Seq || got.Driver.ID != r.budi {
+		t.Fatalf("trip = %+v", got)
+	}
+
+	add(trip.ID, d, apperror.OrderInTrip)
+	add(trip.ID, a, apperror.OrderNotDeliverable)
+	add(utils.NewID(), b, apperror.TripNotFound)
+	if _, err := uc.Start(ctx, usecase.TripActor{ID: r.amrul}, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	add(other.ID, r.packed(), apperror.TripInvalidState)
+}
+
 // Two drivers finish their trips while the office cancels, deposits and plans.
 func TestTripsNeverDeadlock(t *testing.T) {
 	r := openRoad(t)

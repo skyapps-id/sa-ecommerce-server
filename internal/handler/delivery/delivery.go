@@ -235,6 +235,26 @@ func (h *DeliveryHandler) save(c echo.Context, id string) error {
 	return trip(c, t, err)
 }
 
+// @Summary Add an order to a trip that has not started
+// @Description It becomes the last stop. Safe to repeat.
+// @Tags Admin Delivery
+// @Accept json
+// @Produce json
+// @Param id path string true "Trip id"
+// @Param body body model.TripOrderRequest true "Order"
+// @Success 200 {object} response.SuccessResponse{data=model.TripResponse}
+// @Failure 404 {object} response.ErrorResponse "TRIP_NOT_FOUND"
+// @Failure 409 {object} response.ErrorResponse "TRIP_INVALID_STATE, ORDER_IN_TRIP, ORDER_NOT_DELIVERABLE, DRIVER_INACTIVE"
+// @Router /v1/admin/delivery-trips/{id}/orders [post]
+func (h *DeliveryHandler) AddOrder(c echo.Context) error {
+	var req model.TripOrderRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	t, err := h.uc.AddOrder(c.Request().Context(), c.Param("id"), req.OrderNo)
+	return trip(c, t, err)
+}
+
 // @Summary Cancel a trip that has not started
 // @Description Its orders can be put on another trip.
 // @Tags Admin Delivery

@@ -360,6 +360,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	trips.GET("/:id", deliveryH.Trip)
 	trips.GET("/:id/route", deliveryH.Route)
 	trips.PUT("/:id", deliveryH.UpdateTrip)
+	trips.POST("/:id/orders", deliveryH.AddOrder)
 	trips.POST("/:id/cancel", deliveryH.CancelTrip)
 	trips.POST("/:id/start", deliveryH.Start)
 	trips.POST("/:id/finish", deliveryH.Finish)

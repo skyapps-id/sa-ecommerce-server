@@ -291,6 +291,15 @@ func (r *Repository) SaveTrip(ctx context.Context, tx *gorm.DB, t *entity.Delive
 	return nil
 }
 
+func (r *Repository) AddStop(ctx context.Context, tx *gorm.DB, tripID, orderID string) error {
+	db := tx.WithContext(ctx)
+	if err := db.Exec(`INSERT INTO delivery_stops (id, trip_id, order_id, seq)
+		SELECT ?, ?, ?, COALESCE(max(seq), 0) + 1 FROM delivery_stops WHERE trip_id = ?`, utils.NewID(), tripID, orderID, tripID).Error; err != nil {
+		return err
+	}
+	return db.Exec("UPDATE delivery_trips SET updated_at = now() WHERE id = ?", tripID).Error
+}
+
 func (r *Repository) SetTripStatus(ctx context.Context, tx *gorm.DB, id string, to entity.TripStatus, at time.Time) error {
 	set := map[string]any{"status": string(to), "updated_at": at}
 	switch to {

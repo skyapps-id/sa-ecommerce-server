@@ -35,6 +35,8 @@ type DeliveryRepository interface {
 	Stops(ctx context.Context, tx *gorm.DB, tripID string) ([]entity.DeliveryStop, error)
 	// SaveTrip inserts (create) or updates driver and notes, and replaces the stops.
 	SaveTrip(ctx context.Context, tx *gorm.DB, t *entity.DeliveryTrip, actor string, create bool) error
+	// AddStop comes after the trip's other stops, which stay as they are.
+	AddStop(ctx context.Context, tx *gorm.DB, tripID, orderID string) error
 	SetTripStatus(ctx context.Context, tx *gorm.DB, id string, to entity.TripStatus, at time.Time) error
 	// PinOrder sets the map pin of an order's address.
 	PinOrder(ctx context.Context, orderID string, p entity.Point) error

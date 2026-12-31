@@ -370,17 +370,8 @@ func (u *Usecase) SaveTrip(ctx context.Context, actor, id string, in entity.Trip
 		t.Stops = nil
 		for _, no := range nos {
 			o := orders[byNo[no]]
-			details := map[string]string{"order_no": no}
-			if o != nil && o.OnTrip() && o.Delivery.TripID != id {
-				details["trip"] = o.Delivery.TripNumber
-				return apperror.New(apperror.OrderInTrip, "this order is on another trip").WithDetails(details)
-			}
-			// Its own place on this trip does not count against it.
-			if o != nil && o.OnTrip() {
-				o.Delivery = nil
-			}
-			if o == nil || !o.Deliverable() {
-				return apperror.New(apperror.OrderNotDeliverable, "this order is not ready for a driver").WithDetails(details)
+			if err := addable(o, no, id); err != nil {
+				return err
 			}
 			t.Stops = append(t.Stops, entity.DeliveryStop{OrderID: o.ID})
 		}
@@ -399,6 +390,55 @@ func (u *Usecase) SaveTrip(ctx context.Context, actor, id string, in entity.Trip
 		return nil, wrap(ctx, "failed to save trip", err)
 	}
 	return u.Trip(ctx, all, id)
+}
+
+// addable tells why o cannot go on the trip, which is new when id is "".
+func addable(o *entity.Order, no, id string) error {
+	details := map[string]string{"order_no": no}
+	if o != nil && o.OnTrip() && o.Delivery.TripID != id {
+		details["trip"] = o.Delivery.TripNumber
+		return apperror.New(apperror.OrderInTrip, "this order is on another trip").WithDetails(details)
+	}
+	// Its own place on this trip does not count against it.
+	if o != nil && o.OnTrip() {
+		o.Delivery = nil
+	}
+	if o == nil || !o.Deliverable() {
+		return apperror.New(apperror.OrderNotDeliverable, "this order is not ready for a driver").WithDetails(details)
+	}
+	return nil
+}
+
+func (u *Usecase) AddOrder(ctx context.Context, id, orderNo string) (*entity.DeliveryTrip, error) {
+	orderNo = strings.TrimSpace(orderNo)
+	return u.change(ctx, usecase.TripActor{All: true}, id, func(tx *gorm.DB, t *entity.DeliveryTrip) error {
+		if t.Status != entity.TripAssigned {
+			return badState("only a trip that has not started can be changed")
+		}
+		if !t.Driver.IsActive {
+			return apperror.New(apperror.DriverInactive, "this driver is switched off")
+		}
+		byNo, err := u.Repo.OrderIDs(ctx, tx, []string{orderNo})
+		if err != nil {
+			return err
+		}
+		var o *entity.Order
+		if oid := byNo[orderNo]; oid != "" {
+			if o, err = u.Door.LockForTrip(ctx, tx, oid); err != nil {
+				return err
+			}
+		}
+		if o != nil && o.OnTrip() && o.Delivery.TripID == t.ID {
+			return nil // sent twice
+		}
+		if err := addable(o, orderNo, t.ID); err != nil {
+			return err
+		}
+		if t.StopCount >= MaxStops {
+			return invalid("order_no", "a trip has at most 100 orders")
+		}
+		return u.Repo.AddStop(ctx, tx, t.ID, o.ID)
+	})
 }
 
 // change runs fn on the locked trip and returns the trip after it.

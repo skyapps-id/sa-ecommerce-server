@@ -3895,6 +3895,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/delivery-trips/{id}/orders": {
+            "post": {
+                "description": "It becomes the last stop. Safe to repeat.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Delivery"
+                ],
+                "summary": "Add an order to a trip that has not started",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trip id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Order",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TripOrderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TripResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "TRIP_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "TRIP_INVALID_STATE, ORDER_IN_TRIP, ORDER_NOT_DELIVERABLE, DRIVER_INACTIVE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/delivery-trips/{id}/position": {
             "put": {
                 "description": "Only by the trip's driver, while it is on the road. Only the latest position is kept.",
@@ -27711,6 +27776,18 @@ const docTemplate = `{
                 },
                 "pagination": {
                     "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "TripOrderRequest": {
+            "type": "object",
+            "required": [
+                "order_no"
+            ],
+            "properties": {
+                "order_no": {
+                    "type": "string",
+                    "maxLength": 60
                 }
             }
         },
