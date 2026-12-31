@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-Toko mengantar sendiri lewat kurirnya, misalnya Budi dan Amrul. Admin menyusun beberapa pesanan menjadi **satu perjalanan** untuk satu kurir. Kurir memakai tampilan khusus di HP untuk mulai jalan, menuju tujuan, dan mencatat apakah pesanan sampai. Pembeli melihat kurirnya di peta selama ia menuju ke alamatnya.
+Toko mengantar sendiri lewat kurirnya, misalnya Budi dan Amrul. Admin menyusun beberapa pesanan menjadi **satu perjalanan** untuk satu kurir. Kurir memakai aplikasi sendiri di HP (`ui/driver`, RFC 0003) untuk mulai jalan, menuju tujuan, dan mencatat apakah pesanan sampai. Pembeli melihat kurirnya di peta selama ia menuju ke alamatnya.
 
 Pesanan kurir toko bisa **dibayar di tempat (COD)**. Di depan pintu, kurir memilih **tunai** atau **QRIS**. Uang tunai yang dibawa kurir dicatat sampai disetor ke toko.
 
@@ -88,7 +88,7 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 - Tulisan utamanya mengikuti jarak: "N menit lagi", lalu "Sebentar lagi" (≤ 300 m), lalu "{nama kurir} sampai" (≤ 50 m). Posisi yang lebih tua dari 2 menit tidak lagi dipakai untuk menyebut menit.
 - **Batasan browser:** posisi hanya terkirim selama halaman kurir terbuka dan layar menyala. Halaman menjaga layar tetap menyala, tetapi pindah ke aplikasi lain menghentikannya. Pelacakan di latar belakang butuh aplikasi Android/iOS. Browser juga hanya mengizinkan lokasi di HTTPS (atau localhost).
 - Tanpa izin lokasi, semua langkah lain tetap berjalan.
-- **Mode demo:** `PUBLIC_DEMO_GPS=true` di `ui/admin/.env` mengganti GPS dengan posisi simulasi. Kurir menyusuri rute (§8) ±90 km/jam ke tujuan yang ia tekan **Menuju ke sini**, lalu diam di sana. Sesudah satu antaran selesai ia tidak bergerak sampai tujuan berikutnya ditekan. Posisinya dikirim lewat API yang sama, jadi dashboard dan halaman pembeli ikut bergerak. Layar kurir menampilkan keterangan "Mode demo". Bawaannya mati; nilainya ikut terpasang saat build, jadi build produksi harus tanpa flag ini. Butuh OSRM menyala.
+- **Mode demo:** `PUBLIC_DEMO_GPS=true` di `ui/driver/.env` mengganti GPS dengan posisi simulasi. Kurir menyusuri rute (§8) ±90 km/jam ke tujuan yang ia tekan **Menuju ke sini**, lalu diam di sana. Sesudah satu antaran selesai ia tidak bergerak sampai tujuan berikutnya ditekan. Posisinya dikirim lewat API yang sama, jadi dashboard dan halaman pembeli ikut bergerak. Layar kurir menampilkan keterangan "Mode demo". Bawaannya mati; nilainya ikut terpasang saat build, jadi build produksi harus tanpa flag ini. Butuh OSRM menyala.
 
 ## 5. Izin
 
@@ -98,7 +98,7 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 | `delivery.drive` | Tampilan kurir, hanya perjalanan miliknya |
 | `delivery.deposit` | Terima setoran |
 
-Role bawaan **Kurir** berisi `delivery.drive` saja. Pengguna dengan izin itu saja langsung diarahkan ke tampilan kurir (`/driver`) setelah masuk. Role lain tidak diubah: Owner otomatis memiliki semuanya, selebihnya diberi lewat halaman Role.
+Role bawaan **Kurir** berisi `delivery.drive` saja. Kurir masuk di aplikasi kurir. Bila ia masuk di dashboard, ia langsung diarahkan ke sana (`PUBLIC_DRIVER_URL`). Aplikasi kurir menolak akun tanpa `delivery.drive`. Role lain tidak diubah: Owner otomatis memiliki semuanya, selebihnya diberi lewat halaman Role.
 
 ## 6. API
 

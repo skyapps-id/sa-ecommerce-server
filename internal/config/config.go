@@ -115,9 +115,9 @@ func Load() *Config {
 		ServerPort:    getEnv("SERVER_PORT", "8080"),
 		LogLevel:      getEnv("LOG_LEVEL", "info"),
 		EnableCORS:    getEnv("ENABLE_CORS", "true") == "true",
-		CORSOrigins:   getEnvSlice("CORS_ALLOW_ORIGINS", []string{"http://localhost:5173", "http://localhost:5174"}),
+		CORSOrigins:   getEnvSlice("CORS_ALLOW_ORIGINS", []string{"http://localhost:5173", "http://localhost:5174", "http://localhost:5175"}),
 		EnableSwagger: getEnv("ENABLE_SWAGGER", "false") == "true",
-		AdminOrigins:  getEnvSlice("ADMIN_ORIGINS", []string{"http://localhost:5174"}),
+		AdminOrigins:  getEnvSlice("ADMIN_ORIGINS", []string{"http://localhost:5174", "http://localhost:5175"}),
 		CookieSecure:  getEnv("COOKIE_SECURE", "false") == "true",
 	}
 

@@ -27,7 +27,7 @@ Terakhir diperbarui: 2026-12-30
 ## Keputusan yang Masih Terbuka
 
 - [x] Stack server: Go + Echo + GORM + PostgreSQL (RFC 0001, 0002)
-- [x] Stack UI: SvelteKit 3, dua app front + admin (RFC 0003)
+- [x] Stack UI: SvelteKit 3, tiga app front + admin + driver (RFC 0003)
 - [x] Kontrak API: swagger.json → tipe TypeScript (RFC 0003)
 - [x] Tipe uang: `shopspring/decimal` + `numeric(18,2)`, JSON string (RFC 0004 A2, diputuskan 2026-12-28)
 - [x] Multi bahasa: id di root, en di `/en`, terjemahan di kolom `translations jsonb` (RFC 0005, diputuskan 2026-12-28)
@@ -269,7 +269,8 @@ Terakhir diperbarui: 2026-12-30
 - [x] Panggil kurir, batalkan & pelacakan otomatis lewat Biteship / KiriminAja (RFC 0022 §4)
 - [x] Pengantaran toko (RFC 0023): kurir (akun, HP, kendaraan), perjalanan berisi beberapa pesanan berurutan, serah terima, gagal antar & antar lagi
 - [x] Pembeli yang menunggu giliran melihat posisi dan rute kurir, titik antaran lain, dan nomor urutnya; jalan yang sudah dilewati memudar di peta
-- [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
+- [x] Aplikasi kurir terpisah dari dashboard (`ui/driver`), komponen bersama di `ui/packages/ui` (RFC 0003)
+- [x] Tampilan kurir di HP: tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
 - [x] COD: tunai atau QRIS di tempat (bisa diuji lewat simulator sandbox), batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
 - [x] Tugaskan kurir dari halaman pesanan lewat modal: gabung ke perjalanan yang belum berangkat atau buat baru (RFC 0023 §2)

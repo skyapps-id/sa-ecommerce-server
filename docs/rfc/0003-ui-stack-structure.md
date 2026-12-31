@@ -7,12 +7,13 @@
 
 ## Ringkasan
 
-UI memakai **SvelteKit 3** (Svelte 5, Tailwind 4, shadcn-svelte) dalam satu pnpm workspace `ui/`, berisi dua aplikasi:
+UI memakai **SvelteKit 3** (Svelte 5, Tailwind 4, shadcn-svelte) dalam satu pnpm workspace `ui/`, berisi tiga aplikasi:
 
 - **front**: toko untuk pembeli, dirender di server (SSR) demi SEO.
 - **admin**: dashboard pengelola, berupa SPA statis.
+- **driver**: aplikasi kurir di HP, berupa SPA statis (ditambahkan 2026-12-31).
 
-Keduanya berbagi package `@sa-ecommerce/api`.
+Semuanya berbagi package `@sa-ecommerce/api`. Admin dan driver juga berbagi `@sa-ecommerce/ui`.
 
 ## Latar Belakang
 
@@ -27,7 +28,7 @@ Toko butuh SEO (halaman produk dan kategori harus terindeks dengan HTML lengkap)
 - Dashboard tetap butuh framework aplikasi. Dengan SvelteKit, toko dan admin memakai satu bahasa dan satu set komponen.
 - Tim sudah memakai SvelteKit + shadcn-svelte + TanStack Query di `license-manager-fe` dan `sa-center/ui`. Astro dipakai tim untuk situs konten (`sa-pos-landing`), dan untuk blog toko nanti Astro tetap pilihan yang tepat sebagai situs terpisah.
 
-### Dua aplikasi, bukan satu
+### Aplikasi terpisah, bukan satu
 
 | Hal | front | admin |
 |---|---|---|
@@ -39,12 +40,24 @@ Toko butuh SEO (halaman produk dan kategori harus terindeks dengan HTML lengkap)
 
 Alasannya: kode admin tidak terkirim ke pengunjung toko, bundle toko tetap kecil (penting untuk Core Web Vitals/SEO), dan keduanya bisa di-deploy terpisah.
 
+### Aplikasi kurir terpisah dari admin
+
+Tampilan kurir awalnya halaman `/driver` di admin. Admin di-build menjadi satu paket, jadi aplikasi HP (Tauri) yang membungkusnya akan ikut membawa seluruh dashboard. Karena itu kurir punya aplikasi sendiri, `driver`:
+
+- Isinya hanya login, beranda, perjalanan, serta pembagian lokasi dan mode demo.
+- Yang dipakai admin **dan** driver ada di `packages/ui`: komponen dasar, tema (`theme.css`), peta, kartu tujuan, serah terima, login & sesi, dan teks bersama. Yang dipakai satu aplikasi saja tetap di aplikasinya.
+- Teks ikut dipisah: kamus `packages/ui` hanya berisi teks bersama, dan admin menambahkan miliknya sendiri. Kamus dashboard tidak masuk ke driver.
+- API dan sesinya sama (`/v1/admin`), jadi alamat driver harus ada di `CORS_ALLOW_ORIGINS` dan `ADMIN_ORIGINS`. Cookie sesinya `SameSite=Strict`: di produksi, admin, driver, dan API berada di domain induk yang sama. Aplikasi Tauri nanti butuh login token.
+- `packages/ui` diperiksa tipenya lewat `check` milik driver.
+
 ### Struktur
 
 ```
 ui/
 ├── front/        # SvelteKit SSR
 ├── admin/             # SvelteKit SPA
+├── driver/            # SvelteKit SPA, aplikasi kurir
+├── packages/ui/       # @sa-ecommerce/ui: yang dipakai admin dan driver
 ├── packages/api/      # @sa-ecommerce/api: createApi(), ApiError, ERROR_MESSAGES, tipe dari swagger
 └── design-system/     # front.md, admin.md
 ```
