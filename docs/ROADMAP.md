@@ -4,7 +4,7 @@ Ringkasan progres pekerjaan untuk server dan UI. Detail desain ada di RFC masing
 
 **Cara pakai:** centang `[x]` saat item selesai dan sudah diverifikasi (test lulus, dicoba end-to-end). Tambahkan item baru di milestone yang sesuai. Item yang masih menunggu keputusan diberi tanda ❓.
 
-Terakhir diperbarui: 2026-12-30
+Terakhir diperbarui: 2026-12-31
 
 ## Ringkasan
 
@@ -23,6 +23,7 @@ Terakhir diperbarui: 2026-12-30
 | M4 | Pembayaran | 0004 §5, 0022 | 🟡 alur, sandbox & adapter DOKU selesai, tinggal uji dengan akun asli |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6, 0022 | 🟡 alur admin, panggil kurir & pelacakan selesai, tinggal uji dengan akun asli |
 | M6 | Hardening & deploy | 0001, 0025, 0026 | 🟡 berjalan |
+| MB | Multi cabang | 0027 | ⚪ RFC draft, belum dikerjakan |
 
 ## Keputusan yang Masih Terbuka
 
@@ -43,6 +44,7 @@ Terakhir diperbarui: 2026-12-30
 - [ ] ❓ Berbagi stok dengan SA-POS untuk toko yang punya keduanya (RFC 0010 no. 5)
 - [ ] ❓ Penyedia tile peta untuk produksi (RFC 0007 no. 1) — sementara OpenStreetMap, hanya untuk dev
 - [x] Object storage: S3, Google, Wasabi, R2, atau disk server, dipilih Owner di dashboard (RFC 0026)
+- [ ] ❓ Multi cabang: keranjang dari beberapa cabang, harga per cabang, rekening bank (RFC 0027 §10)
 - [x] Layanan email: Mailjet atau SMTP, sandbox untuk development (RFC 0020)
 - [ ] ❓ Nama & brand toko (RFC 0003 no. 1)
 - [ ] ❓ Hosting server, front, dan admin (RFC 0001 no. 6, RFC 0003 no. 3)
@@ -291,6 +293,15 @@ Terakhir diperbarui: 2026-12-30
 - [ ] Uji Biteship & KiriminAja dengan akun asli
 - [ ] Ukuran paket (panjang, lebar, tinggi) per produk untuk ongkir
 - [x] Admin: dashboard angka penjualan (`GET /v1/admin/reports/sales?days=7|30|90`): penjualan hari ini, pesanan baru & siap dikirim, grafik harian + tabel, perbandingan periode sebelumnya, 5 produk terlaris. Penjualan = pesanan dibayar & tidak dibatalkan, per tanggal bayar WIB, termasuk ongkir
+
+## MB — Multi Cabang (RFC 0027, konsep SA-POS)
+
+- [ ] A. Fondasi: master cabang, `branch_id` di gudang, dokumen, kas, dan jurnal, hak akses per cabang, pemilih cabang
+- [ ] A. Tes isolasi: admin satu cabang tidak bisa membuka data cabang lain, untuk setiap route
+- [ ] B. Toko online: keterangan cabang di kartu & halaman produk, stok per cabang
+- [ ] B. Pilih cabang pengirim otomatis, keranjang per cabang, ongkir dan ambil di toko per cabang
+- [ ] C. Pengantaran toko: alamat, wilayah, tarif, COD, kurir, perjalanan, peta, dan setoran per cabang
+- [ ] D. Laba rugi per cabang dan filter cabang di laporan
 
 ## M6 — Hardening & Deploy
 
