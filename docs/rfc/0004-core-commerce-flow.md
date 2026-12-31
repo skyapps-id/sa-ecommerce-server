@@ -270,7 +270,7 @@ Halaman pesanan mendengarkan `GET /v1/orders/:order_no/events` (server-sent even
 
 Worker berjalan di dalam proses server (ticker tiap 1 menit), tanpa queue eksternal di MVP:
 
-- Pesanan `PENDING_PAYMENT` dengan `expires_at < now()` diubah ke EXPIRED. Query memakai `FOR UPDATE SKIP LOCKED LIMIT 100` agar aman kalau server berjalan lebih dari satu instance.
+- Pesanan `PENDING_PAYMENT` dengan `expires_at < now()` diubah ke EXPIRED. Query memakai `FOR UPDATE SKIP LOCKED` agar aman kalau server berjalan lebih dari satu instance. Pesanan yang gagal diproses dicatat di log, dilewati, dan dicoba lagi menit berikutnya, jadi tidak menahan pesanan lain.
 - Pesanan `DELIVERED` lebih dari 3 hari diubah ke COMPLETED.
 
 ## 5. Pembayaran
@@ -410,7 +410,7 @@ Keputusan dan penyesuaian saat checkout (M3 tahap 2) dikerjakan, 2026-12-28:
 - **Satu pembayaran = satu percobaan** di tabel `payments` (`provider`, `invoice_no` = `<order_no>-P<n>`), karena provider menolak nomor invoice yang dipakai ulang. Kolom `snap_token` diganti `redirect_url` yang berlaku untuk semua provider. `payment_notifications` menyimpan setiap callback mentah, termasuk yang signature-nya salah.
 - **Pembayaran yang terlambat atau dobel:** pesanan EXPIRED yang dibayar dibuat PAID bila stok masih ada (transisi EXPIRED → PAID oleh sistem). Bila stok tidak cukup, atau pesanan sudah CANCELLED atau sudah dibayar percobaan lain, pesanan ditandai `needs_refund` dan dicatat di riwayat.
 - **Total dicek dua kali:** sebelum transaksi (dibandingkan dengan `expected_total` → `PRICE_CHANGED` beserta `details.total`), lalu sekali lagi di bawah lock keranjang. Keranjang yang masih punya baris bermasalah ditolak `CART_NOT_READY`.
-- **Worker kedaluwarsa** berjalan tiap menit di proses API (`FOR UPDATE SKIP LOCKED`, 100 per putaran), melepas reservasi dan menandai percobaan bayar yang tertunda sebagai `expired`.
+- **Worker kedaluwarsa** berjalan tiap menit di proses API (`FOR UPDATE SKIP LOCKED`, satu pesanan per transaksi), melepas reservasi dan menandai percobaan bayar yang tertunda sebagai `expired`.
 - **Nomor pesanan** memakai tanggal WIB, dan alfabetnya tanpa 0/O/1/I/L. Awalan, format, dan panjang kode acaknya bisa diubah di Pengaturan → Penomoran (RFC 0010 §10). Kalau nomor acaknya kebetulan sudah terpakai, checkout mencoba nomor lain (maks. 5 kali).
 - Kode error tambahan: `CART_EMPTY`, `CART_NOT_READY`, `ORDER_EXPIRED`, `PAYMENT_UNAVAILABLE`.
 - **Metode bayar dipilih di toko, kodenya tampil di halaman pesanan** (2026-12-29, mengganti alur "langsung ke halaman bayar"):
@@ -430,7 +430,7 @@ Keputusan dan penyesuaian saat pengelolaan pesanan (M5 tahap 1) dikerjakan, 2026
 - **Ambil di toko tidak pernah SHIPPED:** PROCESSING ("disiapkan") langsung ke DELIVERED ("sudah diambil") oleh admin. Aturan ini ada di `Order.CanMove` dan diuji.
 - **Pembeli bisa menekan "Sudah saya terima"** hanya saat DELIVERED (`POST /v1/orders/:order_no/complete`), lalu pesanan COMPLETED. Selama SHIPPED ditolak `ORDER_INVALID_TRANSITION` dan tombolnya tidak tampil, karena paket masih di jalan (diubah 2026-12-30, sebelumnya boleh sejak SHIPPED). Kalau laporan "sampai" dari kurir tidak datang, atau dikirim kurir toko, admin yang menandai sampai.
 - **Batal oleh admin setelah dibayar:** alasan wajib, pesanan ditandai `needs_refund` (uang dikembalikan manual), stok dikembalikan ke `stock_on_hand` hanya bila `restock` dicentang (ledger `order_restock`). Batal sebelum dibayar melepas reservasi seperti biasa.
-- **Worker** yang sama juga menyelesaikan pesanan DELIVERED lebih dari 3 hari (`FOR UPDATE SKIP LOCKED`, 100 per putaran).
+- **Worker** yang sama juga menyelesaikan pesanan DELIVERED lebih dari 3 hari (`FOR UPDATE SKIP LOCKED`, satu pesanan per transaksi).
 - Riwayat yang tidak mengubah status (refund selesai, koreksi resi) hanya terlihat di admin, tidak di halaman pembeli.
 - Memanggil kurir dan pelacakan otomatis: RFC 0022. Email notifikasi: RFC 0020.
 

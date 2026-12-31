@@ -65,12 +65,11 @@ type OrderRepository interface {
 	ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (orders []entity.Order, hasMore bool, err error)
 	// CountByStatus counts every order by status, and those that need a refund.
 	CountByStatus(ctx context.Context) (counts map[entity.OrderStatus]int, needsRefund int, err error)
-	// DueForCompletion locks up to limit orders delivered before the given
-	// time, skipping rows another worker holds.
-	DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, limit int) ([]string, error)
-	// DueForExpiry locks up to limit pending orders past their expiry, skipping
-	// rows another worker holds.
-	DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]string, error)
+	// DueForCompletion locks the order delivered longest ago, before the given
+	// time, passing over those in skip and rows another worker holds; "" is none.
+	DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, skip []string) (string, error)
+	// DueForExpiry locks the pending order longest past its expiry, in the same way.
+	DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, skip []string) (string, error)
 }
 
 type PaymentRepository interface {

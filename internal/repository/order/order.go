@@ -523,16 +523,20 @@ func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]
 	return out, refund, nil
 }
 
-func (r *Repository) DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, limit int) ([]string, error) {
-	var ids []string
+func (r *Repository) DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, skip []string) (string, error) {
 	// Orders delivered before the column existed have no delivered_at: their last change stands in.
-	err := tx.WithContext(ctx).Raw(`
-SELECT id FROM orders
-WHERE status = ? AND COALESCE(delivered_at, updated_at) < ?
-ORDER BY COALESCE(delivered_at, updated_at)
-LIMIT ?
-FOR UPDATE SKIP LOCKED`, string(entity.OrderDelivered), deliveredBefore, limit).Scan(&ids).Error
-	return ids, err
+	return lockDue(ctx, tx, entity.OrderDelivered, "COALESCE(delivered_at, updated_at)", deliveredBefore, skip)
+}
+
+// lockDue locks the order of a status whose moment (a column) is furthest before t.
+func lockDue(ctx context.Context, tx *gorm.DB, status entity.OrderStatus, moment string, t time.Time, skip []string) (string, error) {
+	q, args := "SELECT id FROM orders WHERE status = ? AND "+moment+" < ?", []any{string(status), t}
+	if len(skip) > 0 {
+		q, args = q+" AND id NOT IN ?", append(args, skip)
+	}
+	var id string
+	err := tx.WithContext(ctx).Raw(q+" ORDER BY "+moment+" LIMIT 1 FOR UPDATE SKIP LOCKED", args...).Scan(&id).Error
+	return id, err
 }
 
 // escapeLike makes % and _ in a search match themselves.
@@ -540,13 +544,6 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
 }
 
-func (r *Repository) DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, limit int) ([]string, error) {
-	var ids []string
-	err := tx.WithContext(ctx).Raw(`
-SELECT id FROM orders
-WHERE status = ? AND expires_at < ?
-ORDER BY expires_at
-LIMIT ?
-FOR UPDATE SKIP LOCKED`, string(entity.OrderPendingPayment), now, limit).Scan(&ids).Error
-	return ids, err
+func (r *Repository) DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, skip []string) (string, error) {
+	return lockDue(ctx, tx, entity.OrderPendingPayment, "expires_at", now, skip)
 }

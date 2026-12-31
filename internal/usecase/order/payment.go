@@ -18,8 +18,8 @@ import (
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
-// expireBatch is how many orders one worker tick expires.
-const expireBatch = 100
+// maxFailedPerRun ends a run early: this many failures are not about single orders.
+const maxFailedPerRun = 100
 
 func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderAccess, method, locale string) (*entity.Payment, error) {
 	if err := u.checkMethod(method); err != nil {
@@ -366,38 +366,51 @@ func (u *Usecase) refund(ctx context.Context, tx *gorm.DB, o *entity.Order, note
 }
 
 func (u *Usecase) ExpireDue(ctx context.Context) (int, error) {
-	n := 0
-	for n < expireBatch {
-		done := 0 // set again by every try
-		// One order per transaction: each gives back promotions that every
-		// checkout wants, so they are held for as short as possible.
-		err := u.inTx(ctx, func(tx *gorm.DB) error {
-			done = 0
-			ids, err := u.Orders.DueForExpiry(ctx, tx, clock.Now(), 1)
+	return u.eachDue(ctx, "expire", func(tx *gorm.DB, skip []string) (string, error) {
+		return u.Orders.DueForExpiry(ctx, tx, clock.Now(), skip)
+	}, func(tx *gorm.DB, o *entity.Order) error {
+		return u.close(ctx, tx, o, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time")
+	})
+}
+
+// eachDue does a job for every order next finds, the longest due first. An
+// order that fails is logged and passed over until the next run, so it never
+// holds up those behind it; err then tells that some are left.
+func (u *Usecase) eachDue(ctx context.Context, what string, next func(tx *gorm.DB, skip []string) (string, error),
+	do func(tx *gorm.DB, o *entity.Order) error) (n int, err error) {
+	var failed []string
+	var last error
+	for len(failed) < maxFailedPerRun {
+		id := "" // set again by every try
+		// One order per transaction: each touches rows that every checkout
+		// wants, so they are held for as short as possible.
+		err := u.inTx(ctx, func(tx *gorm.DB) (err error) {
+			if id, err = next(tx, failed); err != nil || id == "" {
+				return err
+			}
+			o, err := u.Orders.Lock(ctx, tx, id)
 			if err != nil {
 				return err
 			}
-			for _, id := range ids {
-				o, err := u.Orders.Lock(ctx, tx, id)
-				if err != nil {
-					return err
-				}
-				if err := u.close(ctx, tx, o, entity.OrderExpired, entity.ActorSystem, nil, "not paid in time"); err != nil {
-					return err
-				}
-				done++
-			}
-			return nil
+			return do(tx, o)
 		})
-		if err != nil {
-			return n, internal(ctx, "failed to expire orders", err)
+		switch {
+		case err != nil && (id == "" || ctx.Err() != nil):
+			// Not about one order: the database is away, or the server stops.
+			return n, internal(ctx, "failed to "+what+" orders", err)
+		case err != nil:
+			logger.ErrorCtx(ctx, "order passed over", "job", what, "order_id", id, "error", apperror.Cause(err))
+			failed, last = append(failed, id), err
+			continue
+		case id == "":
+			if last != nil {
+				last = internal(ctx, fmt.Sprintf("failed to %s %d orders", what, len(failed)), last)
+			}
+			return n, last
 		}
-		if done == 0 {
-			break
-		}
-		n += done
+		n++
 	}
-	return n, nil
+	return n, internal(ctx, "too many orders failed to "+what, last)
 }
 
 // jsonPayload keeps a callback body for the jsonb column; a body that is not

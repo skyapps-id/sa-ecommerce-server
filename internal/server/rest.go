@@ -79,18 +79,11 @@ func runOrderWorker(ctx context.Context, ctn *container.Container) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			for {
-				n, err := ctn.OrderUsecase.ExpireDue(ctx)
-				if err != nil || n == 0 {
-					break
-				}
+			// Errors are logged where they happen; the next minute tries again.
+			if n, _ := ctn.OrderUsecase.ExpireDue(ctx); n > 0 {
 				logger.Info("orders expired", "count", n)
 			}
-			for {
-				n, err := ctn.OrderUsecase.CompleteDue(ctx)
-				if err != nil || n == 0 {
-					break
-				}
+			if n, _ := ctn.OrderUsecase.CompleteDue(ctx); n > 0 {
 				logger.Info("orders completed", "count", n)
 			}
 		}

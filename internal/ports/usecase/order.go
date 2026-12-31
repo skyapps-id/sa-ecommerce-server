@@ -237,6 +237,7 @@ type OrderUsecase interface {
 	// CompleteDue completes orders delivered longer than the waiting period ago.
 	CompleteDue(ctx context.Context) (int, error)
 	// ExpireDue moves unpaid orders past their deadline to EXPIRED and
-	// releases their stock; it returns how many it expired.
+	// releases their stock; it returns how many it expired. One that fails does
+	// not stop the others: err tells about it, and the next run tries again.
 	ExpireDue(ctx context.Context) (int, error)
 }

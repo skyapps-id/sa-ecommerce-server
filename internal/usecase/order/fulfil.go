@@ -16,9 +16,6 @@ import (
 	"sa-ecommerce/server/internal/ports/usecase"
 )
 
-// completeBatch is how many orders one worker tick completes.
-const completeBatch = 100
-
 // Fulfilment (RFC 0004 §4, M5): the admin moves a paid order through
 // processing, shipping and delivery; the shopper or the worker completes it.
 
@@ -231,39 +228,18 @@ func (u *Usecase) CompleteDue(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for n < completeBatch {
-		done := false
-		// One order per transaction, as in ExpireDue.
-		err := u.inTx(ctx, func(tx *gorm.DB) error {
-			done = false
-			ids, err := u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), 1)
-			if err != nil || len(ids) == 0 {
-				return err
-			}
-			o, err := u.Orders.Lock(ctx, tx, ids[0])
-			if err != nil {
-				return err
-			}
-			if err := u.setStatus(ctx, tx, o, entity.OrderCompleted); err != nil {
-				return err
-			}
-			if err := u.history(ctx, tx, o.ID, o.Status, entity.OrderCompleted, entity.ActorSystem, nil,
-				"completed automatically"); err != nil {
-				return err
-			}
-			done = true
-			return u.Loyalty.Award(ctx, tx, loyalty, []*entity.Order{o})
-		})
-		if err != nil {
-			return n, internal(ctx, "failed to complete orders", err)
+	return u.eachDue(ctx, "complete", func(tx *gorm.DB, skip []string) (string, error) {
+		return u.Orders.DueForCompletion(ctx, tx, clock.Now().Add(-u.cfg.CompleteAfter), skip)
+	}, func(tx *gorm.DB, o *entity.Order) error {
+		if err := u.setStatus(ctx, tx, o, entity.OrderCompleted); err != nil {
+			return err
 		}
-		if !done {
-			break
+		if err := u.history(ctx, tx, o.ID, o.Status, entity.OrderCompleted, entity.ActorSystem, nil,
+			"completed automatically"); err != nil {
+			return err
 		}
-		n++
-	}
-	return n, nil
+		return u.Loyalty.Award(ctx, tx, loyalty, []*entity.Order{o})
+	})
 }
 
 // adminMove takes an order one step along by an admin; before runs in the
