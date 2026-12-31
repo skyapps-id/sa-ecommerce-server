@@ -12,13 +12,14 @@ Toko punya bagan akun (COA), jurnal, buku besar, neraca saldo, laba rugi, neraca
 
 | # | Keputusan | Alasan |
 |---|---|---|
-| A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (nanti, hari ini, atau sampai 366 hari ke belakang). Pada tanggal itu saldo kas, dana gateway, stok, hutang, dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen sebelum tanggal itu tidak perlu dijurnal ulang. |
+| A1 | Pembukuan mulai pada **tanggal yang dipilih admin** (nanti, hari ini, atau sampai 366 hari ke belakang). Pada tanggal itu saldo kas, dana gateway, stok, hutang (juga ke kurir), dan uang muka pembeli menjadi saldo awal; selisihnya masuk **Ekuitas Saldo Awal**. | Dokumen sebelum tanggal itu tidak perlu dijurnal ulang. |
 | A2 | Penjualan diakui saat pesanan **selesai**, bukan saat dibayar. Sebelum itu uangnya adalah uang muka pelanggan. | Uang pesanan yang batal bukan pendapatan. |
 | A3 | Jurnal ditulis worker dari **antrean**, bukan di transaksi dokumennya. | Pembayaran pembeli tidak pernah menunggu atau gagal karena pembukuan. |
 | A4 | Jurnal tidak bisa diubah atau dihapus. Koreksi = jurnal kebalikan. | Jejaknya utuh. |
 | A5 | Akun yang nilainya dijaga buku lain (kas & bank, dana gateway, persediaan, barang dalam proses, hutang usaha, uang muka) menolak jurnal manual. | Buku besar selalu sama dengan buku kas, stok, dan hutang. |
 | A6 | Laporan membaca **total per akun per hari** (`ledger_daily`), dijaga trigger. | Tidak menjumlah seluruh baris jurnal. |
 | A7 | Tahun ditutup dengan **jurnal penutup** ke Laba Ditahan. Selama belum ditutup, akun laba rugi tetap dihitung dari awal tahun buku dan laba tahun lalu tampil di baris sendiri. | Laporan tetap benar walau tutup tahun terlambat. |
+| A8 | Ongkir kurir menjadi beban saat pesanannya **selesai**, bukan saat tagihannya dibayar. | Pendapatan ongkir dan bebannya jatuh di bulan yang sama. |
 
 **Tidak dikerjakan:** cabang, pusat biaya, anggaran, giro, aset tetap dengan penyusutan otomatis, dan ekspor.
 
@@ -48,7 +49,7 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 |---|---|---|
 | Pesanan dibayar | Dana gateway belum cair (atau kas) | Uang muka pelanggan |
 | Stok keluar untuk pesanan | Barang dalam proses | Persediaan |
-| Pesanan selesai | Uang muka pelanggan, Diskon penjualan, HPP | Penjualan, Pendapatan ongkir, PPN keluaran (PKP), Barang dalam proses |
+| Pesanan selesai | Uang muka pelanggan, Diskon penjualan, HPP, Ongkos kirim ke kurir | Penjualan, Pendapatan ongkir, PPN keluaran (PKP), Barang dalam proses, Hutang ongkir kurir |
 | Pesanan batal, stok tidak kembali | Penghapusan persediaan | Barang dalam proses |
 | Refund | Uang muka pelanggan | Kas, atau dana gateway |
 | Pencairan | Kas (neto), Biaya gateway | Dana gateway (bruto) |
@@ -56,9 +57,12 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 | Retur pembelian | Hutang usaha, atau kas | Persediaan |
 | Bayar supplier | Hutang usaha | Kas |
 | Biaya / pendapatan lain / modal / prive / mutasi | sesuai jenisnya | |
+| Bayar tagihan kurir (biaya Ongkos Kirim ke Kurir) | Hutang ongkir kurir | Kas |
+| Bayar aset, pinjaman, PPN / terima pinjaman, jual aset | akun yang dipilih, atau kas | kas, atau akun yang dipilih |
 | Penyesuaian saldo kas | Selisih kas ↔ kas | |
 | Penyesuaian stok & opname | Persediaan ↔ surplus, selisih kurang, penghapusan, atau Ekuitas Saldo Awal (stok awal) | |
 
+- **Biaya kurir** satu pesanan = harga pengiriman yang dipesan ke provider; bila tidak ada, ongkir yang dibayar pembeli. Kurir toko dan ambil di toko tidak punya tagihan.
 - Selisih pembulatan harga beli masuk **Selisih Pembelian**.
 - Transfer antar gudang dan hutang yang lunas oleh retur tidak membuat jurnal, karena nilainya tidak berubah.
 - **Void** membalik jurnal aslinya, bertanggal hari void.
@@ -66,7 +70,7 @@ Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snaps
 
 ## 5. Laporan
 
-Neraca saldo, laba rugi, neraca, dan arus kas (metode langsung, menurut akun lawan kas). **Laba rugi di sini bisa berbeda dari laporan Laba (RFC 0014)**: laporan itu menghitung penjualan pada tanggal bayar, laba rugi pada tanggal selesai.
+Neraca saldo, laba rugi, neraca, dan arus kas (metode langsung, menurut akun lawan kas). **Laba rugi di sini adalah laba resmi.** Laporan Laba Penjualan (RFC 0014) menghitung penjualan pada tanggal bayar dan tanpa penyusutan, jadi angkanya berbeda.
 
 ## 6. Tutup bulan
 
@@ -101,4 +105,5 @@ Semua di `/v1/admin/ledger`:
 ## Batasan
 
 - Status PKP dibaca saat jurnal ditulis, bukan disimpan per pesanan (sama dengan RFC 0014).
+- Tagihan kurir biasanya datang sebelum semua pesanannya selesai, jadi Hutang Ongkir Kurir bisa bersaldo debit untuk sementara. Bila tagihan aslinya beda dari tarif, sisanya tinggal di akun itu dan dirapikan dengan jurnal manual.
 - Barang tanpa HPP dijurnal bernilai 0, sehingga laba tampak terlalu besar.

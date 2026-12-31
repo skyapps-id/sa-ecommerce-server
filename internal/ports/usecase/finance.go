@@ -15,6 +15,8 @@ type FinanceUsecase interface {
 	// SaveCategory creates (id "") or edits a category; none is ever deleted.
 	SaveCategory(ctx context.Context, id, name string, active bool) (*entity.ExpenseCategory, error)
 
+	// TransactionAccounts are the accounts account_out and account_in may name.
+	TransactionAccounts(ctx context.Context) ([]entity.LedgerAccount, error)
 	ListTransactions(ctx context.Context, f entity.CashTransactionFilter) (*entity.CashTransactionList, error)
 	GetTransaction(ctx context.Context, id string) (*entity.CashTransaction, error)
 	// CreateTransaction posts at once; the same client_id returns the first one.

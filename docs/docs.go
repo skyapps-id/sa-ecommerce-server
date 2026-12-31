@@ -2428,6 +2428,8 @@ const docTemplate = `{
                             "transfer",
                             "capital_in",
                             "owner_draw",
+                            "account_out",
+                            "account_in",
                             "adjustment"
                         ],
                         "type": "string",
@@ -2571,6 +2573,40 @@ const docTemplate = `{
                         "description": "CASH_ACCOUNT_INSUFFICIENT, CASH_ACCOUNT_INACTIVE",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/cash-transactions/accounts": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Finance"
+                ],
+                "summary": "Asset and liability accounts money may go to or come from",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/CashTransactionAccountResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -19942,6 +19978,34 @@ const docTemplate = `{
                 }
             }
         },
+        "CashTransactionAccountResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "name_en": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "receivable",
+                        "other_asset",
+                        "fixed_asset",
+                        "payable",
+                        "other_liability",
+                        "long_term_liability"
+                    ]
+                }
+            }
+        },
         "CashTransactionListResponse": {
             "type": "object",
             "properties": {
@@ -19992,6 +20056,10 @@ const docTemplate = `{
                 "expense_category_id": {
                     "type": "string"
                 },
+                "ledger_account_id": {
+                    "description": "LedgerAccountID is the asset or liability of an account_out or account_in.",
+                    "type": "string"
+                },
                 "payee": {
                     "type": "string",
                     "maxLength": 100,
@@ -20008,6 +20076,8 @@ const docTemplate = `{
                         "transfer",
                         "capital_in",
                         "owner_draw",
+                        "account_out",
+                        "account_in",
                         "adjustment"
                     ]
                 }
@@ -20050,6 +20120,15 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "ledger_account": {
+                    "type": "string"
+                },
+                "ledger_account_en": {
+                    "type": "string"
+                },
+                "ledger_account_id": {
+                    "type": "string"
+                },
                 "number": {
                     "type": "string"
                 },
@@ -20077,6 +20156,8 @@ const docTemplate = `{
                         "transfer",
                         "capital_in",
                         "owner_draw",
+                        "account_out",
+                        "account_in",
                         "adjustment"
                     ]
                 },

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,6 +38,7 @@ var (
 type Deps struct {
 	Repo     repository.FinanceRepository
 	Cash     repository.CashRepository
+	Ledger   repository.LedgerRepository
 	CashBook *cashengine.Engine
 	Numbers  *numbering.Numbering
 	TM       usecase.TransactionManager
@@ -230,6 +232,15 @@ func (u *Usecase) GetTransaction(ctx context.Context, id string) (*entity.CashTr
 	return u.transaction(ctx, nil, id)
 }
 
+// TransactionAccounts are what account_out and account_in may name.
+func (u *Usecase) TransactionAccounts(ctx context.Context) ([]entity.LedgerAccount, error) {
+	all, err := u.Ledger.Accounts(ctx, nil)
+	if err != nil {
+		return nil, internal(ctx, "failed to list accounts", err)
+	}
+	return slices.DeleteFunc(all, func(a entity.LedgerAccount) bool { return !a.ForCash() }), nil
+}
+
 func (u *Usecase) CreateTransaction(ctx context.Context, actor string, in entity.CashTransactionInput) (*entity.CashTransaction, error) {
 	var err error
 	if in.ClientID, err = clientID(in.ClientID); err != nil {
@@ -265,7 +276,7 @@ func (u *Usecase) CreateTransaction(ctx context.Context, actor string, in entity
 // post writes and books a transaction in tx.
 func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity.CashTransactionInput) (*entity.CashTransaction, error) {
 	if !in.Type.Valid() {
-		return nil, invalid("type", "expense, other_income, transfer, capital_in, owner_draw or adjustment")
+		return nil, invalid("type", "expense, other_income, transfer, capital_in, owner_draw, account_out, account_in or adjustment")
 	}
 	day, err := dateOr("business_date", in.BusinessDate)
 	if err != nil {
@@ -296,6 +307,18 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity
 			return nil, invalid("expense_category_id", "switched off")
 		}
 		t.ExpenseCategoryID = &c.ID
+	case entity.CashTxAccountOut, entity.CashTxAccountIn:
+		if in.LedgerAccountID == nil || !validID(*in.LedgerAccountID) {
+			return nil, invalid("ledger_account_id", "required")
+		}
+		a, err := u.Ledger.Account(ctx, tx, *in.LedgerAccountID)
+		if err := found(ctx, err, invalid("ledger_account_id", "unknown account"), "failed to read ledger account"); err != nil {
+			return nil, err
+		}
+		if !a.ForCash() {
+			return nil, invalid("ledger_account_id", "an asset or liability account that is switched on and not kept by another book")
+		}
+		t.LedgerAccountID = &a.ID
 	case entity.CashTxTransfer:
 		if in.ToCashAccountID == nil || *in.ToCashAccountID == in.CashAccountID {
 			return nil, invalid("to_cash_account_id", "another account is required")

@@ -39,4 +39,5 @@ func RegisterAll(m *Migrator) {
 	m.Register(shipmentBookingsMigration())
 	m.Register(orderShippingProvidersMigration())
 	m.Register(storeDeliveryMigration())
+	m.Register(cashTransactionAccountsMigration())
 }

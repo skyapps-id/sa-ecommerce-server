@@ -151,11 +151,12 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		numbers, tm)
 	cashRepo := repocash.NewRepository(db)
 	cashBook := usecasecashengine.New(cashRepo)
+	ledgerRepo := repoledger.NewRepository(db)
 	financeUC := usecasefinance.NewUsecase(usecasefinance.Deps{
-		Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: cashBook, Numbers: numbers, TM: tm,
+		Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: ledgerRepo, CashBook: cashBook, Numbers: numbers, TM: tm,
 	})
 	settingsRepo := reposettings.NewRepository(db)
-	ledgerUC := usecaseledger.NewUsecase(repoledger.NewRepository(db), settingsRepo, numbers, tm)
+	ledgerUC := usecaseledger.NewUsecase(ledgerRepo, settingsRepo, numbers, tm)
 	engine.CheckOpen, cashBook.CheckOpen = ledgerUC.CheckOpen, ledgerUC.CheckOpen
 	purchasingUC := usecasepurchasing.NewUsecase(usecasepurchasing.Deps{
 		Repo: repopurchasing.NewRepository(db), Cash: cashRepo, Stock: stockRepo, Inventory: inventoryRepo,

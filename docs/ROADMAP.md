@@ -142,6 +142,9 @@ Terakhir diperbarui: 2026-12-30
 
 - [x] Server: bagan akun, jurnal otomatis dari dokumen & jurnal manual, buku besar, tutup bulan
 - [x] Admin: menu Akuntansi: bagan akun, jurnal, buku besar, neraca saldo, laba rugi, neraca, arus kas; Pengaturan → Akuntansi
+- [x] Uang masuk/keluar yang bukan biaya (aset, pinjaman, PPN) lewat Transaksi Kas, memilih akunnya
+- [x] Ongkir kurir jadi beban saat pesanan selesai (akun Hutang Ongkir Kurir)
+- [x] Laporan Laba Rugi lama diganti nama Laba Penjualan, menautkan Laba Rugi resmi
 - [ ] Aset tetap dengan penyusutan otomatis
 - [x] Ekspor laporan ke Excel dan CSV
 

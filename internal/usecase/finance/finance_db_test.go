@@ -22,6 +22,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/clock"
 	repocash "sa-ecommerce/server/internal/repository/cash"
 	repofinance "sa-ecommerce/server/internal/repository/finance"
+	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	repostock "sa-ecommerce/server/internal/repository/stock"
 	"sa-ecommerce/server/internal/usecase"
 	"sa-ecommerce/server/internal/usecase/cash"
@@ -87,7 +88,7 @@ func setup(t *testing.T) *fixture {
 	cashRepo := repocash.NewRepository(db)
 	engine := cashengine.New(cashRepo)
 	f := &fixture{t: t, db: db, cash: cash.NewUsecase(cashRepo, engine, tm),
-		uc: finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: engine,
+		uc: finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: repoledger.NewRepository(db), CashBook: engine,
 			Numbers: numbering.New(repostock.NewNumbering()), TM: tm})}
 	f.till = f.account("LACI", entity.CashTypeCash, 100000)
 	f.bank = f.account("BCA", entity.CashTypeBank, 1000000)

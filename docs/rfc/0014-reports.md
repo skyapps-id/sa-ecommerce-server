@@ -7,13 +7,15 @@
 
 ## Ringkasan
 
-27 laporan di menu **Laporan**, mengikuti daftar SA-POS yang relevan untuk toko online. Lima punya halaman sendiri (Laba Rugi, Umur Hutang, Payment Gateway, Nilai Stok, Pembelian); 22 lainnya berupa satu tabel (§6). Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
+27 laporan di menu **Laporan**, mengikuti daftar SA-POS yang relevan untuk toko online. Lima punya halaman sendiri (Laba Penjualan, Umur Hutang, Payment Gateway, Nilai Stok, Pembelian); 22 lainnya berupa satu tabel (§6). Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
 
 ## Keputusan
 
 Periode adalah **tanggal bisnis WIB**, kedua ujungnya termasuk, paling lama 366 hari. Bawaan: tanggal 1 bulan ini sampai hari ini.
 
-### 1. Laba Rugi
+### 1. Laba Penjualan
+
+Laba dari pesanan yang **dibayar** di periode itu. Laba resmi toko ada di Akuntansi → Laba Rugi (RFC 0017), yang menghitung pesanan saat selesai dan memuat penyusutan; halaman ini menautkannya. Dulu keduanya bernama Laba Rugi dengan angka berbeda.
 
 | Baris | Sumber |
 |---|---|
@@ -29,7 +31,7 @@ Periode adalah **tanggal bisnis WIB**, kedua ujungnya termasuk, paling lama 366 
 | ± Selisih & kerusakan stok | Penyesuaian `loss`, `damage`, `scrap`, `expiry`; selisih opname; barang pesanan batal yang tidak kembali ke stok |
 | ± Selisih kas | Transaksi kas `adjustment` |
 | − Biaya | Transaksi kas `expense` per kategori + potongan pencairan (kategori `gateway_fee`) |
-| **= Laba bersih** | |
+| **= Laba setelah biaya** | |
 
 - Dokumen yang dibatalkan tidak dihitung. Modal dan prive bukan laba.
 - Penyesuaian `opening` dan `found` **tidak dihitung**. "Atur stok" di produk mencatat barang masuk sebagai `found`, jadi menghitungnya akan membuat stok yang diisi manual terlihat sebagai untung.
@@ -70,7 +72,7 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 | Pembelian | `purchases-by-product` |
 | Pelanggan | `top-customers`, `customers-retention`, `loyalty-tiers`, `loyalty-points` (RFC 0015), `reviews-by-product` |
 
-- Penjualan memakai aturan yang sama dengan Laba Rugi: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
+- Penjualan memakai aturan yang sama dengan Laba Penjualan: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
 - Laba kotor per produk, kategori, dan periode belum dikurangi selisih retur ke supplier. Kalau toko PKP, PPN sudah dikeluarkan.
 - `stock-movements`: stok akhir = stok sekarang − mutasi setelah periode, jadi mutasi lama tidak dibaca. Transfer antar gudang tidak dihitung.
 - `stock-low` dan `stock-expiry` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.

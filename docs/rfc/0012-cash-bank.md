@@ -81,7 +81,7 @@ Setiap perubahan saldo adalah satu baris `cash_account_entries`. Baris tidak per
 | `customer_refund` | − | Refund pesanan dari akun (§6) |
 | `supplier_payment` | − | Bayar hutang atau pembelian tunai (RFC 0011 §6) |
 | `supplier_refund` | + | Retur pembelian dengan uang kembali (RFC 0011 §7) |
-| `expense`, `other_income`, `capital_in`, `owner_draw`, `transfer_out`, `transfer_in`, `adjustment` | ± | Transaksi kas (§3) |
+| `expense`, `other_income`, `capital_in`, `owner_draw`, `account_out`, `account_in`, `transfer_out`, `transfer_in`, `adjustment` | ± | Transaksi kas (§3) |
 | `reversal` | ± | Pembatalan dokumen: kebalikan entri asal |
 
 **Posting** sama dengan stok:
@@ -105,9 +105,13 @@ Satu dokumen bernomor `KB-2026-00001` yang **langsung terposting**. Aturannya:
 | `transfer` (mutasi antar akun) | Akun asal → akun tujuan (mis. tarik saldo e-wallet ke BCA) | asal −, tujuan + |
 | `capital_in` (modal pemilik) | Pemilik menambah uang ke toko | akun + |
 | `owner_draw` (prive) | Pemilik mengambil uang toko | akun − |
+| `account_out` (bayar aset, pinjaman, PPN) | Uang keluar yang bukan biaya; memilih akun tujuan di bagan akun | akun − |
+| `account_in` (terima pinjaman, jual aset) | Uang masuk yang bukan pendapatan; memilih akun asalnya | akun + |
 | `adjustment` (penyesuaian saldo) | Isi saldo sebenarnya; selisihnya dicatat dengan alasan | ± selisih |
 
-Modal dan prive bukan biaya atau pendapatan, sehingga tidak memengaruhi laba.
+Modal, prive, `account_out`, dan `account_in` bukan biaya atau pendapatan, sehingga tidak memengaruhi laba.
+
+`account_out` dan `account_in` hanya menerima akun aset atau kewajiban yang aktif dan tidak dijaga buku lain (RFC 0017 A5); akunnya disimpan di `cash_transaction_accounts`. Hutang ongkir kurir dibayar lewat biaya **Ongkos Kirim ke Kurir**. Bunga pinjaman adalah biaya: buat kategorinya, lalu arahkan ke akun Beban Bunga di Pengaturan → Akuntansi. Menjual aset di atas atau di bawah nilai bukunya memerlukan jurnal manual untuk laba atau ruginya.
 
 ### 4. Kategori biaya (SA-POS §69)
 

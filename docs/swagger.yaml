@@ -1370,6 +1370,26 @@ definitions:
       total:
         type: string
     type: object
+  CashTransactionAccountResponse:
+    properties:
+      code:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      name_en:
+        type: string
+      type:
+        enum:
+        - receivable
+        - other_asset
+        - fixed_asset
+        - payable
+        - other_liability
+        - long_term_liability
+        type: string
+    type: object
   CashTransactionListResponse:
     properties:
       list:
@@ -1402,6 +1422,10 @@ definitions:
         type: string
       expense_category_id:
         type: string
+      ledger_account_id:
+        description: LedgerAccountID is the asset or liability of an account_out or
+          account_in.
+        type: string
       payee:
         example: PLN
         maxLength: 100
@@ -1415,6 +1439,8 @@ definitions:
         - transfer
         - capital_in
         - owner_draw
+        - account_out
+        - account_in
         - adjustment
         type: string
     required:
@@ -1447,6 +1473,12 @@ definitions:
         type: string
       id:
         type: string
+      ledger_account:
+        type: string
+      ledger_account_en:
+        type: string
+      ledger_account_id:
+        type: string
       number:
         type: string
       payee:
@@ -1467,6 +1499,8 @@ definitions:
         - transfer
         - capital_in
         - owner_draw
+        - account_out
+        - account_in
         - adjustment
         type: string
       void_reason:
@@ -9704,6 +9738,8 @@ paths:
         - transfer
         - capital_in
         - owner_draw
+        - account_out
+        - account_in
         - adjustment
         in: query
         name: type
@@ -9869,6 +9905,25 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Void a cash transaction
+      tags:
+      - Admin Finance
+  /v1/admin/cash-transactions/accounts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/CashTransactionAccountResponse'
+                  type: array
+              type: object
+      summary: Asset and liability accounts money may go to or come from
       tags:
       - Admin Finance
   /v1/admin/categories:

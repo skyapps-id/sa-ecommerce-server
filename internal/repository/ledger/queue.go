@@ -119,6 +119,11 @@ FROM (SELECT source, id, is_void, movement_id, day,
 ORDER BY at, is_void`, day(&d)).Error
 }
 
+// courierCost is what order o's courier charges: the price it was booked at, or
+// else the rate the shopper was quoted. The store's own drivers send no bill.
+const courierCost = `CASE WHEN o.courier_code IN ('store', 'pickup') THEN 0 ELSE COALESCE((SELECT b.price FROM shipment_bookings b
+        WHERE b.order_id = o.id AND b.price > 0 AND b.status NOT IN ('cancelled', 'failed')), o.shipping_cost) END`
+
 // facts are the queries behind each source; @id is the document, @moves its
 // stock movements.
 var facts = map[string]string{
@@ -133,6 +138,8 @@ FROM order_refunds f JOIN orders o ON o.id = f.order_id WHERE f.id = @id`,
 	entity.LedgerOrderCompleted: `
 SELECT o.order_no AS number, CAST(o.completed_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, o.contact_name AS note,
        o.total AS amount, o.subtotal AS goods, o.discount, o.shipping_cost AS shipping,
+       ` + courierCost + ` AS courier_cost,
+       (SELECT id FROM expense_categories WHERE system_key = 'courier') AS category_id,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements WHERE reference_type = 'order' AND reference_id = o.id) AS cost
 FROM orders o WHERE o.id = @id`,
 	// What did not come back to the shelf when the order was cancelled.
@@ -176,9 +183,11 @@ FROM purchase_returns r LEFT JOIN suppliers s ON s.id = r.supplier_id WHERE r.id
 SELECT p.number, p.business_date AS date, COALESCE(s.name, '') AS note, p.created_by AS user_id, p.amount, p.cash_account_id
 FROM supplier_payments p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = @id`,
 	entity.LedgerCashTransaction: `
-SELECT number, business_date AS date, COALESCE(NULLIF(description, ''), payee) AS note, created_by AS user_id, type AS kind,
-       amount, cash_account_id, to_cash_account_id, expense_category_id AS category_id
-FROM cash_transactions WHERE id = @id`,
+SELECT t.number, t.business_date AS date, COALESCE(NULLIF(t.description, ''), t.payee) AS note, t.created_by AS user_id, t.type AS kind,
+       t.amount, t.cash_account_id, t.to_cash_account_id, t.expense_category_id AS category_id,
+       COALESCE(c.system_key, '') AS category_key, l.ledger_account_id
+FROM cash_transactions t LEFT JOIN expense_categories c ON c.id = t.expense_category_id
+LEFT JOIN cash_transaction_accounts l ON l.cash_transaction_id = t.id WHERE t.id = @id`,
 	entity.LedgerCashOpening: `
 SELECT a.name AS number, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
@@ -207,7 +216,7 @@ func (r *Repository) Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOp
 	}
 	// Deposits: what shoppers paid, less what went back and what completed
 	// orders earned.
-	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, Deposits decimal.Decimal }
+	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, CourierPayable, Deposits decimal.Decimal }
 	if err := db.Raw(`
 SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AND clearing_settlement_id IS NULL)
      - (SELECT COALESCE(sum(amount), 0) FROM order_refunds WHERE via = 'gateway' AND clearing_settlement_id IS NULL) AS clearing,
@@ -217,13 +226,16 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
         JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
         WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED')) AS goods_in_progress,
        (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
+       (SELECT COALESCE(sum(` + courierCost + `), 0) FROM orders o WHERE o.status = 'COMPLETED')
+     - (SELECT COALESCE(sum(t.amount), 0) FROM cash_transactions t JOIN expense_categories c ON c.id = t.expense_category_id
+        WHERE t.status = 'posted' AND c.system_key = 'courier') AS courier_payable,
        (SELECT COALESCE(sum(amount), 0) FROM payments WHERE status = 'paid')
      - (SELECT COALESCE(sum(amount), 0) FROM order_refunds)
      - (SELECT COALESCE(sum(total), 0) FROM orders WHERE status = 'COMPLETED') AS deposits`).Scan(&sums).Error; err != nil {
 		return nil, err
 	}
 	out.Clearing, out.Inventory, out.GoodsInProgress = sums.Clearing, sums.Inventory, sums.GoodsInProgress
-	out.Payable, out.Deposits = sums.Payable, sums.Deposits
+	out.Payable, out.CourierPayable, out.Deposits = sums.Payable, sums.CourierPayable, sums.Deposits
 	return out, nil
 }
 

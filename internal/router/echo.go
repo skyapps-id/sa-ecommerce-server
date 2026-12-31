@@ -444,6 +444,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cashTx := admin.Group("/cash-transactions", signedIn)
 	cashTx.GET("", financeH.ListTransactions)
 	cashTx.POST("", financeH.CreateTransaction)
+	cashTx.GET("/accounts", financeH.TransactionAccounts)
 	cashTx.GET("/:id", financeH.GetTransaction)
 	cashTx.POST("/:id/void", financeH.VoidTransaction)
 	admin.GET("/payment-channels", financeH.Channels, signedIn)

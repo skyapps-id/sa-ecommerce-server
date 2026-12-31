@@ -109,7 +109,8 @@ SELECT source, source_id, error, created_at AS since FROM ledger_queue WHERE att
 const accounts = `
 SELECT a.id, a.code, a.name, a.name_en, a.type, a.system_key, a.is_active,
        EXISTS (SELECT 1 FROM ledger_links l WHERE l.account_id = a.id AND l.kind = 'cash_account') AS cash_linked,
-       EXISTS (SELECT 1 FROM ledger_daily d WHERE d.account_id = a.id) AS has_entries,
+       EXISTS (SELECT 1 FROM ledger_daily d WHERE d.account_id = a.id)
+         OR EXISTS (SELECT 1 FROM cash_transaction_accounts t WHERE t.ledger_account_id = a.id) AS has_entries,
        COALESCE(s.debit, 0) AS debit, COALESCE(s.credit, 0) AS credit
 FROM ledger_accounts a
 LEFT JOIN LATERAL (SELECT sum(debit) AS debit, sum(credit) AS credit FROM ledger_daily

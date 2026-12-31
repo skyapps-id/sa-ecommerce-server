@@ -60,6 +60,8 @@ const (
 	CashOtherIncome     CashEntryType = "other_income"
 	CashCapitalIn       CashEntryType = "capital_in"
 	CashOwnerDraw       CashEntryType = "owner_draw"
+	CashAccountOut      CashEntryType = "account_out"
+	CashAccountIn       CashEntryType = "account_in"
 	CashTransferOut     CashEntryType = "transfer_out"
 	CashTransferIn      CashEntryType = "transfer_in"
 	CashAdjustment      CashEntryType = "adjustment"

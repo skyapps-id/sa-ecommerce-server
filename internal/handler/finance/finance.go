@@ -86,7 +86,7 @@ func (h *FinanceHandler) UpdateCategory(c echo.Context) error {
 // @Summary Cash transactions, newest first
 // @Tags Admin Finance
 // @Produce json
-// @Param type query string false "Type" Enums(expense,other_income,transfer,capital_in,owner_draw,adjustment)
+// @Param type query string false "Type" Enums(expense,other_income,transfer,capital_in,owner_draw,account_out,account_in,adjustment)
 // @Param status query []string false "Any of these, comma separated; empty for all" Enums(posted,voided) collectionFormat(csv)
 // @Param cash_account_id query string false "Account, on either side of a transfer"
 // @Param expense_category_id query string false "Expense category"
@@ -114,6 +114,19 @@ func (h *FinanceHandler) ListTransactions(c echo.Context) error {
 		return err
 	}
 	return response.OK(c, model.ToCashTransactionListResponse(out, page, limit))
+}
+
+// @Summary Asset and liability accounts money may go to or come from
+// @Tags Admin Finance
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=[]model.CashTransactionAccountResponse}
+// @Router /v1/admin/cash-transactions/accounts [get]
+func (h *FinanceHandler) TransactionAccounts(c echo.Context) error {
+	out, err := h.uc.TransactionAccounts(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.Each(out, model.ToCashTransactionAccountResponse))
 }
 
 // @Summary A cash transaction

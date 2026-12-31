@@ -88,6 +88,7 @@ const (
 	LedgerKeyInputVAT           = "input_vat"
 	LedgerKeyPayable            = "payable"
 	LedgerKeyDeposits           = "customer_deposits"
+	LedgerKeyCourierPayable     = "courier_payable"
 	LedgerKeyOutputVAT          = "output_vat"
 	LedgerKeyCapital            = "capital"
 	LedgerKeyDraw               = "owner_draw"
@@ -132,6 +133,19 @@ func (a *LedgerAccount) Controlled() bool {
 	}
 	switch *a.SystemKey {
 	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyDeposits:
+		return true
+	}
+	return false
+}
+
+// ForCash: money may go to or come from it directly, as an asset, a loan or a
+// tax. Costs, income, equity and couriers' bills have their own transactions.
+func (a *LedgerAccount) ForCash() bool {
+	if a.Controlled() || !a.IsActive || a.SystemKey != nil && *a.SystemKey == LedgerKeyCourierPayable {
+		return false
+	}
+	switch a.Type {
+	case LedgerReceivable, LedgerOtherAsset, LedgerFixedAsset, LedgerPayable, LedgerOtherLiability, LedgerLongTermLiability:
 		return true
 	}
 	return false
@@ -300,12 +314,16 @@ type LedgerFacts struct {
 	CashAccountID   *string
 	ToCashAccountID *string
 	CategoryID      *string
+	CategoryKey     string
+	LedgerAccountID *string
 	Amount          decimal.Decimal
 	Goods           decimal.Decimal
 	Discount        decimal.Decimal
 	Shipping        decimal.Decimal
-	Tax             decimal.Decimal
-	Fee             decimal.Decimal
+	// CourierCost is what a completed order's courier charges the store.
+	CourierCost decimal.Decimal
+	Tax         decimal.Decimal
+	Fee         decimal.Decimal
 	// Cost is the stock's value, signed as the stock moved.
 	Cost decimal.Decimal
 	// Parts of Cost: starting stock, stock found and lost, and stock written off
@@ -314,9 +332,10 @@ type LedgerFacts struct {
 }
 
 // LedgerPart is one side of an automatic journal before its account is known:
-// exactly one of Key, CashAccountID and CategoryID. Amount above 0 is a debit.
+// exactly one of Key, AccountID, CashAccountID and CategoryID. Amount above 0 is a debit.
 type LedgerPart struct {
 	Key           string
+	AccountID     string
 	CashAccountID string
 	CategoryID    string
 	Amount        decimal.Decimal
@@ -329,6 +348,7 @@ type LedgerOpening struct {
 	Inventory       decimal.Decimal
 	GoodsInProgress decimal.Decimal
 	Payable         decimal.Decimal
+	CourierPayable  decimal.Decimal
 	Deposits        decimal.Decimal
 }
 

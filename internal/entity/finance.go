@@ -49,12 +49,17 @@ const (
 	CashTxTransfer    CashTxType = "transfer"
 	CashTxCapitalIn   CashTxType = "capital_in"
 	CashTxOwnerDraw   CashTxType = "owner_draw"
-	CashTxAdjustment  CashTxType = "adjustment"
+	// CashTxAccountOut and CashTxAccountIn move money to or from a balance sheet
+	// account: an asset, a loan, VAT. They are no cost and no income.
+	CashTxAccountOut CashTxType = "account_out"
+	CashTxAccountIn  CashTxType = "account_in"
+	CashTxAdjustment CashTxType = "adjustment"
 )
 
 func (t CashTxType) Valid() bool {
 	switch t {
-	case CashTxExpense, CashTxOtherIncome, CashTxTransfer, CashTxCapitalIn, CashTxOwnerDraw, CashTxAdjustment:
+	case CashTxExpense, CashTxOtherIncome, CashTxTransfer, CashTxCapitalIn, CashTxOwnerDraw, CashTxAdjustment,
+		CashTxAccountOut, CashTxAccountIn:
 		return true
 	}
 	return false
@@ -81,6 +86,10 @@ type CashTransaction struct {
 	ToCashAccount     string
 	ExpenseCategoryID *string
 	ExpenseCategory   string
+	// LedgerAccountID is set for account_out and account_in.
+	LedgerAccountID *string
+	LedgerAccount   string
+	LedgerAccountEn string
 	// Amount is above 0, except an adjustment's: the signed difference.
 	Amount         decimal.Decimal
 	CountedBalance *decimal.Decimal
@@ -115,6 +124,10 @@ func (t *CashTransaction) Postings() []CashPosting {
 		return one(CashCapitalIn, t.Amount)
 	case CashTxOwnerDraw:
 		return one(CashOwnerDraw, t.Amount.Neg())
+	case CashTxAccountOut:
+		return one(CashAccountOut, t.Amount.Neg())
+	case CashTxAccountIn:
+		return one(CashAccountIn, t.Amount)
 	case CashTxAdjustment:
 		return one(CashAdjustment, t.Amount)
 	case CashTxTransfer:
@@ -133,6 +146,7 @@ type CashTransactionInput struct {
 	CashAccountID     string
 	ToCashAccountID   *string
 	ExpenseCategoryID *string
+	LedgerAccountID   *string
 	Amount            decimal.Decimal
 	// CountedBalance is the real balance, for an adjustment.
 	CountedBalance *decimal.Decimal

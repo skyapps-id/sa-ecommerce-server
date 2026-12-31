@@ -108,10 +108,13 @@ func (r *Repository) SaveCategory(ctx context.Context, tx *gorm.DB, c *entity.Ex
 func transactions(db *gorm.DB) *gorm.DB {
 	return db.Table("cash_transactions t").
 		Select(`t.*, a.name AS cash_account, COALESCE(b.name, '') AS to_cash_account,
-			COALESCE(c.name, '') AS expense_category, COALESCE(u.name, '') AS created_by_name`).
+			COALESCE(c.name, '') AS expense_category, COALESCE(u.name, '') AS created_by_name,
+			g.id AS ledger_account_id, COALESCE(g.name, '') AS ledger_account, COALESCE(g.name_en, '') AS ledger_account_en`).
 		Joins("JOIN cash_accounts a ON a.id = t.cash_account_id").
 		Joins("LEFT JOIN cash_accounts b ON b.id = t.to_cash_account_id").
 		Joins("LEFT JOIN expense_categories c ON c.id = t.expense_category_id").
+		Joins("LEFT JOIN cash_transaction_accounts ga ON ga.cash_transaction_id = t.id").
+		Joins("LEFT JOIN ledger_accounts g ON g.id = ga.ledger_account_id").
 		Joins("LEFT JOIN admins u ON u.id = t.created_by")
 }
 
@@ -162,12 +165,16 @@ func (r *Repository) TransactionByClientID(ctx context.Context, clientID string)
 }
 
 func (r *Repository) CreateTransaction(ctx context.Context, tx *gorm.DB, t *entity.CashTransaction) error {
-	return tx.WithContext(ctx).Table("cash_transactions").Create(map[string]any{
+	if err := tx.WithContext(ctx).Table("cash_transactions").Create(map[string]any{
 		"id": t.ID, "client_id": t.ClientID, "number": t.Number, "type": t.Type, "business_date": t.BusinessDate,
 		"cash_account_id": t.CashAccountID, "to_cash_account_id": t.ToCashAccountID,
 		"expense_category_id": t.ExpenseCategoryID, "amount": t.Amount, "counted_balance": t.CountedBalance,
 		"payee": t.Payee, "description": t.Description, "status": t.Status, "created_by": t.CreatedBy,
-	}).Error
+	}).Error; err != nil || t.LedgerAccountID == nil {
+		return err
+	}
+	return tx.WithContext(ctx).Exec("INSERT INTO cash_transaction_accounts (cash_transaction_id, ledger_account_id) VALUES (?, ?)",
+		t.ID, *t.LedgerAccountID).Error
 }
 
 func (r *Repository) VoidTransaction(ctx context.Context, tx *gorm.DB, id, actor, reason string, at time.Time) error {

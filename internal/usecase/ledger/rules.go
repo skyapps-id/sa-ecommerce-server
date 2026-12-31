@@ -44,6 +44,9 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.key(entity.LedgerKeyOutputVAT, f.Tax.Neg())
 		b.key(entity.LedgerKeyCOGS, f.Cost.Neg())
 		b.key(entity.LedgerKeyGoodsInProgress, f.Cost)
+		// The courier's bill comes later, but it is this sale's cost.
+		b.category(f.CategoryID, f.CourierCost)
+		b.key(entity.LedgerKeyCourierPayable, f.CourierCost.Neg())
 
 	case entity.LedgerOrderCancelled:
 		b.key(entity.LedgerKeyWriteOff, f.Cost.Neg())
@@ -93,7 +96,11 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	case entity.LedgerCashTransaction:
 		switch entity.CashTxType(f.Kind) {
 		case entity.CashTxExpense:
-			b.category(f.CategoryID, f.Amount)
+			if f.CategoryKey == entity.ExpenseCourier {
+				b.key(entity.LedgerKeyCourierPayable, f.Amount)
+			} else {
+				b.category(f.CategoryID, f.Amount)
+			}
 			b.cash(f.CashAccountID, f.Amount.Neg())
 		case entity.CashTxOtherIncome:
 			b.cash(f.CashAccountID, f.Amount)
@@ -104,6 +111,12 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		case entity.CashTxOwnerDraw:
 			b.key(entity.LedgerKeyDraw, f.Amount)
 			b.cash(f.CashAccountID, f.Amount.Neg())
+		case entity.CashTxAccountOut:
+			b.account(f.LedgerAccountID, f.Amount)
+			b.cash(f.CashAccountID, f.Amount.Neg())
+		case entity.CashTxAccountIn:
+			b.cash(f.CashAccountID, f.Amount)
+			b.account(f.LedgerAccountID, f.Amount.Neg())
 		case entity.CashTxAdjustment:
 			b.cash(f.CashAccountID, f.Amount)
 			b.key(entity.LedgerKeyCashDifference, f.Amount.Neg())
@@ -132,6 +145,7 @@ func openingParts(o *entity.LedgerOpening) ([]entity.LedgerPart, error) {
 	b.key(entity.LedgerKeyInventory, o.Inventory)
 	b.key(entity.LedgerKeyGoodsInProgress, o.GoodsInProgress)
 	b.key(entity.LedgerKeyPayable, o.Payable.Neg())
+	b.key(entity.LedgerKeyCourierPayable, o.CourierPayable.Neg())
 	b.key(entity.LedgerKeyDeposits, o.Deposits.Neg())
 	b.key(entity.LedgerKeyOpening, b.sum.Neg())
 	return b.done()
@@ -153,6 +167,14 @@ func (b *builder) add(p entity.LedgerPart) {
 
 func (b *builder) key(key string, amount decimal.Decimal) {
 	b.add(entity.LedgerPart{Key: key, Amount: amount})
+}
+
+func (b *builder) account(id *string, amount decimal.Decimal) {
+	if id == nil {
+		b.err = fmt.Errorf("the document has no ledger account")
+		return
+	}
+	b.add(entity.LedgerPart{AccountID: *id, Amount: amount})
 }
 
 func (b *builder) cash(id *string, amount decimal.Decimal) {

@@ -148,7 +148,7 @@ func setup(t *testing.T) *fixture {
 	engine := cashengine.New(cashRepo)
 	f := &fixture{t: t, db: db, settings: settings, cash: cash.NewUsecase(cashRepo, engine, tm),
 		uc:      ledger.NewUsecase(repoledger.NewRepository(db), settings, numbers, tm),
-		fin:     finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, CashBook: engine, Numbers: numbers, TM: tm}),
+		fin:     finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: repoledger.NewRepository(db), CashBook: engine, Numbers: numbers, TM: tm}),
 		variant: utils.NewID(), channel: utils.NewID(), sp: utils.NewID()}
 	engine.CheckOpen = f.uc.CheckOpen
 	f.get(&f.unit, "SELECT id FROM units_of_measure WHERE code = 'PCS'")
@@ -371,7 +371,7 @@ func TestOpeningBalanceCoversEarlierDocuments(t *testing.T) {
 	setClock(t, "2027-01-06")
 	f.sync()
 	f.want(map[string]int64{"LACI": 100000, "BCA": 1000000, "clearing": 90000, "inventory": 25000, "goods_in_progress": 12000,
-		"payable": 50000, "customer_deposits": 30000, "opening_equity": 1147000, "sales": 0})
+		"payable": 50000, "customer_deposits": 30000, "courier_payable": 10000, "opening_equity": 1137000, "sales": 0})
 	_, err = f.uc.SetStart(ctx, nil)
 	wantCode(t, err, apperror.LedgerStarted)
 
@@ -412,7 +412,8 @@ func TestOrders(t *testing.T) {
 	}))
 	f.sync()
 	f.want(map[string]int64{"clearing": 125000, "customer_deposits": 0, "goods_in_progress": 0, "inventory": -68001,
-		"sales": 100000, "sales_discount": -10000, "shipping_income": 15000, "cogs": 60001, "inventory_write_off": 8000, "BCA": 980000})
+		"sales": 100000, "sales_discount": -10000, "shipping_income": 15000, "cogs": 60001, "inventory_write_off": 8000, "BCA": 980000,
+		"Ongkos Kirim ke Kurir": 15000, "courier_payable": 15000})
 
 	// The payout keeps its fee; cancelling it brings the debt back.
 	s, err := f.fin.CreateSettlement(ctx, "", entity.ClearingSettlementInput{ClientID: "p1", CashAccountID: f.bank, Fee: rp(4000),
@@ -427,8 +428,77 @@ func TestOrders(t *testing.T) {
 
 	is, err := f.uc.IncomeStatement(ctx, nil, nil)
 	f.must(err)
-	if !is.NetSales.Equal(rp(105000)) || !is.GrossProfit.Equal(rp(44999)) || !is.NetProfit.Equal(rp(36999)) {
+	if !is.NetSales.Equal(rp(105000)) || !is.GrossProfit.Equal(rp(44999)) || !is.NetProfit.Equal(rp(21999)) {
 		t.Errorf("income statement: %+v", is)
+	}
+}
+
+// The courier's charge is a cost when the order is completed; its bill pays that debt.
+func TestCourierCost(t *testing.T) {
+	f := setup(t)
+	f.start()
+	quoted, booked, own := f.order(50000, 0, 15000), f.order(50000, 0, 15000), f.order(50000, 0, 10000)
+	f.exec(`INSERT INTO shipment_bookings (id, order_id, provider, reference, status, price) VALUES (?, ?, 'x', 'a', 'cancelled', 99000), (?, ?, 'x', 'b', 'delivered', 12000)`,
+		utils.NewID(), booked.id, utils.NewID(), booked.id)
+	f.exec("UPDATE orders SET courier_code = 'store' WHERE id = ?", own.id)
+	for _, o := range []order{quoted, booked, own} {
+		f.pay(o, 20000)
+		f.complete(o)
+	}
+	bill := f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(20000), ExpenseCategoryID: f.category("courier")})
+	f.sync()
+	f.want(map[string]int64{"Ongkos Kirim ke Kurir": 27000, "courier_payable": 7000, "BCA": 980000})
+	_, err := f.fin.VoidTransaction(ctx, "", bill.ID, "salah")
+	f.must(err)
+	f.sync()
+	f.want(map[string]int64{"Ongkos Kirim ke Kurir": 27000, "courier_payable": 27000, "BCA": 1000000})
+}
+
+// Money for an asset, a loan or VAT touches no cost or income.
+func TestCashToAccounts(t *testing.T) {
+	f := setup(t)
+	f.start()
+	in := func(kind entity.CashTxType, account string, amount int64) entity.CashTransactionInput {
+		id := f.id(account)
+		return entity.CashTransactionInput{ClientID: utils.NewID(), Type: kind, CashAccountID: f.bank, Amount: rp(amount), LedgerAccountID: &id}
+	}
+	loan := f.record(in(entity.CashTxAccountIn, "2-1401", 500000))
+	if loan.LedgerAccount != "Pinjaman Bank" || loan.LedgerAccountID == nil {
+		t.Errorf("the transaction does not name its account: %+v", loan)
+	}
+	f.record(in(entity.CashTxAccountOut, "1-1501", 300000))
+	f.record(in(entity.CashTxAccountOut, "output_vat", 20000))
+	paid := f.record(in(entity.CashTxAccountOut, "2-1401", 40000))
+	_, err := f.fin.VoidTransaction(ctx, "", paid.ID, "salah")
+	f.must(err)
+	f.sync()
+	f.want(map[string]int64{"2-1401": 500000, "1-1501": 300000, "output_vat": -20000, "BCA": 1180000})
+	is, err := f.uc.IncomeStatement(ctx, nil, nil)
+	f.must(err)
+	cf, err := f.uc.CashFlow(ctx, nil, nil)
+	f.must(err)
+	if !is.NetProfit.IsZero() || !cf.Investing.Total.Equal(rp(-300000)) || !cf.Financing.Total.Equal(rp(500000)) || !cf.Operating.Total.Equal(rp(-20000)) {
+		t.Errorf("profit %s, cash flow %+v", is.NetProfit, cf)
+	}
+
+	// Accounts another book keeps, costs, equity and the couriers' debt are refused.
+	for _, a := range []string{"inventory", "payable", "clearing", "sales", "capital", "6-1006", "courier_payable"} {
+		_, err := f.fin.CreateTransaction(ctx, "", in(entity.CashTxAccountOut, a, 1000))
+		wantCode(t, err, apperror.ValidationFailed)
+	}
+	none := in(entity.CashTxAccountIn, "2-1401", 1000)
+	none.LedgerAccountID = nil
+	_, err = f.fin.CreateTransaction(ctx, "", none)
+	wantCode(t, err, apperror.ValidationFailed)
+	list, err := f.fin.TransactionAccounts(ctx)
+	f.must(err)
+	for _, a := range list {
+		if !a.ForCash() {
+			t.Errorf("%s is offered but refused", a.Code)
+		}
+	}
+	if len(list) == 0 {
+		t.Error("no accounts offered")
 	}
 }
 
@@ -802,6 +872,7 @@ func TestStartInThePast(t *testing.T) {
 			f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, amount, via, refund_date)
 				VALUES (?, ?, ?, ?, 500, 'gateway', ?)`, utils.NewID(), late.id, late.payment, f.channel, clock.Today())
 			f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(40)})
+			f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(6000), ExpenseCategoryID: f.category("courier")})
 		})
 		step("2027-01-20", func() {
 			_, err := f.fin.VoidTransaction(ctx, "", rent.ID, "salah")
@@ -829,7 +900,7 @@ func TestStartInThePast(t *testing.T) {
 	if a, b := daily(live), daily(past); a != b {
 		t.Errorf("started then:\n%s\n\nstarted later:\n%s", a, b)
 	}
-	past.want(map[string]int64{"LACI": 0, "BCA": 1100040, "KECIL": 2500, "inventory": 13000, "opening_equity": 1147501})
+	past.want(map[string]int64{"LACI": 0, "BCA": 1094040, "courier_payable": 4000, "KECIL": 2500, "inventory": 13000, "opening_equity": 1147501})
 	var first string
 	past.get(&first, "SELECT source FROM ledger_journals ORDER BY number LIMIT 1")
 	if first != entity.LedgerOpeningBalance {

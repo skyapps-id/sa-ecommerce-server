@@ -38,11 +38,13 @@ func ToExpenseCategoryResponse(c *entity.ExpenseCategory) ExpenseCategoryRespons
 type CashTransactionRequest struct {
 	// ClientID makes a retry safe: the same id returns the first transaction.
 	ClientID          string  `json:"client_id" validate:"required,max=64"`
-	Type              string  `json:"type" validate:"required,oneof=expense other_income transfer capital_in owner_draw adjustment" enums:"expense,other_income,transfer,capital_in,owner_draw,adjustment"`
+	Type              string  `json:"type" validate:"required,oneof=expense other_income transfer capital_in owner_draw account_out account_in adjustment" enums:"expense,other_income,transfer,capital_in,owner_draw,account_out,account_in,adjustment"`
 	BusinessDate      *string `json:"business_date" example:"2026-12-29"`
 	CashAccountID     string  `json:"cash_account_id" validate:"required,uuid"`
 	ToCashAccountID   *string `json:"to_cash_account_id" validate:"omitempty,uuid"`
 	ExpenseCategoryID *string `json:"expense_category_id" validate:"omitempty,uuid"`
+	// LedgerAccountID is the asset or liability of an account_out or account_in.
+	LedgerAccountID *string `json:"ledger_account_id" validate:"omitempty,uuid"`
 	// Amount is required except for an adjustment.
 	Amount *string `json:"amount" example:"425000"`
 	// CountedBalance is the real balance, for an adjustment.
@@ -55,7 +57,7 @@ func (r CashTransactionRequest) ToEntity() (entity.CashTransactionInput, error) 
 	var dec DecimalFields
 	in := entity.CashTransactionInput{ClientID: r.ClientID, Type: entity.CashTxType(r.Type),
 		BusinessDate: dec.Date("business_date", r.BusinessDate), CashAccountID: r.CashAccountID,
-		ToCashAccountID: r.ToCashAccountID, ExpenseCategoryID: r.ExpenseCategoryID,
+		ToCashAccountID: r.ToCashAccountID, ExpenseCategoryID: r.ExpenseCategoryID, LedgerAccountID: r.LedgerAccountID,
 		Amount: optionalOrZero(&dec, "amount", r.Amount), CountedBalance: dec.Optional("counted_balance", r.CountedBalance),
 		Payee: r.Payee, Description: r.Description}
 	return in, dec.Err()
@@ -71,7 +73,7 @@ func optionalOrZero(dec *DecimalFields, field string, s *string) decimal.Decimal
 type CashTransactionResponse struct {
 	ID                string  `json:"id"`
 	Number            string  `json:"number"`
-	Type              string  `json:"type" enums:"expense,other_income,transfer,capital_in,owner_draw,adjustment"`
+	Type              string  `json:"type" enums:"expense,other_income,transfer,capital_in,owner_draw,account_out,account_in,adjustment"`
 	BusinessDate      string  `json:"business_date"`
 	CashAccountID     string  `json:"cash_account_id"`
 	CashAccount       string  `json:"cash_account"`
@@ -79,6 +81,9 @@ type CashTransactionResponse struct {
 	ToCashAccount     string  `json:"to_cash_account"`
 	ExpenseCategoryID *string `json:"expense_category_id"`
 	ExpenseCategory   string  `json:"expense_category"`
+	LedgerAccountID   *string `json:"ledger_account_id"`
+	LedgerAccount     string  `json:"ledger_account"`
+	LedgerAccountEn   string  `json:"ledger_account_en"`
 	// Amount is above 0; an adjustment's is the signed difference.
 	Amount         string  `json:"amount"`
 	CountedBalance *string `json:"counted_balance"`
@@ -94,10 +99,24 @@ func ToCashTransactionResponse(t *entity.CashTransaction) CashTransactionRespons
 	return CashTransactionResponse{ID: t.ID, Number: t.Number, Type: string(t.Type),
 		BusinessDate: t.BusinessDate.Format(dateLayout), CashAccountID: t.CashAccountID, CashAccount: t.CashAccount,
 		ToCashAccountID: t.ToCashAccountID, ToCashAccount: t.ToCashAccount, ExpenseCategoryID: t.ExpenseCategoryID,
-		ExpenseCategory: t.ExpenseCategory, Amount: money.String(t.Amount),
+		ExpenseCategory: t.ExpenseCategory, LedgerAccountID: t.LedgerAccountID, LedgerAccount: t.LedgerAccount,
+		LedgerAccountEn: t.LedgerAccountEn, Amount: money.String(t.Amount),
 		CountedBalance: money.StringPtr(t.CountedBalance), Payee: t.Payee, Description: t.Description,
 		Status: string(t.Status), VoidReason: t.VoidReason, CreatedByName: t.CreatedByName,
 		CreatedAt: t.CreatedAt.UTC().Format(time.RFC3339)}
+}
+
+// CashTransactionAccountResponse is an account money may go to or come from.
+type CashTransactionAccountResponse struct {
+	ID     string `json:"id"`
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	NameEn string `json:"name_en"`
+	Type   string `json:"type" enums:"receivable,other_asset,fixed_asset,payable,other_liability,long_term_liability"`
+}
+
+func ToCashTransactionAccountResponse(a *entity.LedgerAccount) CashTransactionAccountResponse {
+	return CashTransactionAccountResponse{ID: a.ID, Code: a.Code, Name: a.Name, NameEn: a.NameEn, Type: string(a.Type)}
 }
 
 type CashTransactionListResponse struct {

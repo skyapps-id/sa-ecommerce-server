@@ -194,6 +194,7 @@ func (b *book) opening(o *entity.LedgerOpening, since []*entity.Journal) ([]enti
 	o.GoodsInProgress = o.GoodsInProgress.Sub(moved[b.keys[entity.LedgerKeyGoodsInProgress]])
 	// Credit balances.
 	o.Payable = o.Payable.Add(moved[b.keys[entity.LedgerKeyPayable]])
+	o.CourierPayable = o.CourierPayable.Add(moved[b.keys[entity.LedgerKeyCourierPayable]])
 	o.Deposits = o.Deposits.Add(moved[b.keys[entity.LedgerKeyDeposits]])
 	ps, err := openingParts(o)
 	if err != nil {
@@ -257,6 +258,8 @@ func (b *book) lines(ps []entity.LedgerPart) ([]entity.JournalLine, error) {
 			}
 			id, what := b.keys[p.Key], p.Key
 			switch {
+			case p.AccountID != "":
+				id = p.AccountID
 			case p.CashAccountID != "":
 				id, what = b.cash[p.CashAccountID], "cash account "+p.CashAccountID
 			case p.CategoryID != "":

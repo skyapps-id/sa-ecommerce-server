@@ -201,6 +201,7 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/expense-categories", "expense_category.create", entity.PermCashAccount)
 	t.write(put, "/expense-categories/:id", "expense_category.update", entity.PermCashAccount)
 	t.read("/cash-transactions", entity.PermCashView)
+	t.read("/cash-transactions/accounts", entity.PermCashView)
 	t.read("/cash-transactions/:id", entity.PermCashView)
 	t.write(post, "/cash-transactions", "cash_transaction.create", entity.PermCashManage)
 	t.write(post, "/cash-transactions/:id/void", "cash_transaction.void", entity.PermCashVoid)
