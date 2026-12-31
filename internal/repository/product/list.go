@@ -36,8 +36,8 @@ JOIN LATERAL (
            MIN(e.flash_ends_at) FILTER (WHERE e.is_active) AS flash_ends_at
     FROM (
         -- variant_online_stock is a view, not a table (migration 2026122811)
-        SELECT v.is_active, v.sort_order, COALESCE((SELECT floor(os.on_hand)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_on_hand,
-       COALESCE((SELECT ceil(os.reserved)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_reserved,
+        SELECT v.is_active, v.sort_order,
+               COALESCE(os.on_hand, 0) AS stock_on_hand, COALESCE(os.reserved, 0) AS stock_reserved,
                COALESCE(fl.flash_price, v.price) AS price,
                CASE WHEN fl.flash_price IS NULL THEN v.compare_at_price
                     ELSE GREATEST(v.price, COALESCE(v.compare_at_price, v.price)) END AS compare_at,
@@ -51,6 +51,12 @@ JOIN LATERAL (
               AND fs.starts_at <= now() AND now() < fs.ends_at AND fi.sold < fi.quota
             LIMIT 1
         ) fl ON true
+        LEFT JOIN LATERAL (
+            SELECT floor(on_hand)::int AS on_hand, ceil(reserved)::int AS reserved
+            FROM variant_online_stock
+            WHERE variant_id = v.id
+            LIMIT 1 -- keeps the stock per variant; without it the whole view is summed up
+        ) os ON true
         WHERE v.product_id = p.id
     ) e
 ) agg ON true
