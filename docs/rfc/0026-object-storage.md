@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-Owner bisa menyimpan gambar toko dan salinan backup di cloud, diatur dari dashboard. Keduanya bisa memakai penyedia yang berbeda. Tanpa pengaturan apa pun, file tetap di disk server seperti sebelumnya.
+Owner bisa menyimpan gambar toko dan salinan backup di cloud, diatur dari dashboard. Owner memilih **satu** tempat untuk keduanya: server ini atau satu penyedia. Tanpa pengaturan apa pun, file tetap di disk server seperti sebelumnya.
 
 ## 1. Penyedia
 
@@ -20,7 +20,7 @@ Semua memakai satu adapter dengan API S3 (`internal/gateway/storage/s3`). Bedany
 | `r2` | Cloudflare R2 | `account_id` |
 | `s3compatible` | Lainnya, misalnya MinIO | `endpoint`, `region` |
 
-Isian umum: `access_key_id`, `secret_access_key`, `image_bucket`, `image_url` (alamat publik gambar), `backup_bucket`. Minimal satu bucket diisi. Secret dienkripsi dengan `SETTINGS_SECRET`, sama seperti kunci pembayaran.
+Isian umum: `access_key_id`, `secret_access_key`, `image_bucket`, `image_url` (alamat publik gambar), `backup_bucket`. Kedua bucket wajib diisi, hanya `image_url` yang opsional. Secret dienkripsi dengan `SETTINGS_SECRET`, sama seperti kunci pembayaran.
 
 Endpoint dan alamat publik harus `https`. `http` hanya diterima di development.
 
@@ -31,14 +31,16 @@ Semua khusus Owner. Rute ini sengaja terpisah dari `/settings/providers`: siapa 
 | Rute | Isi |
 |---|---|
 | `GET /v1/admin/storage/providers` | Daftar akun, tanpa secret |
-| `PUT`, `DELETE /v1/admin/storage/providers/:provider` | Hubungkan, putuskan |
+| `PUT`, `DELETE /v1/admin/storage/providers/:provider` | Simpan dan langsung pakai (menggantikan yang sebelumnya), putuskan |
 | `POST /v1/admin/storage/providers/:provider/test` | Tes tanpa menyimpan |
-| `GET`, `PUT /v1/admin/storage/routes` | `images` dan `backups`: ID penyedia, kosong berarti server ini |
+| `DELETE /v1/admin/storage/active` | Kembali memakai server ini |
 | `POST /v1/admin/data/images/move` | Pindahkan gambar yang sudah ada |
+
+Penyedia yang dipakai adalah yang `used_for`-nya terisi. Akun sebelumnya tetap terhubung sampai diputus, supaya gambar yang masih di sana tetap bisa dibuka dan dipindahkan. Akun yang sedang dipakai tidak bisa diputus.
 
 ### Pemeriksaan
 
-Akun hanya bisa disimpan atau dipakai kalau lolos pemeriksaan. Server menulis, mendaftar, membaca, dan menghapus file kecil di tiap bucket, lalu membukanya sebagai pengunjung:
+Akun hanya bisa disimpan kalau lolos pemeriksaan. Server menulis, mendaftar, membaca, dan menghapus file kecil di tiap bucket, lalu membukanya sebagai pengunjung:
 
 - Gambar **harus** bisa dibuka di `image_url`.
 - Backup **tidak boleh** bisa dibuka tanpa kunci.

@@ -14343,6 +14343,44 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/storage/active": {
+            "delete": {
+                "description": "Owner only. New images stay on the server and backups are no longer copied. The account stays connected, for the images that are still there.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Storage"
+                ],
+                "summary": "Keep files on this server",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProviderListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/storage/providers": {
             "get": {
                 "description": "Owner only. What each needs, whether it is connected and what it holds. Secrets are never returned, only a hint of them.",
@@ -14383,7 +14421,7 @@ const docTemplate = `{
         },
         "/v1/admin/storage/providers/{provider}": {
             "put": {
-                "description": "Owner only. The account is checked first, with a small file in each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty when there was no answer.",
+                "description": "Owner only. Saves the account and uses it, instead of the one before, for new images and copies of backups. The account is checked first, with a small file in each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty when there was no answer.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14393,7 +14431,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Storage"
                 ],
-                "summary": "Connect an object storage account or change it",
+                "summary": "Keep files in an object storage account",
                 "parameters": [
                     {
                         "enum": [
@@ -14574,100 +14612,6 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/v1/admin/storage/routes": {
-            "get": {
-                "description": "Owner only.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Storage"
-                ],
-                "summary": "Where images and copies of backups go",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/StorageRoutes"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "403": {
-                        "description": "FORBIDDEN",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Owner only. Applies to new images at once; older ones stay where they are until they are moved. Backups are copied right away.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Storage"
-                ],
-                "summary": "Choose where images and copies of backups go",
-                "parameters": [
-                    {
-                        "description": "Routes",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/StorageRoutes"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/StorageRoutes"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "STORAGE_REFUSED",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -28914,19 +28858,6 @@ const docTemplate = `{
                     "description": "Variants with stock on hand.",
                     "type": "integer",
                     "example": 34
-                }
-            }
-        },
-        "StorageRoutes": {
-            "type": "object",
-            "properties": {
-                "backups": {
-                    "type": "string",
-                    "example": ""
-                },
-                "images": {
-                    "type": "string",
-                    "example": "r2"
                 }
             }
         },

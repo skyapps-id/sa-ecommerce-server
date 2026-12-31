@@ -60,9 +60,9 @@ func fileStore(cfg *config.Config, id, name string, at func(map[string]string) (
 			Fields: append(own,
 				entity.ProviderField{Key: "access_key_id", Required: true, Rebinds: true},
 				entity.ProviderField{Key: "secret_access_key", Secret: true, Required: true},
-				entity.ProviderField{Key: "image_bucket"},
+				entity.ProviderField{Key: "image_bucket", Required: true},
 				entity.ProviderField{Key: "image_url"},
-				entity.ProviderField{Key: "backup_bucket"},
+				entity.ProviderField{Key: "backup_bucket", Required: true},
 			)},
 		Build: func(f map[string]string) (any, error) {
 			endpoint, region, err := at(f)

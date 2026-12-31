@@ -6,7 +6,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/pkg/request"
 	"sa-ecommerce/server/internal/pkg/response"
@@ -43,8 +42,8 @@ func (h *StorageHandler) list(c echo.Context) error {
 // @Router /v1/admin/storage/providers [get]
 func (h *StorageHandler) List(c echo.Context) error { return h.list(c) }
 
-// @Summary Connect an object storage account or change it
-// @Description Owner only. The account is checked first, with a small file in each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty when there was no answer.
+// @Summary Keep files in an object storage account
+// @Description Owner only. Saves the account and uses it, instead of the one before, for new images and copies of backups. The account is checked first, with a small file in each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty when there was no answer.
 // @Tags Admin Storage
 // @Accept json
 // @Produce json
@@ -107,35 +106,16 @@ func (h *StorageHandler) Test(c echo.Context) error {
 	return response.OK(c, model.ProviderTestResponse{OK: t.OK, Reason: t.Reason})
 }
 
-// @Summary Where images and copies of backups go
-// @Description Owner only.
+// @Summary Keep files on this server
+// @Description Owner only. New images stay on the server and backups are no longer copied. The account stays connected, for the images that are still there.
 // @Tags Admin Storage
 // @Produce json
-// @Success 200 {object} response.SuccessResponse{data=model.StorageRoutes}
+// @Success 200 {object} response.SuccessResponse{data=model.ProviderListResponse}
 // @Failure 403 {object} response.ErrorResponse "FORBIDDEN"
-// @Router /v1/admin/storage/routes [get]
-func (h *StorageHandler) Routes(c echo.Context) error {
-	return response.OK(c, model.StorageRoutes(h.uc.StorageRoutes()))
-}
-
-// @Summary Choose where images and copies of backups go
-// @Description Owner only. Applies to new images at once; older ones stay where they are until they are moved. Backups are copied right away.
-// @Tags Admin Storage
-// @Accept json
-// @Produce json
-// @Param body body model.StorageRoutes true "Routes"
-// @Success 200 {object} response.SuccessResponse{data=model.StorageRoutes}
-// @Failure 400 {object} response.ErrorResponse
-// @Failure 422 {object} response.ErrorResponse "STORAGE_REFUSED"
-// @Router /v1/admin/storage/routes [put]
-func (h *StorageHandler) SaveRoutes(c echo.Context) error {
-	var req model.StorageRoutes
-	if err := request.Bind(c, &req); err != nil {
+// @Router /v1/admin/storage/active [delete]
+func (h *StorageHandler) UseServer(c echo.Context) error {
+	if err := h.uc.UseServer(c.Request().Context()); err != nil {
 		return err
 	}
-	if err := h.uc.SaveStorageRoutes(c.Request().Context(), entity.StorageRoutes(req)); err != nil {
-		return err
-	}
-	h.changed(c)
-	return h.Routes(c)
+	return h.list(c)
 }

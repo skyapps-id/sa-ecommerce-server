@@ -73,7 +73,7 @@ func (u *Usecase) OpenImage(ctx context.Context, key string) (io.ReadCloser, str
 	if !imageKey.MatchString(key) {
 		return nil, "", 0, apperror.New(apperror.NotFound, "image not found")
 	}
-	body, size, err := u.find(ctx, key, u.places.Images(), nil)
+	body, size, err := u.find(ctx, key, u.places.Active(), nil)
 	if errors.Is(err, storage.ErrNotFound) {
 		return nil, "", 0, apperror.New(apperror.NotFound, "image not found")
 	}

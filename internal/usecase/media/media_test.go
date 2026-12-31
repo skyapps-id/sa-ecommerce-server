@@ -34,9 +34,8 @@ type places struct {
 	all []storage.Remote
 }
 
-func (p places) Images() storage.Remote  { return p.now }
-func (p places) Backups() storage.Remote { return nil }
-func (p places) All() []storage.Remote   { return p.all }
+func (p places) Active() storage.Remote { return p.now }
+func (p places) All() []storage.Remote  { return p.all }
 
 func keysIn(t *testing.T, b storage.Bucket) []string {
 	t.Helper()

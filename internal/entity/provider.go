@@ -50,19 +50,12 @@ const (
 	ReasonBucketName = "not a bucket name"
 	ReasonNoBucket   = "fill in a bucket"
 	ReasonSameBucket = "must be another bucket"
-	ReasonInUse      = "in use"
 )
 
 // ProviderFieldError is an adapter's no to one of its fields.
 type ProviderFieldError struct{ Key, Reason string }
 
 func (e *ProviderFieldError) Error() string { return e.Key + ": " + e.Reason }
-
-// StorageRoutes says which account holds what; empty is this server alone.
-type StorageRoutes struct {
-	Images  string `json:"images"`
-	Backups string `json:"backups"`
-}
 
 // ProviderField is one thing the admin fills in to connect a provider.
 type ProviderField struct {

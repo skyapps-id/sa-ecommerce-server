@@ -121,9 +121,3 @@ type ShippingRoutes struct {
 	// Routes maps a service group (instant, same_day, next_day, regular, cargo) to a provider; one left out is off.
 	Routes map[string]string `json:"routes"`
 }
-
-// StorageRoutes names the account that holds each; empty is this server alone.
-type StorageRoutes struct {
-	Images  string `json:"images" example:"r2"`
-	Backups string `json:"backups" example:""`
-}

@@ -50,7 +50,6 @@ type StorageUsecase interface {
 	Test(ctx context.Context, id string, in entity.ProviderInput) (*ProviderTest, error)
 	// Disconnect forgets the keys. The files stay with the provider.
 	Disconnect(ctx context.Context, id string) error
-	StorageRoutes() entity.StorageRoutes
-	// SaveStorageRoutes says where new files go; those there are stay put.
-	SaveStorageRoutes(ctx context.Context, in entity.StorageRoutes) error
+	// UseServer keeps new files on this server; those elsewhere stay put.
+	UseServer(ctx context.Context) error
 }

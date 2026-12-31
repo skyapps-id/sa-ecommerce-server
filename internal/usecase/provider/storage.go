@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/storage"
@@ -16,20 +15,10 @@ import (
 
 var _ usecase.StorageUsecase = (*Usecase)(nil)
 
-const storageKey = "storage_routes"
+const storageKey = "storage_active"
 
-func routeOf(r entity.StorageRoutes, use string) string {
-	if use == entity.StorageBackups {
-		return r.Backups
-	}
-	return r.Images
-}
-
-func bucketFor(r storage.Remote, use string) storage.Bucket {
-	if use == entity.StorageBackups {
-		return r.Backups()
-	}
-	return r.Images()
+type storageRow struct {
+	Provider string `json:"provider"`
 }
 
 func (s *state) remote(id string) storage.Remote {
@@ -71,46 +60,19 @@ func mustWork(ctx context.Context, id string, adapter any) error {
 	return nil
 }
 
-func (u *Usecase) StorageRoutes() entity.StorageRoutes { return u.now.Load().store }
-
-func (u *Usecase) SaveStorageRoutes(ctx context.Context, in entity.StorageRoutes) error {
+func (u *Usecase) UseServer(ctx context.Context) error {
 	u.saving.Lock()
 	defer u.saving.Unlock()
-	if err := u.load(ctx); err != nil {
-		return err
-	}
-	st := u.now.Load()
-	for _, use := range entity.StorageUses {
-		id := routeOf(in, use)
-		if id == "" {
-			continue
-		}
-		r := st.remote(id)
-		if r == nil || bucketFor(r, use) == nil {
-			return invalid(use, "connect this provider first")
-		}
-		if id == routeOf(st.store, use) {
-			continue
-		}
-		if err := mustWork(ctx, id, r); err != nil {
-			return err
-		}
-	}
-	return u.put(ctx, storageKey, in)
+	return u.put(ctx, storageKey, storageRow{})
 }
 
 func (u *Usecase) Places() storage.Places { return places{u} }
 
 type places struct{ u *Usecase }
 
-func (p places) at(use string) storage.Remote {
+func (p places) Active() storage.Remote {
 	st := p.u.now.Load()
-	if r := st.remote(routeOf(st.store, use)); r != nil && bucketFor(r, use) != nil {
-		return r
-	}
-	return nil
+	return st.remote(st.store)
 }
 
-func (p places) Images() storage.Remote  { return p.at(entity.StorageImages) }
-func (p places) Backups() storage.Remote { return p.at(entity.StorageBackups) }
-func (p places) All() []storage.Remote   { return p.u.now.Load().remotes }
+func (p places) All() []storage.Remote { return p.u.now.Load().remotes }

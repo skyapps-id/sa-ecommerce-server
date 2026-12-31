@@ -77,9 +77,6 @@ func TestObjectStorage(t *testing.T) {
 	if err := uc.Save(ctx, "s3compatible", in); codeOf(err) != apperror.StorageRefused {
 		t.Fatalf("saved a wrong secret: %v", err)
 	}
-	if err := uc.SaveStorageRoutes(ctx, entity.StorageRoutes{Images: "s3compatible"}); codeOf(err) != apperror.ValidationFailed {
-		t.Fatalf("routed to nothing: %v", err)
-	}
 	in.Secrets["secret_access_key"] = os.Getenv("TEST_S3_SECRET")
 	k.must(uc.Save(ctx, "s3compatible", in))
 	if s := k.text("SELECT value::text FROM store_settings WHERE key = 'provider:s3compatible'"); strings.Contains(s, os.Getenv("TEST_S3_SECRET")) {
@@ -90,7 +87,6 @@ func TestObjectStorage(t *testing.T) {
 			t.Error("storage is among the providers others may change")
 		}
 	}
-	k.must(uc.SaveStorageRoutes(ctx, entity.StorageRoutes{Images: "s3compatible", Backups: "s3compatible"}))
 	if err := uc.Disconnect(ctx, "s3compatible"); codeOf(err) != apperror.ProviderInUse {
 		t.Errorf("disconnected while in use: %v", err)
 	}
@@ -157,8 +153,10 @@ func TestObjectStorage(t *testing.T) {
 	if got := names(backups); got != "backups/"+j.Backup {
 		t.Errorf("bucket has %q, want %s", got, j.Backup)
 	}
-	if uc.StorageRoutes() != (entity.StorageRoutes{}) {
-		t.Errorf("routes = %+v after a wipe", uc.StorageRoutes())
+	for _, p := range uc.States() {
+		if p.Configured || len(p.UsedFor) > 0 {
+			t.Errorf("%s is still there after a wipe", p.Spec.ID)
+		}
 	}
 	if !strings.Contains(names(images), key) {
 		t.Error("the images in the bucket are gone")

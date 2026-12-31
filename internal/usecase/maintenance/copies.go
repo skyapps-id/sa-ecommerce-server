@@ -38,7 +38,7 @@ func (u *Usecase) CopyBackups(ctx context.Context) {
 		return // The round that runs, or the next one, does it.
 	}
 	defer u.copying.Unlock()
-	u.copyBackups(ctx, u.Files.Backups())
+	u.copyBackups(ctx, u.Files.Active())
 }
 
 // copyBackups is for who holds copying.
@@ -116,7 +116,7 @@ func (u *Usecase) copyOne(ctx context.Context, b storage.Bucket, name string) er
 // deleteCopy goes before the backup itself: one deleted for good must not live
 // on elsewhere.
 func (u *Usecase) deleteCopy(ctx context.Context, name string) error {
-	r := u.Files.Backups()
+	r := u.Files.Active()
 	if r == nil {
 		return nil
 	}

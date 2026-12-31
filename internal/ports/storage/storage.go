@@ -39,10 +39,9 @@ type Remote interface {
 
 // Places are where files go now.
 type Places interface {
-	// Images is nil when they stay on this server.
-	Images() Remote
-	// Backups is nil when no copy is kept elsewhere.
-	Backups() Remote
+	// Active is the account images and copies of backups go to; nil when they
+	// stay on this server.
+	Active() Remote
 	// All are the accounts connected, in use or not.
 	All() []Remote
 }

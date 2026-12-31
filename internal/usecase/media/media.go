@@ -73,7 +73,7 @@ func NewUsecase(disk storage.Bucket, url string, places storage.Places, links re
 
 // target is where new images go, and what their links start with.
 func (u *Usecase) target() (storage.Bucket, string) {
-	r := u.places.Images()
+	r := u.places.Active()
 	if r == nil {
 		return u.disk, u.url
 	}

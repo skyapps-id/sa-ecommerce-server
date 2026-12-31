@@ -75,8 +75,7 @@ func adminAccess() map[string]middleware.Access {
 	t.owner(put, "/storage/providers/:provider", "storage.update_provider")
 	t.owner(del, "/storage/providers/:provider", "storage.disconnect_provider")
 	t.owner(post, "/storage/providers/:provider/test", "storage.test_provider")
-	t.owner(http.MethodGet, "/storage/routes", "")
-	t.owner(put, "/storage/routes", "storage.update_routes")
+	t.owner(del, "/storage/active", "storage.use_server")
 
 	// Catalog
 	t.lookup("/categories")

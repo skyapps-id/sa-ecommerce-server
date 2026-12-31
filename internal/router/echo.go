@@ -256,8 +256,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	files.PUT("/providers/:provider", storageH.Save)
 	files.DELETE("/providers/:provider", storageH.Disconnect)
 	files.POST("/providers/:provider/test", storageH.Test)
-	files.GET("/routes", storageH.Routes)
-	files.PUT("/routes", storageH.SaveRoutes)
+	files.DELETE("/active", storageH.UseServer)
 
 	categories := admin.Group("/categories", signedIn)
 	categories.GET("", categoryH.List)

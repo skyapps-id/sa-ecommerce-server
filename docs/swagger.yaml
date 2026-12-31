@@ -7288,15 +7288,6 @@ definitions:
         example: 34
         type: integer
     type: object
-  StorageRoutes:
-    properties:
-      backups:
-        example: ""
-        type: string
-      images:
-        example: r2
-        type: string
-    type: object
   StoreCourierRequest:
     properties:
       cod:
@@ -17271,6 +17262,29 @@ paths:
       summary: Post a transfer
       tags:
       - Admin Stock Documents
+  /v1/admin/storage/active:
+    delete:
+      description: Owner only. New images stay on the server and backups are no longer
+        copied. The account stays connected, for the images that are still there.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProviderListResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Keep files on this server
+      tags:
+      - Admin Storage
   /v1/admin/storage/providers:
     get:
       description: Owner only. What each needs, whether it is connected and what it
@@ -17330,9 +17344,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: Owner only. The account is checked first, with a small file in
-        each bucket. details.connection of STORAGE_REFUSED says what was wrong; empty
-        when there was no answer.
+      description: Owner only. Saves the account and uses it, instead of the one before,
+        for new images and copies of backups. The account is checked first, with a
+        small file in each bucket. details.connection of STORAGE_REFUSED says what
+        was wrong; empty when there was no answer.
       parameters:
       - description: Provider
         enum:
@@ -17379,7 +17394,7 @@ paths:
           description: STORAGE_REFUSED
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Connect an object storage account or change it
+      summary: Keep files in an object storage account
       tags:
       - Admin Storage
   /v1/admin/storage/providers/{provider}/test:
@@ -17421,63 +17436,6 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Test an object storage account
-      tags:
-      - Admin Storage
-  /v1/admin/storage/routes:
-    get:
-      description: Owner only.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/StorageRoutes'
-              type: object
-        "403":
-          description: FORBIDDEN
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Where images and copies of backups go
-      tags:
-      - Admin Storage
-    put:
-      consumes:
-      - application/json
-      description: Owner only. Applies to new images at once; older ones stay where
-        they are until they are moved. Backups are copied right away.
-      parameters:
-      - description: Routes
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/StorageRoutes'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/StorageRoutes'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "422":
-          description: STORAGE_REFUSED
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Choose where images and copies of backups go
       tags:
       - Admin Storage
   /v1/admin/supplier-payments:

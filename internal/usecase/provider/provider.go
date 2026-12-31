@@ -94,7 +94,7 @@ type state struct {
 	gateways []payment.Gateway
 	carriers []shipping.Carrier
 	remotes  []storage.Remote
-	store    entity.StorageRoutes
+	store    string // the storage account in use; empty is this server
 	pay      entity.PaymentRoutes
 	ship     entity.ShippingRoutes
 	methods  []payment.Method
@@ -119,7 +119,7 @@ func NewUsecase(settings repository.SettingsRepository, cfg Config) (*Usecase, e
 		u.box = box
 	}
 	// Until Load: what the environment says.
-	u.now.Store(u.assemble(context.Background(), nil, map[string]*record{}, cfg.Payment, cfg.Shipping, entity.StorageRoutes{}))
+	u.now.Store(u.assemble(context.Background(), nil, map[string]*record{}, cfg.Payment, cfg.Shipping, ""))
 	return u, nil
 }
 
@@ -161,17 +161,17 @@ func (u *Usecase) load(ctx context.Context) error {
 	if !found {
 		ship = u.cfg.Shipping
 	}
-	var store entity.StorageRoutes
+	var store storageRow
 	if _, err = u.settings.Get(ctx, storageKey, &store); err != nil {
-		return internal(ctx, "failed to read storage routes", err)
+		return internal(ctx, "failed to read the storage choice", err)
 	}
-	u.now.Store(u.assemble(ctx, u.now.Load(), records, pay, ship, store))
+	u.now.Store(u.assemble(ctx, u.now.Load(), records, pay, ship, store.Provider))
 	return nil
 }
 
 // assemble builds the adapters; one whose fields did not change is kept with
 // what it remembers.
-func (u *Usecase) assemble(ctx context.Context, old *state, records map[string]*record, pay entity.PaymentRoutes, ship entity.ShippingRoutes, store entity.StorageRoutes) *state {
+func (u *Usecase) assemble(ctx context.Context, old *state, records map[string]*record, pay entity.PaymentRoutes, ship entity.ShippingRoutes, store string) *state {
 	st := &state{conns: map[string]*connection{}, pay: pay, ship: ship, store: store, owner: map[string]string{}}
 	for i := range u.cfg.Adapters {
 		a := &u.cfg.Adapters[i]
@@ -286,7 +286,10 @@ func (s *state) usedFor(spec entity.ProviderSpec) []string {
 	routes, groups := s.ship.Routes, entity.ServiceGroups
 	switch spec.Kind {
 	case entity.ProviderStorage:
-		routes, groups = map[string]string{entity.StorageImages: s.store.Images, entity.StorageBackups: s.store.Backups}, entity.StorageUses
+		if s.store == spec.ID {
+			return entity.StorageUses
+		}
+		return []string{}
 	case entity.ProviderPayment:
 		if s.pay.Hosted != "" {
 			if s.pay.Hosted == spec.ID {
@@ -438,13 +441,8 @@ func (u *Usecase) Save(ctx context.Context, id string, in entity.ProviderInput) 
 	if err != nil {
 		return refusedField(err)
 	}
-	if r, ok := made.(storage.Remote); ok {
-		for _, use := range u.now.Load().usedFor(a.Spec) {
-			if bucketFor(r, use) == nil {
-				return invalid(map[string]string{entity.StorageImages: "values.image_bucket", entity.StorageBackups: "values.backup_bucket"}[use],
-					entity.ReasonInUse)
-			}
-		}
+	_, stores := made.(storage.Remote)
+	if stores {
 		if err := mustWork(ctx, id, made); err != nil {
 			return err
 		}
@@ -465,7 +463,11 @@ func (u *Usecase) Save(ctx context.Context, id string, in entity.ProviderInput) 
 			r.Secrets[f.Key] = u.box.Seal(id+"."+f.Key, v)
 		}
 	}
-	return u.put(ctx, providerKey(id), r)
+	if err := u.put(ctx, providerKey(id), r); err != nil || !stores || u.now.Load().store == id {
+		return err
+	}
+	// There is one account at a time: the one saved last.
+	return u.put(ctx, storageKey, storageRow{Provider: id})
 }
 
 // put saves and applies. The caller holds saving.

@@ -73,7 +73,7 @@ func (u *Usecase) StartPurge(ctx context.Context, by usecase.DataActor, in useca
 // so it has exactly what is then deleted.
 func (u *Usecase) purge(ctx context.Context, by usecase.DataActor, opts entity.PurgeOptions, schema []string) error {
 	// A wipe deletes its keys, and this backup should have a copy too.
-	elsewhere := u.Files.Backups()
+	elsewhere := u.Files.Active()
 	var made *entity.Backup
 	var err error
 	for range lockTries {
