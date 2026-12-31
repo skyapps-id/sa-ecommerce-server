@@ -273,6 +273,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
 - [x] Tampilan kurir: kartu tujuan berikutnya, angka hari ini (sampai, sisa, akan ditagih, uang di tangan), grafik 7 hari, ringkasan perjalanan
 - [x] Rute di peta mengikuti jalan OpenStreetMap lewat OSRM sendiri, dengan jarak dan perkiraan waktu (RFC 0023 §8)
+- [x] Mode demo: posisi kurir disimulasikan mengikuti rute lewat flag `PUBLIC_DEMO_GPS`; bawaannya mati, produksi memakai GPS asli (RFC 0023 §4)
 - [ ] Data jalan OSRM untuk seluruh area kurir di server produksi
 - [ ] Aplikasi kurir (Tauri): lokasi tetap terkirim saat layar mati, login token (menyusul)
 - [ ] Uji Biteship & KiriminAja dengan akun asli
