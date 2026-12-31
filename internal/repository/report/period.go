@@ -19,13 +19,13 @@ const (
 )
 
 // expenseRows are the period's expenses (id, amount). The gateway keeps its fee
-// before paying out, so that one is not in the cash book; it is the company's.
+// before paying out, so that one is not in the cash book.
 const expenseRows = `
       SELECT expense_category_id AS id, amount FROM cash_transactions
       WHERE status = 'posted' AND type = 'expense' AND {in branch_id} AND business_date ` + dates + `
       UNION ALL
-      SELECT (SELECT id FROM expense_categories WHERE system_key = '` + entity.ExpenseGatewayFee + `'), fee_amount
-      FROM clearing_settlements WHERE status = 'posted' AND fee_amount > 0 AND {company} AND received_date ` + dates + "\n"
+      SELECT (SELECT id FROM expense_categories WHERE system_key = '` + entity.ExpenseGatewayFee + `'), amount
+      FROM clearing_fees WHERE status = 'posted' AND {in branch_id} AND received_date ` + dates + "\n"
 
 func args(p entity.Period) map[string]any {
 	return map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout), "sales": salesStatuses()}

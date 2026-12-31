@@ -226,10 +226,30 @@ CREATE TABLE clearing_settlement_lines (
     CONSTRAINT ck_clearing_settlement_lines_item CHECK ((payment_id IS NULL) <> (order_refund_id IS NULL))
 );
 CREATE INDEX idx_clearing_settlement_lines ON clearing_settlement_lines (settlement_id, item_date, order_no);
+
+-- A payout's fee by the branches whose orders it pays for, in proportion to
+-- their amounts and in whole rupiah; the last one takes what is left.
+CREATE VIEW clearing_fees AS
+SELECT s.id AS settlement_id, s.received_date, s.status, b.branch_id, COALESCE(b.amount, s.fee_amount) AS amount
+FROM clearing_settlements s
+LEFT JOIN LATERAL (
+    SELECT x.branch_id,
+           CASE WHEN x.upto = x.total THEN s.fee_amount ELSE LEAST(round(s.fee_amount * x.upto / x.total), s.fee_amount) END
+           - LEAST(round(s.fee_amount * (x.upto - x.part) / x.total), s.fee_amount) AS amount
+    FROM (SELECT o.branch_id, sum(p.amount) AS part, sum(sum(p.amount)) OVER (ORDER BY o.branch_id) AS upto,
+                 sum(sum(p.amount)) OVER () AS total
+          FROM clearing_settlement_lines l
+          JOIN payment_orders p ON p.payment_id = l.payment_id
+          JOIN orders o ON o.id = p.order_id
+          WHERE l.settlement_id = s.id AND p.amount > 0
+          GROUP BY o.branch_id) x
+) b ON true
+WHERE s.fee_amount > 0;
 `)
 		},
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
+DROP VIEW IF EXISTS clearing_fees;
 DROP TABLE IF EXISTS clearing_settlement_lines;
 DROP TABLE IF EXISTS order_refunds;
 DROP TABLE IF EXISTS payment_notifications;

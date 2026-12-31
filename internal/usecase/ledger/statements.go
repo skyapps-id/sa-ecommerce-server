@@ -166,8 +166,8 @@ func (u *Usecase) IncomeStatement(ctx context.Context, from, to *time.Time, whos
 	return out, nil
 }
 
-// branchProfits is a line for every branch and one for the company; none while
-// there is a single branch.
+// branchProfits is a line for every branch, and one for what belongs to none if
+// there is any; no lines while there is a single branch.
 func (u *Usecase) branchProfits(ctx context.Context, p entity.Period) ([]entity.BranchProfit, error) {
 	sums, err := u.repo.BranchSums(ctx, p)
 	if err != nil {
@@ -191,8 +191,12 @@ func (u *Usecase) branchProfits(ctx context.Context, p entity.Period) ([]entity.
 			b.Operating = b.Operating.Add(s.Amount)
 		}
 	}
-	if len(out) <= 2 { // one branch and the company
+	last := len(out) - 1 // the line without a branch
+	if last < 2 {
 		return []entity.BranchProfit{}, nil
+	}
+	if b := out[last]; b.NetProfit.IsZero() && b.NetSales.IsZero() && b.GrossProfit.IsZero() && b.Operating.IsZero() {
+		out = out[:last]
 	}
 	return out, nil
 }

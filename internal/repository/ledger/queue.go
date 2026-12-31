@@ -208,12 +208,19 @@ func (r *Repository) Facts(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEv
 		return nil, fmt.Errorf("unknown ledger source %q", ev.Source)
 	}
 	f, err := one[entity.LedgerFacts](tx.WithContext(ctx).Raw(q, map[string]any{"id": ev.SourceID, "moves": ev.Movements}))
-	if err != nil || ev.Source != entity.LedgerOrderPayment {
-		return f, err
+	if err != nil {
+		return nil, err
 	}
-	return f, tx.WithContext(ctx).Raw(`
+	switch ev.Source {
+	case entity.LedgerOrderPayment:
+		err = tx.WithContext(ctx).Raw(`
 SELECT p.amount, o.branch_id, o.order_no AS memo FROM payment_orders p JOIN orders o ON o.id = p.order_id
 WHERE p.payment_id = ? ORDER BY o.id`, ev.SourceID).Scan(&f.Orders).Error
+	case entity.LedgerSettlement:
+		err = tx.WithContext(ctx).Raw("SELECT amount, branch_id FROM clearing_fees WHERE settlement_id = ? ORDER BY branch_id", ev.SourceID).
+			Scan(&f.Fees).Error
+	}
+	return f, err
 }
 
 // Opening reads whole books once, when bookkeeping starts.

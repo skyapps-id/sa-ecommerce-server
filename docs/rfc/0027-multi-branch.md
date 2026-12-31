@@ -190,7 +190,9 @@ ledger_lines, ledger_daily   + branch_id
 ## 7. Akuntansi & laporan
 
 - Setiap baris jurnal membawa cabang. Akun yang sama dipakai semua cabang, tidak ada COA per cabang.
-- **Laba rugi** bisa per cabang atau gabungan. Filternya hanya berisi cabang. Biaya yang tidak milik satu cabang, misalnya biaya payment gateway, tampil sebagai baris "Perusahaan" di tabel per cabang.
+- **Laba rugi** bisa per cabang atau gabungan. Filternya hanya berisi cabang. Baris "Perusahaan" di tabel per cabang hanya muncul bila masih ada biaya tanpa cabang.
+- **Biaya payment gateway (MDR)** dibagi ke cabang sesuai nilai pesanannya di pencairan itu, dalam rupiah utuh (view `clearing_fees`). Jurnal, laba rugi, dan laporan laba memakai pembagian yang sama.
+- **Jurnal manual dan transaksi kas** selalu memilih cabang; tidak ada pilihan "Perusahaan".
 - **Neraca hanya gabungan.** Neraca per cabang butuh akun hubungan antar cabang.
 - Tutup bulan dan tutup tahun tetap satu untuk perusahaan.
 - **Pembayaran** dijurnal satu kali: sisi uang satu baris milik perusahaan sesuai mutasi payment gateway, dan sisi lawannya satu baris per pesanan dengan cabangnya. Kliring dan rekonsiliasi tetap per pembayaran.

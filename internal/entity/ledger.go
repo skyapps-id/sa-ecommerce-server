@@ -327,7 +327,9 @@ type LedgerFacts struct {
 	BranchID *string
 	Amount   decimal.Decimal
 	// Orders are what each order takes of a payment.
-	Orders   []LedgerPart `gorm:"-"`
+	Orders []LedgerPart `gorm:"-"`
+	// Fees are each branch's part of a payout's fee.
+	Fees     []LedgerPart `gorm:"-"`
 	Goods    decimal.Decimal
 	Discount decimal.Decimal
 	Shipping decimal.Decimal

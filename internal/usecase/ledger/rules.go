@@ -93,7 +93,10 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 
 	case entity.LedgerSettlement:
 		b.cash(f.CashAccountID, f.Amount.Sub(f.Fee))
-		b.category(f.CategoryID, f.Fee)
+		for _, p := range f.Fees {
+			b.category(f.CategoryID, p.Amount)
+			b.parts[len(b.parts)-1].BranchID = p.BranchID
+		}
 		b.key(entity.LedgerKeyClearing, f.Amount.Neg())
 
 	case entity.LedgerCashTransaction:

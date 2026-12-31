@@ -287,7 +287,7 @@ func (f *fixture) checkBooks() {
 	}
 }
 
-// checkBranches: the branches and the company add up to everyone's profit.
+// checkBranches: the branches and what belongs to none add up to everyone's profit.
 func (f *fixture) checkBranches() {
 	f.t.Helper()
 	to := clock.Today()
@@ -311,7 +311,7 @@ func (f *fixture) checkBranches() {
 	if !sum["net"].Equal(all.NetProfit) || !sum["gross"].Equal(all.GrossProfit) {
 		f.t.Errorf("branches earn %s (gross %s), everyone %s (%s)", sum["net"], sum["gross"], all.NetProfit, all.GrossProfit)
 	}
-	if (len(ids) > 1) != (len(all.Branches) == len(ids)+1) {
+	if (len(ids) > 1) != (len(all.Branches) >= len(ids)) {
 		f.t.Errorf("%d branches in the statement of %d", len(all.Branches), len(ids))
 	}
 }
@@ -990,6 +990,31 @@ func TestBranches(t *testing.T) {
 		if want := "Pusat 105000 30000|Bandung 45000 33000| 0 -3000"; strings.Join(got, "|") != want || !is.NetProfit.Equal(rp(60000)) {
 			t.Errorf("branches = %q, want %q, net %s", got, want, is.NetProfit)
 		}
+	}
+	check()
+	// The gateway's fee is split by what each branch's orders are worth:
+	// 105.000 and 45.000 of 150.000. Cancelling the payout takes both back.
+	fee := func() string {
+		t.Helper()
+		var got []string
+		f.must(f.db.Raw(`SELECT COALESCE(b.name, '-') || ' ' || trim_scale(sum(l.debit - l.credit)) FROM ledger_lines l
+			JOIN ledger_accounts a ON a.id = l.account_id LEFT JOIN branches b ON b.id = l.branch_id
+			WHERE a.code = '6-2001' GROUP BY b.name ORDER BY b.name DESC`).Scan(&got).Error)
+		return strings.Join(got, "|")
+	}
+	s, err := f.fin.CreateSettlement(ctx, "", entity.ClearingSettlementInput{ClientID: "split", CashAccountID: f.bank, Fee: rp(1001),
+		PaymentIDs: []string{a.payment}})
+	f.must(err)
+	f.sync()
+	if got := fee(); got != "Pusat 701|Bandung 300" && got != "Pusat 700|Bandung 301" {
+		t.Errorf("fee by branch = %q", got)
+	}
+	f.checkBooks()
+	_, err = f.fin.CancelSettlement(ctx, "", s.ID, "salah")
+	f.must(err)
+	f.sync()
+	if got := fee(); got != "Pusat 0|Bandung 0" {
+		t.Errorf("fee by branch after cancelling = %q", got)
 	}
 	check()
 	setClock(t, "2028-01-15")
