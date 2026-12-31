@@ -88,16 +88,25 @@ type DeliveryUsecase interface {
 	DriverOf(ctx context.Context, orderNo string, access OrderAccess) (OrderDriver, error)
 }
 
-// OrderDriver is what a shopper sees of the driver: the position until their own
-// stop is finished, and the way to their door while the driver heads to it.
-// Nothing about the other stops but how many come first.
+// OrderDriver is what a shopper sees of the driver until their own stop is
+// finished: the position, the way from there past the stops before theirs, and
+// where the other stops are, but never whose.
 type OrderDriver struct {
 	Delivery *entity.OrderDelivery
 	Position *entity.DriverPosition
 	// Way is nil when it is not known.
 	Way *entity.Route
-	// StopsBefore is set while the order waits for its turn.
-	StopsBefore *int
+	// Stops are all of the trip in the order they are visited; empty once this
+	// order's is finished.
+	Stops []OrderStop
+}
+
+// OrderStop is a stop of the trip as another shopper may see it.
+type OrderStop struct {
+	Mine bool
+	Done bool
+	// At is nil without a map pin.
+	At *entity.Point
 }
 
 type ArriveInput struct {

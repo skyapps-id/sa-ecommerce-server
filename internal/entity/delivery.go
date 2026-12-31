@@ -114,6 +114,14 @@ type DeliveryStop struct {
 
 func (s *DeliveryStop) Finished() bool { return s.Status == StopDelivered || s.Status == StopFailed }
 
+// Pin is where the order goes on the map; nil when that is not known.
+func (s *DeliveryStop) Pin() *Point {
+	if s.Order == nil || s.Order.Address == nil || s.Order.Address.Latitude == nil || s.Order.Address.Longitude == nil {
+		return nil
+	}
+	return &Point{Latitude: *s.Order.Address.Latitude, Longitude: *s.Order.Address.Longitude}
+}
+
 type DeliveryTrip struct {
 	ID         string
 	Number     string

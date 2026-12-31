@@ -694,36 +694,39 @@ func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.O
 		return out, nil
 	}
 	out.Delivery = o.Delivery
-	switch o.Delivery.StopStatus {
-	case entity.StopHeading:
-	case entity.StopPending:
-		n, err := u.Repo.StopsBefore(ctx, o.Delivery.StopID)
-		if err != nil {
-			return usecase.OrderDriver{}, internal(ctx, "failed to count the stops before", err)
-		}
-		out.StopsBefore = &n
-	default:
+	if o.Delivery.StopStatus != entity.StopHeading && o.Delivery.StopStatus != entity.StopPending {
 		return out, nil
 	}
-	p, err := u.Repo.Position(ctx, o.Delivery.TripID)
+	t, err := u.Trip(ctx, usecase.TripActor{All: true}, o.Delivery.TripID)
 	if err != nil {
-		return usecase.OrderDriver{}, internal(ctx, "failed to read position", err)
+		return usecase.OrderDriver{}, err
 	}
+	var points []entity.Point // still to visit, up to this order's
+	home := false
+	for _, s := range visits(t.Stops) {
+		stop := usecase.OrderStop{Mine: s.ID == o.Delivery.StopID, Done: s.Finished(), At: s.Pin()}
+		out.Stops = append(out.Stops, stop)
+		if !home && !stop.Done && stop.At != nil {
+			points = append(points, *stop.At)
+		}
+		home = home || stop.Mine
+		if stop.Mine && stop.At == nil {
+			points = nil // no way to a door that is not on the map
+		}
+	}
+	p := t.Position
 	if p == nil || clock.Now().Sub(p.UpdatedAt) > entity.PositionFreshFor {
 		return out, nil
 	}
 	out.Position = p
-	// The way of a waiting order would lead past other shoppers' doors.
-	if o.Delivery.StopStatus != entity.StopHeading || u.Router == nil || o.Address == nil {
+	if u.Router == nil || len(points) == 0 {
 		return out, nil
 	}
-	if home := pin(o.Address.Latitude, o.Address.Longitude); home != nil {
-		r, err := u.Router.Route(ctx, []entity.Point{{Latitude: p.Latitude, Longitude: p.Longitude}, *home})
-		if err != nil {
-			outage(ctx, err)
-			return out, nil
-		}
-		out.Way = r
+	r, err := u.Router.Route(ctx, append([]entity.Point{{Latitude: p.Latitude, Longitude: p.Longitude}}, points...))
+	if err != nil {
+		outage(ctx, err)
+		return out, nil
 	}
+	out.Way = r
 	return out, nil
 }

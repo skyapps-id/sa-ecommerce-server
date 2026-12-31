@@ -82,9 +82,9 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 ## 4. Lokasi kurir
 
 - HP kurir mengirim posisi tiap ±10 detik selama perjalanan berjalan. Hanya posisi terakhir yang disimpan, tanpa riwayat.
-- Pembeli melihat posisinya sejak kurir berangkat sampai pesanannya selesai, dan hanya bila umurnya di bawah 15 menit. Selama belum gilirannya, ia melihat berapa antaran lagi sebelum alamatnya, tanpa garis rute. Nama, nomor HP, dan plat terlihat selama pesanannya di jalan.
+- Pembeli melihat posisinya sejak kurir berangkat sampai pesanannya selesai, dan hanya bila umurnya di bawah 15 menit. Selama belum gilirannya, ia melihat nomor urutnya, berapa antaran lagi sebelum alamatnya, dan rute kurir melewati antaran-antaran itu. Nama, nomor HP, dan plat terlihat selama pesanannya di jalan.
 - Petanya ada di modal **Lacak paket**, di atas riwayat paket. Halaman pesanan sendiri hanya menampilkan perkiraan menit dan jaraknya.
-- Begitu kurir **menuju ke alamatnya**, pembeli juga melihat garis jalan dari kurir ke alamatnya sendiri, jarak, dan perkiraan menitnya. Jalan yang sudah dilewati selama halaman itu dibuka memudar. Alamat tujuan lain tidak pernah ikut terkirim, tetapi pembeli yang menunggu bisa melihat di mana kurir berhenti.
+- Begitu kurir **menuju ke alamatnya**, garisnya langsung ke sana, dengan jarak dan perkiraan menitnya. Jalan yang sudah dilewati selama halaman itu dibuka memudar. Titik antaran lain tampil bernomor di petanya (diputuskan 2026-12-31), tetapi nama, alamat, nomor pesanan, dan isinya tidak pernah ikut terkirim.
 - Tulisan utamanya mengikuti jarak: "N menit lagi", lalu "Sebentar lagi" (≤ 300 m), lalu "{nama kurir} sampai" (≤ 50 m). Posisi yang lebih tua dari 2 menit tidak lagi dipakai untuk menyebut menit.
 - **Batasan browser:** posisi hanya terkirim selama halaman kurir terbuka dan layar menyala. Halaman menjaga layar tetap menyala, tetapi pindah ke aplikasi lain menghentikannya. Pelacakan di latar belakang butuh aplikasi Android/iOS. Browser juga hanya mengizinkan lokasi di HTTPS (atau localhost).
 - Tanpa izin lokasi, semua langkah lain tetap berjalan.

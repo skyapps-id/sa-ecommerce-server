@@ -3318,16 +3318,21 @@ definitions:
         allOf:
         - $ref: '#/definitions/DriverPositionResponse'
         description: Position is shared until this stop is finished.
-      stops_before:
-        description: StopsBefore this one, while the order waits for its turn; else
-          null.
-        type: integer
+      stops:
+        description: Stops are the other ones on the map.
+        items:
+          $ref: '#/definitions/OrderStopResponse'
+        type: array
+      turn:
+        allOf:
+        - $ref: '#/definitions/OrderTurnResponse'
+        description: Turn is this order's place in the trip; null once it is finished.
       way:
         allOf:
         - $ref: '#/definitions/OrderWayResponse'
         description: |-
-          Way goes from there to this address along the roads, only while the driver
-          heads here; null when it is not known.
+          Way goes from there to this address along the roads, past the stops
+          before it; null when it is not known.
     type: object
   OrderEventResponse:
     properties:
@@ -3637,6 +3642,18 @@ definitions:
       reply:
         type: string
     type: object
+  OrderStopResponse:
+    properties:
+      at:
+        description: At is [longitude, latitude].
+        items:
+          type: number
+        type: array
+      done:
+        type: boolean
+      number:
+        type: integer
+    type: object
   OrderTripResponse:
     properties:
       driver_name:
@@ -3668,6 +3685,18 @@ definitions:
         - delivered
         - failed
         type: string
+    type: object
+  OrderTurnResponse:
+    properties:
+      before:
+        description: Before are the stops still to visit first.
+        type: integer
+      number:
+        example: 3
+        type: integer
+      total:
+        example: 5
+        type: integer
     type: object
   OrderWayResponse:
     properties:
@@ -17998,8 +18027,9 @@ paths:
   /v1/orders/{order_no}/driver:
     get:
       description: For orders the store's own driver brings. The position is shared
-        from the start of the trip until this order is finished; the way only while
-        the driver heads to this address, stops_before only until then.
+        from the start of the trip until this order is finished, with its place in
+        the trip, the map points of the other stops (never whose they are) and the
+        way past the ones before it.
       parameters:
       - description: Order number
         in: path

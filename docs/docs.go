@@ -16089,7 +16089,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For orders the store's own driver brings. The position is shared from the start of the trip until this order is finished; the way only while the driver heads to this address, stops_before only until then.",
+                "description": "For orders the store's own driver brings. The position is shared from the start of the trip until this order is finished, with its place in the trip, the map points of the other stops (never whose they are) and the way past the ones before it.",
                 "produces": [
                     "application/json"
                 ],
@@ -21781,12 +21781,23 @@ const docTemplate = `{
                         }
                     ]
                 },
-                "stops_before": {
-                    "description": "StopsBefore this one, while the order waits for its turn; else null.",
-                    "type": "integer"
+                "stops": {
+                    "description": "Stops are the other ones on the map.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OrderStopResponse"
+                    }
+                },
+                "turn": {
+                    "description": "Turn is this order's place in the trip; null once it is finished.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/OrderTurnResponse"
+                        }
+                    ]
                 },
                 "way": {
-                    "description": "Way goes from there to this address along the roads, only while the driver\nheads here; null when it is not known.",
+                    "description": "Way goes from there to this address along the roads, past the stops\nbefore it; null when it is not known.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/OrderWayResponse"
@@ -22237,6 +22248,24 @@ const docTemplate = `{
                 }
             }
         },
+        "OrderStopResponse": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "description": "At is [longitude, latitude].",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                },
+                "done": {
+                    "type": "boolean"
+                },
+                "number": {
+                    "type": "integer"
+                }
+            }
+        },
         "OrderTripResponse": {
             "type": "object",
             "properties": {
@@ -22280,6 +22309,23 @@ const docTemplate = `{
                         "delivered",
                         "failed"
                     ]
+                }
+            }
+        },
+        "OrderTurnResponse": {
+            "type": "object",
+            "properties": {
+                "before": {
+                    "description": "Before are the stops still to visit first.",
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },

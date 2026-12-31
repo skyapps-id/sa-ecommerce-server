@@ -240,7 +240,7 @@ func (r *Repository) Trip(ctx context.Context, id string) (*entity.DeliveryTrip,
 	if t.Stops, err = r.Stops(ctx, nil, id); err != nil {
 		return nil, err
 	}
-	t.Position, err = r.Position(ctx, id)
+	t.Position, err = r.position(ctx, id)
 	return &t, err
 }
 
@@ -337,20 +337,12 @@ ON CONFLICT (trip_id) DO UPDATE SET latitude = excluded.latitude, longitude = ex
 	return res.RowsAffected > 0, res.Error
 }
 
-func (r *Repository) Position(ctx context.Context, tripID string) (*entity.DriverPosition, error) {
+// position is where the driver last was; nil before the first report.
+func (r *Repository) position(ctx context.Context, tripID string) (*entity.DriverPosition, error) {
 	p, err := one[entity.DriverPosition](r.db.WithContext(ctx).Raw(
 		"SELECT latitude, longitude, accuracy, updated_at FROM delivery_positions WHERE trip_id = ?", tripID))
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
 	}
 	return p, err
-}
-
-func (r *Repository) StopsBefore(ctx context.Context, stopID string) (int, error) {
-	var n int
-	err := r.db.WithContext(ctx).Raw(`
-SELECT count(*) FROM delivery_stops me
-JOIN delivery_stops s ON s.trip_id = me.trip_id AND s.id <> me.id
-WHERE me.id = ? AND (s.status = 'heading' OR s.status = 'pending' AND s.seq < me.seq)`, stopID).Scan(&n).Error
-	return n, err
 }

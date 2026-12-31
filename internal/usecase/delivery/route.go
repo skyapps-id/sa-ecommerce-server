@@ -19,17 +19,36 @@ func pin(lat, lng *float64) *entity.Point {
 	return &entity.Point{Latitude: *lat, Longitude: *lng}
 }
 
-// ahead are the stops still to visit that have a map pin: the one the driver
-// heads to, then the others in their order.
+// visits are the stops in the order they are visited: the finished ones as they
+// were, the one the driver heads to, then the others in their order.
+func visits(stops []entity.DeliveryStop) []entity.DeliveryStop {
+	rank := func(s entity.DeliveryStop) int {
+		switch {
+		case s.Finished():
+			return 0
+		case s.Status == entity.StopHeading:
+			return 1
+		}
+		return 2
+	}
+	out := slices.Clone(stops)
+	slices.SortStableFunc(out, func(a, b entity.DeliveryStop) int {
+		if rank(a) != rank(b) {
+			return rank(a) - rank(b)
+		}
+		if a.FinishedAt != nil && b.FinishedAt != nil {
+			return a.FinishedAt.Compare(*b.FinishedAt)
+		}
+		return 0
+	})
+	return out
+}
+
+// ahead are the stops still to visit that have a map pin.
 func ahead(stops []entity.DeliveryStop) (ids []string, points []entity.Point) {
-	for _, status := range []entity.StopStatus{entity.StopHeading, entity.StopPending} {
-		for _, s := range stops {
-			if s.Status != status || s.Order == nil || s.Order.Address == nil {
-				continue
-			}
-			if p := pin(s.Order.Address.Latitude, s.Order.Address.Longitude); p != nil {
-				ids, points = append(ids, s.ID), append(points, *p)
-			}
+	for _, s := range visits(stops) {
+		if p := s.Pin(); p != nil && !s.Finished() {
+			ids, points = append(ids, s.ID), append(points, *p)
 		}
 	}
 	return ids, points
@@ -61,9 +80,14 @@ func (u *Usecase) passed(ctx context.Context, t *entity.DeliveryTrip, store *ent
 	if u.Router == nil || t.Status != entity.TripOnRoad || t.Position == nil {
 		return nil
 	}
-	points := behind(t.Stops)
+	var points []entity.Point
 	if store != nil {
-		points = append([]entity.Point{*store}, points...)
+		points = append(points, *store)
+	}
+	for _, s := range visits(t.Stops) {
+		if p := s.Pin(); p != nil && s.Finished() {
+			points = append(points, *p)
+		}
 	}
 	if len(points) == 0 {
 		return nil
@@ -73,24 +97,6 @@ func (u *Usecase) passed(ctx context.Context, t *entity.DeliveryTrip, store *ent
 		return outage(ctx, err).Line
 	}
 	return r.Line
-}
-
-// behind are the finished stops with a map pin, in the order they were visited.
-func behind(stops []entity.DeliveryStop) []entity.Point {
-	var done []entity.DeliveryStop
-	for _, s := range stops {
-		if s.Finished() && s.FinishedAt != nil && s.Order != nil && s.Order.Address != nil {
-			done = append(done, s)
-		}
-	}
-	slices.SortFunc(done, func(a, b entity.DeliveryStop) int { return a.FinishedAt.Compare(*b.FinishedAt) })
-	var points []entity.Point
-	for _, s := range done {
-		if p := pin(s.Order.Address.Latitude, s.Order.Address.Longitude); p != nil {
-			points = append(points, *p)
-		}
-	}
-	return points
 }
 
 // way is empty when there is none to show.

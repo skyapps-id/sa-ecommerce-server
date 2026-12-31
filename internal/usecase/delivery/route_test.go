@@ -118,42 +118,62 @@ func (f fakeDoor) Get(context.Context, string, usecase.OrderAccess) (*entity.Ord
 	return f.order, nil
 }
 
-func (f fakeRepo) StopsBefore(context.Context, string) (int, error) { return 2, nil }
-
-func (f fakeRepo) Position(context.Context, string) (*entity.DriverPosition, error) {
-	return f.trip.Position, nil
-}
-
-// A shopper who waits sees the driver, but the way only once they head there.
+// A shopper sees the driver, the way past the stops before theirs, and their
+// place among them until their own stop is finished.
 func TestDriverOf(t *testing.T) {
-	fresh := entity.DriverPosition{Latitude: -6.8, Longitude: 107, UpdatedAt: time.Now()}
+	const trip = "01a2c8eb-4ac5-723e-9b79-4e0a51c5e9df"
+	now := time.Now()
+	fresh := entity.DriverPosition{Latitude: -6.8, Longitude: 107, UpdatedAt: now}
 	old, abroad := fresh, fresh
-	old.UpdatedAt = time.Now().Add(-entity.PositionFreshFor - time.Minute)
+	old.UpdatedAt = now.Add(-entity.PositionFreshFor - time.Minute)
 	abroad.Latitude = 3
-	pinned := &entity.OrderAddress{Latitude: new(-6.5), Longitude: new(107.5)}
+	pinned := func(lat float64) *entity.OrderAddress {
+		return &entity.OrderAddress{Latitude: new(lat), Longitude: new(107.5)}
+	}
 	for _, c := range []struct {
-		name     string
-		stop     entity.StopStatus
-		at       entity.DriverPosition
-		address  *entity.OrderAddress
-		down     bool
-		sees, on bool
+		name    string
+		stop    entity.StopStatus
+		at      entity.DriverPosition
+		address *entity.OrderAddress
+		down    bool
+		sees    bool
+		place   int
+		way     []float64
 	}{
-		{"heading here", entity.StopHeading, fresh, pinned, false, true, true},
-		{"other stops first", entity.StopPending, fresh, pinned, false, true, false},
-		{"not delivered", entity.StopFailed, fresh, pinned, false, false, false},
-		{"old position", entity.StopHeading, old, pinned, false, false, false},
-		{"no pin", entity.StopHeading, fresh, &entity.OrderAddress{}, false, true, false},
-		{"off the map", entity.StopHeading, abroad, pinned, false, true, false},
-		{"outage", entity.StopHeading, fresh, pinned, true, true, false},
+		{"heading here", entity.StopHeading, fresh, pinned(-6.5), false, true, 1, []float64{-6.8, -6.5}},
+		{"other stops first", entity.StopPending, fresh, pinned(-6.5), false, true, 2, []float64{-6.8, -6.3, -6.5}},
+		{"not delivered", entity.StopFailed, fresh, pinned(-6.5), false, false, -1, nil},
+		{"old position", entity.StopHeading, old, pinned(-6.5), false, false, 1, nil},
+		{"no pin", entity.StopHeading, fresh, &entity.OrderAddress{}, false, true, 1, nil},
+		{"no pin, waiting", entity.StopPending, fresh, &entity.OrderAddress{}, false, true, 2, nil},
+		{"off the map", entity.StopHeading, abroad, pinned(-6.5), false, true, 1, nil},
+		{"outage", entity.StopHeading, fresh, pinned(-6.5), true, true, 1, nil},
 	} {
-		o := &entity.Order{Status: entity.OrderShipped, Address: c.address,
-			Delivery: &entity.OrderDelivery{TripStatus: entity.TripOnRoad, StopStatus: c.stop}}
-		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Position: &c.at}}, Door: fakeDoor{order: o}, Router: fakeRouter{c.down}})
+		mine := &entity.Order{Status: entity.OrderShipped, Address: c.address,
+			Delivery: &entity.OrderDelivery{TripID: trip, TripStatus: entity.TripOnRoad, StopID: "mine", StopStatus: c.stop}}
+		first := entity.StopPending
+		if c.stop == entity.StopPending {
+			first = entity.StopHeading
+		}
+		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Position: &c.at, Stops: []entity.DeliveryStop{
+			{ID: "mine", OrderID: "mine", Status: c.stop}, {ID: "last", OrderID: "last", Status: entity.StopPending},
+			{ID: "first", OrderID: "first", Status: first}, {ID: "done", OrderID: "done", Status: entity.StopDelivered, FinishedAt: &now}}}},
+			Orders: fakeOrders{byID: map[string]*entity.Order{"mine": mine, "last": {Address: pinned(-6.4)}, "first": {Address: pinned(-6.3)},
+				"done": {Address: pinned(-6.2)}}},
+			Door: fakeDoor{order: mine}, Router: fakeRouter{c.down}})
 		d, err := u.DriverOf(context.Background(), "x", usecase.OrderAccess{})
-		if err != nil || d.Delivery == nil || (d.Position != nil) != c.sees || (d.Way != nil) != c.on ||
-			(d.StopsBefore != nil) != (c.stop == entity.StopPending) {
-			t.Errorf("%s: %+v, %v", c.name, d, err)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		var way []float64
+		if d.Way != nil {
+			for _, p := range d.Way.Line {
+				way = append(way, p.Latitude)
+			}
+		}
+		place := slices.IndexFunc(d.Stops, func(s usecase.OrderStop) bool { return s.Mine })
+		if d.Delivery == nil || (d.Position != nil) != c.sees || place != c.place || !slices.Equal(way, c.way) {
+			t.Errorf("%s: %+v, place %d, way %v", c.name, d, place, way)
 		}
 	}
 }

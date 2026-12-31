@@ -360,13 +360,30 @@ func toOrderDriver(d *entity.OrderDelivery) *OrderDriverResponse {
 // OrderDriverStatusResponse has a null driver when nobody brings the order now.
 type OrderDriverStatusResponse struct {
 	Driver *OrderDriverResponse `json:"driver"`
-	// StopsBefore this one, while the order waits for its turn; else null.
-	StopsBefore *int `json:"stops_before"`
+	// Turn is this order's place in the trip; null once it is finished.
+	Turn *OrderTurnResponse `json:"turn"`
+	// Stops are the other ones on the map.
+	Stops []OrderStopResponse `json:"stops"`
 	// Position is shared until this stop is finished.
 	Position *DriverPositionResponse `json:"position"`
-	// Way goes from there to this address along the roads, only while the driver
-	// heads here; null when it is not known.
+	// Way goes from there to this address along the roads, past the stops
+	// before it; null when it is not known.
 	Way *OrderWayResponse `json:"way"`
+}
+
+type OrderTurnResponse struct {
+	Number int `json:"number" example:"3"`
+	Total  int `json:"total" example:"5"`
+	// Before are the stops still to visit first.
+	Before int `json:"before"`
+}
+
+// OrderStopResponse is another stop of the trip; whose it is stays private.
+type OrderStopResponse struct {
+	Number int  `json:"number"`
+	Done   bool `json:"done"`
+	// At is [longitude, latitude].
+	At []float64 `json:"at"`
 }
 
 type OrderWayResponse struct {
@@ -378,7 +395,19 @@ type OrderWayResponse struct {
 }
 
 func ToOrderDriverStatus(d usecase.OrderDriver) OrderDriverStatusResponse {
-	out := OrderDriverStatusResponse{Position: toPosition(d.Position), StopsBefore: d.StopsBefore}
+	out := OrderDriverStatusResponse{Position: toPosition(d.Position), Stops: []OrderStopResponse{}}
+	left := 0
+	for i, s := range d.Stops {
+		switch {
+		case s.Mine:
+			out.Turn = &OrderTurnResponse{Number: i + 1, Total: len(d.Stops), Before: left}
+		case s.At != nil:
+			out.Stops = append(out.Stops, OrderStopResponse{Number: i + 1, Done: s.Done, At: []float64{s.At.Longitude, s.At.Latitude}})
+		}
+		if !s.Done {
+			left++
+		}
+	}
 	if d.Delivery != nil {
 		out.Driver = toOrderDriver(d.Delivery)
 	}
