@@ -22,7 +22,7 @@ Terakhir diperbarui: 2026-12-30
 | M3 | Keranjang & checkout | 0004 §3–4 | 🟡 inti selesai, tinggal hapus keranjang guest kedaluwarsa |
 | M4 | Pembayaran | 0004 §5, 0022 | 🟡 alur, sandbox & adapter DOKU selesai, tinggal uji dengan akun asli |
 | M5 | Pengelolaan pesanan & pengiriman | 0004 §4, §6, 0022 | 🟡 alur admin, panggil kurir & pelacakan selesai, tinggal uji dengan akun asli |
-| M6 | Hardening & deploy | 0001 | ⚪ belum mulai |
+| M6 | Hardening & deploy | 0001, 0025 | 🟡 berjalan |
 
 ## Keputusan yang Masih Terbuka
 
@@ -295,7 +295,10 @@ Terakhir diperbarui: 2026-12-30
 - [ ] CORS dibatasi ke origin admin & front di produksi
 - [ ] Rate limit checkout & webhook, batas stream SSE per pengunjung
 - [ ] Monitoring & alert (error rate, webhook gagal, worker macet)
-- [ ] Backup database
+- [x] Backup database & gambar: harian, manual, dan pemulihan lewat terminal (RFC 0025)
+- [x] Hapus semua transaksi atau kosongkan toko, khusus Owner, dengan backup otomatis (RFC 0025)
+- [ ] Hapus data lama sampai tanggal tertentu (RFC 0025 §5)
+- [ ] Kirim backup otomatis ke penyimpanan di luar server (RFC 0025 §5)
 - [ ] Deploy server, front, admin
 - [ ] Uji beban checkout
 - [x] Perbaiki deadlock stok saat checkout & kedaluwarsa bersamaan, plus test konkurensinya (RFC 0010 §4)

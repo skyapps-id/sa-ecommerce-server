@@ -94,6 +94,15 @@ type Config struct {
 		PublicURL string
 	}
 
+	// Backup holds the store's backups (RFC 0025).
+	Backup struct {
+		Dir string
+		// KeepDaily is how many daily backups stay; 0 makes none by itself.
+		KeepDaily int
+		// Container has the PostgreSQL tools, when this machine does not.
+		Container string
+	}
+
 	DB struct {
 		Host     string
 		Port     string
@@ -154,6 +163,10 @@ func Load() *Config {
 
 	cfg.Upload.Dir = getEnv("UPLOAD_DIR", "./uploads")
 	cfg.Upload.PublicURL = getEnv("UPLOAD_PUBLIC_URL", "http://localhost:8080/uploads")
+
+	cfg.Backup.Dir = getEnv("BACKUP_DIR", "./backups")
+	cfg.Backup.KeepDaily = getEnvInt("BACKUP_KEEP_DAILY", 14)
+	cfg.Backup.Container = getEnv("BACKUP_PG_CONTAINER", "")
 
 	cfg.DB.Host = getEnv("DB_HOST", "localhost")
 	cfg.DB.Port = getEnv("DB_PORT", "5432")

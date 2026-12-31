@@ -24,6 +24,14 @@ type Migrator struct {
 	migrations []Migration
 }
 
+// Newest is the version of the last migration registered.
+func (m *Migrator) Newest() string {
+	if len(m.migrations) == 0 {
+		return ""
+	}
+	return m.migrations[len(m.migrations)-1].Version
+}
+
 // Status of one registered migration; AppliedAt nil means pending.
 type Status struct {
 	Version     string

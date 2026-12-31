@@ -39,6 +39,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	go runProviderWorker(workerCtx, ctn)
 	go runLedgerWorker(workerCtx, ctn)
 	go runMailWorker(workerCtx, ctn)
+	go runBackupWorker(workerCtx, ctn)
 	// Ends with ctx, before Shutdown waits for open requests: that closes the
 	// order pages' event streams.
 	go ctn.OrderEvents.Run(workerCtx)
@@ -158,6 +159,25 @@ func runMailWorker(ctx context.Context, ctn *container.Container) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// backupInterval is how often the daily backup is checked for (RFC 0025).
+const backupInterval = 10 * time.Minute
+
+func runBackupWorker(ctx context.Context, ctn *container.Container) {
+	if ctn.MaintenanceUsecase == nil {
+		return
+	}
+	t := time.NewTicker(backupInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			ctn.MaintenanceUsecase.RunDaily(ctx)
 		}
 	}
 }

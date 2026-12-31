@@ -157,6 +157,36 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, a *entity
 	if _, err := u.checkWarehouse(ctx, tx, a.WarehouseID, "warehouse_id"); err != nil {
 		return err
 	}
+	return u.book(ctx, tx, actor, a)
+}
+
+// OpenStock brings stock in as opening stock, one document per warehouse and
+// maxLines lines. A warehouse that is switched off keeps its stock too.
+func (u *Usecase) OpenStock(ctx context.Context, tx *gorm.DB, actor, note string, cells []entity.StockCell) error {
+	for len(cells) > 0 {
+		n := 1
+		for n < min(len(cells), maxLines) && cells[n].WarehouseID == cells[0].WarehouseID {
+			n++
+		}
+		a := &entity.StockAdjustment{ID: utils.NewID(), WarehouseID: cells[0].WarehouseID, BusinessDate: clock.Today(),
+			Status: entity.DocDraft, Notes: note, CreatedBy: actorPtr(actor)}
+		for i, c := range cells[:n] {
+			a.Lines = append(a.Lines, entity.AdjustmentLine{ID: utils.NewID(), LineNumber: i + 1, VariantID: c.VariantID,
+				BatchID: c.BatchID, UnitID: c.UnitID, Factor: decimal.NewFromInt(1), Reason: entity.ReasonOpening,
+				Qty: c.Qty, UnitCost: &c.UnitCost})
+		}
+		if err := u.docs.SaveAdjustment(ctx, tx, a, true); err != nil {
+			return internal(ctx, "failed to save opening stock", err)
+		}
+		if err := u.book(ctx, tx, actor, a); err != nil {
+			return err
+		}
+		cells = cells[n:]
+	}
+	return nil
+}
+
+func (u *Usecase) book(ctx context.Context, tx *gorm.DB, actor string, a *entity.StockAdjustment) error {
 	lines := make([]stockengine.AdjustLine, len(a.Lines))
 	for i, l := range a.Lines {
 		lineID := l.ID

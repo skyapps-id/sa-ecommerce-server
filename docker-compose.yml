@@ -49,8 +49,13 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: sa_ecommerce
+      UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /data/backups
     ports:
       - "8080:8080"
+    volumes:
+      - uploads_data:/data/uploads
+      - backups_data:/data/backups
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -81,6 +86,8 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:
+  backups_data:
 
 networks:
   ecommerce-net:

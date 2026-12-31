@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -51,6 +52,12 @@ func internal(ctx context.Context, msg string, err error) error {
 // zero; bank and e-wallet accounts may.
 func (e *Engine) Post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Posting) ([]entity.CashEntry, error) {
 	return e.post(ctx, tx, ref, postings, false)
+}
+
+// Open gives an account its opening balance, also below zero or while it is
+// switched off: the money is there, whatever its book had before.
+func (e *Engine) Open(ctx context.Context, tx *gorm.DB, ref Ref, amount decimal.Decimal) ([]entity.CashEntry, error) {
+	return e.post(ctx, tx, ref, []Posting{{AccountID: ref.ID, Type: entity.CashOpening, Amount: amount}}, true)
 }
 
 func (e *Engine) post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Posting, reversal bool) ([]entity.CashEntry, error) {

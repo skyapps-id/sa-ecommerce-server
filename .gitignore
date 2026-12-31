@@ -13,3 +13,6 @@ Thumbs.db
 
 # Local uploads (UPLOAD_DIR)
 /uploads/
+
+# Local backups (BACKUP_DIR)
+/backups/

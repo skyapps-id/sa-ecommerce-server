@@ -18,6 +18,8 @@ type AuthUsecase interface {
 	CreateAdmin(ctx context.Context, email, name, password string) (*entity.Admin, error)
 	// ChangeAdminPassword signs out every other session (keepSessionID stays).
 	ChangeAdminPassword(ctx context.Context, adminID, keepSessionID, current, next string) error
+	// CheckAdminPassword asks again before something that cannot be undone.
+	CheckAdminPassword(ctx context.Context, adminID, password string) error
 
 	CustomerRegister(ctx context.Context, in entity.Customer, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)
 	CustomerLogin(ctx context.Context, email, password string, client entity.Client) (*entity.Customer, *entity.SessionToken, error)

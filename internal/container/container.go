@@ -9,6 +9,7 @@ import (
 
 	"sa-ecommerce/server/internal/config"
 	"sa-ecommerce/server/internal/driver"
+	"sa-ecommerce/server/internal/gateway/backup/pgdump"
 	"sa-ecommerce/server/internal/gateway/mail/mailjet"
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	"sa-ecommerce/server/internal/gateway/mail/smtp"
@@ -36,6 +37,7 @@ import (
 	repoledger "sa-ecommerce/server/internal/repository/ledger"
 	repoloyalty "sa-ecommerce/server/internal/repository/loyalty"
 	repomail "sa-ecommerce/server/internal/repository/mail"
+	repomaintenance "sa-ecommerce/server/internal/repository/maintenance"
 	repoorder "sa-ecommerce/server/internal/repository/order"
 	repopayment "sa-ecommerce/server/internal/repository/payment"
 	repoproduct "sa-ecommerce/server/internal/repository/product"
@@ -67,6 +69,7 @@ import (
 	usecaseledger "sa-ecommerce/server/internal/usecase/ledger"
 	usecaseloyalty "sa-ecommerce/server/internal/usecase/loyalty"
 	usecasemail "sa-ecommerce/server/internal/usecase/mail"
+	usecasemaintenance "sa-ecommerce/server/internal/usecase/maintenance"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
@@ -115,6 +118,8 @@ type Container struct {
 	NumberingUsecase   portsusecase.NumberingUsecase
 	OrderNumberUsecase portsusecase.OrderNumberUsecase
 	MailUsecase        portsusecase.MailUsecase
+	// MaintenanceUsecase is nil without a backup folder (tests).
+	MaintenanceUsecase portsusecase.MaintenanceUsecase
 	// MailSandbox is set only when emails are kept instead of sent.
 	MailSandbox *mailsandbox.Mailbox
 	// PaymentSandbox is set only in development: its payment page signs
@@ -211,31 +216,47 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Events:     events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
+	authUC := usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
+		ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret})
+	auditUC := usecaseaudit.NewUsecase(repoaudit.NewRepository(db))
+	var maintenanceUC portsusecase.MaintenanceUsecase
+	if cfg.Backup.Dir != "" {
+		store, err := pgdump.New(pgdump.Config{DatabaseURL: cfg.DatabaseURL(), Dir: cfg.Backup.Dir, UploadDir: cfg.Upload.Dir,
+			KeepDaily: cfg.Backup.KeepDaily, Container: cfg.Backup.Container})
+		if err != nil {
+			return nil, err
+		}
+		maintenanceUC = usecasemaintenance.NewUsecase(usecasemaintenance.Deps{
+			Repo: repomaintenance.NewRepository(db), Store: store, Auth: authUC, Audit: auditUC, Shop: storeUC,
+			Stock: stockDocUC, Cash: cashBook, Reload: providerUC.Load, TM: tm, KeepDaily: cfg.Backup.KeepDaily,
+		})
+	}
+
 	return &Container{
-		CategoryUsecase: usecasecategory.NewUsecase(categoryRepo, tm),
-		ProductUsecase:  productUC,
-		MediaUsecase:    usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
-		AuthUsecase: usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
-			ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret}),
-		UserUsecase:       usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
-		AuditUsecase:      usecaseaudit.NewUsecase(repoaudit.NewRepository(db)),
-		AccountUsecase:    accountUC,
-		RegionUsecase:     usecaseregion.NewUsecase(regionRepo),
-		CartUsecase:       usecasecart.NewUsecase(cartRepo, promotionUC, tm),
-		BannerUsecase:     usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
-		FlashSaleUsecase:  usecaseflashsale.NewUsecase(flashRepo, tm),
-		PromotionUsecase:  promotionUC,
-		ReportUsecase:     usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
-		InventoryUsecase:  usecaseinventory.NewUsecase(inventoryRepo, tm),
-		StockDocUsecase:   stockDocUC,
-		CashUsecase:       usecasecash.NewUsecase(cashRepo, cashBook, tm),
-		PurchasingUsecase: purchasingUC,
-		FinanceUsecase:    financeUC,
-		LedgerUsecase:     ledgerUC,
-		ShippingUsecase:   shippingUC,
-		ProviderUsecase:   providerUC,
-		StoreUsecase:      storeUC,
-		OrderUsecase:      orderUC,
+		MaintenanceUsecase: maintenanceUC,
+		CategoryUsecase:    usecasecategory.NewUsecase(categoryRepo, tm),
+		ProductUsecase:     productUC,
+		MediaUsecase:       usecasemedia.NewUsecase(local.New(cfg.Upload.Dir, cfg.Upload.PublicURL)),
+		AuthUsecase:        authUC,
+		UserUsecase:        usecaseuser.NewUsecase(adminRepo, reporole.NewRepository(db), sessionRepo, tm),
+		AuditUsecase:       auditUC,
+		AccountUsecase:     accountUC,
+		RegionUsecase:      usecaseregion.NewUsecase(regionRepo),
+		CartUsecase:        usecasecart.NewUsecase(cartRepo, promotionUC, tm),
+		BannerUsecase:      usecasebanner.NewUsecase(repobanner.NewRepository(db), tm),
+		FlashSaleUsecase:   usecaseflashsale.NewUsecase(flashRepo, tm),
+		PromotionUsecase:   promotionUC,
+		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
+		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, tm),
+		StockDocUsecase:    stockDocUC,
+		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
+		PurchasingUsecase:  purchasingUC,
+		FinanceUsecase:     financeUC,
+		LedgerUsecase:      ledgerUC,
+		ShippingUsecase:    shippingUC,
+		ProviderUsecase:    providerUC,
+		StoreUsecase:       storeUC,
+		OrderUsecase:       orderUC,
 		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
 			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,
 			Shipping: shippingUC, Router: router(cfg)}),

@@ -805,6 +805,36 @@ definitions:
         description: UserID is empty for a failed sign-in and the command line.
         type: string
     type: object
+  BackupListResponse:
+    properties:
+      job:
+        allOf:
+        - $ref: '#/definitions/DataJobResponse'
+        description: Job is the last backup or purge, null when there was none.
+      keep_daily:
+        description: KeepDaily is how many daily backups stay; 0 when they are off.
+        type: integer
+      list:
+        items:
+          $ref: '#/definitions/BackupResponse'
+        type: array
+    type: object
+  BackupResponse:
+    properties:
+      bytes:
+        type: integer
+      created_at:
+        type: string
+      kind:
+        enum:
+        - daily
+        - manual
+        - pre-wipe
+        - pre-restore
+        type: string
+      name:
+        type: string
+    type: object
   BalanceSheetResponse:
     properties:
       assets:
@@ -2019,6 +2049,43 @@ definitions:
       expires_at:
         type: string
       token:
+        type: string
+    type: object
+  DataJobResponse:
+    properties:
+      backup:
+        description: Backup is the file made; for a purge, the one to restore from.
+        type: string
+      error:
+        description: Error is a business code.
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      kind:
+        enum:
+        - backup
+        - purge
+        type: string
+      scope:
+        enum:
+        - transactions
+        - all
+        type: string
+      started_at:
+        type: string
+      status:
+        enum:
+        - running
+        - done
+        - failed
+        type: string
+      step:
+        description: Step says what a running job is doing.
+        enum:
+        - backup
+        - delete
         type: string
     type: object
   DebtAgingResponse:
@@ -6090,6 +6157,83 @@ definitions:
         type: string
       warehouse:
         type: string
+    type: object
+  PurgeCashResponse:
+    properties:
+      balance:
+        type: string
+      name:
+        type: string
+    type: object
+  PurgeCountResponse:
+    properties:
+      key:
+        enum:
+        - orders
+        - purchases
+        - stock_documents
+        - stock_movements
+        - cash_entries
+        - journals
+        - delivery_trips
+        - reviews
+        - products
+        - customers
+        - suppliers
+        - promotions
+        type: string
+      rows:
+        type: integer
+    type: object
+  PurgePreviewResponse:
+    properties:
+      bookkeeping:
+        description: Bookkeeping has started, and will start over.
+        type: boolean
+      cash:
+        items:
+          $ref: '#/definitions/PurgeCashResponse'
+        type: array
+      clearing:
+        type: string
+      counts:
+        items:
+          $ref: '#/definitions/PurgeCountResponse'
+        type: array
+      open_orders:
+        description: OpenOrders are paid or accepted, and not finished.
+        type: integer
+      payable:
+        description: Payable is owed to suppliers, Clearing waits at the payment gateway.
+        type: string
+      stock_cells:
+        type: integer
+      stock_value:
+        type: string
+    type: object
+  PurgeRequest:
+    properties:
+      keep_cash:
+        type: boolean
+      keep_stock:
+        type: boolean
+      password:
+        description: Password is the Owner's own.
+        type: string
+      reset_numbers:
+        type: boolean
+      scope:
+        enum:
+        - transactions
+        - all
+        type: string
+      store_name:
+        description: StoreName typed in by hand.
+        type: string
+    required:
+    - password
+    - scope
+    - store_name
     type: object
   QuickAdjustRequest:
     properties:
@@ -10451,6 +10595,177 @@ paths:
       summary: Get a customer (admin)
       tags:
       - Admin Customers
+  /v1/admin/data/backups:
+    get:
+      description: Owner only. Ask again while job.status is running.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BackupListResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Backups, newest first, and the last job
+      tags:
+      - Admin Data
+    post:
+      description: Owner only. Goes on after the answer.
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DataJobResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DATA_BUSY
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Make a backup
+      tags:
+      - Admin Data
+  /v1/admin/data/backups/{name}:
+    delete:
+      description: Owner only.
+      parameters:
+      - description: File name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MessageData'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: BACKUP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a backup
+      tags:
+      - Admin Data
+  /v1/admin/data/backups/{name}/file:
+    get:
+      description: 'Owner only, and logged: the file holds all of the store''s data.'
+      parameters:
+      - description: File name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: BACKUP_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Download a backup
+      tags:
+      - Admin Data
+  /v1/admin/data/purge:
+    get:
+      description: Owner only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PurgePreviewResponse'
+              type: object
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: What a purge would delete
+      tags:
+      - Admin Data
+    post:
+      consumes:
+      - application/json
+      description: 'Owner only. Goes on after the answer: a backup first, then all
+        or nothing is deleted.'
+      parameters:
+      - description: What to delete, confirmed
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PurgeRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/DataJobResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: password or store_name'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: FORBIDDEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: DATA_BUSY
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: Too many wrong passwords
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete all transactions, or everything
+      tags:
+      - Admin Data
   /v1/admin/delivery-trips:
     get:
       description: Newest first.

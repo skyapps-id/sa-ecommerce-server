@@ -26,6 +26,7 @@ import (
 	handlerledger "sa-ecommerce/server/internal/handler/ledger"
 	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
 	handlermail "sa-ecommerce/server/internal/handler/mail"
+	handlermaintenance "sa-ecommerce/server/internal/handler/maintenance"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlernumbering "sa-ecommerce/server/internal/handler/numbering"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
@@ -85,6 +86,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)
 	deliveryH := handlerdelivery.NewDeliveryHandler(ctn.DeliveryUsecase)
+	dataH := handlermaintenance.NewMaintenanceHandler(ctn.MaintenanceUsecase)
 	providerH := handlerprovider.NewProviderHandler(ctn.ProviderUsecase)
 
 	e := echo.New()
@@ -236,6 +238,14 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	roles.DELETE("/:id", userH.DeleteRole)
 	admin.GET("/permissions", userH.Permissions, signedIn)
 	admin.GET("/audit-logs", auditH.List, signedIn)
+
+	data := admin.Group("/data", signedIn)
+	data.GET("/backups", dataH.Backups)
+	data.POST("/backups", dataH.Backup)
+	data.GET("/backups/:name/file", dataH.Download)
+	data.DELETE("/backups/:name", dataH.Delete)
+	data.GET("/purge", dataH.Preview)
+	data.POST("/purge", dataH.Purge)
 
 	categories := admin.Group("/categories", signedIn)
 	categories.GET("", categoryH.List)

@@ -227,6 +227,13 @@ const (
 	LedgerUnbalanced        = "LEDGER_UNBALANCED"
 	// LedgerPeriodClosed: the date is in a closed month.
 	LedgerPeriodClosed = "LEDGER_PERIOD_CLOSED"
+
+	// Backups and deleting data (RFC 0025). DataBusy: another job runs, or the
+	// tables could not be held.
+	DataBusy       = "DATA_BUSY"
+	BackupFailed   = "BACKUP_FAILED"
+	BackupNotFound = "BACKUP_NOT_FOUND"
+
 	// LedgerCloseBlocked: see the closing check.
 	LedgerCloseBlocked = "LEDGER_CLOSE_BLOCKED"
 	// LedgerYearBlocked: a month of the year is still open.
@@ -400,6 +407,10 @@ var codeMap = map[string]int{
 	LedgerCloseBlocked:        http.StatusConflict,
 	LedgerAlreadyReversed:     http.StatusConflict,
 	LedgerJournalAutomatic:    http.StatusConflict,
+
+	DataBusy:       http.StatusConflict,
+	BackupFailed:   http.StatusInternalServerError,
+	BackupNotFound: http.StatusNotFound,
 }
 
 // HTTPStatus maps a business code to its HTTP status; unknown codes are 500.

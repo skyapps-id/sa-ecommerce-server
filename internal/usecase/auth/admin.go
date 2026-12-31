@@ -81,19 +81,34 @@ func AdminSaveError(ctx context.Context, err error) error {
 	return internal(ctx, "failed to save admin", err)
 }
 
+func (u *Usecase) CheckAdminPassword(ctx context.Context, adminID, password string) error {
+	a, err := u.admins.FindByID(ctx, adminID)
+	if err != nil {
+		return internal(ctx, "failed to load admin", err)
+	}
+	return u.checkPassword(a, "password", password)
+}
+
+// checkPassword counts a wrong guess like one at the sign-in page.
+func (u *Usecase) checkPassword(a *entity.Admin, field, password string) error {
+	key := "admin:" + a.Email
+	if blocked, wait := u.limits.LoginPerEmail.Blocked(key); blocked {
+		return errTooMany(wait)
+	}
+	if !verify(password, a.PasswordHash) {
+		u.limits.LoginPerEmail.Hit(key)
+		return invalid(field, "incorrect")
+	}
+	return nil
+}
+
 func (u *Usecase) ChangeAdminPassword(ctx context.Context, adminID, keepSessionID, current, next string) error {
 	a, err := u.admins.FindByID(ctx, adminID)
 	if err != nil {
 		return internal(ctx, "failed to load admin", err)
 	}
-	// Guessing here counts like guessing at the sign-in page.
-	key := "admin:" + a.Email
-	if blocked, wait := u.limits.LoginPerEmail.Blocked(key); blocked {
-		return errTooMany(wait)
-	}
-	if !verify(current, a.PasswordHash) {
-		u.limits.LoginPerEmail.Hit(key)
-		return invalid("current_password", "incorrect")
+	if err := u.checkPassword(a, "current_password", current); err != nil {
+		return err
 	}
 	if err := CheckPassword("new_password", next); err != nil {
 		return err

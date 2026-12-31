@@ -3,7 +3,7 @@ BUILD_DIR := bin
 MAIN := ./cmd/rest/
 MIGRATE_MAIN := ./cmd/migrate/
 
-.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create seed disposable-domains routing-data
+.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create backup restore seed disposable-domains routing-data
 
 build:
 	go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
@@ -51,6 +51,13 @@ down:
 # First admin: make admin-create EMAIL=owner@toko.id NAME="Owner" (asks the password)
 admin-create:
 	go run ./cmd/admin create --email "$(EMAIL)" --name "$(NAME)"
+
+# A backup in BACKUP_DIR (RFC 0025); put one back with make restore FILE=name, the server stopped.
+backup:
+	go run ./cmd/backup create
+
+restore:
+	go run ./cmd/backup restore "$(FILE)"
 
 # Sample catalog for development (safe to run again).
 seed:

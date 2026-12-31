@@ -15,6 +15,8 @@ type Access struct {
 	Perms []string
 	// Anyone lets every signed-in admin in.
 	Anyone bool
+	// Owner is for the Owner alone; no role can be given it (RFC 0025).
+	Owner bool
 	// Report takes the permission from the report's :code.
 	Report bool
 	// Action is "<entity>.<verb>"; empty is not logged.
@@ -27,6 +29,9 @@ func AccessKey(method, path string) string { return method + " " + path }
 func (a Access) allows(c echo.Context, admin *entity.Admin) bool {
 	if a.Anyone {
 		return true
+	}
+	if a.Owner {
+		return admin.Role != nil && admin.Role.IsOwner()
 	}
 	if a.Report {
 		return admin.Can(entity.ReportPermission(c.Param("code")))

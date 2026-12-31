@@ -31,6 +31,11 @@ func (t accessTable) unlogged(method, path string, perms ...string) {
 	t[middleware.AccessKey(method, adminPath+path)] = middleware.Access{Perms: perms}
 }
 
+// owner is for the Owner alone.
+func (t accessTable) owner(method, path, action string) {
+	t[middleware.AccessKey(method, adminPath+path)] = middleware.Access{Owner: true, Action: action}
+}
+
 // adminAccess is who may use each admin route, and what the audit log calls it
 // (RFC 0021). A route that is not here answers FORBIDDEN; a test compares this
 // with the router.
@@ -54,6 +59,15 @@ func adminAccess() map[string]middleware.Access {
 	t.write(del, "/roles/:id", "role.delete", entity.PermRoleManage)
 	t.read("/permissions", entity.PermRoleManage)
 	t.read("/audit-logs", entity.PermAuditView)
+
+	// Backups & deleting data. Jobs write their own line in the log, once they
+	// are done.
+	t.owner(http.MethodGet, "/data/backups", "")
+	t.owner(post, "/data/backups", "")
+	t.owner(http.MethodGet, "/data/backups/:name/file", "")
+	t.owner(del, "/data/backups/:name", "data.delete_backup")
+	t.owner(http.MethodGet, "/data/purge", "")
+	t.owner(post, "/data/purge", "")
 
 	// Catalog
 	t.lookup("/categories")

@@ -20,7 +20,9 @@ var unloggedWrites = []string{"POST /v1/admin/uploads/images", "POST /v1/admin/s
 	"PUT /v1/admin/delivery-trips/:id/position", "POST /v1/admin/categories/import/preview",
 	"POST /v1/admin/products/import/preview", "POST /v1/admin/suppliers/import/preview",
 	"POST /v1/admin/stock-adjustments/import/preview", "POST /v1/admin/stock-opnames/import/preview",
-	"POST /v1/admin/stock-opnames/:id/import/preview"}
+	"POST /v1/admin/stock-opnames/:id/import/preview",
+	// These are logged by the job they start.
+	"POST /v1/admin/data/backups", "POST /v1/admin/data/purge"}
 
 func TestEveryAdminRouteHasAccess(t *testing.T) {
 	table := adminAccess()
@@ -41,7 +43,7 @@ func TestEveryAdminRouteHasAccess(t *testing.T) {
 		if !routes[key] {
 			t.Errorf("%s is in access.go but not a route", key)
 		}
-		if !a.Anyone && !a.Report && len(a.Perms) == 0 {
+		if !a.Anyone && !a.Report && !a.Owner && len(a.Perms) == 0 {
 			t.Errorf("%s lets nobody in", key)
 		}
 		write := !strings.HasPrefix(key, http.MethodGet+" ")
