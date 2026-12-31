@@ -719,6 +719,12 @@ func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.O
 		return out, nil
 	}
 	out.Position = p
+	settings, err := u.Shipping.Settings(ctx)
+	if err != nil {
+		return usecase.OrderDriver{}, wrap(ctx, "failed to load the store's address", err)
+	}
+	out.Store = pin(settings.Origin.Latitude, settings.Origin.Longitude)
+	out.Passed = u.passed(ctx, t, out.Store)
 	if u.Router == nil || len(points) == 0 {
 		return out, nil
 	}

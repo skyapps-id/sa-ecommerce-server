@@ -369,6 +369,10 @@ type OrderDriverStatusResponse struct {
 	// Way goes from there to this address along the roads, past the stops
 	// before it; null when it is not known.
 	Way *OrderWayResponse `json:"way"`
+	// Passed is the way already driven, from the store on.
+	Passed [][]float64 `json:"passed"`
+	// Store is its [longitude, latitude]; null when it is not known.
+	Store []float64 `json:"store"`
 }
 
 type OrderTurnResponse struct {
@@ -395,7 +399,10 @@ type OrderWayResponse struct {
 }
 
 func ToOrderDriverStatus(d usecase.OrderDriver) OrderDriverStatusResponse {
-	out := OrderDriverStatusResponse{Position: toPosition(d.Position), Stops: []OrderStopResponse{}}
+	out := OrderDriverStatusResponse{Position: toPosition(d.Position), Stops: []OrderStopResponse{}, Passed: lngLats(d.Passed)}
+	if d.Store != nil {
+		out.Store = []float64{d.Store.Longitude, d.Store.Latitude}
+	}
 	left := 0
 	for i, s := range d.Stops {
 		switch {

@@ -96,6 +96,9 @@ type OrderDriver struct {
 	Position *entity.DriverPosition
 	// Way is nil when it is not known.
 	Way *entity.Route
+	// Passed is the way already driven, from the store on.
+	Passed []entity.Point
+	Store  *entity.Point
 	// Stops are all of the trip in the order they are visited; empty once this
 	// order's is finished.
 	Stops []OrderStop

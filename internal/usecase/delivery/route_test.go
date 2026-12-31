@@ -123,6 +123,8 @@ func (f fakeDoor) Get(context.Context, string, usecase.OrderAccess) (*entity.Ord
 func TestDriverOf(t *testing.T) {
 	const trip = "01a2c8eb-4ac5-723e-9b79-4e0a51c5e9df"
 	now := time.Now()
+	store := entity.ShippingSettings{}
+	store.Origin.Latitude, store.Origin.Longitude = new(-6.9), new(107.6)
 	fresh := entity.DriverPosition{Latitude: -6.8, Longitude: 107, UpdatedAt: now}
 	old, abroad := fresh, fresh
 	old.UpdatedAt = now.Add(-entity.PositionFreshFor - time.Minute)
@@ -155,12 +157,12 @@ func TestDriverOf(t *testing.T) {
 		if c.stop == entity.StopPending {
 			first = entity.StopHeading
 		}
-		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Position: &c.at, Stops: []entity.DeliveryStop{
+		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Status: entity.TripOnRoad, Position: &c.at, Stops: []entity.DeliveryStop{
 			{ID: "mine", OrderID: "mine", Status: c.stop}, {ID: "last", OrderID: "last", Status: entity.StopPending},
 			{ID: "first", OrderID: "first", Status: first}, {ID: "done", OrderID: "done", Status: entity.StopDelivered, FinishedAt: &now}}}},
 			Orders: fakeOrders{byID: map[string]*entity.Order{"mine": mine, "last": {Address: pinned(-6.4)}, "first": {Address: pinned(-6.3)},
 				"done": {Address: pinned(-6.2)}}},
-			Door: fakeDoor{order: mine}, Router: fakeRouter{c.down}})
+			Door: fakeDoor{order: mine}, Shipping: fakeShipping{store}, Router: fakeRouter{c.down}})
 		d, err := u.DriverOf(context.Background(), "x", usecase.OrderAccess{})
 		if err != nil {
 			t.Fatal(c.name, err)
@@ -172,6 +174,10 @@ func TestDriverOf(t *testing.T) {
 			}
 		}
 		place := slices.IndexFunc(d.Stops, func(s usecase.OrderStop) bool { return s.Mine })
+		// The store, the finished stop, the driver.
+		if roads := c.sees && !c.down; roads != (len(d.Passed) == 3) || (d.Store != nil) != c.sees {
+			t.Errorf("%s: passed %v from %v", c.name, d.Passed, d.Store)
+		}
 		if d.Delivery == nil || (d.Position != nil) != c.sees || place != c.place || !slices.Equal(way, c.way) {
 			t.Errorf("%s: %+v, place %d, way %v", c.name, d, place, way)
 		}

@@ -3314,6 +3314,14 @@ definitions:
     properties:
       driver:
         $ref: '#/definitions/OrderDriverResponse'
+      passed:
+        description: Passed is the way already driven, from the store on.
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
       position:
         allOf:
         - $ref: '#/definitions/DriverPositionResponse'
@@ -3322,6 +3330,11 @@ definitions:
         description: Stops are the other ones on the map.
         items:
           $ref: '#/definitions/OrderStopResponse'
+        type: array
+      store:
+        description: Store is its [longitude, latitude]; null when it is not known.
+        items:
+          type: number
         type: array
       turn:
         allOf:

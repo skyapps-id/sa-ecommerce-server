@@ -21773,6 +21773,17 @@ const docTemplate = `{
                 "driver": {
                     "$ref": "#/definitions/OrderDriverResponse"
                 },
+                "passed": {
+                    "description": "Passed is the way already driven, from the store on.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "float64"
+                        }
+                    }
+                },
                 "position": {
                     "description": "Position is shared until this stop is finished.",
                     "allOf": [
@@ -21786,6 +21797,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/OrderStopResponse"
+                    }
+                },
+                "store": {
+                    "description": "Store is its [longitude, latitude]; null when it is not known.",
+                    "type": "array",
+                    "items": {
+                        "type": "number"
                     }
                 },
                 "turn": {
