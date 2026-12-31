@@ -169,6 +169,7 @@ ledger_lines, ledger_daily   + branch_id
 ### Aturan cabang
 
 - Cabang baru belum aktif sampai punya alamat, titik peta, dan gudang online.
+- Setiap cabang baru otomatis punya satu akun kas tunai **Sistem**, misalnya `KAS-JKT` "Kas Jakarta". Akun ini tidak bisa dinonaktifkan, dan kode, jenis, serta cabangnya terkunci; namanya boleh diubah.
 - Cabang tidak bisa dinonaktifkan selama masih punya stok, pesanan yang belum selesai, atau perjalanan terbuka. Cabang utama tidak bisa dinonaktifkan.
 - Gudang yang sudah punya mutasi tidak bisa pindah cabang.
 

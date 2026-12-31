@@ -16,6 +16,8 @@ type BranchRepository interface {
 	// Get reads one, "" the head office; with tx it is locked FOR UPDATE.
 	Get(ctx context.Context, tx *gorm.DB, id string) (*entity.Branch, error)
 	CodeTaken(ctx context.Context, tx *gorm.DB, code, exceptID string) (bool, error)
+	// Create also opens the branch's own cash account, which stays on as long as
+	// the branch exists.
 	Create(ctx context.Context, tx *gorm.DB, b *entity.Branch) error
 	Update(ctx context.Context, tx *gorm.DB, b *entity.Branch) error
 	SetActive(ctx context.Context, tx *gorm.DB, id string, active bool) error

@@ -172,7 +172,7 @@ func (r *Repository) KeepBuiltIn(ctx context.Context, tx *gorm.DB, sessionID str
 		"DELETE FROM units_of_measure WHERE NOT is_system",
 		"DELETE FROM warehouses WHERE NOT is_system",
 		"UPDATE warehouses SET is_active = true, is_online = true, branch_id = " + headOffice,
-		"DELETE FROM cash_accounts WHERE NOT is_system",
+		"DELETE FROM cash_accounts WHERE NOT is_system OR branch_id <> " + headOffice,
 		"UPDATE cash_accounts SET balance = 0, is_active = true, branch_id = " + headOffice,
 		"DELETE FROM expense_categories WHERE system_key IS NULL AND NOT " + builtIn,
 		`DELETE FROM ledger_links l WHERE NOT EXISTS (SELECT 1 FROM cash_accounts c WHERE c.id = l.ref_id)

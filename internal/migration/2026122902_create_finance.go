@@ -31,6 +31,9 @@ CREATE TABLE cash_accounts (
     CONSTRAINT ck_cash_accounts_cash_balance CHECK (type <> 'cash' OR balance >= 0)
 );
 CREATE UNIQUE INDEX uq_cash_accounts_code ON cash_accounts (upper(code));
+-- Every branch has one cash account of its own that cannot be switched off;
+-- the next branches get theirs when they are created.
+CREATE UNIQUE INDEX uq_cash_accounts_system ON cash_accounts (branch_id) WHERE is_system;
 
 INSERT INTO cash_accounts (id, branch_id, code, name, type, is_system)
 SELECT gen_random_uuid(), id, 'KAS', 'Kas Toko', 'cash', true FROM branches WHERE is_hq;

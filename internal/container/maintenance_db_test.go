@@ -240,6 +240,9 @@ func TestWipeAllAndRestore(t *testing.T) {
 	k.exec("INSERT INTO audit_logs (id, occurred_at, actor, admin_id, action, entity) VALUES (?, now(), 'Admin', ?, 'order.ship', 'order')", utils.NewID(), k.admin)
 	k.exec("INSERT INTO roles (id, name, permissions) VALUES (?, 'Kasir', '[]')", utils.NewID())
 
+	_, err := k.c.BranchUsecase.Save(ctx, "", entity.Branch{Code: "BDG", Name: "Bandung"})
+	k.must(err)
+
 	j := k.purge(entity.PurgeOptions{Scope: entity.PurgeAll})
 	if j.Status != entity.DataJobDone {
 		t.Fatalf("job = %+v", j)

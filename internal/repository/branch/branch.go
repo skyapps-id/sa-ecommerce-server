@@ -13,6 +13,7 @@ import (
 	scope "sa-ecommerce/server/internal/pkg/branch"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/utils"
 )
 
 var _ repository.BranchRepository = (*Repository)(nil)
@@ -100,8 +101,17 @@ func (r *Repository) CodeTaken(ctx context.Context, tx *gorm.DB, code, exceptID 
 }
 
 func (r *Repository) Create(ctx context.Context, tx *gorm.DB, b *entity.Branch) error {
-	return r.conn(ctx, tx).Exec("INSERT INTO branches (id, code, name, city, phone) VALUES (?, ?, ?, ?, ?)",
-		b.ID, b.Code, b.Name, b.City, b.Phone).Error
+	db := r.conn(ctx, tx)
+	if err := db.Exec("INSERT INTO branches (id, code, name, city, phone) VALUES (?, ?, ?, ?, ?)",
+		b.ID, b.Code, b.Name, b.City, b.Phone).Error; err != nil {
+		return err
+	}
+	// KAS-JKT, or KAS-JKT-2 when somebody already named an account so.
+	return db.Exec(`INSERT INTO cash_accounts (id, branch_id, code, name, type, is_system)
+SELECT ?, ?, c.code, ?, 'cash', true
+FROM generate_series(1, 99) n, LATERAL (SELECT CASE n WHEN 1 THEN 'KAS-' || ? ELSE left('KAS-' || ?, 17) || '-' || n END AS code) c
+WHERE NOT EXISTS (SELECT 1 FROM cash_accounts a WHERE upper(a.code) = upper(c.code))
+ORDER BY n LIMIT 1`, utils.NewID(), b.ID, "Kas "+b.Name, b.Code, b.Code).Error
 }
 
 func (r *Repository) Update(ctx context.Context, tx *gorm.DB, b *entity.Branch) error {

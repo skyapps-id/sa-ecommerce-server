@@ -135,11 +135,11 @@ func (u *Usecase) SaveAccount(ctx context.Context, actor, id string, in entity.C
 		if cur.BranchID != a.BranchID && (cur.HasEntries || cur.IsSystem) {
 			return invalid("branch_id", "cannot change once the account has entries")
 		}
-		if cur.Type != a.Type && cur.HasEntries {
-			return invalid("type", "cannot change once the account has entries")
+		if cur.Type != a.Type && (cur.HasEntries || cur.IsSystem) {
+			return invalid("type", "cannot change once the account has entries, nor on a branch's own account")
 		}
 		if cur.IsSystem && cur.Code != a.Code {
-			return invalid("code", "the store's own account keeps its code")
+			return invalid("code", "a branch's own account keeps its code")
 		}
 		if err := u.repo.UpdateAccount(ctx, tx, &a); err != nil {
 			return u.saveErr(ctx, err)
@@ -200,7 +200,7 @@ func (u *Usecase) SetAccountActive(ctx context.Context, id string, active bool) 
 				WithDetails(map[string]string{"balance": money.String(a.Balance)})
 		}
 		if !active && a.IsSystem {
-			return apperror.New(apperror.CashAccountInUse, "the store's own cash account stays on")
+			return apperror.New(apperror.CashAccountInUse, "a branch's own cash account stays on")
 		}
 		return u.repo.SetAccountActive(ctx, tx, id, active)
 	})

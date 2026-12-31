@@ -84,6 +84,33 @@ func TestTwoBranches(t *testing.T) {
 	// A new branch is off until it can ship.
 	bdg := str(owner.ok("POST", "/branches", obj{"code": "bdg", "name": "Cabang Bandung"}), "id")
 	owner.refused("BRANCH_NOT_READY", "PUT", "/branches/"+bdg+"/active", obj{"is_active": true})
+	// It starts with a cash account of its own, that stays as it is.
+	var till any
+	for _, a := range list(owner.ok("GET", "/cash-accounts", nil)) {
+		if str(a, "branch_id") == bdg {
+			till = a
+		}
+	}
+	if system, _ := at(till, "is_system").(bool); !system || str(till, "code") != "KAS-BDG" || str(till, "name") != "Kas Cabang Bandung" {
+		t.Fatalf("the new branch's cash account = %v", till)
+	}
+	owner.refused("CASH_ACCOUNT_IN_USE", "PUT", "/cash-accounts/"+str(till, "id")+"/active", obj{"is_active": false})
+	for _, c := range []obj{{"code": "LAIN"}, {"type": "bank"}, {"branch_id": hq}} {
+		in := obj{"code": "KAS-BDG", "name": "Kas Bandung", "type": "cash", "branch_id": bdg}
+		for k, v := range c {
+			in[k] = v
+		}
+		owner.refused("VALIDATION_FAILED", "PUT", "/cash-accounts/"+str(till, "id"), in)
+	}
+	owner.ok("PUT", "/cash-accounts/"+str(till, "id"), obj{"code": "KAS-BDG", "name": "Laci Bandung", "type": "cash", "branch_id": bdg})
+	// The code is somebody else's already: the next one free.
+	owner.ok("POST", "/cash-accounts", obj{"code": "KAS-SBY", "name": "Kas Lain", "type": "cash", "branch_id": hq})
+	sby := str(owner.ok("POST", "/branches", obj{"code": "SBY", "name": "Surabaya"}), "id")
+	var code string
+	s.db.Raw("SELECT code FROM cash_accounts WHERE branch_id = ? AND is_system", sby).Scan(&code)
+	if code != "KAS-SBY-2" {
+		t.Errorf("code = %q when KAS-SBY is taken", code)
+	}
 	var village, postal string
 	if err := s.db.Raw("SELECT code, postal_code FROM regions WHERE code LIKE '32.73.%' AND level = 4 AND postal_code IS NOT NULL ORDER BY code LIMIT 1").
 		Row().Scan(&village, &postal); err != nil {
