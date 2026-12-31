@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -175,6 +176,9 @@ func (u *Usecase) allocate(ctx context.Context, tx *gorm.DB, in entity.SupplierP
 	open, err := u.Repo.LockOpenPurchases(ctx, tx, in.SupplierID)
 	if err != nil {
 		return nil, nil, internal(ctx, "failed to read open purchases", err)
+	}
+	if in.BranchID != "" {
+		open = slices.DeleteFunc(open, func(p entity.Purchase) bool { return p.BranchID != in.BranchID })
 	}
 	out, err := spread(open, in)
 	if err != nil {

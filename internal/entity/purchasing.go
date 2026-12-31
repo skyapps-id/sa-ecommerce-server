@@ -341,8 +341,10 @@ type PaymentAllocationInput struct {
 }
 
 type SupplierPaymentInput struct {
-	ClientID      string
-	SupplierID    string
+	ClientID   string
+	SupplierID string
+	// BranchID pays only what this branch owes; empty is every branch.
+	BranchID      string
 	BusinessDate  *time.Time
 	Method        PaymentMethod
 	Reference     string

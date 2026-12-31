@@ -536,6 +536,25 @@ func TestTwoBranches(t *testing.T) {
 			t.Fatalf("a cash purchase of %s was paid for branch %q", bdg, of)
 		}
 	}
+
+	// A payment for a branch only settles what that branch owes, also when an older debt is another's.
+	for i, wh := range []string{whA, whB} {
+		id := str(owner.ok("POST", "/purchases", obj{"supplier_id": supplier, "warehouse_id": wh, "payment_type": "credit",
+			"due_date": clock.Today().AddDate(0, 0, i).Format(time.DateOnly), "lines": []obj{{"variant_id": sku["B-1"], "qty": "1", "unit_price": "3000"}}}), "id")
+		owner.ok("POST", "/purchases/"+id+"/post", obj{})
+	}
+	var debt string
+	s.db.Raw("SELECT sum(total_amount - paid_amount)::bigint FROM purchases WHERE supplier_id = ? AND branch_id = ? AND status = 'posted'", supplier, bdg).Scan(&debt)
+	pay := func(amount string) obj {
+		return obj{"client_id": utils.NewID(), "supplier_id": supplier, "branch_id": bdg, "method": "transfer", "amount": amount, "cash_account_id": bank}
+	}
+	owner.refused("PAYMENT_EXCEEDS_DEBT", "POST", "/supplier-payments", pay("90000"))
+	settled := str(owner.ok("POST", "/supplier-payments", pay(debt)), "id")
+	var whose []string
+	s.db.Raw("SELECT DISTINCT p.branch_id::text FROM supplier_payment_allocations a JOIN purchases p ON p.id = a.purchase_id WHERE a.supplier_payment_id = ?", settled).Scan(&whose)
+	if len(whose) != 1 || whose[0] != bdg {
+		t.Errorf("a payment for %s settled purchases of %v", bdg, whose)
+	}
 }
 
 // payAll pays the bill of an order in the sandbox, as the payment page does.

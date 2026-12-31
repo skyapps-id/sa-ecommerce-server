@@ -310,6 +310,7 @@ type PriceAlertResponse struct {
 
 type PurchaseResponse struct {
 	ID                string  `json:"id"`
+	BranchID          string  `json:"branch_id"`
 	Number            *string `json:"number" example:"PB-2026-00001"`
 	SupplierID        *string `json:"supplier_id"`
 	Supplier          string  `json:"supplier"`
@@ -353,7 +354,7 @@ type PurchaseResponse struct {
 }
 
 func ToPurchaseResponse(p *entity.Purchase) PurchaseResponse {
-	out := PurchaseResponse{ID: p.ID, Number: p.Number, SupplierID: p.SupplierID, Supplier: p.Supplier,
+	out := PurchaseResponse{ID: p.ID, BranchID: p.BranchID, Number: p.Number, SupplierID: p.SupplierID, Supplier: p.Supplier,
 		SupplierInvoiceNo: p.SupplierInvoiceNo, WarehouseID: p.WarehouseID, Warehouse: p.Warehouse,
 		BusinessDate: p.BusinessDate.Format(dateLayout), Status: string(p.Status), DiscountKind: string(p.DiscountKind),
 		DiscountValue: price(p.DiscountValue), ShippingAmount: money.String(p.ShippingAmount),
@@ -476,8 +477,10 @@ type PaymentAllocationRequest struct {
 
 type SupplierPaymentRequest struct {
 	// ClientID makes the request idempotent: sending it again returns the same payment.
-	ClientID      string  `json:"client_id" validate:"required,max=64"`
-	SupplierID    string  `json:"supplier_id" validate:"required,uuid"`
+	ClientID   string `json:"client_id" validate:"required,max=64"`
+	SupplierID string `json:"supplier_id" validate:"required,uuid"`
+	// BranchID pays only what this branch owes; empty is every branch the user reaches.
+	BranchID      string  `json:"branch_id" validate:"omitempty,uuid"`
 	BusinessDate  *string `json:"business_date" example:"2026-12-29"`
 	Method        string  `json:"method" validate:"required,oneof=cash transfer other" enums:"cash,transfer,other"`
 	Reference     string  `json:"reference" validate:"max=100"`
@@ -490,7 +493,7 @@ type SupplierPaymentRequest struct {
 
 func (r SupplierPaymentRequest) ToEntity() (entity.SupplierPaymentInput, error) {
 	var dec DecimalFields
-	in := entity.SupplierPaymentInput{ClientID: r.ClientID, SupplierID: r.SupplierID,
+	in := entity.SupplierPaymentInput{ClientID: r.ClientID, SupplierID: r.SupplierID, BranchID: r.BranchID,
 		BusinessDate: dec.Date("business_date", r.BusinessDate), Method: entity.PaymentMethod(r.Method),
 		Reference: r.Reference, Amount: dec.Parse("amount", r.Amount), CashAccountID: r.CashAccountID, Notes: r.Notes}
 	for i, a := range r.Allocations {

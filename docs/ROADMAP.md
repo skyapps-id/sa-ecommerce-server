@@ -304,6 +304,7 @@ Terakhir diperbarui: 2026-12-31
 - [x] C. Pengantaran toko: alamat, wilayah, tarif, COD, kurir, perjalanan, peta, dan setoran per cabang
 - [x] D. Laba rugi per cabang dan filter cabang di laporan
 - [x] Filter cabang di setiap daftar: penjualan, stok, pembelian, kas, jurnal, dan pengguna
+- [x] Pilihan cabang di setiap form dokumen; bayar hutang hanya melunasi cabang yang dipilih
 
 ## M6 — Hardening & Deploy
 

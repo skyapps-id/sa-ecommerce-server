@@ -184,6 +184,9 @@ ledger_lines, ledger_daily   + branch_id
 - Produk, promo, pengaturan perusahaan, dan akuntansi hanya untuk pengguna dengan akses semua cabang.
 - Pengguna tanpa cabang tidak melihat apa pun. Kosong tidak pernah berarti semua.
 - Izin baru: `branch.manage`.
+- **Pemilih cabang di navbar** hanya menyaring daftar dan laporan, dan menjadi cabang awal di form baru.
+- **Setiap form dokumen punya pilihan Cabang** sebagai isian pertama: pembelian, retur, bayar hutang, penyesuaian, opname, transfer (asal dan tujuan), impor CSV stok, transaksi kas, dan perjalanan kurir. Cabang menyaring gudang, kas, kurir, atau hutang yang bisa dipilih. Pengguna satu cabang melihat cabangnya terkunci. Di jurnal manual cabang dipilih per baris.
+- Pembayaran hutang dengan `branch_id` hanya melunasi pembelian cabang itu, juga saat dibagi otomatis dari yang tertua.
 
 ## 7. Akuntansi & laporan
 

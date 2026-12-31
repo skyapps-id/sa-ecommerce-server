@@ -27716,6 +27716,9 @@ const docTemplate = `{
         "PurchaseResponse": {
             "type": "object",
             "properties": {
+                "branch_id": {
+                    "type": "string"
+                },
                 "business_date": {
                     "type": "string"
                 },
@@ -30074,6 +30077,10 @@ const docTemplate = `{
                 "amount": {
                     "type": "string",
                     "example": "500000"
+                },
+                "branch_id": {
+                    "description": "BranchID pays only what this branch owes; empty is every branch the user reaches.",
+                    "type": "string"
                 },
                 "business_date": {
                     "type": "string",
