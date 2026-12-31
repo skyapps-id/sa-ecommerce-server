@@ -3,6 +3,7 @@ package order
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"time"
 
 	"gorm.io/gorm"
@@ -129,7 +130,7 @@ func (u *Usecase) paidAtDoor(ctx context.Context, tx *gorm.DB, o *entity.Order, 
 }
 
 // DoorQRIS opens a QRIS payment for a COD order, or returns the open one.
-func (u *Usecase) DoorQRIS(ctx context.Context, orderNo string) (*entity.Payment, error) {
+func (u *Usecase) DoorQRIS(ctx context.Context, orderNo string) (*usecase.DoorPayment, error) {
 	o, err := u.AdminGet(ctx, orderNo)
 	if err != nil {
 		return nil, err
@@ -145,9 +146,27 @@ func (u *Usecase) DoorQRIS(ctx context.Context, orderNo string) (*entity.Payment
 	// A minute left is too short to pay in.
 	if p := o.Payment; p != nil && p.Status == entity.PaymentPending && now.Add(time.Minute).Before(p.ExpiresAt) &&
 		(method == "" || p.Method != nil && *p.Method == method) && (p.Code != "" || p.RedirectURL != "") {
-		return p, nil
+		return u.doorPayment(p), nil
 	}
-	return u.startPayment(ctx, o, method, "id", now.Add(doorPaymentTTL))
+	p, err := u.startPayment(ctx, o, method, "id", now.Add(doorPaymentTTL))
+	if err != nil {
+		return nil, err
+	}
+	return u.doorPayment(p), nil
+}
+
+// doorPayment adds where a test code is paid, when its gateway has such a page.
+func (u *Usecase) doorPayment(p *entity.Payment) *usecase.DoorPayment {
+	out := &usecase.DoorPayment{Payment: p}
+	if p.Code == "" || p.Method == nil {
+		return out
+	}
+	if g, err := u.Gateways.For(*p.Method); err == nil && g.Name() == p.Provider {
+		if page := g.Options().SimulatorURL; page != "" {
+			out.SimulatorURL = page + "?code=" + url.QueryEscape(p.Code)
+		}
+	}
+	return out
 }
 
 // DoorPayable: a shopper at the door can pay without cash.

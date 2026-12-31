@@ -327,10 +327,13 @@ type DoorPaymentResponse struct {
 	QR        string    `json:"qr"`
 	Kind      string    `json:"kind" enums:"qris,link"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// SimulatorURL is where this test code is paid; empty in production.
+	SimulatorURL string `json:"simulator_url"`
 }
 
-func ToDoorPayment(p *entity.Payment) DoorPaymentResponse {
-	out := DoorPaymentResponse{Amount: money.String(p.Amount), QR: p.Code, Kind: "qris", ExpiresAt: p.ExpiresAt}
+func ToDoorPayment(p *usecase.DoorPayment) DoorPaymentResponse {
+	out := DoorPaymentResponse{Amount: money.String(p.Amount), QR: p.Code, Kind: "qris", ExpiresAt: p.ExpiresAt,
+		SimulatorURL: p.SimulatorURL}
 	if p.Code == "" {
 		out.QR, out.Kind = p.RedirectURL, "link"
 	}

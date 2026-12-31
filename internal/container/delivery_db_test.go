@@ -2,6 +2,7 @@ package container_test
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -205,13 +206,25 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	// QRIS: paid on the shopper's phone, then no cash may be taken.
 	must(uc.Head(ctx, budi, trip.ID, stopA))
 	p, err := uc.QRIS(ctx, budi, trip.ID, stopA)
-	if err != nil || p.Code == "" {
+	if err != nil || p.Code == "" || !strings.HasSuffix(p.SimulatorURL, "/v1/sandbox/payments?code="+url.QueryEscape(p.Code)) {
 		t.Fatalf("qris = %+v, %v", p, err)
 	}
-	if again, err := uc.QRIS(ctx, budi, trip.ID, stopA); err != nil || again.InvoiceNo != p.InvoiceNo {
+	if again, err := uc.QRIS(ctx, budi, trip.ID, stopA); err != nil || again.InvoiceNo != p.InvoiceNo || again.SimulatorURL != p.SimulatorURL {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
-	n, err := r.c.PaymentSandbox.Notify(sandbox.Body{InvoiceNo: p.InvoiceNo, Status: "paid", Amount: p.Amount.String(), Method: "SANDBOX_QRIS"})
+	// A failed attempt: asking again gives a new code.
+	n, err := r.c.PaymentSandbox.Notify(sandbox.Body{InvoiceNo: p.InvoiceNo, Status: "failed", Amount: p.Amount.String(), Method: "SANDBOX_QRIS"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := orders.HandlePaymentNotification(ctx, "sandbox", n); err != nil {
+		t.Fatal(err)
+	}
+	failed := p.InvoiceNo
+	if p, err = uc.QRIS(ctx, budi, trip.ID, stopA); err != nil || p.InvoiceNo == failed || p.Code == "" {
+		t.Fatalf("after a failure = %+v, %v", p, err)
+	}
+	n, err = r.c.PaymentSandbox.Notify(sandbox.Body{InvoiceNo: p.InvoiceNo, Status: "paid", Amount: p.Amount.String(), Method: "SANDBOX_QRIS"})
 	if err != nil {
 		t.Fatal(err)
 	}

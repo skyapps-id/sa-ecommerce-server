@@ -68,7 +68,7 @@ Tujuan:      pending ──► heading ──► delivered
 
 **Tunai.** Tercatat sebagai pembayaran provider `cod` metode `CASH` dan berstatus *menunggu pencairan*, sama seperti uang di payment gateway: sudah milik toko, tetapi belum masuk kas.
 
-**QRIS.** Memakai gateway yang melayani QRIS di toko. Kodenya tampil di HP kurir, atau berupa QR yang membuka halaman bayar bila gateway tidak memberi kode. Begitu gateway melapor lunas, layar kurir berubah sendiri. Uangnya cair lewat gateway, tidak ikut setoran.
+**QRIS.** Memakai gateway yang melayani QRIS di toko. Kodenya tampil di HP kurir, atau berupa QR yang membuka halaman bayar bila gateway tidak memberi kode. Begitu gateway melapor lunas, layar kurir berubah sendiri. Selama toko memakai sandbox, di bawah kode ada tombol yang membuka simulator dengan kode itu sudah terisi. Kode yang gagal dibayar bisa dimuat ulang dan diganti kode baru. Uangnya cair lewat gateway, tidak ikut setoran.
 
 - QRIS yang dibayar setelah kurir telanjur mencatat tunai ditandai perlu refund, sama seperti pembayaran ganda lainnya.
 

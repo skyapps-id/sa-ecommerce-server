@@ -269,7 +269,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Panggil kurir, batalkan & pelacakan otomatis lewat Biteship / KiriminAja (RFC 0022 §4)
 - [x] Pengantaran toko (RFC 0023): kurir (akun, HP, kendaraan), perjalanan berisi beberapa pesanan berurutan, serah terima, gagal antar & antar lagi
 - [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
-- [x] COD: tunai atau QRIS di tempat, batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
+- [x] COD: tunai atau QRIS di tempat (bisa diuji lewat simulator sandbox), batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli
 - [x] Tugaskan kurir dari halaman pesanan lewat modal: gabung ke perjalanan yang belum berangkat atau buat baru (RFC 0023 §2)
 - [x] Tampilan kurir: kartu tujuan berikutnya, angka hari ini (sampai, sisa, akan ditagih, uang di tangan), grafik 7 hari, ringkasan perjalanan

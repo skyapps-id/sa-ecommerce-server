@@ -20,7 +20,7 @@ type DoorOrders interface {
 	// by the driver. COD_UNPAID when it still has to be paid.
 	Arrive(ctx context.Context, tx *gorm.DB, o *entity.Order, adminID, note string, cash bool) error
 	// DoorQRIS starts a QRIS payment for an unpaid COD order. Not in a transaction.
-	DoorQRIS(ctx context.Context, orderNo string) (*entity.Payment, error)
+	DoorQRIS(ctx context.Context, orderNo string) (*DoorPayment, error)
 	DoorPayable() bool
 	Get(ctx context.Context, orderNo string, access OrderAccess) (*entity.Order, error)
 }
@@ -39,6 +39,13 @@ type TripActor struct {
 	ID string
 	// All opens every trip, not only their own.
 	All bool
+}
+
+// DoorPayment is a cashless payment shown on the driver's phone.
+type DoorPayment struct {
+	*entity.Payment
+	// SimulatorURL is where a test code is paid; empty in production.
+	SimulatorURL string
 }
 
 type DeliveryUsecase interface {
@@ -71,7 +78,7 @@ type DeliveryUsecase interface {
 	Arrive(ctx context.Context, actor TripActor, id, stopID string, in ArriveInput) (*entity.DeliveryTrip, error)
 	Fail(ctx context.Context, actor TripActor, id, stopID, reason, note string) (*entity.DeliveryTrip, error)
 	// QRIS starts (or shows again) a cashless payment at the door.
-	QRIS(ctx context.Context, actor TripActor, id, stopID string) (*entity.Payment, error)
+	QRIS(ctx context.Context, actor TripActor, id, stopID string) (*DoorPayment, error)
 	Finish(ctx context.Context, actor TripActor, id string) (*entity.DeliveryTrip, error)
 	// SetPosition is only taken while the trip is on the road.
 	SetPosition(ctx context.Context, driverID, id string, p entity.DriverPosition) error

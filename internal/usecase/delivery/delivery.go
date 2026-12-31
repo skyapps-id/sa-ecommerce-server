@@ -625,7 +625,7 @@ func (u *Usecase) Fail(ctx context.Context, actor usecase.TripActor, id, stopID,
 	})
 }
 
-func (u *Usecase) QRIS(ctx context.Context, actor usecase.TripActor, id, stopID string) (*entity.Payment, error) {
+func (u *Usecase) QRIS(ctx context.Context, actor usecase.TripActor, id, stopID string) (*usecase.DoorPayment, error) {
 	t, err := u.Trip(ctx, actor, id)
 	if err != nil {
 		return nil, err

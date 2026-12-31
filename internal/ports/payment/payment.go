@@ -51,7 +51,8 @@ type Method struct {
 type Options struct {
 	// Methods is empty when the shopper picks one on the gateway's own page.
 	Methods []Method
-	// SimulatorURL is where a test code is paid; empty in production.
+	// SimulatorURL is where a test code is paid (?code= opens its bill); empty
+	// in production.
 	SimulatorURL string
 }
 

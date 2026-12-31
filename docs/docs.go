@@ -19981,6 +19981,10 @@ const docTemplate = `{
                 "qr": {
                     "description": "QR is the text to draw: a QRIS code (kind qris), or the address of the\ngateway's payment page (kind link).",
                     "type": "string"
+                },
+                "simulator_url": {
+                    "description": "SimulatorURL is where this test code is paid; empty in production.",
+                    "type": "string"
                 }
             }
         },

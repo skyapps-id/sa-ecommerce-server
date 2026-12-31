@@ -2043,6 +2043,9 @@ definitions:
           QR is the text to draw: a QRIS code (kind qris), or the address of the
           gateway's payment page (kind link).
         type: string
+      simulator_url:
+        description: SimulatorURL is where this test code is paid; empty in production.
+        type: string
     type: object
   DriverCandidateResponse:
     properties:
