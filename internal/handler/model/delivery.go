@@ -197,6 +197,8 @@ type RouteResponse struct {
 	Distance float64            `json:"distance"`
 	Duration float64            `json:"duration"`
 	Legs     []RouteLegResponse `json:"legs"`
+	// Passed is the way already driven, up to the driver; empty before the start.
+	Passed [][]float64 `json:"passed"`
 }
 
 type RouteLegResponse struct {
@@ -215,7 +217,7 @@ func lngLats(line []entity.Point) [][]float64 {
 }
 
 func ToRoute(r *entity.Route) RouteResponse {
-	out := RouteResponse{Line: lngLats(r.Line), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
+	out := RouteResponse{Line: lngLats(r.Line), Passed: lngLats(r.Passed), FromStore: r.FromStore, Distance: r.Distance, Duration: r.Duration, Legs: make([]RouteLegResponse, len(r.Legs))}
 	if r.Store != nil {
 		out.Store = []float64{r.Store.Longitude, r.Store.Latitude}
 	}
@@ -358,9 +360,12 @@ func toOrderDriver(d *entity.OrderDelivery) *OrderDriverResponse {
 // OrderDriverStatusResponse has a null driver when nobody brings the order now.
 type OrderDriverStatusResponse struct {
 	Driver *OrderDriverResponse `json:"driver"`
-	// Position is only shared while the driver is heading to this address.
+	// StopsBefore this one, while the order waits for its turn; else null.
+	StopsBefore *int `json:"stops_before"`
+	// Position is shared until this stop is finished.
 	Position *DriverPositionResponse `json:"position"`
-	// Way goes from there to this address along the roads; null when it is not known.
+	// Way goes from there to this address along the roads, only while the driver
+	// heads here; null when it is not known.
 	Way *OrderWayResponse `json:"way"`
 }
 
@@ -373,7 +378,7 @@ type OrderWayResponse struct {
 }
 
 func ToOrderDriverStatus(d usecase.OrderDriver) OrderDriverStatusResponse {
-	out := OrderDriverStatusResponse{Position: toPosition(d.Position)}
+	out := OrderDriverStatusResponse{Position: toPosition(d.Position), StopsBefore: d.StopsBefore}
 	if d.Delivery != nil {
 		out.Driver = toOrderDriver(d.Delivery)
 	}

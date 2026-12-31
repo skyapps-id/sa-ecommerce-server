@@ -47,4 +47,6 @@ type DeliveryRepository interface {
 	// SetPosition does nothing (false) unless the driver's trip is on the road.
 	SetPosition(ctx context.Context, tripID, driverID string, p entity.DriverPosition) (bool, error)
 	Position(ctx context.Context, tripID string) (*entity.DriverPosition, error)
+	// StopsBefore counts the stops the driver still visits before this one.
+	StopsBefore(ctx context.Context, stopID string) (int, error)
 }

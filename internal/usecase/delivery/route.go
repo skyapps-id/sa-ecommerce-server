@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/logger"
@@ -49,7 +50,47 @@ func (u *Usecase) Route(ctx context.Context, actor usecase.TripActor, id string)
 	store := pin(s.Origin.Latitude, s.Origin.Longitude)
 	r := u.way(ctx, t, store)
 	r.Store = store
+	if !r.FromStore {
+		r.Passed = u.passed(ctx, t, store)
+	}
 	return r, nil
+}
+
+// passed is the way from the store past the finished stops to the driver.
+func (u *Usecase) passed(ctx context.Context, t *entity.DeliveryTrip, store *entity.Point) []entity.Point {
+	if u.Router == nil || t.Status != entity.TripOnRoad || t.Position == nil {
+		return nil
+	}
+	points := behind(t.Stops)
+	if store != nil {
+		points = append([]entity.Point{*store}, points...)
+	}
+	if len(points) == 0 {
+		return nil
+	}
+	r, err := u.Router.Route(ctx, append(points, entity.Point{Latitude: t.Position.Latitude, Longitude: t.Position.Longitude}))
+	if err != nil {
+		return outage(ctx, err).Line
+	}
+	return r.Line
+}
+
+// behind are the finished stops with a map pin, in the order they were visited.
+func behind(stops []entity.DeliveryStop) []entity.Point {
+	var done []entity.DeliveryStop
+	for _, s := range stops {
+		if s.Finished() && s.FinishedAt != nil && s.Order != nil && s.Order.Address != nil {
+			done = append(done, s)
+		}
+	}
+	slices.SortFunc(done, func(a, b entity.DeliveryStop) int { return a.FinishedAt.Compare(*b.FinishedAt) })
+	var points []entity.Point
+	for _, s := range done {
+		if p := pin(s.Order.Address.Latitude, s.Order.Address.Longitude); p != nil {
+			points = append(points, *p)
+		}
+	}
+	return points
 }
 
 // way is empty when there is none to show.

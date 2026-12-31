@@ -694,7 +694,15 @@ func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.O
 		return out, nil
 	}
 	out.Delivery = o.Delivery
-	if o.Delivery.StopStatus != entity.StopHeading {
+	switch o.Delivery.StopStatus {
+	case entity.StopHeading:
+	case entity.StopPending:
+		n, err := u.Repo.StopsBefore(ctx, o.Delivery.StopID)
+		if err != nil {
+			return usecase.OrderDriver{}, internal(ctx, "failed to count the stops before", err)
+		}
+		out.StopsBefore = &n
+	default:
 		return out, nil
 	}
 	p, err := u.Repo.Position(ctx, o.Delivery.TripID)
@@ -705,7 +713,8 @@ func (u *Usecase) DriverOf(ctx context.Context, orderNo string, access usecase.O
 		return out, nil
 	}
 	out.Position = p
-	if u.Router == nil || o.Address == nil {
+	// The way of a waiting order would lead past other shoppers' doors.
+	if o.Delivery.StopStatus != entity.StopHeading || u.Router == nil || o.Address == nil {
 		return out, nil
 	}
 	if home := pin(o.Address.Latitude, o.Address.Longitude); home != nil {

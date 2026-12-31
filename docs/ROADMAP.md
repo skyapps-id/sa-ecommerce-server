@@ -268,6 +268,7 @@ Terakhir diperbarui: 2026-12-30
 - [x] Perjalanan paket (pickup, dalam perjalanan, diantar, gagal) dari webhook kurir, atau dari admin untuk kurir toko (RFC 0004 §6)
 - [x] Panggil kurir, batalkan & pelacakan otomatis lewat Biteship / KiriminAja (RFC 0022 §4)
 - [x] Pengantaran toko (RFC 0023): kurir (akun, HP, kendaraan), perjalanan berisi beberapa pesanan berurutan, serah terima, gagal antar & antar lagi
+- [x] Pembeli yang menunggu giliran melihat posisi kurir dan jumlah antaran sebelum alamatnya; jalan yang sudah dilewati memudar di peta
 - [x] Tampilan kurir di HP (`/driver`): tujuan berikutnya, telepon / WhatsApp / peta, bagikan lokasi, foto bukti
 - [x] COD: tunai atau QRIS di tempat (bisa diuji lewat simulator sandbox), batas nilai & izin tanpa akun di Pengaturan, setoran tunai kurir ke kas dengan selisih tercatat
 - [x] Front: pilih COD di checkout, kartu kurir & posisinya di peta selama menuju alamat pembeli

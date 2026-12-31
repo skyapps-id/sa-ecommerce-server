@@ -158,6 +158,10 @@ type Route struct {
 	Distance  float64
 	Duration  float64
 	Legs      []RouteLeg
+	// Passed is the way already driven: from the store past the finished stops to
+	// the driver, along the roads. Only the last position is kept, so it is the
+	// likely way, not a recording.
+	Passed []Point
 }
 
 // RouteLeg ends at a stop; StopID is set for a trip's route.

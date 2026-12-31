@@ -444,7 +444,7 @@ func (h *DeliveryHandler) Deposit(c echo.Context) error {
 }
 
 // @Summary Who brings my order
-// @Description For orders the store's own driver brings. The position and the way from there are only shared while the driver is heading to this address.
+// @Description For orders the store's own driver brings. The position is shared from the start of the trip until this order is finished; the way only while the driver heads to this address, stops_before only until then.
 // @Tags Orders
 // @Produce json
 // @Security BearerAuth

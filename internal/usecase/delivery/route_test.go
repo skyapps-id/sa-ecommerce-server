@@ -118,11 +118,13 @@ func (f fakeDoor) Get(context.Context, string, usecase.OrderAccess) (*entity.Ord
 	return f.order, nil
 }
 
+func (f fakeRepo) StopsBefore(context.Context, string) (int, error) { return 2, nil }
+
 func (f fakeRepo) Position(context.Context, string) (*entity.DriverPosition, error) {
 	return f.trip.Position, nil
 }
 
-// A shopper sees the driver and the way only while the driver heads to them.
+// A shopper who waits sees the driver, but the way only once they head there.
 func TestDriverOf(t *testing.T) {
 	fresh := entity.DriverPosition{Latitude: -6.8, Longitude: 107, UpdatedAt: time.Now()}
 	old, abroad := fresh, fresh
@@ -138,7 +140,8 @@ func TestDriverOf(t *testing.T) {
 		sees, on bool
 	}{
 		{"heading here", entity.StopHeading, fresh, pinned, false, true, true},
-		{"other stops first", entity.StopPending, fresh, pinned, false, false, false},
+		{"other stops first", entity.StopPending, fresh, pinned, false, true, false},
+		{"not delivered", entity.StopFailed, fresh, pinned, false, false, false},
 		{"old position", entity.StopHeading, old, pinned, false, false, false},
 		{"no pin", entity.StopHeading, fresh, &entity.OrderAddress{}, false, true, false},
 		{"off the map", entity.StopHeading, abroad, pinned, false, true, false},
@@ -148,8 +151,47 @@ func TestDriverOf(t *testing.T) {
 			Delivery: &entity.OrderDelivery{TripStatus: entity.TripOnRoad, StopStatus: c.stop}}
 		u := NewUsecase(Deps{Repo: fakeRepo{trip: entity.DeliveryTrip{Position: &c.at}}, Door: fakeDoor{order: o}, Router: fakeRouter{c.down}})
 		d, err := u.DriverOf(context.Background(), "x", usecase.OrderAccess{})
-		if err != nil || d.Delivery == nil || (d.Position != nil) != c.sees || (d.Way != nil) != c.on {
+		if err != nil || d.Delivery == nil || (d.Position != nil) != c.sees || (d.Way != nil) != c.on ||
+			(d.StopsBefore != nil) != (c.stop == entity.StopPending) {
 			t.Errorf("%s: %+v, %v", c.name, d, err)
 		}
+	}
+}
+
+// The passed way: the store, the finished stops as they were visited, the driver.
+func TestPassed(t *testing.T) {
+	early, late := time.Now().Add(-time.Hour), time.Now()
+	store := entity.ShippingSettings{}
+	store.Origin.Latitude, store.Origin.Longitude = new(-6.9), new(107.6)
+	stop := func(id string, status entity.StopStatus, at *time.Time) entity.DeliveryStop {
+		return entity.DeliveryStop{ID: id, OrderID: id, Status: status, FinishedAt: at}
+	}
+	at := func(lat float64) *entity.Order {
+		return &entity.Order{Address: &entity.OrderAddress{Latitude: new(lat), Longitude: new(107.5)}}
+	}
+	trip := entity.DeliveryTrip{Status: entity.TripOnRoad, Position: &entity.DriverPosition{Latitude: -6.8, Longitude: 107},
+		Stops: []entity.DeliveryStop{stop("a", entity.StopDelivered, &late), stop("b", entity.StopFailed, &early), stop("c", entity.StopHeading, nil)}}
+	route := func(down bool) *entity.Route {
+		u := NewUsecase(Deps{Repo: fakeRepo{trip: trip}, Router: fakeRouter{down}, Shipping: fakeShipping{store},
+			Orders: fakeOrders{byID: map[string]*entity.Order{"a": at(-6.1), "b": at(-6.2), "c": at(-6.3)}}})
+		r, err := u.Route(context.Background(), usecase.TripActor{All: true}, "01a2c8eb-4ac5-723e-9b79-4e0a51c5e9df")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	var lats []float64
+	for _, p := range route(false).Passed {
+		lats = append(lats, p.Latitude)
+	}
+	if !slices.Equal(lats, []float64{-6.9, -6.2, -6.1, -6.8}) {
+		t.Fatalf("passed = %v", lats)
+	}
+	if p := route(true).Passed; p != nil {
+		t.Fatalf("outage = %v", p)
+	}
+	trip.Position = nil
+	if p := route(false).Passed; p != nil {
+		t.Fatalf("no position = %v", p)
 	}
 }

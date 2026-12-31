@@ -173,7 +173,7 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Only the shopper the driver heads to sees where they are.
+	// Both shoppers see the driver; only the next one sees the way.
 	stopB, stopA, stopC := trip.Stops[0].ID, trip.Stops[1].ID, trip.Stops[2].ID
 	must(uc.Head(ctx, budi, trip.ID, stopB))
 	see := func(p *usecase.PlacedOrder) (*entity.OrderDelivery, *entity.DriverPosition) {
@@ -187,8 +187,11 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	if d, at := see(b); d == nil || d.Driver.Name != "Budi" || at == nil || at.Latitude != pos.Latitude {
 		t.Fatalf("b sees %+v at %+v", d, at)
 	}
-	if d, at := see(a); d == nil || at != nil {
+	if d, at := see(a); d == nil || at == nil { // waiting: the driver, not the way
 		t.Fatalf("a sees %+v at %+v", d, at)
+	}
+	if d, err := uc.DriverOf(ctx, a.Order.OrderNo, usecase.OrderAccess{Token: a.AccessToken}); err != nil || d.Way != nil || d.StopsBefore == nil || *d.StopsBefore != 1 {
+		t.Fatalf("a waits for %+v, %v", d, err)
 	}
 	_, err = uc.DriverOf(ctx, b.Order.OrderNo, usecase.OrderAccess{Token: "x"})
 	refused("a stranger", err, apperror.OrderNotFound)

@@ -345,3 +345,12 @@ func (r *Repository) Position(ctx context.Context, tripID string) (*entity.Drive
 	}
 	return p, err
 }
+
+func (r *Repository) StopsBefore(ctx context.Context, stopID string) (int, error) {
+	var n int
+	err := r.db.WithContext(ctx).Raw(`
+SELECT count(*) FROM delivery_stops me
+JOIN delivery_stops s ON s.trip_id = me.trip_id AND s.id <> me.id
+WHERE me.id = ? AND (s.status = 'heading' OR s.status = 'pending' AND s.seq < me.seq)`, stopID).Scan(&n).Error
+	return n, err
+}
