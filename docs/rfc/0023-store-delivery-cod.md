@@ -90,6 +90,13 @@ Jurnalnya mengikuti aturan yang sudah ada. Membatalkan pencairan di halaman Penc
 - Tanpa izin lokasi, semua langkah lain tetap berjalan.
 - **Mode demo:** `PUBLIC_DEMO_GPS=true` di `ui/driver/.env` mengganti GPS dengan posisi simulasi. Kurir menyusuri rute (§8) ±90 km/jam ke tujuan yang ia tekan **Menuju ke sini**, lalu diam di sana. Sesudah satu antaran selesai ia tidak bergerak sampai tujuan berikutnya ditekan. Posisinya dikirim lewat API yang sama, jadi dashboard dan halaman pembeli ikut bergerak. Layar kurir menampilkan keterangan "Mode demo". Bawaannya mati; nilainya ikut terpasang saat build, jadi build produksi harus tanpa flag ini. Butuh OSRM menyala.
 
+### Layar kurir
+
+- **Tiga tab di bawah layar:** Beranda (tugas sekarang, angka hari ini, uang di tangan), Riwayat (grafik 7 hari, perjalanan selesai), dan Akun (kendaraan, bahasa, tema, password, keluar). Di desktop tabnya pindah ke sisi kiri.
+- **Halaman perjalanan:** peta di atas, dan panel naik menutupinya saat digulir. Tujuan sekarang memuat menit, alamat, tombol telepon / WhatsApp / petunjuk jalan, dan tagihannya. Tujuan lain diringkas satu baris dan dibuka dengan ketukan. Tombol utamanya selalu satu, di bawah layar. Di desktop peta di kiri dan daftarnya di kanan.
+- **Terima tunai:** ada tombol uang pas dan dua nominal bulat terdekat, jadi kembalian muncul tanpa mengetik.
+- Di HP semua dialog muncul sebagai lembar dari bawah layar.
+
 ## 5. Izin
 
 | Izin | Untuk |
