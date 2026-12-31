@@ -218,14 +218,49 @@ func (r *Repository) Stock(ctx context.Context, f entity.StockFilter) (*entity.S
 			LotTracked: x.LotTracked, CostMethod: entity.CostMethod(x.CostMethod), MinStock: x.MinStock,
 			OnHand: x.OnHand, Reserved: x.Reserved, Value: x.Value, NearestExpiry: x.NearestExpiry}
 	}
-	return out, nil
+	return out, r.addBranches(ctx, out.Items, f.WarehouseIDs)
+}
+
+// addBranches splits the stock of these rows over the branches, from the
+// totals kept per warehouse. The head office comes first.
+func (r *Repository) addBranches(ctx context.Context, items []entity.StockRow, warehouseIDs []string) error {
+	if len(items) == 0 {
+		return nil
+	}
+	at := make(map[string]int, len(items))
+	ids := make([]string, len(items))
+	for i, x := range items {
+		at[x.VariantID], ids[i] = i, x.VariantID
+	}
+	q := r.db.WithContext(ctx).Table("stock_variant_totals t").
+		Select("t.variant_id, b.id AS branch_id, b.name AS branch, sum(t.on_hand) AS on_hand, sum(t.reserved) AS reserved").
+		Joins("JOIN warehouses w ON w.id = t.scope_id").
+		Joins("JOIN branches b ON b.id = w.branch_id").
+		Where("t.variant_id IN ?", ids).
+		Where(branch.Cond(ctx, "w.branch_id"))
+	if len(warehouseIDs) > 0 {
+		q = q.Where("w.id IN ?", warehouseIDs)
+	}
+	var rows []struct {
+		VariantID string
+		entity.StockAtBranch
+	}
+	if err := q.Group("t.variant_id, b.id").Having("sum(t.on_hand) <> 0 OR sum(t.reserved) <> 0").
+		Order("b.is_hq DESC, lower(b.name), b.id").Scan(&rows).Error; err != nil {
+		return err
+	}
+	for _, x := range rows {
+		i := at[x.VariantID]
+		items[i].Branches = append(items[i].Branches, x.StockAtBranch)
+	}
+	return nil
 }
 
 // --- Ledger -------------------------------------------------------------------------
 
 func (r *Repository) Ledger(ctx context.Context, f entity.LedgerFilter) (*entity.Ledger, error) {
 	q := r.db.WithContext(ctx).Table("stock_movements m").
-		Select(`m.*, w.name AS warehouse_name, COALESCE(sb.batch_code, '') AS batch_code, u.code AS unit_code,
+		Select(`m.*, w.name AS warehouse_name, (SELECT br.name FROM branches br WHERE br.id = m.branch_id) AS branch, COALESCE(sb.batch_code, '') AS batch_code, u.code AS unit_code,
 			COALESCE(a.name, '') AS user_name, v.sku, ` + model.VariantLabelSQL + ` AS variant_label,
 			p.id AS product_id, p.name AS product_name`).
 		Joins("JOIN product_variants v ON v.id = m.variant_id").
@@ -276,6 +311,7 @@ type batchRow struct {
 	model.StockBatch
 	WarehouseID   string
 	WarehouseName string
+	Branch        string
 	OnHand        decimal.Decimal
 	Reserved      decimal.Decimal
 }
@@ -284,7 +320,8 @@ type batchRow struct {
 func (r *Repository) Batches(ctx context.Context, variantID string) ([]entity.BatchRow, error) {
 	var rows []batchRow
 	if err := branch.Where(ctx, r.db.WithContext(ctx).Table("stock_balances b"), "w.branch_id").
-		Select(`sb.*, b.warehouse_id, w.name AS warehouse_name, b.qty_on_hand AS on_hand, b.qty_reserved AS reserved`).
+		Select(`sb.*, b.warehouse_id, w.name AS warehouse_name, (SELECT br.name FROM branches br WHERE br.id = w.branch_id) AS branch,
+			b.qty_on_hand AS on_hand, b.qty_reserved AS reserved`).
 		Joins("JOIN stock_batches sb ON sb.id = b.batch_id").
 		Joins("JOIN warehouses w ON w.id = b.warehouse_id").
 		Where("b.variant_id = ? AND b.qty_on_hand > 0", variantID).
@@ -295,7 +332,7 @@ func (r *Repository) Batches(ctx context.Context, variantID string) ([]entity.Ba
 	out := make([]entity.BatchRow, len(rows))
 	for i, x := range rows {
 		out[i] = entity.BatchRow{Batch: *x.StockBatch.ToEntity(), WarehouseID: x.WarehouseID,
-			WarehouseName: x.WarehouseName, OnHand: x.OnHand, Reserved: x.Reserved}
+			WarehouseName: x.WarehouseName, Branch: x.Branch, OnHand: x.OnHand, Reserved: x.Reserved}
 	}
 	return out, nil
 }

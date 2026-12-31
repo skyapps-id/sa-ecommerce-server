@@ -410,6 +410,9 @@ type StockDocSummary struct {
 	CreatedName  string
 	CreatedAt    time.Time
 	PostedAt     *time.Time
+	// Branch is the warehouse's; DestBranch the destination's.
+	Branch     string
+	DestBranch string
 }
 
 type StockDocList struct {
@@ -486,6 +489,16 @@ type StockRow struct {
 	Reserved         decimal.Decimal
 	Value            decimal.Decimal
 	NearestExpiry    *time.Time
+	// Branches say where the stock is; one without any is left out.
+	Branches []StockAtBranch
+}
+
+// StockAtBranch is a variant's stock in the chosen warehouses of one branch.
+type StockAtBranch struct {
+	BranchID string
+	Branch   string
+	OnHand   decimal.Decimal
+	Reserved decimal.Decimal
 }
 
 func (r StockRow) Available() decimal.Decimal { return r.OnHand.Sub(r.Reserved) }
@@ -526,6 +539,7 @@ type LedgerRow struct {
 	VariantLabel  string
 	ProductID     string
 	ProductName   string
+	Branch        string
 }
 
 type Ledger struct {
@@ -540,4 +554,5 @@ type BatchRow struct {
 	WarehouseName string
 	OnHand        decimal.Decimal
 	Reserved      decimal.Decimal
+	Branch        string
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -405,6 +406,50 @@ func TestTwoBranches(t *testing.T) {
 	// It cannot close with work left, and the head office never.
 	owner.refused("BRANCH_IN_USE", "PUT", "/branches/"+bdg+"/active", obj{"is_active": false})
 	owner.refused("BRANCH_IN_USE", "PUT", "/branches/"+hq+"/active", obj{"is_active": false})
+
+	// The stock list says where the stock is, as far as the user reaches.
+	stock(whB, sku["A-1"], "4")
+	where := func(u *user, query string) string {
+		t.Helper()
+		for _, r := range list(u.ok("GET", "/stock?search=A-1"+query, nil), "list") {
+			if str(r, "sku") != "A-1" {
+				continue
+			}
+			out, sum := []string{}, 0.0
+			for _, b := range list(r, "branches") {
+				out = append(out, str(b, "branch_id"))
+				n, _ := strconv.ParseFloat(str(b, "available"), 64)
+				sum += n
+			}
+			if n, _ := strconv.ParseFloat(str(r, "available"), 64); n != sum {
+				t.Errorf("stock%s: %v in all, %v in branches", query, n, sum)
+			}
+			return strings.Join(out, ",")
+		}
+		t.Errorf("stock%s: A-1 not listed", query)
+		return ""
+	}
+	if got := where(owner, ""); got != hq+","+bdg {
+		t.Errorf("stock in %s", got)
+	}
+	if got := where(owner, "&warehouse_id="+whA); got != hq {
+		t.Errorf("stock of a Jakarta warehouse in %s", got)
+	}
+	if got := where(head, ""); got != bdg {
+		t.Errorf("Bandung sees stock in %s", got)
+	}
+
+	// Every list names the branch of its rows.
+	for _, path := range []string{"/stock-adjustments", "/stock-opnames", "/stock-transfers", "/stock-movements", "/purchases", "/purchase-returns",
+		"/payables", "/supplier-payments", "/cash-transactions", "/warehouses"} {
+		rows, ok := owner.ok("GET", path, nil).([]any)
+		if !ok {
+			rows = list(owner.ok("GET", path, nil), "list")
+		}
+		if !slices.ContainsFunc(rows, func(r any) bool { b, _ := at(r, "branch").(string); return b != "" }) {
+			t.Errorf("%s names no branch in %d rows", path, len(rows))
+		}
+	}
 }
 
 // payAll pays the bill of an order in the sandbox, as the payment page does.

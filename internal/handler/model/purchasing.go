@@ -413,6 +413,7 @@ type PurchaseSummaryResponse struct {
 	DueDate           *string `json:"due_date"`
 	Lines             int     `json:"lines"`
 	CreatedAt         string  `json:"created_at"`
+	Branch            string  `json:"branch" example:"Jakarta"`
 }
 
 type PurchaseListResponse struct {
@@ -429,7 +430,7 @@ func ToPurchaseListResponse(r *entity.PurchaseList, page, limit int) PurchaseLis
 			BusinessDate: d.BusinessDate.Format(dateLayout), Status: string(d.Status),
 			PaymentType: string(d.PaymentType), TotalAmount: money.String(d.TotalAmount),
 			PaidAmount: money.String(d.PaidAmount), PayStatus: string(entity.PayStatusOf(d.TotalAmount, d.PaidAmount)),
-			DueDate: datePtr(d.DueDate), Lines: d.Lines, CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339)}
+			DueDate: datePtr(d.DueDate), Lines: d.Lines, CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339), Branch: d.Branch}
 	}
 	return out
 }
@@ -446,6 +447,8 @@ type PayableResponse struct {
 	DueSoon  string  `json:"due_soon"`
 	Invoices int     `json:"invoices"`
 	NextDue  *string `json:"next_due"`
+	// Branch names the branches that owe, joined.
+	Branch string `json:"branch" example:"Jakarta"`
 }
 
 type PayablesResponse struct {
@@ -461,7 +464,7 @@ func ToPayablesResponse(rows []entity.Payable, t entity.PayableTotals) PayablesR
 	for i, r := range rows {
 		out.List[i] = PayableResponse{SupplierID: r.SupplierID, SupplierCode: r.SupplierCode, Supplier: r.Supplier,
 			Debt: money.String(r.Debt), Overdue: money.String(r.Overdue), DueSoon: money.String(r.DueSoon),
-			Invoices: r.Invoices, NextDue: datePtr(r.NextDue)}
+			Invoices: r.Invoices, NextDue: datePtr(r.NextDue), Branch: r.Branch}
 	}
 	return out
 }
@@ -522,6 +525,8 @@ type SupplierPaymentResponse struct {
 	VoidedAt      *string                     `json:"voided_at"`
 	CreatedAt     string                      `json:"created_at"`
 	Allocations   []PaymentAllocationResponse `json:"allocations"`
+	// Branch is empty when a shared account paid several branches at once.
+	Branch string `json:"branch" example:"Jakarta"`
 }
 
 func ToSupplierPaymentResponse(p *entity.SupplierPayment) SupplierPaymentResponse {
@@ -530,7 +535,7 @@ func ToSupplierPaymentResponse(p *entity.SupplierPayment) SupplierPaymentRespons
 		Amount: money.String(p.Amount), CashAccountID: p.CashAccountID, CashAccount: p.CashAccount,
 		Status: string(p.Status), Notes: p.Notes, VoidReason: p.VoidReason, CreatedName: p.CreatedName,
 		VoidedAt: timePtr(p.VoidedAt), CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339),
-		Allocations: make([]PaymentAllocationResponse, len(p.Allocations))}
+		Branch: p.Branch, Allocations: make([]PaymentAllocationResponse, len(p.Allocations))}
 	for i, a := range p.Allocations {
 		out.Allocations[i] = PaymentAllocationResponse{PurchaseID: a.PurchaseID, Number: a.Number,
 			Amount: money.String(a.Amount)}
@@ -656,6 +661,7 @@ type PurchaseReturnSummaryResponse struct {
 	Status       string  `json:"status" enums:"draft,posted,cancelled"`
 	Lines        int     `json:"lines"`
 	CreatedAt    string  `json:"created_at"`
+	Branch       string  `json:"branch" example:"Jakarta"`
 }
 
 type PurchaseReturnListResponse struct {
@@ -670,7 +676,7 @@ func ToPurchaseReturnListResponse(r *entity.PurchaseReturnList, page, limit int)
 		out.List[i] = PurchaseReturnSummaryResponse{ID: d.ID, Number: d.Number, Supplier: d.Supplier,
 			Warehouse: d.Warehouse, BusinessDate: d.BusinessDate.Format(dateLayout), Settlement: string(d.Settlement),
 			TotalAmount: money.String(d.TotalAmount), Status: string(d.Status), Lines: d.Lines,
-			CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339)}
+			CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339), Branch: d.Branch}
 	}
 	return out
 }

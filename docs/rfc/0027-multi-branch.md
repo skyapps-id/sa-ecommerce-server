@@ -8,7 +8,7 @@
 
 Satu perusahaan bisa punya beberapa cabang, misalnya Jakarta dan Bandung. **Toko online tetap satu**: satu alamat web, satu katalog, satu keranjang. Setiap barang diberi keterangan cabang yang punya stoknya. Setiap pesanan dikirim dari **satu cabang**. Kalau isi keranjang berasal dari beberapa cabang, pembeli tetap checkout dan membayar **sekali**, lalu terbentuk satu pesanan per cabang. Pengantaran toko memakai alamat, wilayah, tarif, dan kurir cabang pengirimnya.
 
-Selama hanya ada satu cabang, tidak ada yang berubah: pilihan dan keterangan cabang tidak ditampilkan.
+Selama hanya ada satu cabang, **toko** tidak menampilkan keterangan cabang. **Dashboard** dan aplikasi kurir selalu menyebut cabangnya, walau baru satu, supaya jelas setiap dokumen milik siapa.
 
 **Bukan tujuan:** banyak toko dengan pemilik berbeda dalam satu aplikasi (SaaS).
 
@@ -191,6 +191,7 @@ ledger_lines, ledger_daily   + branch_id
 - Penjualan, potongan, HPP, dan refund dijurnal per pesanan, jadi otomatis masuk ke cabangnya.
 - Transfer antar cabang memindahkan persediaan sebesar HPP, tanpa laba.
 - Laporan penjualan, stok, pembelian, dan kas mendapat filter cabang.
+- Daftar stok punya kolom **Cabang** yang merinci stok tersedia per cabang. Daftar dokumen lain (pesanan, refund, perjalanan, mutasi, penyesuaian, opname, transfer, pembelian, retur, hutang, pembayaran, kas, jurnal, buku besar) juga menyebut cabang setiap barisnya.
 
 Jurnal tidak bisa diubah setelah ditulis. Karena itu kolom cabang di jurnal dibuat di tahap A, walaupun laporannya baru dibuat di tahap D.
 

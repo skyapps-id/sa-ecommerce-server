@@ -121,6 +121,7 @@ type RefundRow struct {
 	Via           string
 	CashAccount   string
 	Note          string
+	Branch        string
 }
 
 type RefundFilter struct {

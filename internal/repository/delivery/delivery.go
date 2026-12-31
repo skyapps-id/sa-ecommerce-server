@@ -216,8 +216,7 @@ func (r *Repository) DriverSummary(ctx context.Context, driverID string, from ti
 	}
 	err := db.Raw(`
 SELECT w.remaining, w.to_collect, c.cash_held,
-       COALESCE((SELECT b.name FROM delivery_drivers d JOIN branches b ON b.id = d.branch_id
-                 WHERE d.admin_id = ? AND (SELECT count(*) FROM branches) > 1), '') AS branch
+       COALESCE((SELECT b.name FROM delivery_drivers d JOIN branches b ON b.id = d.branch_id WHERE d.admin_id = ?), '') AS branch
 FROM (SELECT count(*) AS remaining, COALESCE(sum(o.total) FILTER (WHERE o.paid_at IS NULL AND k.order_id IS NOT NULL), 0) AS to_collect
       FROM delivery_trips t JOIN delivery_stops s ON s.trip_id = t.id JOIN orders o ON o.id = s.order_id
       LEFT JOIN order_cods k ON k.order_id = o.id

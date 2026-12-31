@@ -168,6 +168,7 @@ var payStatusSQL = map[entity.PayStatus]string{
 func (r *Repository) ListPurchases(ctx context.Context, f entity.PurchaseFilter) (*entity.PurchaseList, error) {
 	q := r.db.WithContext(ctx).Table("purchases d").
 		Select(`d.id, d.number, COALESCE(s.name, '') AS supplier, d.supplier_invoice_no, w.name AS warehouse,
+			(SELECT br.name FROM branches br WHERE br.id = d.branch_id) AS branch,
 			d.business_date, d.status, d.payment_type, d.total_amount, d.paid_amount, d.due_date, d.created_at,
 			(SELECT count(*) FROM purchase_lines l WHERE l.purchase_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
@@ -479,6 +480,7 @@ type paymentRow struct {
 	Supplier    string
 	CashAccount string
 	CreatedName string
+	Branch      string
 }
 
 func (p *paymentRow) toEntity() entity.SupplierPayment {
@@ -486,13 +488,13 @@ func (p *paymentRow) toEntity() entity.SupplierPayment {
 		Supplier: p.Supplier, BusinessDate: p.BusinessDate, Method: entity.PaymentMethod(p.Method),
 		Reference: p.Reference, Amount: p.Amount, CashAccountID: p.CashAccountID, CashAccount: p.CashAccount,
 		Status: entity.PaymentStatus(p.Status), Notes: p.Notes, VoidReason: p.VoidReason, CreatedBy: p.CreatedBy,
-		CreatedName: p.CreatedName, VoidedAt: p.VoidedAt, CreatedAt: p.CreatedAt}
+		CreatedName: p.CreatedName, VoidedAt: p.VoidedAt, CreatedAt: p.CreatedAt, Branch: p.Branch}
 }
 
 func (r *Repository) paymentQuery(db *gorm.DB) *gorm.DB {
 	return db.Table("supplier_payments sp").
 		Select(`sp.*, COALESCE(s.name, '') AS supplier, COALESCE(c.name, '') AS cash_account,
-			COALESCE(a.name, '') AS created_name`).
+			COALESCE(a.name, '') AS created_name, COALESCE((SELECT br.name FROM branches br WHERE br.id = sp.branch_id), '') AS branch`).
 		Joins("LEFT JOIN suppliers s ON s.id = sp.supplier_id").
 		Joins("LEFT JOIN cash_accounts c ON c.id = sp.cash_account_id").
 		Joins("LEFT JOIN admins a ON a.id = sp.created_by")
@@ -614,8 +616,9 @@ func (r *Repository) Payables(ctx context.Context, today time.Time) ([]entity.Pa
 			sum(p.total_amount - p.paid_amount) AS debt,
 			COALESCE(sum(p.total_amount - p.paid_amount) FILTER (WHERE p.due_date < ?), 0) AS overdue,
 			COALESCE(sum(p.total_amount - p.paid_amount) FILTER (WHERE p.due_date >= ? AND p.due_date <= ?), 0) AS due_soon,
-			count(*) AS invoices, min(p.due_date) AS next_due`, today, today, today.AddDate(0, 0, 7)).
+			count(*) AS invoices, min(p.due_date) AS next_due, string_agg(DISTINCT b.name, ', ') AS branch`, today, today, today.AddDate(0, 0, 7)).
 		Joins("JOIN suppliers s ON s.id = p.supplier_id").
+		Joins("JOIN branches b ON b.id = p.branch_id").
 		Where("p.status = 'posted' AND p.paid_amount < p.total_amount").
 		Group("s.id, s.code, s.name").
 		Order("min(p.due_date) NULLS LAST, lower(s.name)").Scan(&rows).Error
@@ -626,7 +629,8 @@ func (r *Repository) Payables(ctx context.Context, today time.Time) ([]entity.Pa
 
 func (r *Repository) ListReturns(ctx context.Context, f entity.StockDocFilter) (*entity.PurchaseReturnList, error) {
 	q := r.db.WithContext(ctx).Table("purchase_returns d").
-		Select(`d.id, d.number, s.name AS supplier, w.name AS warehouse, d.business_date, d.settlement,
+		Select(`d.id, d.number, s.name AS supplier, w.name AS warehouse, (SELECT br.name FROM branches br WHERE br.id = d.branch_id) AS branch,
+			d.business_date, d.settlement,
 			d.total_amount, d.status, d.created_at,
 			(SELECT count(*) FROM purchase_return_lines l WHERE l.purchase_return_id = d.id) AS lines`).
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").

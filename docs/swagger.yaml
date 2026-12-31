@@ -359,7 +359,8 @@ definitions:
       branch:
         allOf:
         - $ref: '#/definitions/OrderBranchResponse'
-        description: Branch it ships from; null when the store has only one.
+        description: Branch it ships from; null to a shopper while the store has only
+          one.
       can_review:
         description: |-
           CanReview: the shopper may write or change reviews of the items. Only on
@@ -1121,6 +1122,9 @@ definitions:
   BatchRowResponse:
     properties:
       batch_code:
+        type: string
+      branch:
+        example: Jakarta
         type: string
       expired:
         type: boolean
@@ -3002,6 +3006,11 @@ definitions:
     type: object
   JournalResponse:
     properties:
+      branch:
+        description: Branch names the branches of its lines, joined; empty is the
+          company itself.
+        example: Jakarta
+        type: string
       created_at:
         type: string
       created_by_name:
@@ -3200,6 +3209,10 @@ definitions:
       balance:
         description: Balance after the line, on the account's normal side.
         type: string
+      branch:
+        description: Branch is empty for the company itself.
+        example: Jakarta
+        type: string
       credit:
         type: string
       debit:
@@ -3303,6 +3316,9 @@ definitions:
         example: "36"
         type: string
       batch_code:
+        type: string
+      branch:
+        example: Jakarta
         type: string
       business_date:
         example: "2026-12-29"
@@ -3992,7 +4008,8 @@ definitions:
       branch:
         allOf:
         - $ref: '#/definitions/OrderBranchResponse'
-        description: Branch it ships from; null when the store has only one.
+        description: Branch it ships from; null to a shopper while the store has only
+          one.
       can_review:
         description: |-
           CanReview: the shopper may write or change reviews of the items. Only on
@@ -4314,6 +4331,10 @@ definitions:
     type: object
   PayableResponse:
     properties:
+      branch:
+        description: Branch names the branches that owe, joined.
+        example: Jakarta
+        type: string
       debt:
         type: string
       due_soon:
@@ -6436,6 +6457,9 @@ definitions:
     type: object
   PurchaseReturnSummaryResponse:
     properties:
+      branch:
+        example: Jakarta
+        type: string
       business_date:
         type: string
       created_at:
@@ -6467,6 +6491,9 @@ definitions:
     type: object
   PurchaseSummaryResponse:
     properties:
+      branch:
+        example: Jakarta
+        type: string
       business_date:
         type: string
       created_at:
@@ -6762,6 +6789,9 @@ definitions:
         description: At is when the refund came up, or when it was made.
         type: string
       bank_name:
+        type: string
+      branch:
+        example: Jakarta
         type: string
       cash_account:
         type: string
@@ -7393,6 +7423,23 @@ definitions:
       name_en:
         type: string
     type: object
+  StockAtBranchResponse:
+    properties:
+      available:
+        example: "10"
+        type: string
+      branch:
+        example: Jakarta
+        type: string
+      branch_id:
+        type: string
+      on_hand:
+        example: "12"
+        type: string
+      reserved:
+        example: "2"
+        type: string
+    type: object
   StockDocListResponse:
     properties:
       list:
@@ -7404,6 +7451,9 @@ definitions:
     type: object
   StockDocSummaryResponse:
     properties:
+      branch:
+        example: Jakarta
+        type: string
       business_date:
         type: string
       created_at:
@@ -7411,6 +7461,9 @@ definitions:
       created_name:
         type: string
       dest:
+        type: string
+      dest_branch:
+        description: DestBranch is the destination's, of a transfer.
         type: string
       id:
         type: string
@@ -7503,6 +7556,11 @@ definitions:
       barcode:
         description: Barcode is empty without one.
         type: string
+      branches:
+        description: Branches say where the stock is; one without any is left out.
+        items:
+          $ref: '#/definitions/StockAtBranchResponse'
+        type: array
       cost_method:
         enum:
         - average
@@ -7867,6 +7925,11 @@ definitions:
           $ref: '#/definitions/PaymentAllocationResponse'
         type: array
       amount:
+        type: string
+      branch:
+        description: Branch is empty when a shared account paid several branches at
+          once.
+        example: Jakarta
         type: string
       business_date:
         type: string

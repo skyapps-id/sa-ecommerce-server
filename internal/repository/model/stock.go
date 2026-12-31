@@ -152,6 +152,7 @@ func ToStockMovementModel(m *entity.Movement) *StockMovement {
 type LedgerRow struct {
 	StockMovement
 	WarehouseName string
+	Branch        string
 	BatchCode     string
 	UnitCode      string
 	UserName      string
@@ -162,7 +163,7 @@ type LedgerRow struct {
 }
 
 func (r *LedgerRow) ToEntity() entity.LedgerRow {
-	return entity.LedgerRow{Movement: r.StockMovement.ToEntity(), WarehouseName: r.WarehouseName,
+	return entity.LedgerRow{Movement: r.StockMovement.ToEntity(), WarehouseName: r.WarehouseName, Branch: r.Branch,
 		BatchCode: r.BatchCode, UnitCode: r.UnitCode, UserName: r.UserName, SKU: r.SKU,
 		VariantLabel: r.VariantLabel, ProductID: r.ProductID, ProductName: r.ProductName}
 }

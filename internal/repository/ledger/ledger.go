@@ -194,7 +194,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, j.ID, j.ClientID, j.Number, day(&j
 const journals = `
 SELECT j.id, j.client_id, j.number, j.entry_date, j.source, j.source_id, j.source_number, j.is_void, j.description,
        j.total, j.reverses_id, COALESCE(o.number, '') AS reverses_number, b.id AS reversed_by_id,
-       COALESCE(b.number, '') AS reversed_by_number, j.created_by, COALESCE(u.name, '') AS created_by_name, j.created_at
+       COALESCE(b.number, '') AS reversed_by_number, j.created_by, COALESCE(u.name, '') AS created_by_name, j.created_at,
+       COALESCE((SELECT string_agg(DISTINCT br.name, ', ') FROM ledger_lines l JOIN branches br ON br.id = l.branch_id
+                 WHERE l.journal_id = j.id), '') AS branch
 FROM ledger_journals j
 LEFT JOIN ledger_journals o ON o.id = j.reverses_id
 LEFT JOIN ledger_journals b ON b.reverses_id = j.id
@@ -387,7 +389,7 @@ FROM (SELECT l.debit, l.credit `+lines+` LIMIT @offset) x`, in).Scan(&skipped).E
 	rows := []entity.LedgerEntry{}
 	if err := db.Raw(`
 SELECT j.id AS journal_id, j.number AS journal_number, x.entry_date, j.source, j.source_id, j.source_number, j.is_void,
-       j.description, x.memo, x.debit, x.credit
+       j.description, x.memo, x.debit, x.credit, COALESCE((SELECT br.name FROM branches br WHERE br.id = x.branch_id), '') AS branch
 FROM (SELECT l.* `+lines+` LIMIT @limit OFFSET @offset) x
 JOIN ledger_journals j ON j.id = x.journal_id
 ORDER BY x.entry_date, x.id`, in).Scan(&rows).Error; err != nil {

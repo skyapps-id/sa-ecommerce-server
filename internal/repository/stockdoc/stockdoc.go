@@ -49,12 +49,13 @@ type header struct {
 // list runs a document list. whCol is the warehouse column the filter and the
 // display use; destCol is set for transfers.
 func (r *Repository) list(ctx context.Context, table, lineTable, fk, whCol, destCol string, f entity.StockDocFilter) (*entity.StockDocList, error) {
-	dest := "''"
+	dest, destBranch := "''", "''"
 	if destCol != "" {
-		dest = "dw.name"
+		dest, destBranch = "dw.name", "(SELECT br.name FROM branches br WHERE br.id = dw.branch_id)"
 	}
 	q := r.db.WithContext(ctx).Table(table + " d").
-		Select(`d.id, d.number, w.name AS warehouse, ` + dest + ` AS dest, d.business_date, d.status, d.notes,
+		Select(`d.id, d.number, w.name AS warehouse, ` + dest + ` AS dest,
+			(SELECT br.name FROM branches br WHERE br.id = w.branch_id) AS branch, ` + destBranch + ` AS dest_branch, d.business_date, d.status, d.notes,
 			(SELECT count(*) FROM ` + lineTable + ` l WHERE l.` + fk + ` = d.id) AS lines,
 			COALESCE(a.name, '') AS created_name, d.created_at, d.posted_at`).
 		Joins("JOIN warehouses w ON w.id = d." + whCol).

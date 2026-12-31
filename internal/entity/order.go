@@ -198,6 +198,8 @@ type OrderBranch struct {
 	ID   string
 	Name string
 	City string
+	// Only is true while the store has no other: shoppers are not told then.
+	Only bool
 }
 
 // Place is what shoppers call it.
@@ -257,7 +259,7 @@ type Order struct {
 	UpdatedAt    time.Time
 
 	Items []OrderItem
-	// Branch is nil while the store has only one.
+	// Branch it ships from.
 	Branch *OrderBranch
 	// Siblings are the other orders of its checkout, by id; not loaded in
 	// lists or when locked.

@@ -89,6 +89,16 @@ type StockRowResponse struct {
 	Value   string `json:"value" example:"540000"`
 	// NearestExpiry is the earliest expiry of a batch with stock (yyyy-mm-dd).
 	NearestExpiry *string `json:"nearest_expiry"`
+	// Branches say where the stock is; one without any is left out.
+	Branches []StockAtBranchResponse `json:"branches"`
+}
+
+type StockAtBranchResponse struct {
+	BranchID  string `json:"branch_id"`
+	Branch    string `json:"branch" example:"Jakarta"`
+	OnHand    string `json:"on_hand" example:"12"`
+	Reserved  string `json:"reserved" example:"2"`
+	Available string `json:"available" example:"10"`
 }
 
 type StockListResponse struct {
@@ -111,7 +121,12 @@ func ToStockListResponse(r *entity.StockList, page, limit int) StockListResponse
 			OtherUnits: s.OtherUnits, Price: money.String(s.Price), LastPurchaseCost: costPtr(s.LastPurchaseCost),
 			LotTracked: s.LotTracked, CostMethod: string(s.CostMethod), MinStock: qty(s.MinStock),
 			OnHand: qty(s.OnHand), Reserved: qty(s.Reserved), Available: qty(s.Available()),
-			AvgCost: cost(s.AvgCost()), Value: money.String(s.Value), NearestExpiry: datePtr(s.NearestExpiry)}
+			AvgCost: cost(s.AvgCost()), Value: money.String(s.Value), NearestExpiry: datePtr(s.NearestExpiry),
+			Branches: make([]StockAtBranchResponse, len(s.Branches))}
+		for j, b := range s.Branches {
+			out.List[i].Branches[j] = StockAtBranchResponse{BranchID: b.BranchID, Branch: b.Branch,
+				OnHand: qty(b.OnHand), Reserved: qty(b.Reserved), Available: qty(b.OnHand.Sub(b.Reserved))}
+		}
 	}
 	return out
 }
@@ -147,6 +162,7 @@ type LedgerRowResponse struct {
 	ReversalOfID *string `json:"reversal_of_id"`
 	UserName     string  `json:"user_name"`
 	Notes        string  `json:"notes"`
+	Branch       string  `json:"branch" example:"Jakarta"`
 }
 
 type LedgerResponse struct {
@@ -165,7 +181,7 @@ func ToLedgerResponse(r *entity.Ledger, page, limit int) LedgerResponse {
 			ProductName: x.ProductName, WarehouseID: x.WarehouseID, WarehouseName: x.WarehouseName,
 			BatchCode: x.BatchCode, Qty: qty(x.Qty), UnitCode: x.UnitCode, QtyBase: qty(x.QtyBase),
 			UnitCost: cost(x.UnitCost), TotalCost: money.String(x.TotalCost), BalanceAfter: qty(x.BalanceAfter),
-			ReversalOfID: x.ReversalOfID, UserName: x.UserName, Notes: x.Notes}
+			ReversalOfID: x.ReversalOfID, UserName: x.UserName, Notes: x.Notes, Branch: x.Branch}
 	}
 	return out
 }
@@ -180,6 +196,7 @@ type BatchRowResponse struct {
 	WarehouseName string `json:"warehouse_name"`
 	OnHand        string `json:"on_hand"`
 	Reserved      string `json:"reserved"`
+	Branch        string `json:"branch" example:"Jakarta"`
 }
 
 func ToBatchRowsResponse(rows []entity.BatchRow, today time.Time) []BatchRowResponse {
@@ -187,7 +204,7 @@ func ToBatchRowsResponse(rows []entity.BatchRow, today time.Time) []BatchRowResp
 	for i, b := range rows {
 		out[i] = BatchRowResponse{ID: b.ID, BatchCode: b.BatchCode, ExpiryDate: b.ExpiryDate.Format(dateLayout),
 			ReceivedDate: b.ReceivedDate.Format(dateLayout), Expired: b.Expired(today), WarehouseID: b.WarehouseID,
-			WarehouseName: b.WarehouseName, OnHand: qty(b.OnHand), Reserved: qty(b.Reserved)}
+			WarehouseName: b.WarehouseName, OnHand: qty(b.OnHand), Reserved: qty(b.Reserved), Branch: b.Branch}
 	}
 	return out
 }
@@ -561,6 +578,9 @@ type StockDocSummaryResponse struct {
 	CreatedName  string  `json:"created_name"`
 	CreatedAt    string  `json:"created_at"`
 	PostedAt     *string `json:"posted_at"`
+	Branch       string  `json:"branch" example:"Jakarta"`
+	// DestBranch is the destination's, of a transfer.
+	DestBranch string `json:"dest_branch"`
 }
 
 type StockDocListResponse struct {
@@ -574,7 +594,8 @@ func ToStockDocListResponse(r *entity.StockDocList, page, limit int) StockDocLis
 	for i, d := range r.Items {
 		out.List[i] = StockDocSummaryResponse{ID: d.ID, Number: d.Number, Warehouse: d.Warehouse, Dest: d.Dest,
 			BusinessDate: d.BusinessDate.Format(dateLayout), Status: string(d.Status), Notes: d.Notes, Lines: d.Lines,
-			CreatedName: d.CreatedName, CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339), PostedAt: timePtr(d.PostedAt)}
+			CreatedName: d.CreatedName, CreatedAt: d.CreatedAt.UTC().Format(time.RFC3339), PostedAt: timePtr(d.PostedAt),
+			Branch: d.Branch, DestBranch: d.DestBranch}
 	}
 	return out
 }

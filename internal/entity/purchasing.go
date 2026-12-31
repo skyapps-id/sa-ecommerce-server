@@ -270,6 +270,7 @@ type PurchaseSummary struct {
 	DueDate           *time.Time
 	Lines             int
 	CreatedAt         time.Time
+	Branch            string
 }
 
 type PurchaseList struct {
@@ -330,6 +331,8 @@ type SupplierPayment struct {
 	VoidedAt      *time.Time
 	CreatedAt     time.Time
 	Allocations   []PaymentAllocation
+	// Branch is empty when it paid several branches.
+	Branch string
 }
 
 type PaymentAllocationInput struct {
@@ -374,6 +377,8 @@ type Payable struct {
 	DueSoon      decimal.Decimal
 	Invoices     int
 	NextDue      *time.Time
+	// Branch names the branches that owe, joined.
+	Branch string
 }
 
 type PayableTotals struct {
@@ -469,6 +474,7 @@ type PurchaseReturnSummary struct {
 	Status       DocStatus
 	Lines        int
 	CreatedAt    time.Time
+	Branch       string
 }
 
 type PurchaseReturnList struct {

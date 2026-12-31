@@ -226,6 +226,8 @@ type Journal struct {
 	CreatedAt        time.Time
 	// Lines are loaded with a single journal, not in the list.
 	Lines []JournalLine `gorm:"-"`
+	// Branch names the branches of its lines, joined; empty is the company.
+	Branch string
 }
 
 type JournalLine struct {
@@ -277,6 +279,8 @@ type LedgerEntry struct {
 	Credit        decimal.Decimal
 	// Balance is the account's balance after the line, on its normal side.
 	Balance decimal.Decimal
+	// Branch is empty for the company itself.
+	Branch string
 }
 
 // AccountLedger is one account over a period, one page of its lines.

@@ -278,7 +278,7 @@ type OrderSiblingResponse struct {
 
 type OrderResponse struct {
 	OrderNo string `json:"order_no" example:"SA-261228-7KQ2M"`
-	// Branch it ships from; null when the store has only one.
+	// Branch it ships from; null to a shopper while the store has only one.
 	Branch *OrderBranchResponse `json:"branch"`
 	// Bill is null when the checkout made this order only, and in lists.
 	Bill        *OrderBillResponse    `json:"bill"`
@@ -405,6 +405,10 @@ func toOrderAddress(a *entity.OrderAddress) *OrderAddressResponse {
 		Latitude: a.Latitude, Longitude: a.Longitude, Note: a.Note}
 }
 
+func toOrderBranchOf(b *entity.OrderBranch) *OrderBranchResponse {
+	return &OrderBranchResponse{ID: b.ID, Name: b.Name, Place: b.Place()}
+}
+
 func ToOrderResponse(o *entity.Order) OrderResponse {
 	out := OrderResponse{
 		OrderNo: o.OrderNo, Status: string(o.Status), ContactName: o.ContactName, Email: o.Email, Phone: o.Phone,
@@ -418,8 +422,8 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		Promotions: toOrderPromotions(o.Promotions),
 		Items:      make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
 	}
-	if b := o.Branch; b != nil {
-		out.Branch = &OrderBranchResponse{ID: b.ID, Name: b.Name, Place: b.Place()}
+	if b := o.Branch; b != nil && !b.Only {
+		out.Branch = toOrderBranchOf(b)
 	}
 	if len(o.Siblings) > 0 {
 		out.Bill = &OrderBillResponse{Total: money.String(o.BillTotal()), Orders: make([]OrderSiblingResponse, len(o.Siblings))}
@@ -756,6 +760,9 @@ func ToAdminOrderResponse(o *entity.Order) AdminOrderResponse {
 		NeedsRefund: o.NeedsRefund, AdminHistory: make([]AdminOrderHistoryResponse, len(o.History)),
 		NextActions: nextActions(o), Money: toOrderMoney(o.Money), Courier: toCourierBooking(o.Booking), Trip: toOrderTrip(o.Delivery)}
 	out.Refund = toRefundInfo(o, true)
+	if o.Branch != nil {
+		out.Branch = toOrderBranchOf(o.Branch)
+	}
 	for i, h := range o.History {
 		var from *string
 		if h.FromStatus != nil {

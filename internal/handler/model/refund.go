@@ -130,6 +130,7 @@ type RefundRowResponse struct {
 	Via         string `json:"via" enums:"account,gateway"`
 	CashAccount string `json:"cash_account"`
 	Note        string `json:"note"`
+	Branch      string `json:"branch" example:"Jakarta"`
 }
 
 type RefundListResponse struct {
@@ -143,7 +144,7 @@ func ToRefundListResponse(rows []entity.RefundRow, page, limit int, more bool) R
 		out.List[i] = RefundRowResponse{OrderNo: r.OrderNo, OrderStatus: string(r.OrderStatus), CustomerID: r.CustomerID,
 			ContactName: r.ContactName, Phone: r.Phone, Status: string(r.Status), Amount: money.String(r.Amount), At: r.At,
 			Reason: r.Reason, BankName: r.BankName, AccountNumber: r.AccountNumber, AccountHolder: r.AccountHolder,
-			RejectReason: r.RejectReason, Via: r.Via, CashAccount: r.CashAccount, Note: r.Note}
+			RejectReason: r.RejectReason, Via: r.Via, CashAccount: r.CashAccount, Note: r.Note, Branch: r.Branch}
 	}
 	return out
 }

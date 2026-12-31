@@ -19520,7 +19520,7 @@ const docTemplate = `{
                     ]
                 },
                 "branch": {
-                    "description": "Branch it ships from; null when the store has only one.",
+                    "description": "Branch it ships from; null to a shopper while the store has only one.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/OrderBranchResponse"
@@ -20611,6 +20611,10 @@ const docTemplate = `{
             "properties": {
                 "batch_code": {
                     "type": "string"
+                },
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
                 },
                 "expired": {
                     "type": "boolean"
@@ -23254,6 +23258,11 @@ const docTemplate = `{
         "JournalResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "description": "Branch names the branches of its lines, joined; empty is the company itself.",
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -23522,6 +23531,11 @@ const docTemplate = `{
                     "description": "Balance after the line, on the account's normal side.",
                     "type": "string"
                 },
+                "branch": {
+                    "description": "Branch is empty for the company itself.",
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "credit": {
                     "type": "string"
                 },
@@ -23675,6 +23689,10 @@ const docTemplate = `{
                 },
                 "batch_code": {
                     "type": "string"
+                },
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
                 },
                 "business_date": {
                     "type": "string",
@@ -24650,7 +24668,7 @@ const docTemplate = `{
                     ]
                 },
                 "branch": {
-                    "description": "Branch it ships from; null when the store has only one.",
+                    "description": "Branch it ships from; null to a shopper while the store has only one.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/OrderBranchResponse"
@@ -25116,6 +25134,11 @@ const docTemplate = `{
         "PayableResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "description": "Branch names the branches that owe, joined.",
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "debt": {
                     "type": "string"
                 },
@@ -28057,6 +28080,10 @@ const docTemplate = `{
         "PurchaseReturnSummaryResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "business_date": {
                     "type": "string"
                 },
@@ -28102,6 +28129,10 @@ const docTemplate = `{
         "PurchaseSummaryResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "business_date": {
                     "type": "string"
                 },
@@ -28511,6 +28542,10 @@ const docTemplate = `{
                 },
                 "bank_name": {
                     "type": "string"
+                },
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
                 },
                 "cash_account": {
                     "type": "string"
@@ -29385,6 +29420,30 @@ const docTemplate = `{
                 }
             }
         },
+        "StockAtBranchResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "string",
+                    "example": "10"
+                },
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
+                },
+                "branch_id": {
+                    "type": "string"
+                },
+                "on_hand": {
+                    "type": "string",
+                    "example": "12"
+                },
+                "reserved": {
+                    "type": "string",
+                    "example": "2"
+                }
+            }
+        },
         "StockDocListResponse": {
             "type": "object",
             "properties": {
@@ -29402,6 +29461,10 @@ const docTemplate = `{
         "StockDocSummaryResponse": {
             "type": "object",
             "properties": {
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
+                },
                 "business_date": {
                     "type": "string"
                 },
@@ -29412,6 +29475,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "dest": {
+                    "type": "string"
+                },
+                "dest_branch": {
+                    "description": "DestBranch is the destination's, of a transfer.",
                     "type": "string"
                 },
                 "id": {
@@ -29530,6 +29597,13 @@ const docTemplate = `{
                 "barcode": {
                     "description": "Barcode is empty without one.",
                     "type": "string"
+                },
+                "branches": {
+                    "description": "Branches say where the stock is; one without any is left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StockAtBranchResponse"
+                    }
                 },
                 "cost_method": {
                     "type": "string",
@@ -30045,6 +30119,11 @@ const docTemplate = `{
                 },
                 "amount": {
                     "type": "string"
+                },
+                "branch": {
+                    "description": "Branch is empty when a shared account paid several branches at once.",
+                    "type": "string",
+                    "example": "Jakarta"
                 },
                 "business_date": {
                     "type": "string"

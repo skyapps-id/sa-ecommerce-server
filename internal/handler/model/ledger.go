@@ -224,13 +224,15 @@ type JournalResponse struct {
 	CreatedAt        time.Time `json:"created_at"`
 	// Lines are empty in the list.
 	Lines []JournalLineResponse `json:"lines"`
+	// Branch names the branches of its lines, joined; empty is the company itself.
+	Branch string `json:"branch" example:"Jakarta"`
 }
 
 func ToJournalResponse(j *entity.Journal) JournalResponse {
 	return JournalResponse{ID: j.ID, Number: j.Number, EntryDate: j.EntryDate.Format(dateLayout), Source: j.Source,
 		SourceID: j.SourceID, SourceNumber: j.SourceNumber, IsVoid: j.IsVoid, Description: j.Description,
 		Total: j.Total.String(), ReversesID: j.ReversesID, ReversesNumber: j.ReversesNumber, ReversedByID: j.ReversedByID,
-		ReversedByNumber: j.ReversedByNumber, CreatedByName: j.CreatedByName, CreatedAt: j.CreatedAt,
+		ReversedByNumber: j.ReversedByNumber, CreatedByName: j.CreatedByName, CreatedAt: j.CreatedAt, Branch: j.Branch,
 		Lines: Each(j.Lines, func(l *entity.JournalLine) JournalLineResponse {
 			return JournalLineResponse{AccountID: l.AccountID, AccountCode: l.AccountCode, AccountName: l.AccountName,
 				AccountNameEn: l.AccountNameEn, Debit: l.Debit.String(), Credit: l.Credit.String(), Memo: l.Memo,
@@ -261,6 +263,8 @@ type LedgerEntryResponse struct {
 	Credit        string  `json:"credit"`
 	// Balance after the line, on the account's normal side.
 	Balance string `json:"balance"`
+	// Branch is empty for the company itself.
+	Branch string `json:"branch" example:"Jakarta"`
 }
 
 type AccountLedgerResponse struct {
@@ -282,7 +286,7 @@ func ToAccountLedgerResponse(a *entity.AccountLedger, page int) AccountLedgerRes
 			return LedgerEntryResponse{JournalID: e.JournalID, JournalNumber: e.JournalNumber,
 				EntryDate: e.EntryDate.Format(dateLayout), Source: e.Source, SourceID: e.SourceID, SourceNumber: e.SourceNumber,
 				IsVoid: e.IsVoid, Description: e.Description, Memo: e.Memo, Debit: e.Debit.String(), Credit: e.Credit.String(),
-				Balance: e.Balance.String()}
+				Balance: e.Balance.String(), Branch: e.Branch}
 		})}
 }
 

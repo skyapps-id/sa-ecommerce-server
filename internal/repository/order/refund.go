@@ -40,7 +40,8 @@ func (r *Repository) Head(ctx context.Context, id string) (*entity.Order, error)
 // order_refunds, each cut to the page before they are merged.
 const (
 	refundsWaiting = `
-SELECT o.order_no, o.status AS order_status, o.customer_id, o.contact_name, o.phone,
+SELECT o.order_no, (SELECT br.name FROM branches br WHERE br.id = o.branch_id) AS branch,
+       o.status AS order_status, o.customer_id, o.contact_name, o.phone,
        CASE WHEN a.order_id IS NULL OR a.reject_reason <> '' THEN 'waiting_account' ELSE 'ready' END AS status,
        GREATEST(COALESCE((SELECT sum(po.amount) FROM payment_orders po JOIN payments p ON p.id = po.payment_id
            WHERE po.order_id = o.id AND p.status = 'paid'), 0)
@@ -53,7 +54,8 @@ SELECT o.order_no, o.status AS order_status, o.customer_id, o.contact_name, o.ph
 FROM orders o LEFT JOIN order_refund_accounts a ON a.order_id = o.id
 WHERE o.needs_refund`
 	refundsDone = `
-SELECT o.order_no, o.status AS order_status, o.customer_id, o.contact_name, o.phone, 'done' AS status, f.amount,
+SELECT o.order_no, (SELECT br.name FROM branches br WHERE br.id = o.branch_id) AS branch,
+       o.status AS order_status, o.customer_id, o.contact_name, o.phone, 'done' AS status, f.amount,
        f.created_at AS at, o.cancel_reason AS reason, COALESCE(a.bank_name, '') AS bank_name,
        COALESCE(a.account_number, '') AS account_number, COALESCE(a.account_holder, '') AS account_holder,
        '' AS reject_reason, f.via, COALESCE(c.name, '') AS cash_account, f.note
