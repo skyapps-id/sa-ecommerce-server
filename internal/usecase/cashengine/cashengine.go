@@ -18,6 +18,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/pkg/money"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/ports/usecase"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -35,13 +36,16 @@ type Ref struct {
 type Posting = entity.CashPosting
 
 type Engine struct {
-	repo repository.CashRepository
+	repo     repository.CashRepository
+	journals usecase.JournalPosting
 	// CheckOpen refuses business dates in a closed accounting period (RFC 0017
 	// §6); nil accepts every date.
 	CheckOpen func(ctx context.Context, tx *gorm.DB, day time.Time) error
 }
 
-func New(repo repository.CashRepository) *Engine { return &Engine{repo: repo} }
+func New(repo repository.CashRepository, journals usecase.JournalPosting) *Engine {
+	return &Engine{repo: repo, journals: journals}
+}
 
 func internal(ctx context.Context, msg string, err error) error {
 	logger.ErrorCtx(ctx, msg, "error", err)
@@ -111,6 +115,12 @@ func (e *Engine) post(ctx context.Context, tx *gorm.DB, ref Ref, postings []Post
 			OccurredAt: now, BusinessDate: ref.BusinessDate, UserID: ref.UserID, Notes: ref.Notes}
 		if err := e.repo.CreateEntry(ctx, tx, &entry); err != nil {
 			return nil, internal(ctx, "failed to write cash entry", err)
+		}
+		// Every other entry belongs to a document with a journal of its own.
+		if p.Type == entity.CashOpening {
+			if err := e.journals.Post(ctx, tx, entity.LedgerCashOpening, entry.ID); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, entry)
 	}

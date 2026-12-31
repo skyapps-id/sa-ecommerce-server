@@ -35,6 +35,7 @@ type Usecase struct {
 	inventory repository.InventoryRepository
 	engine    *stockengine.Engine
 	numbers   *numbering.Numbering
+	journals  usecase.JournalPosting
 	tm        usecase.TransactionManager
 }
 
@@ -44,9 +45,11 @@ func NewUsecase(
 	inventory repository.InventoryRepository,
 	engine *stockengine.Engine,
 	numbers *numbering.Numbering,
+	journals usecase.JournalPosting,
 	tm usecase.TransactionManager,
 ) *Usecase {
-	return &Usecase{docs: docs, stock: stock, inventory: inventory, engine: engine, numbers: numbers, tm: tm}
+	return &Usecase{docs: docs, stock: stock, inventory: inventory, engine: engine, numbers: numbers,
+		journals: journals, tm: tm}
 }
 
 const (

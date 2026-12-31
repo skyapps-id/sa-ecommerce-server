@@ -114,6 +114,15 @@ func (f fakeLoyalty) Award(_ context.Context, _ *gorm.DB, _ *entity.LoyaltySetti
 
 type fakeMoney struct{ w *world }
 
+// fakeJournals: container/journal_db_test.go checks what is sent.
+type fakeJournals struct{}
+
+func (f fakeJournals) Post(context.Context, *gorm.DB, string, string) error    { return nil }
+func (f fakeJournals) Reverse(context.Context, *gorm.DB, string, string) error { return nil }
+func (f fakeJournals) PostMovement(context.Context, *gorm.DB, *entity.Movement) error {
+	return nil
+}
+
 func (f fakeMoney) Received(_ context.Context, _ *gorm.DB, _ *entity.Order, p *entity.Payment) error {
 	f.w.money = append(f.w.money, "received "+p.Amount.String())
 	return nil
@@ -683,7 +692,7 @@ func newFixture(t *testing.T) *fixture {
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},
 		Accounts:   fakeAccounts{}, Shipping: fakeShipping{}, Gateways: payment.Only(f.gw), Carriers: shipping.Only(f.courier), TM: fakeTM{},
-		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w}, Mail: fakeMail{w},
+		Money: fakeMoney{w}, Loyalty: fakeLoyalty{w}, Numbers: fakeNumbers{}, Documents: fakeDocs{w}, Mail: fakeMail{w}, Journals: fakeJournals{},
 	}, Config{PaymentTTL: time.Hour, TokenSecret: []byte("0123456789abcdef0123456789abcdef"), FrontURL: "http://shop.test"})
 	return f
 }

@@ -102,6 +102,16 @@ func (o *Order) CanMove(to OrderStatus, actor string) bool {
 // Owes: it is paid at the door and the money has not been received yet.
 func (o *Order) Owes() bool { return o.COD && o.PaidAt == nil }
 
+// TookStock: its goods left the shelf, as they do once it is paid or, to be paid
+// at the door, confirmed.
+func (o *Order) TookStock() bool {
+	switch o.Status {
+	case OrderConfirmed, OrderProcessing, OrderShipped:
+		return true
+	}
+	return o.PaidAt != nil
+}
+
 // AwaitsPayment: a payment that arrives now pays for the order.
 func (o *Order) AwaitsPayment() bool {
 	switch o.Status {

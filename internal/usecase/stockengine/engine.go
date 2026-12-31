@@ -27,6 +27,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/logger"
 	"sa-ecommerce/server/internal/ports/repository"
+	"sa-ecommerce/server/internal/ports/usecase"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -80,13 +81,16 @@ type Allocation struct {
 }
 
 type Engine struct {
-	repo repository.StockRepository
+	repo     repository.StockRepository
+	journals usecase.JournalPosting
 	// CheckOpen refuses business dates in a closed accounting period (RFC 0017
 	// §6); nil accepts every date.
 	CheckOpen func(ctx context.Context, tx *gorm.DB, day time.Time) error
 }
 
-func New(repo repository.StockRepository) *Engine { return &Engine{repo: repo} }
+func New(repo repository.StockRepository, journals usecase.JournalPosting) *Engine {
+	return &Engine{repo: repo, journals: journals}
+}
 
 // costDecimals is how a movement's total cost is stored (numeric(18,2)).
 const costDecimals = 2
@@ -233,7 +237,7 @@ func (s *session) save(c *entity.Balance, m *entity.Movement) error {
 	if err := s.repo.CreateMovement(s.ctx, s.tx, m); err != nil {
 		return internal(s.ctx, "failed to write stock movement", err)
 	}
-	return nil
+	return s.journals.PostMovement(s.ctx, s.tx, m)
 }
 
 // flush saves the changed cells. Every operation ends with it.

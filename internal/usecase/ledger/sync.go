@@ -282,6 +282,10 @@ func (b *book) lines(ps []entity.LedgerPart) ([]entity.JournalLine, error) {
 }
 
 func (b *book) post(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) error {
+	// Asked for twice, booked once.
+	if yes, err := b.u.repo.Booked(ctx, tx, ev); err != nil || yes {
+		return err
+	}
 	j, err := b.journal(ctx, tx, ev)
 	if err != nil || j == nil {
 		return err

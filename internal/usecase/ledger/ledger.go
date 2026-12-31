@@ -112,6 +112,9 @@ func (u *Usecase) State(ctx context.Context) (*entity.LedgerState, error) {
 	if s.Failures, err = u.repo.Failures(ctx, maxFailures); err != nil {
 		return nil, internal(ctx, "failed to read ledger state", err)
 	}
+	if s.Missing, err = u.repo.Missing(ctx, maxFailures); err != nil {
+		return nil, internal(ctx, "failed to look for documents without a journal", err)
+	}
 	return s, nil
 }
 
@@ -179,6 +182,11 @@ func (u *Usecase) checkClose(ctx context.Context, s *entity.LedgerState) (*entit
 	if c.Waiting, err = u.repo.Waiting(ctx, nil); err != nil {
 		return nil, internal(ctx, "failed to check waiting documents", err)
 	}
+	missing, err := u.repo.Missing(ctx, 1)
+	if err != nil {
+		return nil, internal(ctx, "failed to look for documents without a journal", err)
+	}
+	c.Waiting = c.Waiting || len(missing) > 0
 	if c.Banks, err = u.repo.UnreconciledBanks(ctx, entity.Period{From: from, To: end}); err != nil {
 		return nil, internal(ctx, "failed to check bank reconciliations", err)
 	}

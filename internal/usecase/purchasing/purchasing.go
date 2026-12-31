@@ -38,6 +38,7 @@ type Deps struct {
 	Engine    *stockengine.Engine
 	CashBook  *cashengine.Engine
 	Numbers   *numbering.Numbering
+	Journals  usecase.JournalPosting
 	TM        usecase.TransactionManager
 }
 

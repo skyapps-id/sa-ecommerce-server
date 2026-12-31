@@ -80,11 +80,6 @@ CREATE TABLE delivery_positions (
 -- What the store's own courier may bring, for the trip form.
 CREATE INDEX idx_orders_store_delivery ON orders (created_at) WHERE courier_code = 'store' AND status IN ('PROCESSING', 'SHIPPED');
 
--- An unpaid COD order took stock too: what did not come back is written off.
-CREATE TRIGGER ledger_enqueue_cancelled_unpaid AFTER UPDATE OF status ON orders
-    FOR EACH ROW WHEN (NEW.paid_at IS NULL AND OLD.status IN ('CONFIRMED', 'PROCESSING', 'SHIPPED'))
-    EXECUTE FUNCTION ledger_enqueue_status('order_cancelled', 'CANCELLED');
-
 INSERT INTO document_number_configs (doc_type, prefix) VALUES ('DELIVERY_TRIP', 'JLN') ON CONFLICT DO NOTHING;
 INSERT INTO roles (id, code, name, permissions) VALUES (gen_random_uuid(), 'courier', 'Kurir', '["delivery.drive"]')
     ON CONFLICT DO NOTHING;
@@ -96,7 +91,6 @@ DELETE FROM admin_roles WHERE role_id IN (SELECT id FROM roles WHERE code = 'cou
 DELETE FROM roles WHERE code = 'courier';
 DELETE FROM document_sequences WHERE doc_type = 'DELIVERY_TRIP';
 DELETE FROM document_number_configs WHERE doc_type = 'DELIVERY_TRIP';
-DROP TRIGGER IF EXISTS ledger_enqueue_cancelled_unpaid ON orders;
 DROP INDEX IF EXISTS idx_orders_store_delivery;
 DROP TABLE IF EXISTS delivery_positions;
 DROP TABLE IF EXISTS delivery_stops;

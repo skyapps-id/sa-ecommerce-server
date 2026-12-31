@@ -3410,6 +3410,12 @@ definitions:
       fiscal_start_month:
         description: FiscalStartMonth (1-12) is the month the books' year starts in.
         type: integer
+      missing:
+        description: 'Missing are documents that never asked for their journal: a
+          bug in the server, or a change made by SQL.'
+        items:
+          $ref: '#/definitions/LedgerFailureResponse'
+        type: array
       start_date:
         type: string
       started_at:

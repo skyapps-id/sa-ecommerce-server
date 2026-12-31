@@ -6,10 +6,9 @@ import "database/sql"
 // and balanced by the database itself, and triggers keep one total per account,
 // day and branch, so no report ever sums the lines.
 //
-// Documents reach the ledger through ledger_queue: triggers on the document
-// tables add a row in the document's own transaction, and a worker writes the
-// journal afterwards. A shopper's payment never waits for bookkeeping, and
-// nothing committed is ever missed.
+// Documents reach the ledger through ledger_queue: the code adds a row in the
+// document's own transaction (usecase.JournalPosting), and a worker writes the
+// journal afterwards. A shopper's payment never waits for bookkeeping.
 func ledgerMigration() Migration {
 	return Migration{
 		Version:     "2026123001",
@@ -171,79 +170,13 @@ CREATE TABLE ledger_queue (
 );
 CREATE INDEX idx_ledger_queue_failed ON ledger_queue (id) WHERE attempts > 0;
 
--- Arguments: source, the status that posts, the status that voids.
-CREATE FUNCTION ledger_enqueue_status() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF TG_OP = 'UPDATE' THEN
-        IF OLD.status = NEW.status THEN RETURN NULL; END IF;
-    END IF;
-    IF NEW.status = TG_ARGV[1] OR NEW.status = TG_ARGV[2] THEN
-        INSERT INTO ledger_queue (source, source_id, is_void)
-        VALUES (TG_ARGV[0], NEW.id, NEW.status IS NOT DISTINCT FROM TG_ARGV[2]);
-    END IF;
-    RETURN NULL;
-END $$;
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON payments
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('order_payment', 'paid');
-CREATE TRIGGER ledger_enqueue_completed AFTER INSERT OR UPDATE OF status ON orders
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('order_completed', 'COMPLETED');
-CREATE TRIGGER ledger_enqueue_cancelled AFTER UPDATE OF status ON orders
-    FOR EACH ROW WHEN (NEW.paid_at IS NOT NULL)
-    EXECUTE FUNCTION ledger_enqueue_status('order_cancelled', 'CANCELLED');
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON purchases
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('purchase', 'posted', 'voided');
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON purchase_returns
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('purchase_return', 'posted');
--- Debt settled by returned goods has no money: the return's journal covers it.
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON supplier_payments
-    FOR EACH ROW WHEN (NEW.cash_account_id IS NOT NULL)
-    EXECUTE FUNCTION ledger_enqueue_status('supplier_payment', 'posted', 'voided');
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON cash_transactions
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('cash_transaction', 'posted', 'voided');
-CREATE TRIGGER ledger_enqueue AFTER INSERT OR UPDATE OF status ON clearing_settlements
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_status('clearing_settlement', 'posted', 'cancelled');
-
-CREATE FUNCTION ledger_enqueue_insert() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    INSERT INTO ledger_queue (source, source_id) VALUES (TG_ARGV[0], NEW.id);
-    RETURN NULL;
-END $$;
-CREATE TRIGGER ledger_enqueue AFTER INSERT ON order_refunds
-    FOR EACH ROW EXECUTE FUNCTION ledger_enqueue_insert('order_refund');
-CREATE TRIGGER ledger_enqueue AFTER INSERT ON cash_account_entries
-    FOR EACH ROW WHEN (NEW.entry_type = 'opening') EXECUTE FUNCTION ledger_enqueue_insert('cash_opening');
-
--- Purchases and their returns take the stock's cost into their own journal,
--- and a transfer changes no value: only one between branches has a journal
--- (migration 2027010101).
-CREATE FUNCTION ledger_enqueue_movement() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    INSERT INTO ledger_queue (source, source_id, movement_id)
-    VALUES (CASE NEW.reference_type WHEN 'order' THEN 'order_stock' ELSE NEW.reference_type END, NEW.reference_id, NEW.id);
-    RETURN NULL;
-END $$;
-CREATE TRIGGER ledger_enqueue AFTER INSERT ON stock_movements
-    FOR EACH ROW WHEN (NEW.reference_type IN ('order', 'stock_adjustment', 'stock_opname') AND NEW.total_cost <> 0)
-    EXECUTE FUNCTION ledger_enqueue_movement();
-
 INSERT INTO document_number_configs (doc_type, prefix) VALUES ('JOURNAL', 'JU');
 `)
 		},
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
-DROP TRIGGER IF EXISTS ledger_enqueue ON payments;
-DROP TRIGGER IF EXISTS ledger_enqueue_completed ON orders;
-DROP TRIGGER IF EXISTS ledger_enqueue_cancelled ON orders;
-DROP TRIGGER IF EXISTS ledger_enqueue ON purchases;
-DROP TRIGGER IF EXISTS ledger_enqueue ON purchase_returns;
-DROP TRIGGER IF EXISTS ledger_enqueue ON supplier_payments;
-DROP TRIGGER IF EXISTS ledger_enqueue ON cash_transactions;
-DROP TRIGGER IF EXISTS ledger_enqueue ON clearing_settlements;
-DROP TRIGGER IF EXISTS ledger_enqueue ON order_refunds;
-DROP TRIGGER IF EXISTS ledger_enqueue ON cash_account_entries;
-DROP TRIGGER IF EXISTS ledger_enqueue ON stock_movements;
 DROP TABLE IF EXISTS ledger_queue, ledger_daily, ledger_lines, ledger_journals, ledger_state, ledger_links, ledger_accounts;
-DROP FUNCTION IF EXISTS ledger_enqueue_status, ledger_enqueue_insert, ledger_enqueue_movement, ledger_lines_post, ledger_append_only;
+DROP FUNCTION IF EXISTS ledger_lines_post, ledger_append_only;
 DELETE FROM document_sequences WHERE doc_type = 'JOURNAL';
 DELETE FROM document_number_configs WHERE doc_type = 'JOURNAL';
 `)

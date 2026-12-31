@@ -155,23 +155,24 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	cartRepo := repocart.NewRepository(db)
 	flashRepo := repoflashsale.NewRepository(db)
 	inventoryRepo := repoinventory.NewRepository(db)
-	engine := usecasestockengine.New(stockRepo)
+	ledgerRepo := repoledger.NewRepository(db)
+	journals := usecaseledger.NewPosting(ledgerRepo)
+	engine := usecasestockengine.New(stockRepo, journals)
 	numberingRepo := repostock.NewNumbering()
 	numbers := usecasenumbering.New(numberingRepo)
 	stockDocUC := usecasestockdoc.NewUsecase(repostockdoc.NewRepository(db), stockRepo, inventoryRepo, engine,
-		numbers, tm)
+		numbers, journals, tm)
 	cashRepo := repocash.NewRepository(db)
-	cashBook := usecasecashengine.New(cashRepo)
-	ledgerRepo := repoledger.NewRepository(db)
+	cashBook := usecasecashengine.New(cashRepo, journals)
 	financeUC := usecasefinance.NewUsecase(usecasefinance.Deps{
-		Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: ledgerRepo, CashBook: cashBook, Numbers: numbers, TM: tm,
+		Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: ledgerRepo, CashBook: cashBook, Numbers: numbers, Journals: journals, TM: tm,
 	})
 	settingsRepo := reposettings.NewRepository(db)
 	ledgerUC := usecaseledger.NewUsecase(ledgerRepo, settingsRepo, numbers, tm)
 	engine.CheckOpen, cashBook.CheckOpen = ledgerUC.CheckOpen, ledgerUC.CheckOpen
 	purchasingUC := usecasepurchasing.NewUsecase(usecasepurchasing.Deps{
 		Repo: repopurchasing.NewRepository(db), Cash: cashRepo, Stock: stockRepo, Inventory: inventoryRepo,
-		Settings: settingsRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, TM: tm,
+		Settings: settingsRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, Journals: journals, TM: tm,
 	})
 
 	providerUC, sandboxGW, sandboxCarrier, err := providers(cfg, settingsRepo)
@@ -226,6 +227,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Numbers:    orderNumbers,
 		Documents:  numbers,
 		Mail:       mailQueue,
+		Journals:   journals,
 		TM:         tm,
 		Events:     events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})

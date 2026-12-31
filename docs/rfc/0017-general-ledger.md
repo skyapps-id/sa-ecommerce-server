@@ -37,7 +37,22 @@ Kode `1-xxxx` aset, `2-` kewajiban, `3-` ekuitas, `4-` pendapatan, `5-` HPP, `6-
 
 ## 3. Antrean & worker
 
-Trigger di tabel dokumen memasukkan baris ke `ledger_queue` **dalam transaksi dokumen itu**, jadi tidak ada dokumen yang terlewat. Worker berjalan tiap 5 detik. Dokumen yang gagal dicoba lagi dengan jeda makin panjang dan tampil di Pengaturan → Akuntansi; dokumen lain tetap jalan. Satu baris `ledger_state` dikunci selama menulis, sehingga dua server tidak menjurnal dokumen yang sama.
+**Satu pintu:** setiap dokumen yang menggerakkan uang, stok, atau hutang memanggil `usecase.JournalPosting` (`internal/ports/usecase/journal.go`) saat diposting (`Post`) atau dibatalkan (`Reverse`), seperti `gl_posting.Service` di SA-ERP. Panggilan itu memasukkan baris ke `ledger_queue` **dalam transaksi dokumen itu**. Tidak ada trigger yang melakukannya, jadi dokumen baru tanpa panggilan ini tidak punya jurnal, begitu juga perubahan lewat SQL langsung.
+
+| Dipanggil di | Untuk |
+|---|---|
+| `stockengine` (`save`) | semua gerakan stok pesanan, penyesuaian, dan opname |
+| `cashengine` (`post`) | saldo awal kas |
+| `order` (`advance`, satu-satunya jalan ganti status) | pesanan selesai, pesanan batal |
+| `finance` | pembayaran, refund, pencairan, transaksi kas |
+| `purchasing` | pembelian, retur, bayar supplier |
+| `stockdoc` (`PostTransfer`) | transfer antar cabang |
+
+**Dokumen baru** butuh: sumber di `entity.LedgerSources`, isi di `facts` dan `documents` (`repository/ledger/queue.go`), aturan di `ledger/rules.go`, dan panggilan `Post`. `TestEveryDocumentHasItsJournal` gagal sampai dokumennya ikut diuji.
+
+**Yang terlewat:** dokumen tanpa jurnal yang juga tidak antre tampil di Pengaturan → Akuntansi dan menahan tutup bulan. Dokumen yang dikirim dua kali tetap dijurnal sekali.
+
+Worker berjalan tiap 5 detik. Dokumen yang gagal dicoba lagi dengan jeda makin panjang dan tampil di Pengaturan → Akuntansi; dokumen lain tetap jalan. Satu baris `ledger_state` dikunci selama menulis, sehingga dua server tidak menjurnal dokumen yang sama.
 
 Saldo awal dibaca dalam satu snapshot (`REPEATABLE READ`): dokumen sebelum snapshot masuk saldo awal, sesudahnya mendapat jurnal sendiri.
 

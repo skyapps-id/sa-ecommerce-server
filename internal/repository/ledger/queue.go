@@ -49,6 +49,28 @@ WHERE retry_at <= @now AND tx_id IN (SELECT tx_id FROM due) ORDER BY id`,
 	return out, len(rows) >= limit, nil
 }
 
+// Enqueue puts a document in line in its own transaction: tx_id and created_at
+// are that transaction's.
+func (r *Repository) Enqueue(ctx context.Context, tx *gorm.DB, source, id string, void bool, movementID *string) error {
+	if _, ok := facts[source]; !ok {
+		return fmt.Errorf("unknown ledger source %q", source)
+	}
+	return tx.WithContext(ctx).Exec("INSERT INTO ledger_queue (source, source_id, is_void, movement_id) VALUES (?, ?, ?, ?)",
+		source, id, void, movementID).Error
+}
+
+// Booked reports whether a document has this journal already. Stock has one per
+// transaction, so its events are never the same.
+func (r *Repository) Booked(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (bool, error) {
+	if len(ev.Movements) > 0 {
+		return false, nil
+	}
+	var yes bool
+	err := tx.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM ledger_journals WHERE source = ? AND source_id = ? AND is_void = ?)",
+		ev.Source, ev.SourceID, ev.IsVoid).Scan(&yes).Error
+	return yes, err
+}
+
 func (r *Repository) Waiting(ctx context.Context, tx *gorm.DB) (bool, error) {
 	var yes bool
 	err := r.conn(ctx, tx).Raw("SELECT EXISTS (SELECT 1 FROM ledger_queue)").Scan(&yes).Error
@@ -70,56 +92,82 @@ func (r *Repository) ClearQueue(ctx context.Context, tx *gorm.DB) error {
 	return tx.WithContext(ctx).Exec("DELETE FROM ledger_queue").Error
 }
 
-// Requeue mirrors the triggers that fill the queue, for documents already there.
-// Movements of one transaction share occurred_at, and so a journal.
+// documents are all that should have a journal: what the callers of
+// JournalPosting send, read back from the books. value is 0 or null when there
+// is nothing to book. Movements of one transaction share occurred_at, and so a
+// journal.
+const documents = `
+SELECT source, id, is_void, movement_id, day, value, COALESCE(at, CAST(day AS timestamp) AT TIME ZONE 'Asia/Jakarta') AS at FROM (
+    SELECT 'order_payment' AS source, id, false AS is_void, CAST(NULL AS uuid) AS movement_id, COALESCE(paid_at, created_at) AS at, paid_date AS day,
+           amount AS value
+    FROM payments WHERE status = 'paid'
+    UNION ALL
+    SELECT 'order_completed', id, false, NULL, completed_at, CAST(completed_at AT TIME ZONE 'Asia/Jakarta' AS date), 1
+    FROM orders WHERE status = 'COMPLETED'
+    UNION ALL
+    SELECT 'order_cancelled', id, false, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date), (SELECT sum(total_cost) FROM stock_movements m
+           WHERE m.reference_type = 'order' AND m.reference_id = orders.id)
+    FROM orders WHERE status = 'CANCELLED' AND (paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_cods c WHERE c.order_id = orders.id))
+    UNION ALL
+    SELECT 'order_refund', id, false, NULL, created_at, refund_date, amount FROM order_refunds
+    UNION ALL
+    SELECT 'purchase', id, false, NULL, posted_at, business_date, total_amount FROM purchases WHERE status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'purchase', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), total_amount FROM purchases WHERE status = 'voided'
+    UNION ALL
+    SELECT 'purchase_return', id, false, NULL, posted_at, business_date, total_amount + cogs_amount FROM purchase_returns WHERE status = 'posted'
+    UNION ALL
+    SELECT 'supplier_payment', id, false, NULL, created_at, business_date, amount FROM supplier_payments
+    WHERE cash_account_id IS NOT NULL AND status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'supplier_payment', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), amount FROM supplier_payments
+    WHERE cash_account_id IS NOT NULL AND status = 'voided'
+    UNION ALL
+    SELECT 'cash_transaction', id, false, NULL, created_at, business_date, amount FROM cash_transactions WHERE status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'cash_transaction', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), amount FROM cash_transactions
+    WHERE status = 'voided'
+    UNION ALL
+    SELECT 'clearing_settlement', id, false, NULL, created_at, received_date, gross_amount FROM clearing_settlements
+    UNION ALL
+    SELECT 'clearing_settlement', id, true, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date), gross_amount FROM clearing_settlements
+    WHERE status = 'cancelled'
+    UNION ALL
+    SELECT 'cash_opening', id, false, NULL, occurred_at, business_date, amount FROM cash_account_entries WHERE entry_type = 'opening'
+    UNION ALL
+    SELECT CASE reference_type WHEN 'order' THEN 'order_stock' ELSE reference_type END, reference_id, false, id, occurred_at, business_date, total_cost
+    FROM stock_movements WHERE reference_type IN ('order', 'stock_adjustment', 'stock_opname') AND total_cost <> 0
+    UNION ALL
+    SELECT 'stock_transfer', id, false, NULL, posted_at, business_date, 1 FROM stock_transfers
+    WHERE status = 'posted' AND source_branch_id <> dest_branch_id
+) raw`
+
+// Requeue is for documents already there when bookkeeping starts.
 func (r *Repository) Requeue(ctx context.Context, tx *gorm.DB, d time.Time) error {
 	return tx.WithContext(ctx).Exec(`
 INSERT INTO ledger_queue (source, source_id, is_void, movement_id, tx_id, created_at)
 SELECT source, id, is_void, movement_id, -dense_rank() OVER (ORDER BY at, source, id, is_void), at
-FROM (SELECT source, id, is_void, movement_id, day,
-             COALESCE(at, CAST(day AS timestamp) AT TIME ZONE 'Asia/Jakarta') AS at FROM (
-    SELECT 'order_payment' AS source, id, false AS is_void, CAST(NULL AS uuid) AS movement_id, COALESCE(paid_at, created_at) AS at, paid_date AS day
-    FROM payments WHERE status = 'paid'
-    UNION ALL
-    SELECT 'order_completed', id, false, NULL, completed_at, CAST(completed_at AT TIME ZONE 'Asia/Jakarta' AS date)
-    FROM orders WHERE status = 'COMPLETED'
-    UNION ALL
-    SELECT 'order_cancelled', id, false, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date)
-    FROM orders WHERE status = 'CANCELLED' AND (paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_cods c WHERE c.order_id = orders.id))
-    UNION ALL
-    SELECT 'order_refund', id, false, NULL, created_at, refund_date FROM order_refunds
-    UNION ALL
-    SELECT 'purchase', id, false, NULL, posted_at, business_date FROM purchases WHERE status IN ('posted', 'voided')
-    UNION ALL
-    SELECT 'purchase', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM purchases WHERE status = 'voided'
-    UNION ALL
-    SELECT 'purchase_return', id, false, NULL, posted_at, business_date FROM purchase_returns WHERE status = 'posted'
-    UNION ALL
-    SELECT 'supplier_payment', id, false, NULL, created_at, business_date FROM supplier_payments
-    WHERE cash_account_id IS NOT NULL AND status IN ('posted', 'voided')
-    UNION ALL
-    SELECT 'supplier_payment', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM supplier_payments
-    WHERE cash_account_id IS NOT NULL AND status = 'voided'
-    UNION ALL
-    SELECT 'cash_transaction', id, false, NULL, created_at, business_date FROM cash_transactions WHERE status IN ('posted', 'voided')
-    UNION ALL
-    SELECT 'cash_transaction', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM cash_transactions
-    WHERE status = 'voided'
-    UNION ALL
-    SELECT 'clearing_settlement', id, false, NULL, created_at, received_date FROM clearing_settlements
-    UNION ALL
-    SELECT 'clearing_settlement', id, true, NULL, cancelled_at, CAST(cancelled_at AT TIME ZONE 'Asia/Jakarta' AS date) FROM clearing_settlements
-    WHERE status = 'cancelled'
-    UNION ALL
-    SELECT 'cash_opening', id, false, NULL, occurred_at, business_date FROM cash_account_entries WHERE entry_type = 'opening'
-    UNION ALL
-    SELECT CASE reference_type WHEN 'order' THEN 'order_stock' ELSE reference_type END, reference_id, false, id, occurred_at, business_date
-    FROM stock_movements WHERE reference_type IN ('order', 'stock_adjustment', 'stock_opname') AND total_cost <> 0
-    UNION ALL
-    SELECT 'stock_transfer', id, false, NULL, posted_at, business_date FROM stock_transfers
-    WHERE status = 'posted' AND source_branch_id <> dest_branch_id
-) raw WHERE day >= CAST(? AS date)) e
+FROM (`+documents+`) e WHERE day >= CAST(? AS date)
 ORDER BY at, is_void`, day(&d)).Error
+}
+
+// Missing are documents with no journal that do not wait for one either: posted
+// without JournalPosting, or by SQL. Books started on a past day hold journals
+// from that day on; otherwise earlier ones are in the opening balance.
+func (r *Repository) Missing(ctx context.Context, limit int) ([]entity.LedgerFailure, error) {
+	out := []entity.LedgerFailure{}
+	return out, r.db.WithContext(ctx).Raw(`
+WITH booked AS (
+    SELECT source, id, is_void, at FROM (`+documents+`) d JOIN ledger_state s
+        ON d.at > s.started_at OR (d.day >= s.start_date AND s.start_date < CAST(s.started_at AT TIME ZONE 'Asia/Jakarta' AS date))
+    GROUP BY source, id, is_void, at HAVING sum(value) <> 0
+), wanted AS (SELECT source, id, is_void, max(at) AS since, count(*) AS n FROM booked GROUP BY source, id, is_void),
+   written AS (SELECT source, source_id, is_void, count(*) AS n FROM ledger_journals WHERE source_id IS NOT NULL GROUP BY 1, 2, 3)
+SELECT w.source, w.id AS source_id, w.since FROM wanted w
+LEFT JOIN written j ON j.source = w.source AND j.source_id = w.id AND j.is_void = w.is_void
+WHERE w.n > COALESCE(j.n, 0)
+  AND NOT EXISTS (SELECT 1 FROM ledger_queue q WHERE q.source = w.source AND q.source_id = w.id AND q.is_void = w.is_void)
+ORDER BY w.since, w.id LIMIT ?`, limit).Scan(&out).Error
 }
 
 // courierCost is what order o's courier charges: the price it was booked at, or

@@ -291,7 +291,7 @@ func (u *Usecase) adminMove(ctx context.Context, orderNo, adminID string, to ent
 
 // setStatus moves a locked order, failing if it changed meanwhile.
 func (u *Usecase) setStatus(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus) error {
-	ok, err := u.Orders.SetStatus(ctx, tx, o.ID, o.Status, to, clock.Now())
+	ok, err := u.advance(ctx, tx, o, to, clock.Now())
 	if err != nil {
 		return err
 	}

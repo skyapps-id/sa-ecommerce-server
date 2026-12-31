@@ -386,6 +386,8 @@ type LedgerState struct {
 	FiscalMonth int
 	// Failures are documents whose journal could not be written, capped.
 	Failures []LedgerFailure `gorm:"-"`
+	// Missing are documents that never asked for their journal, capped.
+	Missing []LedgerFailure `gorm:"-"`
 }
 
 // YearOf is the fiscal year a day falls in, named after the year it starts in.

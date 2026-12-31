@@ -46,6 +46,9 @@ func (u *Usecase) Received(ctx context.Context, tx *gorm.DB, o *entity.Order, p 
 	if err := u.Repo.SetPaymentChannel(ctx, tx, p.ID, c.ID, !direct, today); err != nil {
 		return internal(ctx, "failed to record payment channel", err)
 	}
+	if err := u.Journals.Post(ctx, tx, entity.LedgerOrderPayment, p.ID); err != nil {
+		return err
+	}
 	if !direct {
 		return nil
 	}
@@ -116,6 +119,9 @@ func (u *Usecase) Refund(ctx context.Context, tx *gorm.DB, actor string, o *enti
 	}
 	if err := u.Repo.CreateRefund(ctx, tx, r); err != nil {
 		return nil, internal(ctx, "failed to save refund", err)
+	}
+	if err := u.Journals.Post(ctx, tx, entity.LedgerOrderRefund, r.ID); err != nil {
+		return nil, err
 	}
 	if r.CashAccountID != nil {
 		if _, err := u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefOrderRefund, ID: r.ID, Number: o.OrderNo,
@@ -268,7 +274,7 @@ func (u *Usecase) settle(ctx context.Context, tx *gorm.DB, s *entity.ClearingSet
 		}
 		return internal(ctx, "failed to save payout", err)
 	}
-	return nil
+	return u.Journals.Post(ctx, tx, entity.LedgerSettlement, s.ID)
 }
 
 func (u *Usecase) payOut(ctx context.Context, tx *gorm.DB, s *entity.ClearingSettlement, notes string) error {
@@ -335,6 +341,9 @@ func (u *Usecase) DepositCOD(ctx context.Context, tx *gorm.DB, actor string, in 
 	if err := u.Repo.CreateTransaction(ctx, tx, t); err != nil {
 		return internal(ctx, "failed to save cash transaction", err)
 	}
+	if err := u.Journals.Post(ctx, tx, entity.LedgerCashTransaction, t.ID); err != nil {
+		return err
+	}
 	_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefCashTransaction, ID: t.ID, Number: t.Number,
 		BusinessDate: t.BusinessDate, UserID: t.CreatedBy, Notes: t.Description}, t.Postings())
 	return err
@@ -355,6 +364,9 @@ func (u *Usecase) CancelSettlement(ctx context.Context, actor, id, reason string
 		}
 		if err := u.Repo.CancelSettlement(ctx, tx, s.ID, actor, reason, clock.Now()); err != nil {
 			return internal(ctx, "failed to cancel payout", err)
+		}
+		if err := u.Journals.Reverse(ctx, tx, entity.LedgerSettlement, s.ID); err != nil {
+			return err
 		}
 		return u.CashBook.Reverse(ctx, tx, cashengine.Ref{Type: entity.RefClearingSettlement, ID: s.ID, Number: s.Number,
 			BusinessDate: clock.Today(), UserID: actorPtr(actor), Notes: "Batal: " + reason},

@@ -426,7 +426,7 @@ func (u *Usecase) invoice(ctx context.Context, tx *gorm.DB, o *entity.Order, at 
 
 func (u *Usecase) paid(ctx context.Context, tx *gorm.DB, o *entity.Order, note string) error {
 	at := clock.Now()
-	ok, err := u.Orders.SetStatus(ctx, tx, o.ID, o.Status, entity.OrderPaid, at)
+	ok, err := u.advance(ctx, tx, o, entity.OrderPaid, at)
 	if err != nil {
 		return err
 	}

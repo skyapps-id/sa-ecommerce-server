@@ -29,6 +29,7 @@ import (
 	"sa-ecommerce/server/internal/usecase/cash"
 	"sa-ecommerce/server/internal/usecase/cashengine"
 	"sa-ecommerce/server/internal/usecase/finance"
+	"sa-ecommerce/server/internal/usecase/ledger"
 	"sa-ecommerce/server/internal/usecase/numbering"
 	"sa-ecommerce/server/internal/utils"
 )
@@ -87,10 +88,11 @@ func setup(t *testing.T) *fixture {
 	}
 	tm := usecase.NewTransactionManager(db)
 	cashRepo := repocash.NewRepository(db)
-	engine := cashengine.New(cashRepo)
+	journals := ledger.NewPosting(repoledger.NewRepository(db))
+	engine := cashengine.New(cashRepo, journals)
 	f := &fixture{t: t, db: db, cash: cash.NewUsecase(cashRepo, engine, tm),
 		uc: finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: repoledger.NewRepository(db), CashBook: engine,
-			Numbers: numbering.New(repostock.NewNumbering()), TM: tm})}
+			Numbers: numbering.New(repostock.NewNumbering()), Journals: journals, TM: tm})}
 	f.till = f.account("LACI", entity.CashTypeCash, 100000)
 	f.bank = f.account("BCA", entity.CashTypeBank, 1000000)
 	return f

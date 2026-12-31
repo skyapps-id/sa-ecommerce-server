@@ -56,13 +56,19 @@ type LedgerStateResponse struct {
 	FiscalStartMonth int `json:"fiscal_start_month"`
 	// Failures are documents whose journal could not be written yet; the server keeps trying.
 	Failures []LedgerFailureResponse `json:"failures"`
+	// Missing are documents that never asked for their journal: a bug in the server, or a change made by SQL.
+	Missing []LedgerFailureResponse `json:"missing"`
 }
 
 func ToLedgerStateResponse(s *entity.LedgerState) LedgerStateResponse {
-	return LedgerStateResponse{StartDate: ledgerDate(s.StartDate), StartedAt: s.StartedAt,
-		ClosedThrough: ledgerDate(s.ClosedThrough), FiscalStartMonth: s.FiscalMonth, Failures: Each(s.Failures, func(f *entity.LedgerFailure) LedgerFailureResponse {
+	failures := func(list []entity.LedgerFailure) []LedgerFailureResponse {
+		return Each(list, func(f *entity.LedgerFailure) LedgerFailureResponse {
 			return LedgerFailureResponse{Source: f.Source, SourceID: f.SourceID, Error: f.Error, Since: f.Since}
-		})}
+		})
+	}
+	return LedgerStateResponse{StartDate: ledgerDate(s.StartDate), StartedAt: s.StartedAt,
+		ClosedThrough: ledgerDate(s.ClosedThrough), FiscalStartMonth: s.FiscalMonth,
+		Failures: failures(s.Failures), Missing: failures(s.Missing)}
 }
 
 type LedgerCloseCheckResponse struct {

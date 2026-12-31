@@ -72,9 +72,11 @@ type Deps struct {
 	// Documents numbers the invoices.
 	Documents usecase.DocNumbers
 	// Mail tells the shopper (RFC 0020).
-	Mail   usecase.OrderMail
-	TM     usecase.TransactionManager
-	Events usecase.OrderEvents
+	Mail usecase.OrderMail
+	// Journals gives a completed or cancelled order its journal (RFC 0017).
+	Journals usecase.JournalPosting
+	TM       usecase.TransactionManager
+	Events   usecase.OrderEvents
 }
 
 type Usecase struct {
@@ -217,11 +219,27 @@ func (u *Usecase) closeBill(ctx context.Context, tx *gorm.DB, orders []*entity.O
 	return nil
 }
 
+// advance moves a locked order on; ok is false when it changed meanwhile. Every
+// status change goes through it: the end of an order has a journal. Payments,
+// refunds and stock have theirs where they are booked.
+func (u *Usecase) advance(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus, at time.Time) (ok bool, err error) {
+	if ok, err = u.Orders.SetStatus(ctx, tx, o.ID, o.Status, to, at); err != nil || !ok {
+		return ok, err
+	}
+	switch {
+	case to == entity.OrderCompleted:
+		err = u.Journals.Post(ctx, tx, entity.LedgerOrderCompleted, o.ID)
+	case to == entity.OrderCancelled && o.TookStock():
+		err = u.Journals.Post(ctx, tx, entity.LedgerOrderCancelled, o.ID)
+	}
+	return err == nil, err
+}
+
 // close ends an unpaid order (EXPIRED or CANCELLED): the reservation goes
 // back, pending payment attempts expire. closeBill gives back the promotions.
 func (u *Usecase) close(ctx context.Context, tx *gorm.DB, o *entity.Order, to entity.OrderStatus, actor string, actorID *string, note string) error {
 	now := clock.Now()
-	ok, err := u.Orders.SetStatus(ctx, tx, o.ID, o.Status, to, now)
+	ok, err := u.advance(ctx, tx, o, to, now)
 	if err != nil {
 		return err
 	}

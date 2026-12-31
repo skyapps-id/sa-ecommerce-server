@@ -290,11 +290,7 @@ func TestStoreDeliveryEndToEnd(t *testing.T) {
 	}
 
 	// The books agree.
-	for more := true; more; {
-		if _, more, err = r.c.LedgerUsecase.Sync(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
+	r.journals()
 	tb, err := r.c.LedgerUsecase.TrialBalance(ctx, nil, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -254,7 +254,7 @@ func (u *Usecase) PostReturn(ctx context.Context, actor, id string) (*entity.Pur
 		if err := u.Repo.SetReturnPosted(ctx, tx, r); err != nil {
 			return internal(ctx, "failed to post purchase return", err)
 		}
-		return nil
+		return u.Journals.Post(ctx, tx, entity.LedgerPurchaseReturn, r.ID)
 	})
 	if err != nil {
 		return nil, err

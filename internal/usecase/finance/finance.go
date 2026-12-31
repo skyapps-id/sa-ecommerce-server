@@ -42,6 +42,7 @@ type Deps struct {
 	Ledger   repository.LedgerRepository
 	CashBook *cashengine.Engine
 	Numbers  *numbering.Numbering
+	Journals usecase.JournalPosting
 	TM       usecase.TransactionManager
 }
 
@@ -395,6 +396,9 @@ func (u *Usecase) post(ctx context.Context, tx *gorm.DB, actor string, in entity
 		}
 		return nil, internal(ctx, "failed to save cash transaction", err)
 	}
+	if err := u.Journals.Post(ctx, tx, entity.LedgerCashTransaction, t.ID); err != nil {
+		return nil, err
+	}
 	notes := t.Description
 	if notes == "" {
 		notes = t.Payee
@@ -425,7 +429,7 @@ func (u *Usecase) VoidTransaction(ctx context.Context, actor, id, reason string)
 		if err := u.Repo.VoidTransaction(ctx, tx, t.ID, actor, reason, clock.Now()); err != nil {
 			return internal(ctx, "failed to void cash transaction", err)
 		}
-		return nil
+		return u.Journals.Reverse(ctx, tx, entity.LedgerCashTransaction, t.ID)
 	})
 	if err != nil {
 		return nil, err

@@ -379,6 +379,9 @@ func (u *Usecase) PostPurchase(ctx context.Context, actor, id string) (*entity.P
 		if err := u.Repo.SetPurchasePosted(ctx, tx, p); err != nil {
 			return internal(ctx, "failed to post purchase", err)
 		}
+		if err := u.Journals.Post(ctx, tx, entity.LedgerPurchase, p.ID); err != nil {
+			return err
+		}
 		if p.PaymentType == entity.PayCash && p.TotalAmount.Sign() > 0 {
 			// A cash purchase is paid at once, from the chosen account (RFC 0011 §5).
 			_, err := u.pay(ctx, tx, actor, entity.SupplierPaymentInput{ClientID: autoClientID(p.ID),
@@ -555,7 +558,7 @@ func (u *Usecase) VoidPurchase(ctx context.Context, actor, id, reason string) (*
 		if err := u.Repo.SetPurchaseStatus(ctx, tx, p); err != nil {
 			return internal(ctx, "failed to void purchase", err)
 		}
-		return nil
+		return u.Journals.Reverse(ctx, tx, entity.LedgerPurchase, p.ID)
 	})
 	if err != nil {
 		return nil, err

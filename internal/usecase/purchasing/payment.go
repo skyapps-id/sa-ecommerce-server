@@ -156,7 +156,11 @@ func (u *Usecase) pay(ctx context.Context, tx *gorm.DB, actor string, in entity.
 			return nil, internal(ctx, "failed to record payment", err)
 		}
 	}
+	// Debt settled by returned goods has no money: the return's journal covers it.
 	if p.CashAccountID != nil {
+		if err := u.Journals.Post(ctx, tx, entity.LedgerSupplierPayment, p.ID); err != nil {
+			return nil, err
+		}
 		notes := p.Reference
 		if purchase != nil && purchase.Number != nil {
 			notes = "Pembelian tunai " + *purchase.Number
@@ -264,7 +268,10 @@ func (u *Usecase) unpay(ctx context.Context, tx *gorm.DB, actor string, p *entit
 	if err := u.Repo.VoidPayment(ctx, tx, p.ID, actor, reason, clock.Now()); err != nil {
 		return internal(ctx, "failed to void payment", err)
 	}
-	return nil
+	if p.CashAccountID == nil {
+		return nil
+	}
+	return u.Journals.Reverse(ctx, tx, entity.LedgerSupplierPayment, p.ID)
 }
 
 func (u *Usecase) VoidPayment(ctx context.Context, actor, id, reason string) (*entity.SupplierPayment, error) {

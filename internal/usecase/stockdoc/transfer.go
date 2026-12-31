@@ -116,10 +116,12 @@ func (u *Usecase) PostTransfer(ctx context.Context, actor, id string) (*entity.S
 		if err != nil {
 			return err
 		}
-		if _, err := u.checkWarehouse(ctx, tx, t.SourceID, "source_warehouse_id"); err != nil {
+		from, err := u.checkWarehouse(ctx, tx, t.SourceID, "source_warehouse_id")
+		if err != nil {
 			return err
 		}
-		if _, err := u.checkWarehouse(ctx, tx, t.DestID, "dest_warehouse_id"); err != nil {
+		to, err := u.checkWarehouse(ctx, tx, t.DestID, "dest_warehouse_id")
+		if err != nil {
 			return err
 		}
 		lines := make([]stockengine.TransferLine, len(t.Lines))
@@ -148,7 +150,10 @@ func (u *Usecase) PostTransfer(ctx context.Context, actor, id string) (*entity.S
 		if err := u.docs.SetTransferStatus(ctx, tx, t); err != nil {
 			return internal(ctx, "failed to post transfer", err)
 		}
-		return nil
+		if from.BranchID == to.BranchID {
+			return nil // Nobody's stock changed.
+		}
+		return u.journals.Post(ctx, tx, entity.LedgerStockTransfer, t.ID)
 	})
 	if err != nil {
 		return nil, err

@@ -33,6 +33,12 @@ type LedgerRepository interface {
 	Unlinked(ctx context.Context, tx *gorm.DB) ([]entity.LedgerLink, error)
 	SaveLink(ctx context.Context, tx *gorm.DB, l entity.LedgerLink) error
 
+	// Enqueue puts a document in line for its journal; only JournalPosting calls it.
+	Enqueue(ctx context.Context, tx *gorm.DB, source, id string, void bool, movementID *string) error
+	// Missing are documents without a journal that nobody put in line, oldest first.
+	Missing(ctx context.Context, limit int) ([]entity.LedgerFailure, error)
+	// Booked reports whether a document has this journal already.
+	Booked(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent) (bool, error)
 	// Due takes waiting documents, oldest first; more is set when some were left.
 	Due(ctx context.Context, tx *gorm.DB, now time.Time, limit int) (events []entity.LedgerEvent, more bool, err error)
 	// Waiting reports whether a document still has no journal.

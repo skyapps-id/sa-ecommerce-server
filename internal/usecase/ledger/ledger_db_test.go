@@ -36,6 +36,9 @@ import (
 	"sa-ecommerce/server/internal/utils"
 )
 
+// These write documents by SQL and ask for their journals as the usecases do
+// (container/journal_db_test.go has the usecases themselves).
+//
 // Triggers and SQL do half of the work, so these run on a real, throwaway
 // database (see usecase/finance): TEST_DATABASE_URL=postgres://...
 
@@ -48,6 +51,7 @@ type fixture struct {
 	cash                    *cash.Usecase
 	fin                     *finance.Usecase
 	settings                *reposettings.Repository
+	journals                *ledger.Posting
 	variant, unit, store    string
 	bank, till, channel, sp string
 }
@@ -148,10 +152,11 @@ func setup(t *testing.T) *fixture {
 
 	tm, numbers := usecase.NewTransactionManager(db), numbering.New(repostock.NewNumbering())
 	cashRepo, settings := repocash.NewRepository(db), reposettings.NewRepository(db)
-	engine := cashengine.New(cashRepo)
-	f := &fixture{t: t, db: db, settings: settings, cash: cash.NewUsecase(cashRepo, engine, tm),
+	journals := ledger.NewPosting(repoledger.NewRepository(db))
+	engine := cashengine.New(cashRepo, journals)
+	f := &fixture{t: t, db: db, settings: settings, journals: journals, cash: cash.NewUsecase(cashRepo, engine, tm),
 		uc:      ledger.NewUsecase(repoledger.NewRepository(db), settings, numbers, tm),
-		fin:     finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: repoledger.NewRepository(db), CashBook: engine, Numbers: numbers, TM: tm}),
+		fin:     finance.NewUsecase(finance.Deps{Repo: repofinance.NewRepository(db), Cash: cashRepo, Ledger: repoledger.NewRepository(db), CashBook: engine, Numbers: numbers, Journals: journals, TM: tm}),
 		variant: utils.NewID(), channel: utils.NewID(), sp: utils.NewID()}
 	engine.CheckOpen = f.uc.CheckOpen
 	f.get(&f.unit, "SELECT id FROM units_of_measure WHERE code = 'PCS'")
@@ -322,10 +327,12 @@ func (f *fixture) checkBranches() {
 
 func (f *fixture) move(db *gorm.DB, kind, ref, refID string, line any, qty, cost int64) {
 	f.t.Helper()
+	id := utils.NewID()
 	f.must(db.Exec(`INSERT INTO stock_movements (id, occurred_at, business_date, movement_type, reference_type, reference_id,
 		reference_number, reference_line_id, variant_id, warehouse_id, qty, uom_id, factor, qty_base, total_cost, balance_after)
 		VALUES (?, now(), ?, ?, ?, ?, 'DOC', ?, ?, ?, ?, ?, 1, ?, ?, 0)`,
-		utils.NewID(), clock.Today(), kind, ref, refID, line, f.variant, f.store, qty, f.unit, qty, cost).Error)
+		id, clock.Today(), kind, ref, refID, line, f.variant, f.store, qty, f.unit, qty, cost).Error)
+	f.must(f.journals.PostMovement(ctx, db, &entity.Movement{ID: id, ReferenceType: ref, ReferenceID: refID, TotalCost: rp(cost)}))
 }
 
 type order struct{ id, payment string }
@@ -348,6 +355,7 @@ func (f *fixture) pay(o order, cost int64) {
 	f.t.Helper()
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		f.must(tx.Exec("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?", clock.Now(), o.payment).Error)
+		f.must(f.journals.Post(ctx, tx, entity.LedgerOrderPayment, o.payment))
 		// Two batches: two movements, one journal.
 		f.move(tx, "issue", "order", o.id, nil, -1, -cost/2)
 		f.move(tx, "issue", "order", o.id, nil, -1, -(cost - cost/2))
@@ -357,8 +365,14 @@ func (f *fixture) pay(o order, cost int64) {
 	}))
 }
 
+func (f *fixture) post(source, id string) {
+	f.t.Helper()
+	f.must(f.journals.Post(ctx, f.db, source, id))
+}
+
 func (f *fixture) complete(o order) {
 	f.exec("UPDATE orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", clock.Now(), o.id)
+	f.post(entity.LedgerOrderCompleted, o.id)
 }
 
 func (f *fixture) record(in entity.CashTransactionInput) *entity.CashTransaction {
@@ -432,12 +446,16 @@ func TestOrders(t *testing.T) {
 	// b goes back on the shelf, c does not; both are refunded, b at the gateway.
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		f.must(tx.Exec("UPDATE orders SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?", clock.Now(), b.id).Error)
+		f.must(f.journals.Post(ctx, tx, entity.LedgerOrderCancelled, b.id))
 		f.move(tx, "reversal", "order", b.id, nil, 2, 20000)
 		return nil
 	}))
 	f.exec("UPDATE orders SET status = 'CANCELLED', cancelled_at = ? WHERE id = ?", clock.Now(), c.id)
+	f.post(entity.LedgerOrderCancelled, c.id)
+	back := utils.NewID()
 	f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, via, amount, refund_date) VALUES (?, ?, ?, ?, 'gateway', 40000, ?)`,
-		utils.NewID(), b.id, b.payment, f.channel, clock.Today())
+		back, b.id, b.payment, f.channel, clock.Today())
+	f.post(entity.LedgerOrderRefund, back)
 	o := &entity.Order{ID: c.id, OrderNo: "SA-C", Status: entity.OrderCancelled, Total: rp(20000)}
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		_, err := f.fin.Refund(ctx, tx, "", o, entity.OrderRefundInput{Via: entity.RefundAccount, CashAccountID: f.bank})
@@ -523,7 +541,11 @@ func TestStockTransfers(t *testing.T) {
 				f.store = to
 				f.move(tx, "transfer_in", "stock_transfer", id, nil, 2, in)
 				f.store = from
-				return tx.Exec("UPDATE stock_transfers SET status = 'posted', number = ?, posted_at = ? WHERE id = ?", id, clock.Now(), id).Error
+				f.must(tx.Exec("UPDATE stock_transfers SET status = 'posted', number = ?, posted_at = ? WHERE id = ?", id, clock.Now(), id).Error)
+				if to == near {
+					return nil
+				}
+				return f.journals.Post(ctx, tx, entity.LedgerStockTransfer, id)
 			}))
 		}
 		send(far, 30001, 30002) // rounded per FIFO layer
@@ -627,7 +649,8 @@ func TestPurchasesAndStock(t *testing.T) {
 	f.want(map[string]int64{"payable": 0})
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		f.move(tx, "receipt", "purchase", id, nil, 3, 99999)
-		return tx.Exec("UPDATE purchases SET status = 'posted', number = 'PB-1' WHERE id = ?", id).Error
+		f.must(tx.Exec("UPDATE purchases SET status = 'posted', number = 'PB-1' WHERE id = ?", id).Error)
+		return f.journals.Post(ctx, tx, entity.LedgerPurchase, id)
 	}))
 	f.sync()
 	f.want(map[string]int64{"payable": 111000, "input_vat": 11000, "inventory": 99999, "purchase_difference": 1})
@@ -636,9 +659,10 @@ func TestPurchasesAndStock(t *testing.T) {
 		r := utils.NewID()
 		f.must(f.db.Transaction(func(tx *gorm.DB) error {
 			f.move(tx, "return_out", "purchase_return", r, nil, -1, -cost)
-			return tx.Exec(`INSERT INTO purchase_returns (id, number, supplier_id, warehouse_id, business_date, settlement,
+			f.must(tx.Exec(`INSERT INTO purchase_returns (id, number, supplier_id, warehouse_id, business_date, settlement,
 				refund_cash_account_id, total_amount, cogs_amount, status) VALUES (?, ?, ?, ?, '2027-01-05', ?, ?, ?, ?, 'posted')`,
-				r, r, f.sp, f.store, settlement, account, total, cost).Error
+				r, r, f.sp, f.store, settlement, account, total, cost).Error)
+			return f.journals.Post(ctx, tx, entity.LedgerPurchaseReturn, r)
 		}))
 	}
 	ret("reduce_debt", 11000, 10000, nil)
@@ -651,7 +675,8 @@ func TestPurchasesAndStock(t *testing.T) {
 
 	f.must(f.db.Transaction(func(tx *gorm.DB) error {
 		f.move(tx, "reversal", "purchase", id, nil, -3, -99999)
-		return tx.Exec("UPDATE purchases SET status = 'voided', voided_at = now() WHERE id = ?", id).Error
+		f.must(tx.Exec("UPDATE purchases SET status = 'voided', voided_at = now() WHERE id = ?", id).Error)
+		return f.journals.Reverse(ctx, tx, entity.LedgerPurchase, id)
 	}))
 	f.sync()
 	f.want(map[string]int64{"payable": -11000, "input_vat": 0, "inventory": -14000, "purchase_difference": 3000})
@@ -968,6 +993,57 @@ func TestFailureDoesNotBlock(t *testing.T) {
 	}
 }
 
+// A document that never asked for its journal is reported, also when it is one
+// of a pair (posted, voided), and the month cannot close. Asking twice books once.
+func TestMissingJournals(t *testing.T) {
+	f := setup(t)
+	clock.Set(nil) // the database has the real clock
+	f.exec("UPDATE cash_account_entries SET occurred_at = now() - interval '1 minute'")
+	f.start()
+	f.sync()
+	kept := f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.till, Amount: rp(10)})
+	f.post(entity.LedgerCashTransaction, kept.ID)
+	o := f.order(50000, 0, 0)
+	f.pay(o, 20000)
+	missing := func() string {
+		t.Helper()
+		s, err := f.uc.State(ctx)
+		f.must(err)
+		var got []string
+		for _, m := range s.Missing {
+			got = append(got, m.Source)
+		}
+		return strings.Join(got, ",")
+	}
+	if got := missing(); got != "" {
+		t.Errorf("waiting documents are reported: %s", got)
+	}
+	f.sync()
+	if got := missing(); got != "" {
+		t.Errorf("booked documents are reported: %s", got)
+	}
+	f.post(entity.LedgerCashTransaction, kept.ID)
+	f.sync()
+	f.want(map[string]int64{"other_income": 10})
+
+	f.exec("UPDATE orders SET status = 'COMPLETED', completed_at = ? WHERE id = ?", clock.Now(), o.id)
+	if got := missing(); got != entity.LedgerOrderCompleted {
+		t.Errorf("missing = %q", got)
+	}
+	c, err := f.uc.CheckClose(ctx)
+	if f.must(err); !c.Waiting {
+		t.Error("the month closes without a document")
+	}
+	f.post(entity.LedgerOrderCompleted, o.id)
+	f.exec("UPDATE cash_transactions SET status = 'voided', void_reason = 'x', voided_at = ? WHERE id = ?", clock.Now(), kept.ID)
+	if got := missing(); got != entity.LedgerCashTransaction {
+		t.Errorf("missing = %q", got)
+	}
+	if err := f.journals.Post(ctx, f.db, "nonsense", kept.ID); err == nil {
+		t.Error("an unknown source is accepted")
+	}
+}
+
 // Starting while documents pour in loses and doubles nothing.
 func TestStartWhileBusy(t *testing.T) {
 	f := setup(t)
@@ -1024,8 +1100,10 @@ func TestStartInThePast(t *testing.T) {
 			f.account("KECIL", entity.CashTypeCash, 2500)
 		})
 		step("2027-01-14", func() {
+			back := utils.NewID()
 			f.exec(`INSERT INTO order_refunds (id, order_id, payment_id, channel_id, amount, via, refund_date)
-				VALUES (?, ?, ?, ?, 500, 'gateway', ?)`, utils.NewID(), late.id, late.payment, f.channel, clock.Today())
+				VALUES (?, ?, ?, ?, 500, 'gateway', ?)`, back, late.id, late.payment, f.channel, clock.Today())
+			f.post(entity.LedgerOrderRefund, back)
 			f.record(entity.CashTransactionInput{Type: entity.CashTxOtherIncome, CashAccountID: f.bank, Amount: rp(40)})
 			f.record(entity.CashTransactionInput{Type: entity.CashTxExpense, CashAccountID: f.bank, Amount: rp(6000), ExpenseCategoryID: f.category("courier")})
 		})
