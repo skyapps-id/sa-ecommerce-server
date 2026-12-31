@@ -146,6 +146,7 @@ func (r *Repository) Shippers(ctx context.Context, tx *gorm.DB, variantIDs []str
 		BranchID  string
 		Available int
 	}
+	// variant_branch_stock is a view, not a table (migration 2026122811).
 	if err := r.conn(ctx, tx).Raw(`SELECT variant_id, branch_id, floor(on_hand)::int - ceil(reserved)::int AS available
 FROM variant_branch_stock WHERE variant_id IN ?`, variantIDs).Scan(&stock).Error; err != nil {
 		return nil, err
@@ -163,6 +164,7 @@ func (r *Repository) Stocked(ctx context.Context, productIDs []string) ([]entity
 	if len(productIDs) == 0 {
 		return out, nil
 	}
+	// variant_branch_stock is a view, not a table (migration 2026122811).
 	err := r.db.WithContext(ctx).Raw(`SELECT v.product_id, v.id AS variant_id, s.branch_id
 FROM product_variants v JOIN variant_branch_stock s ON s.variant_id = v.id
 WHERE v.product_id IN ? AND v.is_active AND floor(s.on_hand) - ceil(s.reserved) > 0`, productIDs).Scan(&out).Error

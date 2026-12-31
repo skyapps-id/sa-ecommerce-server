@@ -74,6 +74,7 @@ func (r *Repository) FindCurrent(ctx context.Context, now, upTo time.Time) (*ent
 }
 
 // itemSelect reads items with what the admin and the storefront show of them.
+// variant_online_stock is a view, not a table (migration 2026122811).
 const itemSelect = `
 SELECT fi.id, fi.flash_sale_id, fi.variant_id, fi.flash_price, fi.quota, fi.sold,
        fi.per_customer_limit, fi.sort_order,
@@ -214,6 +215,7 @@ SELECT EXISTS (
 }
 
 // variantSelect reads variants with their product, like the cart does.
+// variant_online_stock is a view, not a table (migration 2026122811).
 const variantSelect = `
 SELECT v.id AS variant_id, v.product_id, v.sku, v.options, v.price, v.compare_at_price,
        v.weight_gram, COALESCE((SELECT floor(os.on_hand)::int FROM variant_online_stock os WHERE os.variant_id = v.id), 0) AS stock_on_hand,

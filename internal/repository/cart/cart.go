@@ -89,6 +89,7 @@ func (r *Repository) Delete(ctx context.Context, tx *gorm.DB, id string) error {
 }
 
 // catalog selects a variant with what the cart needs of its product.
+// variant_online_stock is a view, not a table (migration 2026122811).
 const catalog = `
 SELECT %s
        v.id AS variant_id, v.product_id, v.sku, v.options, v.price, v.compare_at_price,

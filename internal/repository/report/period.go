@@ -20,6 +20,7 @@ const (
 
 // expenseRows are the period's expenses (id, amount). The gateway keeps its fee
 // before paying out, so that one is not in the cash book.
+// clearing_fees is a view, not a table (migration 2026122903).
 const expenseRows = `
       SELECT expense_category_id AS id, amount FROM cash_transactions
       WHERE status = 'posted' AND type = 'expense' AND {in branch_id} AND business_date ` + dates + `

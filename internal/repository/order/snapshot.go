@@ -43,6 +43,7 @@ func saveSnapshots(db *gorm.DB, items []entity.OrderItem) error {
 		ProductID string
 		Content   string
 	}
+	// product_contents is a view, not a table (migrations 2026122914 and 2026122915).
 	if err := db.Raw(`SELECT product_id, content::text AS content FROM product_contents
 WHERE product_id IN ? ORDER BY product_id`, productIDs).Scan(&contents).Error; err != nil {
 		return err

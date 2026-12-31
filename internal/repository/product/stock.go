@@ -27,6 +27,7 @@ func attachStock(db *gorm.DB, variants []entity.ProductVariant) error {
 		OnHand    decimal.Decimal
 		Reserved  decimal.Decimal
 	}
+	// variant_online_stock is a view, not a table (migration 2026122811).
 	if err := db.Raw(`SELECT variant_id, on_hand, reserved FROM variant_online_stock WHERE variant_id IN ?`, ids).
 		Scan(&stock).Error; err != nil {
 		return err
