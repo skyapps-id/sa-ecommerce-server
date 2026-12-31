@@ -2,6 +2,8 @@ package product
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 
@@ -20,6 +22,7 @@ import (
 // @Param locale query string false "id (default) or en" Enums(id, en)
 // @Param q query string false "Name contains, in any language"
 // @Param on_sale query bool false "Only products with a struck-through price"
+// @Param place query string false "Only products in stock in this place, one of the store's places"
 // @Param sort query string false "newest (default), price_asc, price_desc or discount"
 // @Param page query int false "Page (default 1)"
 // @Param limit query int false "Rows per page (default 20, max 100)"
@@ -31,6 +34,7 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	filter := entity.ProductFilter{
 		Search: c.QueryParam("q"),
 		OnSale: c.QueryParam("on_sale") == "true" || c.QueryParam("on_sale") == "1",
+		Place:  strings.TrimSpace(c.QueryParam("place")),
 		Sort:   entity.ProductSort(c.QueryParam("sort")),
 		Page:   page,
 		Limit:  limit,
@@ -42,11 +46,12 @@ func (h *ProductHandler) PublicList(c echo.Context) error {
 	if err := h.hideRatings(c.Request().Context(), out.Items); err != nil {
 		return err
 	}
-	return h.list(c, out, page, limit)
+	return h.list(c, out, filter.Place, page, limit)
 }
 
-// list answers with the cards and where each product ships from.
-func (h *ProductHandler) list(c echo.Context, out *entity.ProductListResult, page, limit int) error {
+// list answers with the cards and where each product ships from, the place the
+// shopper asked for first.
+func (h *ProductHandler) list(c echo.Context, out *entity.ProductListResult, place string, page, limit int) error {
 	ids := make([]string, len(out.Items))
 	for i := range out.Items {
 		ids[i] = out.Items[i].ID
@@ -54,6 +59,12 @@ func (h *ProductHandler) list(c echo.Context, out *entity.ProductListResult, pag
 	places, err := h.places(c, ids...)
 	if err != nil {
 		return err
+	}
+	for _, ps := range places {
+		if i := slices.Index(ps, place); i > 0 {
+			copy(ps[1:i+1], ps[:i])
+			ps[0] = place
+		}
 	}
 	return response.OK(c, model.ToPublicProductListResponse(out, places, page, limit, locale.Parse(c.QueryParam("locale"))))
 }
@@ -96,7 +107,7 @@ func (h *ProductHandler) PublicRelated(c echo.Context) error {
 		return err
 	}
 	out := &entity.ProductListResult{Items: items}
-	return h.list(c, out, 1, max(len(items), 1))
+	return h.list(c, out, "", 1, max(len(items), 1))
 }
 
 // @Summary Get product by slug

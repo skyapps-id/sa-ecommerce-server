@@ -39,6 +39,8 @@ Selama hanya ada satu cabang, **toko** tidak menampilkan keterangan cabang. **Da
 
 Kota yang ditulis pertama adalah cabang terdekat dari alamat utama pembeli. Tanpa alamat, cabang utama lebih dulu.
 
+**Filter Lokasi** ada di pencarian, kategori, dan promo, di samping urutan. Isinya kota semua cabang aktif, dan hanya tampil kalau kotanya lebih dari satu. Memilih Jakarta menyisakan produk yang stoknya ada di Jakarta, dan kartunya menulis Jakarta lebih dulu. Filter ini hanya menyaring produk: cabang pengirim tetap dipilih server (C3).
+
 **Halaman produk:** daftar cabang yang punya stok varian terpilih, misalnya "Tersedia di Jakarta, Bandung". Jumlah stok per cabang tidak ditampilkan.
 
 **Keranjang & checkout:** barang dikelompokkan per cabang pengirim, dengan judul "Dikirim dari Bandung" dan pilihan pengiriman sendiri di setiap kelompok. Di bawahnya satu ringkasan dan satu tombol bayar. **Ambil di toko** dipilih per kelompok. Kalau semua barang ada di satu cabang, hanya ada satu kelompok.
@@ -239,7 +241,6 @@ Cabang kedua baru bisa diaktifkan setelah A sampai C selesai, supaya tidak ada p
 ## Belum termasuk
 
 - Harga, promo, dan flash sale per cabang.
-- Filter lokasi di pencarian.
 - Transfer antar cabang dengan status "dalam perjalanan".
 - Kode cabang di nomor dokumen.
 - Pembatalan atau refund sebagian barang di dalam satu pesanan.

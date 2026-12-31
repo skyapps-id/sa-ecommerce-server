@@ -84,7 +84,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	numberingH := handlernumbering.NewNumberingHandler(ctn.NumberingUsecase, ctn.OrderNumberUsecase)
 	loyaltyH := handlerloyalty.NewLoyaltyHandler(ctn.LoyaltyUsecase)
 	reviewH := handlerreview.NewReviewHandler(ctn.ReviewUsecase)
-	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase)
+	storeH := handlerstore.NewStoreHandler(ctn.StoreUsecase, ctn.BranchUsecase)
 	courierH := handlershipping.NewCourierHandler(ctn.OrderUsecase, ctn.ShippingSandbox, cfg.FrontURL)
 	mailH := handlermail.NewMailHandler(ctn.MailUsecase, ctn.MailSandbox, cfg.PublicURL)
 	shippingH := handlershipping.NewShippingHandler(ctn.ShippingUsecase)

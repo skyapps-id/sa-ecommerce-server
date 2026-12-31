@@ -96,6 +96,18 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		where = append(where, "agg.compare_at_price > agg.price_min")
 	}
 
+	if f.Place != "" {
+		// variant_branch_stock is a view, not a table (migration 2026122811).
+		// The same rule as the places on the card (branch.Stocked).
+		where = append(where, `EXISTS (
+    SELECT 1 FROM product_variants pv
+    JOIN variant_branch_stock bs ON bs.variant_id = pv.id
+    JOIN branches b ON b.id = bs.branch_id
+    WHERE pv.product_id = p.id AND pv.is_active AND floor(bs.on_hand) - ceil(bs.reserved) > 0
+      AND COALESCE(NULLIF(b.city, ''), b.name) = ?)`)
+		args = append(args, f.Place)
+	}
+
 	flash := "false"
 	if f.PublicOnly {
 		flash = "true"

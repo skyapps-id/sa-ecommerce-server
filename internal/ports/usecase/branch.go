@@ -19,4 +19,7 @@ type BranchUsecase interface {
 	// first. It is nil while the store ships from one branch: there is nothing
 	// to tell then.
 	Places(ctx context.Context, customerID string, productIDs []string) (map[string][]string, error)
+	// AllPlaces are the places a shopper can choose from, by name; none while
+	// there is only one.
+	AllPlaces(ctx context.Context) ([]string, error)
 }

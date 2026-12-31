@@ -127,14 +127,16 @@ type PublicStoreResponse struct {
 	TikTok      string         `json:"tiktok"`
 	YouTube     string         `json:"youtube"`
 	SEO         PublicStoreSEO `json:"seo"`
+	// Places are the cities to filter products by; empty while there is only one.
+	Places []string `json:"places"`
 }
 
-func ToPublicStoreResponse(profile *entity.StoreProfile, seo *entity.StoreSEO, loc string) PublicStoreResponse {
+func ToPublicStoreResponse(profile *entity.StoreProfile, seo *entity.StoreSEO, places []string, loc string) PublicStoreResponse {
 	p, s := profile.Localized(loc), seo.Localized(loc)
 	return PublicStoreResponse{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL, ThemeColor: p.ThemeColor, HeaderColor: p.HeaderColor, FooterColor: p.FooterColor,
 		Tagline: p.Tagline, Description: p.Description, Email: p.Email, Phone: p.Phone, WhatsApp: p.WhatsApp,
 		Address: p.Address, Hours: p.Hours, Instagram: p.Instagram, Facebook: p.Facebook, TikTok: p.TikTok,
-		YouTube: p.YouTube,
+		YouTube: p.YouTube, Places: append([]string{}, places...),
 		SEO: PublicStoreSEO{Title: s.Title, Description: s.Description, ImageURL: s.ImageURL,
 			GoogleVerification: s.GoogleVerification, Hidden: s.Hidden}}
 }

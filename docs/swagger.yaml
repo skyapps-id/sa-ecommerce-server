@@ -5965,6 +5965,12 @@ definitions:
         type: string
       phone:
         type: string
+      places:
+        description: Places are the cities to filter products by; empty while there
+          is only one.
+        items:
+          type: string
+        type: array
       seo:
         $ref: '#/definitions/PublicStoreSEO'
       show_name:
@@ -20269,6 +20275,10 @@ paths:
         in: query
         name: on_sale
         type: boolean
+      - description: Only products in stock in this place, one of the store's places
+        in: query
+        name: place
+        type: string
       - description: newest (default), price_asc, price_desc or discount
         in: query
         name: sort
@@ -20502,7 +20512,8 @@ paths:
       - Regions
   /v1/store:
     get:
-      description: Name, logo, contact, social links and SEO defaults in one language.
+      description: Name, logo, contact, social links, SEO defaults in one language,
+        and the places products ship from.
       parameters:
       - description: id (default) or en
         enum:

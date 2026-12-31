@@ -12,15 +12,16 @@ import (
 )
 
 type StoreHandler struct {
-	uc usecase.StoreUsecase
+	uc       usecase.StoreUsecase
+	branches usecase.BranchUsecase
 }
 
-func NewStoreHandler(uc usecase.StoreUsecase) *StoreHandler {
-	return &StoreHandler{uc: uc}
+func NewStoreHandler(uc usecase.StoreUsecase, branches usecase.BranchUsecase) *StoreHandler {
+	return &StoreHandler{uc: uc, branches: branches}
 }
 
 // @Summary Store identity
-// @Description Name, logo, contact, social links and SEO defaults in one language.
+// @Description Name, logo, contact, social links, SEO defaults in one language, and the places products ship from.
 // @Tags Store
 // @Produce json
 // @Param locale query string false "id (default) or en" Enums(id, en)
@@ -36,7 +37,11 @@ func (h *StoreHandler) Public(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToPublicStoreResponse(p, s, locale.Parse(c.QueryParam("locale"))))
+	places, err := h.branches.AllPlaces(ctx)
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.ToPublicStoreResponse(p, s, places, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Store profile

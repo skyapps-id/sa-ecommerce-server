@@ -93,6 +93,22 @@ func (u *Usecase) Places(ctx context.Context, customerID string, productIDs []st
 	return out, nil
 }
 
+func (u *Usecase) AllPlaces(ctx context.Context) ([]string, error) {
+	branches, err := u.repo.Shippers(ctx, nil, nil)
+	if err != nil {
+		return nil, wrap(ctx, "failed to list branches", err)
+	}
+	out := make([]string, len(branches))
+	for i := range branches {
+		out[i] = branches[i].Place()
+	}
+	slices.Sort(out)
+	if out = slices.Compact(out); len(out) < 2 {
+		return nil, nil
+	}
+	return out, nil
+}
+
 var codePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{0,15}$`)
 
 func (u *Usecase) Save(ctx context.Context, id string, in entity.Branch) (*entity.Branch, error) {

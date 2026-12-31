@@ -18502,6 +18502,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "Only products in stock in this place, one of the store's places",
+                        "name": "place",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "newest (default), price_asc, price_desc or discount",
                         "name": "sort",
                         "in": "query"
@@ -18872,7 +18878,7 @@ const docTemplate = `{
         },
         "/v1/store": {
             "get": {
-                "description": "Name, logo, contact, social links and SEO defaults in one language.",
+                "description": "Name, logo, contact, social links, SEO defaults in one language, and the places products ship from.",
                 "produces": [
                     "application/json"
                 ],
@@ -27390,6 +27396,13 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
+                },
+                "places": {
+                    "description": "Places are the cities to filter products by; empty while there is only one.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "seo": {
                     "$ref": "#/definitions/PublicStoreSEO"

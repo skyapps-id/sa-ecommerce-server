@@ -142,9 +142,11 @@ type ProductFilter struct {
 	PublicOnly bool
 	// OnSale keeps products whose cheapest active variant has a compare-at price above its price.
 	OnSale bool
-	Sort   ProductSort
-	Page   int
-	Limit  int
+	// Place keeps products a branch called this (Branch.Place) has to sell now.
+	Place string
+	Sort  ProductSort
+	Page  int
+	Limit int
 }
 
 // ProductSummary is one row of a product list; prices come from active variants.
