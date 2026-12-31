@@ -295,7 +295,7 @@ Terakhir diperbarui: 2026-12-31
 
 ## MB — Multi Cabang (RFC 0027, konsep SA-POS)
 
-- [x] A. Fondasi: master cabang, `branch_id` di gudang, dokumen, kas, dan jurnal, hak akses per cabang, pemilih cabang
+- [x] A. Fondasi: master cabang, `branch_id` di gudang, dokumen, kas, dan jurnal, hak akses per cabang
 - [x] A. Tes isolasi: admin satu cabang tidak bisa membuka data cabang lain, untuk setiap route
 - [x] B1. Satu checkout berisi beberapa pesanan dengan satu pembayaran: batas waktu, lunas, kedaluwarsa, refund, dan jurnal per pesanan
 - [x] B1. Promo lintas cabang dibagi prorate, kuota sekali per checkout, batal satu tidak mengubah yang lain
@@ -303,7 +303,7 @@ Terakhir diperbarui: 2026-12-31
 - [x] B2. Pilih cabang pengirim otomatis, keranjang per cabang, ongkir dan ambil di toko per cabang
 - [x] C. Pengantaran toko: alamat, wilayah, tarif, COD, kurir, perjalanan, peta, dan setoran per cabang
 - [x] D. Laba rugi per cabang dan filter cabang di laporan
-- [x] Filter cabang di setiap daftar: penjualan, stok, pembelian, kas, jurnal, dan pengguna
+- [x] Filter cabang di beranda dan setiap daftar, tanpa pemilih di navbar: penjualan, stok, pembelian, kas, jurnal, dan pengguna
 - [x] Pilihan cabang di setiap form dokumen; bayar hutang hanya melunasi cabang yang dipilih
 
 ## M6 — Hardening & Deploy

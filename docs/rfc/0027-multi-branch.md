@@ -177,21 +177,20 @@ ledger_lines, ledger_daily   + branch_id
 
 - Setiap pengguna tetap punya satu role (RFC 0021 R1), ditambah daftar cabangnya. Owner selalu semua cabang.
 - Admin cabang hanya melihat dan mengubah pesanan, stok, pembelian, kas, dan perjalanan cabangnya. Dokumen cabang lain dijawab `404`.
-- Pemilih cabang ada di atas dashboard. **Semua cabang** hanya muncul bagi yang memegang lebih dari satu cabang.
-- Setiap daftar dan laporan yang datanya milik cabang juga punya **filter cabang** sendiri. Isinya mengikuti pemilih di atas dan bisa diganti khusus di halaman itu. Pengguna dengan satu cabang melihat cabangnya terkunci di sana.
+- Tidak ada pemilih cabang di navbar: satu pilihan yang diam-diam menyaring semua halaman membingungkan.
+- Setiap daftar dan laporan yang datanya milik cabang punya **filter cabang** sendiri, juga beranda dashboard. Awalnya **Semua cabang**. Pengguna dengan satu cabang melihat cabangnya terkunci di sana.
 - Filter cabang di jurnal menampilkan jurnal yang punya minimal satu baris cabang itu. Di daftar pengguna, yang punya akses semua cabang ikut tampil.
 - Buku besar, neraca, arus kas, pencairan, dan rekonsiliasi tidak punya filter cabang karena milik perusahaan.
 - Produk, promo, pengaturan perusahaan, dan akuntansi hanya untuk pengguna dengan akses semua cabang.
 - Pengguna tanpa cabang tidak melihat apa pun. Kosong tidak pernah berarti semua.
 - Izin baru: `branch.manage`.
-- **Pemilih cabang di navbar** hanya menyaring daftar dan laporan, dan menjadi cabang awal di form baru.
-- **Setiap form dokumen punya pilihan Cabang** sebagai isian pertama: pembelian, retur, bayar hutang, penyesuaian, opname, transfer (asal dan tujuan), impor CSV stok, transaksi kas, dan perjalanan kurir. Cabang menyaring gudang, kas, kurir, atau hutang yang bisa dipilih. Pengguna satu cabang melihat cabangnya terkunci. Di jurnal manual cabang dipilih per baris.
+- **Setiap form dokumen punya pilihan Cabang** sebagai isian pertama: pembelian, retur, bayar hutang, penyesuaian, opname, transfer (asal dan tujuan), impor CSV stok, transaksi kas, dan perjalanan kurir. Awalnya cabang yang sedang disaring di daftarnya, atau cabang pertama. Cabang menyaring gudang, kas, kurir, atau hutang yang bisa dipilih. Pengguna satu cabang melihat cabangnya terkunci. Di jurnal manual cabang dipilih per baris.
 - Pembayaran hutang dengan `branch_id` hanya melunasi pembelian cabang itu, juga saat dibagi otomatis dari yang tertua.
 
 ## 7. Akuntansi & laporan
 
 - Setiap baris jurnal membawa cabang. Akun yang sama dipakai semua cabang, tidak ada COA per cabang.
-- **Laba rugi** bisa per cabang atau gabungan. Biaya milik perusahaan masuk kolom "Pusat".
+- **Laba rugi** bisa per cabang atau gabungan. Filternya hanya berisi cabang. Biaya yang tidak milik satu cabang, misalnya biaya payment gateway, tampil sebagai baris "Perusahaan" di tabel per cabang.
 - **Neraca hanya gabungan.** Neraca per cabang butuh akun hubungan antar cabang.
 - Tutup bulan dan tutup tahun tetap satu untuk perusahaan.
 - **Pembayaran** dijurnal satu kali: sisi uang satu baris milik perusahaan sesuai mutasi payment gateway, dan sisi lawannya satu baris per pesanan dengan cabangnya. Kliring dan rekonsiliasi tetap per pembayaran.
