@@ -7,7 +7,7 @@
 
 ## Ringkasan
 
-Admin bisa mengubah nama, logo, ikon, warna, kontak, media sosial, dan SEO toko tanpa deploy. Semua pengaturan ada di satu menu dengan empat tab: Umum, SEO, Pengiriman, Pembayaran.
+Admin bisa mengubah nama, logo, ikon, warna, kontak, media sosial, dan SEO toko tanpa deploy. Semua pengaturan ada di satu menu: halaman Pengaturan menampilkan kartu per kelompok (Toko, Penjualan, Keuangan, Sistem), dan tiap kartu membuka halamannya sendiri.
 
 ## Latar Belakang & Motivasi
 
