@@ -25,9 +25,12 @@ CREATE TABLE products (
     is_lot_tracked boolean       NOT NULL DEFAULT false,
     -- Pages in other online shops by code (RFC 0013), e.g. {"shopee": "https://..."}.
     shop_links     jsonb         NOT NULL DEFAULT '{}',
+    -- Sold only in those shops: the website shows it but takes no orders for it.
+    shop_only      boolean       NOT NULL DEFAULT false,
     min_stock_qty  numeric(14,3) CHECK (min_stock_qty IS NULL OR min_stock_qty >= 0),
     created_at     timestamptz   NOT NULL DEFAULT now(),
-    updated_at     timestamptz   NOT NULL DEFAULT now()
+    updated_at     timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT ck_products_shop_only CHECK (NOT shop_only OR shop_links <> '{}')
 );
 
 CREATE UNIQUE INDEX uq_products_slug ON products (slug);

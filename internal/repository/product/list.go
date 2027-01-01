@@ -14,7 +14,7 @@ import (
 // variant_count counts all. %s is "true" when a live flash price replaces the
 // price (the storefront), "false" for the admin (RFC 0009 §2).
 const listSelect = `
-SELECT p.id, p.name, p.slug, p.translations, p.status, p.created_at, p.updated_at,
+SELECT p.id, p.name, p.slug, p.translations, p.status, p.shop_links, p.shop_only, p.created_at, p.updated_at,
        c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
        c.is_active AS category_is_active, c.translations AS category_translations,
        COALESCE(agg.price_min, 0) AS price_min,
@@ -48,7 +48,7 @@ JOIN LATERAL (
             SELECT fi.flash_price, fs.ends_at AS flash_ends_at
             FROM flash_sale_items fi
             JOIN flash_sales fs ON fs.id = fi.flash_sale_id
-            WHERE %s AND fi.variant_id = v.id AND fs.is_active
+            WHERE %s AND NOT p.shop_only AND fi.variant_id = v.id AND fs.is_active
               AND fs.starts_at <= now() AND now() < fs.ends_at AND fi.sold < fi.quota
             LIMIT 1
         ) fl ON true
@@ -89,6 +89,8 @@ LEFT JOIN (
             FROM flash_sale_items fi
             JOIN flash_sales fs ON fs.id = fi.flash_sale_id
             WHERE %s AND fs.is_active
+              AND NOT EXISTS (SELECT 1 FROM product_variants sv JOIN products sp ON sp.id = sv.product_id
+                              WHERE sv.id = fi.variant_id AND sp.shop_only)
               AND fs.starts_at <= now() AND now() < fs.ends_at AND fi.sold < fi.quota
             ORDER BY fi.variant_id, fs.starts_at
         ) fl ON fl.variant_id = v.id
@@ -136,7 +138,7 @@ func (r *Repository) FindAll(ctx context.Context, f entity.ProductFilter) (*enti
 		// variant_branch_stock is a view, not a table (migration 2026122811).
 		// The same rule as the places on the card (branch.Stocked). The branches
 		// go in as an array, so that the view sums up their stock only.
-		where = append(where, `p.id = ANY(ARRAY(
+		where = append(where, `NOT p.shop_only AND p.id = ANY(ARRAY(
     SELECT pv.product_id FROM variant_branch_stock bs
     JOIN product_variants pv ON pv.id = bs.variant_id
     WHERE bs.branch_id = ANY(ARRAY(SELECT b.id FROM branches b WHERE COALESCE(NULLIF(b.city, ''), b.name) = ?))

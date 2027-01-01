@@ -47,6 +47,20 @@ Dokumen `storefront` berisi `catalog_mode` (bawaan mati) dan `show_shop_links` (
 - **Link olshop:** `products.shop_links` (jsonb) menyimpan satu link per toko. Sekarang baru `shopee`; toko lain ditambah di `entity.Shops` dan `SHOPS` (`packages/api`). Link harus berada di domain toko itu sendiri. Kalau `show_shop_links` mati, API publik mengirim daftar kosong, tapi link tetap tersimpan.
 - Di mode katalog tombolnya "Beli di Shopee" dan seterusnya, ditambah WhatsApp kalau nomornya diisi. Di luar mode katalog, link tampil sebagai satu baris "Juga dijual di Shopee" di kotak beli.
 
+### Dijual di mana, per produk
+
+Di luar mode katalog, tiap produk punya pilihan sendiri. `products.shop_only` (bawaan `false`) dan `shop_links` menentukan tiga keadaan:
+
+| Dijual di | `shop_only` | `shop_links` |
+|---|---|---|
+| Website | false | kosong |
+| Website + Shopee | false | terisi |
+| Shopee saja | true | wajib terisi (dijaga `ck_products_shop_only`) |
+
+- **Shopee saja:** produk tetap tampil, tanpa keranjang, status stok, kota pengiriman, promo, dan harga flash sale. Server menolaknya di keranjang; yang sudah telanjur di keranjang ditandai `unavailable`, jadi checkout berhenti sampai barangnya dikeluarkan. Penjualan Offline dan pembelian tidak terpengaruh.
+- `PUT /v1/admin/products/shop-only` mengubah sampai 100 produk sekaligus. Produk tanpa link dilewati dan dikembalikan di `without_link`.
+- Mode katalog mengalahkan pilihan ini. `show_shop_links` yang mati juga menyembunyikan link produk "Shopee saja".
+
 ### API
 
 | Method | Path | Keterangan |

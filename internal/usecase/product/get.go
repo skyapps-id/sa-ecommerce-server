@@ -46,6 +46,10 @@ func public(ctx context.Context, p *entity.Product, err error) (*entity.Product,
 	}
 	active := p.Variants[:0]
 	for _, v := range p.Variants {
+		if p.ShopOnly {
+			// A flash price is the website's own.
+			v.Flash = nil
+		}
 		if v.IsActive {
 			active = append(active, v)
 		}

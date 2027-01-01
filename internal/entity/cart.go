@@ -50,7 +50,7 @@ const (
 type CartLine struct {
 	Item    CartItem
 	Variant ProductVariant
-	// Product carries name, slug, option names and translations only.
+	// Product carries name, slug, status, option names, translations and ShopOnly.
 	Product        Product
 	CategoryActive bool
 	ImageURL       *string
@@ -58,9 +58,9 @@ type CartLine struct {
 	BranchID string
 }
 
-// Buyable is whether the product may be sold at all, stock aside.
+// Buyable is whether the website may sell the product at all, stock aside.
 func (l CartLine) Buyable() bool {
-	return l.Product.Status == ProductActive && l.Variant.IsActive && l.CategoryActive
+	return l.Product.Status == ProductActive && !l.Product.ShopOnly && l.Variant.IsActive && l.CategoryActive
 }
 
 func (l CartLine) Problem() string {

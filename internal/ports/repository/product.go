@@ -20,6 +20,9 @@ type ProductRepository interface {
 	Create(ctx context.Context, tx *gorm.DB, p *entity.Product) error
 	Update(ctx context.Context, tx *gorm.DB, p *entity.Product) error
 	Delete(ctx context.Context, tx *gorm.DB, id string) error
+	// SetShopOnly changes ShopOnly of these products and returns the ids left as
+	// they were because they have no shop link.
+	SetShopOnly(ctx context.Context, tx *gorm.DB, ids []string, shopOnly bool) ([]string, error)
 
 	// SKUsTaken returns which of skus belong to a variant outside exceptIDs.
 	SKUsTaken(ctx context.Context, tx *gorm.DB, skus []string, exceptIDs []string) ([]string, error)

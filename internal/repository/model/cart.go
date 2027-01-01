@@ -43,6 +43,7 @@ type CartLine struct {
 	ProductName    string
 	ProductSlug    string
 	ProductStatus  string
+	ShopOnly       bool
 	OptionNames    JSONStrings
 	Translations   ProductTranslations
 	CategoryActive bool
@@ -60,7 +61,7 @@ func (m *CartLine) ToEntity() entity.CartLine {
 		},
 		Product: entity.Product{
 			ID: m.ProductID, Name: m.ProductName, Slug: m.ProductSlug,
-			Status: entity.ProductStatus(m.ProductStatus), OptionNames: append([]string{}, m.OptionNames...),
+			Status: entity.ProductStatus(m.ProductStatus), ShopOnly: m.ShopOnly, OptionNames: append([]string{}, m.OptionNames...),
 			Translations: map[string]entity.ProductTranslation(m.Translations),
 		},
 		CategoryActive: m.CategoryActive,

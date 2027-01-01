@@ -46,7 +46,7 @@ func pickRelated(price float64, found []entity.RelatedProduct) []entity.ProductS
 		return math.Abs(math.Log(max(p.PriceMin.InexactFloat64(), 1) / max(price, 1)))
 	}
 	soldOut := func(p entity.RelatedProduct) int {
-		if p.Available > 0 {
+		if p.Available > 0 || p.ShopOnly {
 			return 0
 		}
 		return 1

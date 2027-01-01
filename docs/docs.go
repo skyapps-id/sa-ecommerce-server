@@ -9097,6 +9097,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/products/shop-only": {
+            "put": {
+                "description": "Sells products only in the online shops they link to, or on the website again. Products without a link stay as they are.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Products"
+                ],
+                "summary": "Choose where products are sold",
+                "parameters": [
+                    {
+                        "description": "Products",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ProductShopOnlyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ProductShopOnlyResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/products/{id}": {
             "get": {
                 "produces": [
@@ -27229,6 +27281,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "shop_only": {
+                    "description": "ShopOnly sells it only in those shops: the website shows it without a\ncart. Needs a link.",
+                    "type": "boolean"
+                },
                 "slug": {
                     "description": "Slug is generated from the name when empty.",
                     "type": "string",
@@ -27324,6 +27380,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "shop_only": {
+                    "description": "ShopOnly: sold only in those shops, not on the website.",
+                    "type": "boolean"
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -27355,6 +27415,38 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ProductVariantResponse"
+                    }
+                }
+            }
+        },
+        "ProductShopOnlyRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "shop_only": {
+                    "description": "ShopOnly true sells them only in the online shops they link to, false on the website too.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "ProductShopOnlyResponse": {
+            "type": "object",
+            "properties": {
+                "without_link": {
+                    "description": "WithoutLink were left as they were: they have no link to an online shop.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 }
             }
@@ -27435,6 +27527,20 @@ const docTemplate = `{
                 "price_min": {
                     "type": "string",
                     "example": "75000"
+                },
+                "shop_only": {
+                    "description": "ShopOnly: sold only in those shops, not on the website.",
+                    "type": "boolean"
+                },
+                "shops": {
+                    "description": "Shops are the online shops it has a link to.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "shopee"
+                    ]
                 },
                 "slug": {
                     "type": "string"
@@ -28524,6 +28630,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/ShopLinkResponse"
                     }
                 },
+                "shop_only": {
+                    "description": "ShopOnly: sold only in other online shops; the website takes no orders for it.",
+                    "type": "boolean"
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -28603,6 +28713,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/RatingResponse"
                         }
                     ]
+                },
+                "shop_only": {
+                    "description": "ShopOnly: sold only in other online shops; in_stock says nothing about them.",
+                    "type": "boolean"
                 },
                 "slug": {
                     "type": "string"

@@ -87,7 +87,7 @@ type FlashSaleItem struct {
 
 // Buyable is whether the storefront may sell the item at all, stock aside.
 func (it FlashSaleItem) Buyable() bool {
-	return it.Product.Status == ProductActive && it.Variant.IsActive && it.CategoryActive
+	return it.Product.Status == ProductActive && !it.Product.ShopOnly && it.Variant.IsActive && it.CategoryActive
 }
 
 func (it FlashSaleItem) Remaining() int { return max(it.Quota-it.Sold, 0) }

@@ -18,6 +18,7 @@ type Product struct {
 	OptionNames  JSONStrings         `gorm:"type:jsonb"`
 	Translations ProductTranslations `gorm:"type:jsonb"`
 	ShopLinks    JSONStringMap       `gorm:"type:jsonb"`
+	ShopOnly     bool
 	CostMethod   string
 	IsLotTracked bool
 	MinStockQty  *decimal.Decimal
@@ -38,6 +39,7 @@ func (m *Product) ToEntity() *entity.Product {
 		OptionNames:  append([]string{}, m.OptionNames...),
 		Translations: map[string]entity.ProductTranslation(m.Translations),
 		ShopLinks:    map[string]string(m.ShopLinks),
+		ShopOnly:     m.ShopOnly,
 		CostMethod:   entity.CostMethod(m.CostMethod),
 		IsLotTracked: m.IsLotTracked,
 		MinStockQty:  m.MinStockQty,
@@ -57,6 +59,7 @@ func ToProductModel(p *entity.Product) *Product {
 		OptionNames:  JSONStrings(p.OptionNames),
 		Translations: ProductTranslations(p.Translations),
 		ShopLinks:    JSONStringMap(p.ShopLinks),
+		ShopOnly:     p.ShopOnly,
 		CostMethod:   string(p.CostMethod),
 		IsLotTracked: p.IsLotTracked,
 		MinStockQty:  p.MinStockQty,
@@ -151,6 +154,8 @@ type ProductSummaryRow struct {
 	Available            int
 	VariantCount         int
 	ImageURL             *string
+	ShopLinks            JSONStringMap
+	ShopOnly             bool
 	FlashEndsAt          *time.Time
 	RatingRow
 	CreatedAt time.Time
@@ -174,6 +179,8 @@ func (r *ProductSummaryRow) ToEntity() entity.ProductSummary {
 		Available:      r.Available,
 		VariantCount:   r.VariantCount,
 		ImageURL:       r.ImageURL,
+		ShopLinks:      map[string]string(r.ShopLinks),
+		ShopOnly:       r.ShopOnly,
 		FlashEndsAt:    r.FlashEndsAt,
 		Rating:         r.RatingRow.ToEntity(),
 		CreatedAt:      r.CreatedAt,

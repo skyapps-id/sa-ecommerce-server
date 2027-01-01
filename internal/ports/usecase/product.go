@@ -21,6 +21,9 @@ type ProductUsecase interface {
 	ImportTemplate() entity.ImportTemplate
 	Import(ctx context.Context, actor string, data []byte, commit bool) (*entity.ImportResult, error)
 	Delete(ctx context.Context, id string) error
+	// SetShopOnly moves products to the online shops alone, or back to the
+	// website. It returns the ids left as they were for want of a shop link.
+	SetShopOnly(ctx context.Context, ids []string, shopOnly bool) ([]string, error)
 
 	// Storefront
 	// PublicList resolves categorySlug (active categories only) and lists

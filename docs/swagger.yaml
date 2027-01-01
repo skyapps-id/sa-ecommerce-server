@@ -4922,6 +4922,11 @@ definitions:
           ShopLinks are its pages in other online shops, by shop (shopee); an empty
           link is dropped.
         type: object
+      shop_only:
+        description: |-
+          ShopOnly sells it only in those shops: the website shows it without a
+          cart. Needs a link.
+        type: boolean
       slug:
         description: Slug is generated from the name when empty.
         maxLength: 160
@@ -4996,6 +5001,9 @@ definitions:
           type: string
         description: ShopLinks by shop (shopee).
         type: object
+      shop_only:
+        description: 'ShopOnly: sold only in those shops, not on the website.'
+        type: boolean
       slug:
         type: string
       specs:
@@ -5019,6 +5027,30 @@ definitions:
       variants:
         items:
           $ref: '#/definitions/ProductVariantResponse'
+        type: array
+    type: object
+  ProductShopOnlyRequest:
+    properties:
+      ids:
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+      shop_only:
+        description: ShopOnly true sells them only in the online shops they link to,
+          false on the website too.
+        type: boolean
+    required:
+    - ids
+    type: object
+  ProductShopOnlyResponse:
+    properties:
+      without_link:
+        description: 'WithoutLink were left as they were: they have no link to an
+          online shop.'
+        items:
+          type: string
         type: array
     type: object
   ProductSpecRequest:
@@ -5076,6 +5108,16 @@ definitions:
       price_min:
         example: "75000"
         type: string
+      shop_only:
+        description: 'ShopOnly: sold only in those shops, not on the website.'
+        type: boolean
+      shops:
+        description: Shops are the online shops it has a link to.
+        example:
+        - shopee
+        items:
+          type: string
+        type: array
       slug:
         type: string
       status:
@@ -5865,6 +5907,10 @@ definitions:
         items:
           $ref: '#/definitions/ShopLinkResponse'
         type: array
+      shop_only:
+        description: 'ShopOnly: sold only in other online shops; the website takes
+          no orders for it.'
+        type: boolean
       slug:
         type: string
       slugs:
@@ -5922,6 +5968,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/RatingResponse'
         description: Rating is null without reviews, or while they are switched off.
+      shop_only:
+        description: 'ShopOnly: sold only in other online shops; in_stock says nothing
+          about them.'
+        type: boolean
       slug:
         type: string
       slugs:
@@ -15350,6 +15400,38 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Check a CSV file of products
+      tags:
+      - Admin Products
+  /v1/admin/products/shop-only:
+    put:
+      consumes:
+      - application/json
+      description: Sells products only in the online shops they link to, or on the
+        website again. Products without a link stay as they are.
+      parameters:
+      - description: Products
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ProductShopOnlyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ProductShopOnlyResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Choose where products are sold
       tags:
       - Admin Products
   /v1/admin/promotions:

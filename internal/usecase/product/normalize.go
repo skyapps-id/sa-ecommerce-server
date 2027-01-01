@@ -84,6 +84,9 @@ func normalize(p *entity.Product) error {
 		return invalid(field, reason)
 	}
 	p.ShopLinks = links
+	if p.ShopOnly && len(links) == 0 {
+		return invalid("shop_links."+entity.Shops[0], "required while the product is sold only there")
+	}
 	return normalizeImages(p)
 }
 

@@ -48,6 +48,7 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 			"option_names":   model.JSONStrings(p.OptionNames),
 			"translations":   model.ProductTranslations(p.Translations),
 			"shop_links":     model.JSONStringMap(p.ShopLinks),
+			"shop_only":      p.ShopOnly,
 			"cost_method":    string(p.CostMethod),
 			"is_lot_tracked": p.IsLotTracked,
 			"min_stock_qty":  p.MinStockQty,
@@ -56,6 +57,23 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 		return err
 	}
 	return replaceSpecs(db, p.ID, p.Specs)
+}
+
+func (r *Repository) SetShopOnly(ctx context.Context, tx *gorm.DB, ids []string, shopOnly bool) ([]string, error) {
+	db := tx.WithContext(ctx)
+	skipped := []string{}
+	if shopOnly {
+		// Locked, so that no link is taken away in between.
+		if err := db.Raw(`SELECT id FROM products WHERE id IN ? ORDER BY id FOR UPDATE`, ids).Scan(&[]string{}).Error; err != nil {
+			return nil, err
+		}
+		if err := db.Raw(`SELECT id FROM products WHERE id IN ? AND shop_links = '{}' ORDER BY id`, ids).Scan(&skipped).Error; err != nil {
+			return nil, err
+		}
+	}
+	return skipped, db.Exec(`
+UPDATE products SET shop_only = ?, updated_at = now()
+WHERE id IN ? AND shop_only <> ? AND (NOT ? OR shop_links <> '{}')`, shopOnly, ids, shopOnly, shopOnly).Error
 }
 
 func (r *Repository) Delete(ctx context.Context, tx *gorm.DB, id string) error {

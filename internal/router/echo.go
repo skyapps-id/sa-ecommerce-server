@@ -282,6 +282,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	products.POST("/import", productH.Import)
 	products.GET("/:id", productH.Get)
 	products.POST("", productH.Create)
+	products.PUT("/shop-only", productH.SetShopOnly)
 	products.PUT("/:id", productH.Update)
 	products.DELETE("/:id", productH.Delete)
 

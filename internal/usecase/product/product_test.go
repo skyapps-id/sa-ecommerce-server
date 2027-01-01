@@ -110,6 +110,10 @@ func (f *fakeStore) Delete(_ context.Context, _ *gorm.DB, id string) error {
 	return nil
 }
 
+func (f *fakeStore) SetShopOnly(_ context.Context, _ *gorm.DB, ids []string, _ bool) ([]string, error) {
+	return ids[:1], nil
+}
+
 func (f *fakeStore) SKUsTaken(_ context.Context, _ *gorm.DB, skus []string, exceptIDs []string) ([]string, error) {
 	var taken []string
 	for _, v := range f.variants {
@@ -511,6 +515,26 @@ func TestPublicListSort(t *testing.T) {
 			t.Errorf("sort %q: on_sale/public_only dropped: %+v", in, store.lastFilter)
 		}
 	}
+}
+
+func TestShopOnlyNeedsALink(t *testing.T) {
+	uc, _, categoryID := newTestUsecase(t)
+	p := shirt(categoryID)
+	p.ShopOnly = true
+	_, err := uc.Create(context.Background(), "", p)
+	wantField(t, err, "shop_links.shopee")
+
+	p = shirt(categoryID)
+	p.ShopOnly = true
+	p.ShopLinks = map[string]string{"shopee": "https://shopee.co.id/kaos-i.1.2"}
+	if out, err := uc.Create(context.Background(), "", p); err != nil || !out.ShopOnly {
+		t.Fatalf("with a link = %+v, %v", out, err)
+	}
+
+	_, err = uc.SetShopOnly(context.Background(), nil, true)
+	wantField(t, err, "ids")
+	_, err = uc.SetShopOnly(context.Background(), []string{"x"}, true)
+	wantField(t, err, "ids")
 }
 
 func TestDeleteNotFound(t *testing.T) {

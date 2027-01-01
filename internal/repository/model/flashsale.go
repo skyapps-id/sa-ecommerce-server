@@ -46,6 +46,7 @@ type FlashSaleItemRow struct {
 	ProductName      string
 	ProductSlug      string
 	ProductStatus    string
+	ShopOnly         bool
 	OptionNames      JSONStrings
 	Translations     ProductTranslations
 	CategoryActive   bool
@@ -63,7 +64,7 @@ func (r *FlashSaleItemRow) ToEntity() entity.FlashSaleItem {
 		},
 		Product: entity.Product{
 			ID: r.ProductID, Name: r.ProductName, Slug: r.ProductSlug,
-			Status: entity.ProductStatus(r.ProductStatus), OptionNames: append([]string{}, r.OptionNames...),
+			Status: entity.ProductStatus(r.ProductStatus), ShopOnly: r.ShopOnly, OptionNames: append([]string{}, r.OptionNames...),
 			Translations: map[string]entity.ProductTranslation(r.Translations),
 		},
 		CategoryActive: r.CategoryActive,

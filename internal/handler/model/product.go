@@ -30,6 +30,9 @@ type ProductRequest struct {
 	// ShopLinks are its pages in other online shops, by shop (shopee); an empty
 	// link is dropped.
 	ShopLinks map[string]string `json:"shop_links"`
+	// ShopOnly sells it only in those shops: the website shows it without a
+	// cart. Needs a link.
+	ShopOnly bool `json:"shop_only"`
 	// Translations by language other than id, e.g. {"en": {...}}; an empty
 	// translation is dropped.
 	Translations map[string]ProductTranslationRequest `json:"translations"`
@@ -130,6 +133,7 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 		Images:       make([]entity.ProductImage, len(r.Images)),
 		Specs:        productSpecs(r.Specs),
 		ShopLinks:    r.ShopLinks,
+		ShopOnly:     r.ShopOnly,
 	}
 	if len(r.Translations) > 0 {
 		p.Translations = make(map[string]entity.ProductTranslation, len(r.Translations))
@@ -223,6 +227,8 @@ type ProductResponse struct {
 	Specs       []ProductSpecResponse    `json:"specs"`
 	// ShopLinks by shop (shopee).
 	ShopLinks map[string]string `json:"shop_links"`
+	// ShopOnly: sold only in those shops, not on the website.
+	ShopOnly bool `json:"shop_only"`
 	// Translations always has an object; missing languages fall back to id.
 	Translations map[string]ProductTranslationResponse `json:"translations"`
 	CostMethod   string                                `json:"cost_method" enums:"average,fifo"`
@@ -270,6 +276,7 @@ func ToProductResponse(p *entity.Product) ProductResponse {
 		Images:       toImages(p.Images),
 		Specs:        toProductSpecs(p.Specs),
 		ShopLinks:    options(p.ShopLinks),
+		ShopOnly:     p.ShopOnly,
 		Translations: productTranslations(p.Translations),
 		CostMethod:   string(p.CostMethod),
 		IsLotTracked: p.IsLotTracked,
@@ -330,8 +337,12 @@ type ProductSummaryResponse struct {
 	Available      int                 `json:"available"`
 	VariantCount   int                 `json:"variant_count"`
 	ImageURL       *string             `json:"image_url"`
-	CreatedAt      string              `json:"created_at"`
-	UpdatedAt      string              `json:"updated_at"`
+	// Shops are the online shops it has a link to.
+	Shops []string `json:"shops" example:"shopee"`
+	// ShopOnly: sold only in those shops, not on the website.
+	ShopOnly  bool   `json:"shop_only"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 type ProductListResponse struct {
@@ -357,6 +368,8 @@ func ToProductListResponse(r *entity.ProductListResult, page, limit int) Product
 			Available:      s.Available,
 			VariantCount:   s.VariantCount,
 			ImageURL:       s.ImageURL,
+			Shops:          shopCodes(s.ShopLinks),
+			ShopOnly:       s.ShopOnly,
 			CreatedAt:      s.CreatedAt.UTC().Format(time.RFC3339),
 			UpdatedAt:      s.UpdatedAt.UTC().Format(time.RFC3339),
 		}
@@ -380,6 +393,8 @@ type PublicProductResponse struct {
 	Specs       []SpecResponse                 `json:"specs"`
 	// ShopLinks are its pages in other online shops; empty while the store hides them.
 	ShopLinks []ShopLinkResponse `json:"shop_links"`
+	// ShopOnly: sold only in other online shops; the website takes no orders for it.
+	ShopOnly bool `json:"shop_only"`
 	// Rating is null while the store has reviews switched off.
 	Rating    *ProductRatingResponse `json:"rating"`
 	UpdatedAt string                 `json:"updated_at"`
@@ -408,6 +423,25 @@ type ShopLinkResponse struct {
 	URL  string `json:"url"`
 }
 
+func shopCodes(links map[string]string) []string {
+	out := []string{}
+	for _, l := range entity.SortedShopLinks(links) {
+		out = append(out, l.Shop)
+	}
+	return out
+}
+
+type ProductShopOnlyRequest struct {
+	IDs []string `json:"ids" validate:"required,min=1,max=100,dive,uuid"`
+	// ShopOnly true sells them only in the online shops they link to, false on the website too.
+	ShopOnly bool `json:"shop_only"`
+}
+
+type ProductShopOnlyResponse struct {
+	// WithoutLink were left as they were: they have no link to an online shop.
+	WithoutLink []string `json:"without_link"`
+}
+
 func toShopLinks(links map[string]string) []ShopLinkResponse {
 	sorted := entity.SortedShopLinks(links)
 	out := make([]ShopLinkResponse, len(sorted))
@@ -422,6 +456,9 @@ func ToPublicProductResponse(product *entity.Product, places map[string][]string
 	slugs := product.Slugs()
 	l := product.Localized(loc)
 	p := &l
+	if p.ShopOnly {
+		places = nil
+	}
 	out := PublicProductResponse{
 		Slugs:       slugs,
 		ID:          p.ID,
@@ -434,6 +471,7 @@ func ToPublicProductResponse(product *entity.Product, places map[string][]string
 		Images:      toImages(p.Images),
 		Specs:       toSpecs(p.Specs),
 		ShopLinks:   toShopLinks(p.ShopLinks),
+		ShopOnly:    p.ShopOnly,
 		Rating:      toProductRating(p.Rating),
 		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -475,6 +513,8 @@ type PublicProductSummaryResponse struct {
 	CompareAtPrice *string             `json:"compare_at_price" example:"99000"`
 	ImageURL       *string             `json:"image_url"`
 	InStock        bool                `json:"in_stock"`
+	// ShopOnly: sold only in other online shops; in_stock says nothing about them.
+	ShopOnly bool `json:"shop_only"`
 	// Places are the cities it ships from, the nearest first; empty when the store has one branch.
 	Places []string `json:"places" example:"Jakarta,Bandung"`
 	// FlashEndsAt is set while a variant sells at a flash price; prices already count it.
@@ -507,8 +547,12 @@ func ToPublicProductListResponse(r *entity.ProductListResult, places map[string]
 			Rating:         toRating(s.Rating),
 			ImageURL:       s.ImageURL,
 			InStock:        s.Available > 0,
+			ShopOnly:       s.ShopOnly,
 			Places:         placesOf(places, s.ID),
 			FlashEndsAt:    formatTime(s.FlashEndsAt),
+		}
+		if s.ShopOnly {
+			out.List[i].Places = []string{}
 		}
 	}
 	return out

@@ -90,6 +90,7 @@ func adminAccess() map[string]middleware.Access {
 	t.read("/products", products...)
 	t.read("/products/:id", products...)
 	t.write(post, "/products", "product.create", entity.PermProductManage)
+	t.write(put, "/products/shop-only", "product.set_shop_only", entity.PermProductManage)
 	t.write(put, "/products/:id", "product.update", entity.PermProductManage)
 	t.write(del, "/products/:id", "product.delete", entity.PermProductManage)
 	imports(t, "/products", "product", entity.PermProductManage)

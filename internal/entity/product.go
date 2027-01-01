@@ -39,6 +39,9 @@ type Product struct {
 	Specs       []Spec
 	// ShopLinks are its pages in other online shops, by Shops code.
 	ShopLinks map[string]string
+	// ShopOnly: sold only in those shops. The website shows it but takes no
+	// orders for it.
+	ShopOnly bool
 	// Translations by language other than the default (RFC 0005).
 	Translations map[string]ProductTranslation
 	// Stock settings (RFC 0010): cost method and lot tracking lock once the
@@ -166,6 +169,8 @@ type ProductSummary struct {
 	Available      int
 	VariantCount   int
 	ImageURL       *string
+	ShopLinks      map[string]string
+	ShopOnly       bool
 	// FlashEndsAt is set when an active variant has a live flash price; prices
 	// above already count it (RFC 0009 §2).
 	FlashEndsAt *time.Time
