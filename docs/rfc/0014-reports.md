@@ -3,7 +3,7 @@
 - **Status:** Implemented
 - **Penulis:** Tim SA E-commerce
 - **Tanggal:** 2026-12-29
-- **Terkait:** RFC 0010 (tahap 4), RFC 0011 §4 dan §7, RFC 0012 §11
+- **Terkait:** RFC 0010 (tahap 4), RFC 0011 §4 dan §7, RFC 0012 §11, RFC 0029
 
 ## Ringkasan
 
@@ -15,7 +15,7 @@ Periode adalah **tanggal bisnis WIB**, kedua ujungnya termasuk, paling lama 366 
 
 ### 1. Laba Penjualan
 
-Laba dari pesanan yang **dibayar** di periode itu. Laba resmi toko ada di Akuntansi → Laba Rugi (RFC 0017), yang menghitung pesanan saat selesai dan memuat penyusutan; halaman ini menautkannya. Dulu keduanya bernama Laba Rugi dengan angka berbeda.
+Laba dari pesanan yang **dibayar** dan penjualan toko (§8) di periode itu. Laba resmi toko ada di Akuntansi → Laba Rugi (RFC 0017), yang menghitung pesanan saat selesai dan memuat penyusutan; halaman ini menautkannya. Dulu keduanya bernama Laba Rugi dengan angka berbeda.
 
 | Baris | Sumber |
 |---|---|
@@ -93,9 +93,19 @@ Semua laporan dan halaman akuntansi (neraca saldo, neraca, arus kas, laba rugi, 
 - Di Excel, angka dan tanggal tetap angka dan tanggal, waktu dalam WIB, durasi dalam jam. CSV hanya berisi tabelnya.
 - Teks di CSV yang diawali `=`, `+`, `-`, atau `@` diberi tanda petik, supaya isian pembeli tidak dijalankan sebagai rumus.
 
+### 8. Kanal: online dan toko
+
+Laporan penjualan menggabungkan pesanan online dan penjualan toko (RFC 0029). Pilihan **Kanal** (`channel=online` atau `store`) menampilkan salah satunya di `sales-summary`, `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-hour`, `sales-by-method`, `sales-cancelled`, dan grafik penjualan di beranda. Jawaban laporan tabel berisi `channeled: true` bila kanalnya bisa dipilih.
+
+- Penjualan toko dihitung pada tanggal bisnisnya. Yang di-void tidak dihitung, dan muncul di `sales-cancelled`.
+- Retur toko mengurangi penjualan **pada hari returnya**, bukan hari penjualannya, dan tidak menambah jumlah pesanan. Jadi satu hari bisa bernilai minus.
+- HPP barang retur yang tidak masuk stok lagi masuk **Selisih & kerusakan stok** di Laba Penjualan.
+- Laba Penjualan dan `tax-vat` selalu menggabungkan keduanya, karena biaya dan PPN masukan tidak bisa dibagi per kanal.
+- `stock-slow` melihat penjualan di kedua kanal. Laporan lain hanya berisi pesanan online: kurir, wilayah, flash sale, promosi, pelanggan, dan kecepatan kirim.
+
 ## API
 
-`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `page`, `all`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
+`GET /v1/admin/reports/` `profit`, `purchases`, `gateway-fees` (dengan `from`, `to`), `stock-value`, `payable-aging`, dan `tables/:code` (dengan `from`, `to`, `group`, `channel`, `page`, `all`). Kode tidak dikenal: `NOT_FOUND`. Periode terbalik atau terlalu panjang: `VALIDATION_FAILED`.
 
 Pesanan, pembelian, dan retur punya indeks tanggal, supaya laporan hanya membaca periodenya. Begitu juga pembayaran, refund, buku kas, opname, dan kedaluwarsa batch.
 

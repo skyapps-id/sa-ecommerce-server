@@ -37,7 +37,7 @@ func (p *Posting) PostMovement(ctx context.Context, tx *gorm.DB, m *entity.Movem
 	case entity.RefStockOpname:
 		return p.enqueue(ctx, tx, entity.LedgerStockOpname, m.ReferenceID, false, &m.ID)
 	}
-	// Purchases, their returns and transfers take the cost into their own journal.
+	// Purchases, store sales, their returns and transfers take the cost into their own journal.
 	return nil
 }
 

@@ -44,6 +44,7 @@ import (
 	handlerstockdoc "sa-ecommerce/server/internal/handler/stockdoc"
 	handlerstorage "sa-ecommerce/server/internal/handler/storage"
 	handlerstore "sa-ecommerce/server/internal/handler/store"
+	handlerstoresale "sa-ecommerce/server/internal/handler/storesale"
 	handleruser "sa-ecommerce/server/internal/handler/user"
 	"sa-ecommerce/server/internal/middleware"
 )
@@ -74,6 +75,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	stockDocH := handlerstockdoc.NewStockDocHandler(ctn.StockDocUsecase)
 	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
+	storeSaleH := handlerstoresale.NewStoreSaleHandler(ctn.StoreSaleUsecase)
 	promotionH := handlerpromotion.NewPromotionHandler(ctn.PromotionUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	ledgerH := handlerledger.NewLedgerHandler(ctn.LedgerUsecase)
@@ -566,6 +568,20 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	ret.DELETE("/:id", purchH.DeleteReturn)
 	ret.POST("/:id/post", purchH.PostReturn)
 	ret.POST("/:id/cancel", purchH.CancelReturn)
+
+	// Sales in a store (RFC 0029).
+	sales := admin.Group("/store-sales", signedIn)
+	sales.GET("", storeSaleH.List)
+	sales.POST("", storeSaleH.Create)
+	sales.GET("/items", storeSaleH.Items)
+	sales.POST("/calculate", storeSaleH.Calculate)
+	sales.GET("/:id", storeSaleH.Get)
+	sales.PUT("/:id", storeSaleH.Update)
+	sales.DELETE("/:id", storeSaleH.Delete)
+	sales.POST("/:id/post", storeSaleH.Post)
+	sales.POST("/:id/cancel", storeSaleH.Cancel)
+	sales.POST("/:id/void", storeSaleH.Void)
+	sales.POST("/:id/returns", storeSaleH.Return)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

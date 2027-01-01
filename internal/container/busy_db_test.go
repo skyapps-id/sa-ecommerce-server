@@ -298,6 +298,29 @@ func TestBusyStoreNeverDeadlocks(t *testing.T) {
 			return nil
 		})
 	}
+	till := s.account("LACI", entity.CashTypeCash)
+	for range 4 {
+		run(each, func(i int) error {
+			in := s.sale(till, 10000, 1)
+			for _, j := range rand.Perm(len(s.variants))[:3] {
+				in.Lines = append(in.Lines, s.sale(till, 10000, 1, s.variants[j]).Lines...)
+			}
+			d, err := s.sell(in)
+			if err != nil {
+				return fmt.Errorf("sell: %w", err)
+			}
+			if i%2 == 0 {
+				_, err = s.c.StoreSaleUsecase.Void(ctx, s.admin, d.ID, "Salah")
+				return err
+			}
+			r := entity.StoreSaleReturnInput{ClientID: utils.NewID(), CashAccountID: till, Reason: "Batal"}
+			for _, l := range d.Lines {
+				r.Lines = append(r.Lines, entity.StoreSaleReturnLineInput{SaleLineID: l.ID, Qty: l.Qty, Restock: true})
+			}
+			_, err = s.c.StoreSaleUsecase.Return(ctx, s.admin, d.ID, r)
+			return err
+		})
+	}
 	for range 2 {
 		run(each, func(int) error { return s.recount(s.storage) })
 		run(each, func(int) error { return s.recount(s.online) })

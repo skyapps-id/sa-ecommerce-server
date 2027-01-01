@@ -209,6 +209,8 @@ const (
 	// PurchaseStockUsed: the stock a purchase brought in has moved on, so it cannot be voided.
 	PurchaseStockUsed   = "PURCHASE_STOCK_USED"
 	PurchaseHasPayments = "PURCHASE_HAS_PAYMENTS"
+	StoreSaleHasReturns = "STORE_SALE_HAS_RETURNS"
+	ReturnQtyExceeded   = "RETURN_QTY_EXCEEDED"
 	PaymentNotFound     = "PAYMENT_NOT_FOUND"
 	// PaymentExceedsDebt: more than the supplier is owed, or than an invoice still owes.
 	PaymentExceedsDebt = "PAYMENT_EXCEEDS_DEBT"
@@ -405,6 +407,8 @@ var codeMap = map[string]int{
 	SupplierInUse:           http.StatusConflict,
 	PurchaseStockUsed:       http.StatusConflict,
 	PurchaseHasPayments:     http.StatusConflict,
+	StoreSaleHasReturns:     http.StatusConflict,
+	ReturnQtyExceeded:       http.StatusConflict,
 	PaymentNotFound:         http.StatusNotFound,
 	PaymentExceedsDebt:      http.StatusBadRequest,
 

@@ -20,7 +20,7 @@ var tableCodes = []string{"sales-summary", "sales-transactions", "sales-by-produ
 
 func (f *fixture) table(code, group string, page int) *entity.TableReport {
 	f.t.Helper()
-	r, err := f.uc.Table(ctx, code, nil, nil, group, page, false)
+	r, err := f.uc.Table(ctx, code, nil, nil, group, "", page, false)
 	if err != nil {
 		f.t.Fatalf("%s: %v", code, err)
 	}
@@ -50,7 +50,7 @@ func TestTablesRun(t *testing.T) {
 		"unknown report": {"nope", "", apperror.NotFound},
 		"unknown group":  {"sales-summary", "year", apperror.ValidationFailed},
 	} {
-		_, err := f.uc.Table(ctx, c[0], nil, nil, c[1], 1, false)
+		_, err := f.uc.Table(ctx, c[0], nil, nil, c[1], "", 1, false)
 		var ae *apperror.AppError
 		if !errors.As(err, &ae) || ae.BizCode != c[2] {
 			t.Errorf("%s: %v", name, err)
@@ -119,7 +119,7 @@ func TestTablePages(t *testing.T) {
 	if len(one.Rows) != entity.ReportPageSize || !one.HasMore || len(two.Rows) != 1 || two.HasMore {
 		t.Fatalf("pages: %d %v, %d %v", len(one.Rows), one.HasMore, len(two.Rows), two.HasMore)
 	}
-	all, err := f.uc.Table(ctx, "sales-transactions", nil, nil, "", 2, true)
+	all, err := f.uc.Table(ctx, "sales-transactions", nil, nil, "", "", 2, true)
 	if err != nil || len(all.Rows) != entity.ReportPageSize+1 || all.HasMore || all.Page != 1 {
 		t.Fatalf("all rows: %v, %d %v", err, len(all.Rows), all.HasMore)
 	}
@@ -137,7 +137,7 @@ func TestStockTables(t *testing.T) {
 	f.adjust("2026-12-04", "damage", -1, -1000)
 	f.adjust("2026-12-29", "damage", -1, -1000)
 	move := func(from, to string) map[string]string {
-		r, err := f.uc.Table(ctx, "stock-movements", date(from), date(to), "", 1, false)
+		r, err := f.uc.Table(ctx, "stock-movements", date(from), date(to), "", "", 1, false)
 		if err != nil || len(r.Rows) != 1 {
 			t.Fatalf("movements = %v %+v", err, r)
 		}
@@ -148,7 +148,7 @@ func TestStockTables(t *testing.T) {
 		same(t, k, row[k], want)
 	}
 	asOf := func(day string) map[string]string {
-		r, err := f.uc.Table(ctx, "stock-as-of", nil, date(day), "", 1, false)
+		r, err := f.uc.Table(ctx, "stock-as-of", nil, date(day), "", "", 1, false)
 		if err != nil || len(r.Rows) != 1 || !r.AsOf {
 			t.Fatalf("stock as of %s = %v %+v", day, err, r)
 		}
@@ -158,7 +158,7 @@ func TestStockTables(t *testing.T) {
 		same(t, "stock on "+day, asOf(day)["on_hand"], want)
 		same(t, "value on "+day, asOf(day)["value"], want*1000)
 	}
-	if r, err := f.uc.Table(ctx, "stock-as-of", nil, date("2026-11-01"), "", 1, false); err != nil || len(r.Rows) != 0 {
+	if r, err := f.uc.Table(ctx, "stock-as-of", nil, date("2026-11-01"), "", "", 1, false); err != nil || len(r.Rows) != 0 {
 		t.Errorf("before any stock = %v %+v", err, r)
 	}
 	if r := f.table("stock-slow", "", 1); len(r.Rows) != 1 || r.Rows[0]["value"] != "7000" {
@@ -301,5 +301,108 @@ func TestCustomerTables(t *testing.T) {
 	}
 	for k, want := range map[string]int64{"reviews": 2, "low": 1, "unanswered": 1, "hidden": 1} {
 		same(t, k, v.Rows[0][k], want)
+	}
+}
+
+// storeSale is qty half-dozens of the variant sold at a WIB wall time; some of
+// its pieces may come back the same way.
+func (f *fixture) storeSale(status, sold string, qty, total, cost int64) (sale, line string) {
+	f.t.Helper()
+	sale, line = utils.NewID(), utils.NewID()
+	f.exec(`INSERT INTO store_sales (id, number, warehouse_id, business_date, sold_at, status, buyer_name, goods_amount, discount_amount,
+		total_amount, cogs_amount, payment_method, cash_account_id, voided_at, void_reason)
+		VALUES (?, ?, ?, ?::date, ?, ?, 'Toni', ?, 1000, ?, ?, 'qris', ?, CASE WHEN ? = 'voided' THEN now() END, 'salah')`,
+		sale, "SO-"+sale[24:], f.store, sold[:10], sold+"+07", status, total+1000, total, cost, f.account, status)
+	f.exec(`INSERT INTO store_sale_lines (id, store_sale_id, line_number, variant_id, uom_id, factor, qty, unit_price, net_amount, line_amount, cogs_amount)
+		VALUES (?, ?, 1, ?, ?, 6, ?, 0, ?, ?, ?)`, line, sale, f.variant, f.unit, qty, total, total, cost)
+	return sale, line
+}
+
+func (f *fixture) storeReturn(sale, line, at, qty string, amount, cost, lost int64) {
+	f.t.Helper()
+	id := utils.NewID()
+	f.exec(`INSERT INTO store_sale_returns (id, client_id, number, store_sale_id, warehouse_id, business_date, cash_account_id, total_amount,
+		cogs_amount, written_off_amount, reason, created_at) VALUES (?, ?, ?, ?, ?, ?::date, ?, ?, ?, ?, 'rusak', ?)`,
+		id, id, "RSO-"+id[24:], sale, f.store, at[:10], f.account, amount, cost, lost, at+"+07")
+	f.exec(`INSERT INTO store_sale_return_lines (id, store_sale_return_id, store_sale_line_id, line_number, qty, restock, line_amount, cogs_amount)
+		VALUES (?, ?, ?, 1, CAST(? AS numeric), false, ?, ?)`, utils.NewID(), id, line, qty, amount, cost)
+}
+
+// Online and store sales add up, and each can be seen alone.
+func TestSalesChannels(t *testing.T) {
+	f := setup(t)
+	f.order(entity.OrderPaid, "2026-12-28 10:00:00", 100000, 5000, 60000, nil)
+	sale, line := f.storeSale("posted", "2026-12-28 11:00:00", 2, 24000, 12000)
+	f.storeReturn(sale, line, "2026-12-29 09:00:00", "0.25", 3000, 1500, 1500)
+	f.storeSale("voided", "2026-12-28 12:00:00", 1, 77000, 1)
+	f.storeSale("draft", "2026-12-28 12:00:00", 1, 88000, 1)
+
+	// Two half-dozens are 12 pieces, and a quarter of one is 1.5.
+	for channel, want := range map[entity.SalesChannel]struct{ orders, total, goods, cogs int64 }{
+		"": {2, 126000, 122000, 70500}, entity.ChannelOnline: {1, 105000, 100000, 60000}, entity.ChannelStore: {1, 21000, 22000, 10500},
+	} {
+		get := func(code string) *entity.TableReport {
+			r, err := f.uc.Table(ctx, code, nil, nil, "month", channel, 1, false)
+			if err != nil || !r.Channeled {
+				t.Fatalf("%s: %v", code, err)
+			}
+			return r
+		}
+		name := string(channel) + " "
+		r := get("sales-summary")
+		same(t, name+"orders", r.Totals["orders"], want.orders)
+		same(t, name+"total", r.Totals["total"], want.total)
+		same(t, name+"goods", r.Totals["goods"], want.goods)
+		same(t, name+"cogs", r.Totals["cogs"], want.cogs)
+		same(t, name+"hours", get("sales-by-hour").Totals["total"], want.total)
+		same(t, name+"transactions", get("sales-transactions").Totals["total"], want.total)
+		// The order's shipping is no item; its discounts are off the items.
+		items := want.total
+		if channel != entity.ChannelStore {
+			items -= 5000
+		}
+		same(t, name+"products", get("sales-by-product").Totals["sales"], items)
+		same(t, name+"categories", get("sales-by-category").Totals["sales"], items)
+		d, err := f.uc.Sales(ctx, 7, channel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, name+"dashboard", d.Period.Revenue, want.total)
+		if d.Period.Orders != int(want.orders) || len(d.TopProducts) != 1 {
+			t.Errorf("%sdashboard = %+v", name, d)
+		}
+		eq(t, name+"top", d.TopProducts[0].Revenue, items)
+	}
+
+	if r := f.table("sales-by-product", "", 1); len(r.Rows) != 1 || r.Rows[0]["items"] != "11.5" || r.Rows[0]["orders"] != "2" {
+		t.Errorf("products = %+v", r.Rows)
+	}
+	r := f.table("sales-transactions", "", 1)
+	if len(r.Rows) != 3 || r.Rows[0]["channel"] != "store_return" || r.Rows[1]["channel"] != "store" || r.Rows[2]["channel"] != "online" {
+		t.Errorf("transactions = %+v", r.Rows)
+	}
+	if r := f.table("sales-by-method", "", 1); len(r.Rows) != 1 || r.Rows[0]["provider"] != "store" || r.Rows[0]["method"] != "qris" || r.Rows[0]["total"] != "21000.00" {
+		t.Errorf("methods = %+v", r.Rows)
+	}
+	if r := f.table("sales-cancelled", "", 1); r.Channeled != true {
+		t.Error("cancelled sales have no channel")
+	}
+
+	p, err := f.uc.Profit(ctx, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Now.Orders != 2 {
+		t.Errorf("orders = %d", p.Now.Orders)
+	}
+	eq(t, "goods", p.Now.Goods, 122000)
+	eq(t, "discount", p.Now.Discount, 1000)
+	eq(t, "cogs", p.Now.COGS, 70500)
+	eq(t, "lost", p.Now.StockDifference, -1500)
+
+	_, err = f.uc.Sales(ctx, 7, "pasar")
+	var ae *apperror.AppError
+	if !errors.As(err, &ae) || ae.BizCode != apperror.ValidationFailed {
+		t.Errorf("unknown channel: %v", err)
 	}
 }

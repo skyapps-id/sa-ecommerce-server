@@ -16,9 +16,9 @@ var ErrCompanyOnly = errors.New("the report belongs to no branch")
 type ReportRepository interface {
 	// SalesByDay adds up sales paid in [from, to) per day in the time zone
 	// tz; days without sales are left out.
-	SalesByDay(ctx context.Context, from, to time.Time, tz string) ([]entity.SalesDay, error)
+	SalesByDay(ctx context.Context, from, to time.Time, tz string, channel entity.SalesChannel) ([]entity.SalesDay, error)
 	// TopProducts lists the products sold most (by units) in [from, to).
-	TopProducts(ctx context.Context, from, to time.Time, limit int) ([]entity.TopProduct, error)
+	TopProducts(ctx context.Context, from, to time.Time, channel entity.SalesChannel, limit int) ([]entity.TopProduct, error)
 	// Profit adds up a period's profit and loss, without OutputTax.
 	Profit(ctx context.Context, p entity.Period) (*entity.ProfitFigures, error)
 	StockValue(ctx context.Context) (*entity.StockValueReport, error)

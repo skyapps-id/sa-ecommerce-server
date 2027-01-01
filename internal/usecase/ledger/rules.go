@@ -103,6 +103,23 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.key(entity.LedgerKeyPayable, f.Amount)
 		b.cash(f.CashAccountID, f.Amount.Neg())
 
+	case entity.LedgerStoreSale:
+		// Paid and handed over at once: no deposit, no goods in progress.
+		b.cash(f.CashAccountID, f.Amount)
+		b.key(entity.LedgerKeyDiscount, f.Discount)
+		b.key(entity.LedgerKeySales, f.Goods.Sub(f.Tax).Neg())
+		b.key(entity.LedgerKeyOutputVAT, f.Tax.Neg())
+		b.key(entity.LedgerKeyCOGS, f.Cost.Neg())
+		b.key(entity.LedgerKeyInventory, f.Cost)
+
+	case entity.LedgerStoreReturn:
+		b.key(entity.LedgerKeySales, f.Amount.Sub(f.Tax))
+		b.key(entity.LedgerKeyOutputVAT, f.Tax)
+		b.cash(f.CashAccountID, f.Amount.Neg())
+		b.key(entity.LedgerKeyInventory, f.Cost)
+		b.key(entity.LedgerKeyWriteOff, f.WriteOff)
+		b.key(entity.LedgerKeyCOGS, f.Cost.Add(f.WriteOff).Neg())
+
 	case entity.LedgerCashOpening:
 		b.cash(f.CashAccountID, f.Amount)
 		b.key(entity.LedgerKeyOpening, f.Amount.Neg())

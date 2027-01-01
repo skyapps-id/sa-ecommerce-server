@@ -23,12 +23,12 @@ type fakeRepo struct {
 	topLimit int
 }
 
-func (f *fakeRepo) SalesByDay(_ context.Context, from, to time.Time, tz string) ([]entity.SalesDay, error) {
+func (f *fakeRepo) SalesByDay(_ context.Context, from, to time.Time, tz string, _ entity.SalesChannel) ([]entity.SalesDay, error) {
 	f.from, f.to, f.tz = from, to, tz
 	return f.days, nil
 }
 
-func (f *fakeRepo) TopProducts(_ context.Context, from, _ time.Time, limit int) ([]entity.TopProduct, error) {
+func (f *fakeRepo) TopProducts(_ context.Context, from, _ time.Time, _ entity.SalesChannel, limit int) ([]entity.TopProduct, error) {
 	f.topFrom, f.topLimit = from, limit
 	return []entity.TopProduct{{Name: "Bola Basket", Quantity: 3}}, nil
 }
@@ -50,7 +50,7 @@ func TestSales(t *testing.T) {
 		day("2026-12-28", 30000, 1),  // yesterday
 		day("2026-12-29", 100000, 3), // today
 	}}
-	r, err := NewUsecase(repo, nil).Sales(context.Background(), 7)
+	r, err := NewUsecase(repo, nil).Sales(context.Background(), 7, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,13 +90,13 @@ func TestSales(t *testing.T) {
 func TestSalesDays(t *testing.T) {
 	uc := NewUsecase(&fakeRepo{}, nil)
 	for _, d := range []int{30, 90} {
-		r, err := uc.Sales(context.Background(), d)
+		r, err := uc.Sales(context.Background(), d, "")
 		if err != nil || len(r.Daily) != d {
 			t.Errorf("Sales(%d) = %d days, %v", d, len(r.Daily), err)
 		}
 	}
 	for _, d := range []int{0, -1, 8, 365} {
-		_, err := uc.Sales(context.Background(), d)
+		_, err := uc.Sales(context.Background(), d, "")
 		var appErr *apperror.AppError
 		if !errors.As(err, &appErr) || appErr.BizCode != apperror.ValidationFailed {
 			t.Errorf("Sales(%d) error = %v, want VALIDATION_FAILED", d, err)

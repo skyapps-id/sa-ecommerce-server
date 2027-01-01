@@ -29,7 +29,7 @@ const expenseRows = `
       FROM clearing_fees WHERE status = 'posted' AND {in branch_id} AND received_date ` + dates + "\n"
 
 func args(p entity.Period) map[string]any {
-	return map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout), "sales": salesStatuses()}
+	return map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout), "sales": salesStatuses(), "channel": ""}
 }
 
 func (r *Repository) Profit(ctx context.Context, p entity.Period) (*entity.ProfitFigures, error) {
@@ -39,16 +39,13 @@ func (r *Repository) Profit(ctx context.Context, p entity.Period) (*entity.Profi
 		Goods, Discount, Shipping, Cogs decimal.Decimal
 	}
 	if err := db.Raw(scoped(ctx, `
-SELECT count(*) AS orders,
-       count(*) FILTER (WHERE i.uncosted)  AS uncosted_orders,
-       COALESCE(sum(o.subtotal), 0)        AS goods,
-       COALESCE(sum(o.discount), 0)        AS discount,
-       COALESCE(sum(o.shipping_cost), 0)   AS shipping,
-       COALESCE(sum(i.cogs), 0)            AS cogs
-FROM orders o
-LEFT JOIN LATERAL (SELECT sum(cogs_amount) AS cogs, bool_or(COALESCE(cogs_amount, 0) = 0) AS uncosted
-                   FROM order_items WHERE order_id = o.id) i ON true
-WHERE`+sold), in).Scan(&sales).Error; err != nil {
+SELECT COALESCE(sum(x.orders), 0)          AS orders,
+       count(*) FILTER (WHERE x.uncosted)  AS uncosted_orders,
+       COALESCE(sum(x.goods), 0)           AS goods,
+       COALESCE(sum(x.discount), 0)        AS discount,
+       COALESCE(sum(x.shipping), 0)        AS shipping,
+       COALESCE(sum(x.cogs), 0)            AS cogs
+FROM `+costedRows(since, until)+` x`), in).Scan(&sales).Error; err != nil {
 		return nil, err
 	}
 	out := entity.ProfitFigures{Orders: sales.Orders, UncostedOrders: sales.UncostedOrders, Goods: sales.Goods,
@@ -56,6 +53,7 @@ WHERE`+sold), in).Scan(&sales).Error; err != nil {
 
 	// A replacement brings the same goods back, so only money or debt counts.
 	// Stock put in by hand (opening, found) is goods, not profit; opnames count both ways.
+	// What a store took back unfit to sell is lost.
 	var other struct {
 		ReturnDifference decimal.Decimal
 		OtherIncome      decimal.Decimal
@@ -76,7 +74,9 @@ SELECT (SELECT COALESCE(sum(total_amount - cogs_amount), 0) FROM purchase_return
      + (SELECT COALESCE(sum(m.total_cost), 0) FROM orders o
         JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
         WHERE o.paid_at IS NOT NULL AND o.status NOT IN @sales
-          AND o.cancelled_at >= `+since+` AND o.cancelled_at < `+until+` AND {in o.branch_id}) AS stock_difference`), in).
+          AND o.cancelled_at >= `+since+` AND o.cancelled_at < `+until+` AND {in o.branch_id})
+     - (SELECT COALESCE(sum(written_off_amount), 0) FROM store_sale_returns
+        WHERE {in branch_id} AND business_date `+dates+`) AS stock_difference`), in).
 		Scan(&other).Error; err != nil {
 		return nil, err
 	}

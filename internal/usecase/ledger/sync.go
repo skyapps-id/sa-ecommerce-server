@@ -317,6 +317,8 @@ func (b *book) journal(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent)
 			f.Tax = taxInside(f.Goods.Sub(f.Discount), b.taxRate)
 		case entity.LedgerOrderRefund:
 			f.Tax = taxInside(f.Returned, b.taxRate)
+		case entity.LedgerStoreSale, entity.LedgerStoreReturn:
+			f.Tax = taxInside(f.Amount, b.taxRate)
 		}
 	}
 	j := &entity.Journal{ID: utils.NewID(), EntryDate: f.Date, Source: ev.Source, SourceID: &ev.SourceID,

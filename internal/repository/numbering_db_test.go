@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -60,10 +61,14 @@ func TestNumberSettings(t *testing.T) {
 	}
 
 	list, err := settings.List(ctx)
-	if err != nil || len(list) != len(entity.DocTypes) || list[2].NextPreview != "ADJ-"+year+"-00001" || list[2].LastNumber != nil {
+	if err != nil || len(list) != len(entity.DocTypes) {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	c := list[2].NumberConfig
+	at := slices.Index(entity.DocTypes, entity.DocStockAdjustment)
+	if v := list[at]; v.DocType != entity.DocStockAdjustment || v.NextPreview != "ADJ-"+year+"-00001" || v.LastNumber != nil {
+		t.Fatalf("stock adjustment: %+v", v)
+	}
+	c := list[at].NumberConfig
 	want("ADJ-" + year + "-00001")
 	want("ADJ-" + year + "-00002")
 

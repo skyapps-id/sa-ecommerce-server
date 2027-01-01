@@ -6,6 +6,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 
+	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/pkg/response"
 	"sa-ecommerce/server/internal/ports/usecase"
@@ -20,12 +21,13 @@ func NewReportHandler(uc usecase.ReportUsecase) *ReportHandler {
 }
 
 // @Summary Sales report (admin dashboard)
-// @Description Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included.
+// @Description Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included. Posted store sales count on their date; what a store took back is taken off on the day of the return.
 // @Tags Admin Reports
 // @Produce json
 // @Param days query int false "Period in days (default 7)" Enums(7,30,90)
+// @Param channel query string false "Only this channel; empty for both" Enums(online,store)
 // @Success 200 {object} response.SuccessResponse{data=model.SalesReportResponse}
-// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: days"
+// @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: days, channel"
 // @Router /v1/admin/reports/sales [get]
 func (h *ReportHandler) Sales(c echo.Context) error {
 	days := 7
@@ -36,7 +38,7 @@ func (h *ReportHandler) Sales(c echo.Context) error {
 		}
 		days = n
 	}
-	out, err := h.uc.Sales(c.Request().Context(), days)
+	out, err := h.uc.Sales(c.Request().Context(), days, entity.SalesChannel(c.QueryParam("channel")))
 	if err != nil {
 		return err
 	}

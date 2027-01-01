@@ -54,6 +54,7 @@ import (
 	reposettings "sa-ecommerce/server/internal/repository/settings"
 	repostock "sa-ecommerce/server/internal/repository/stock"
 	repostockdoc "sa-ecommerce/server/internal/repository/stockdoc"
+	repostoresale "sa-ecommerce/server/internal/repository/storesale"
 	"sa-ecommerce/server/internal/storage/local"
 	"sa-ecommerce/server/internal/usecase"
 	usecaseaccount "sa-ecommerce/server/internal/usecase/account"
@@ -87,6 +88,7 @@ import (
 	usecasestockdoc "sa-ecommerce/server/internal/usecase/stockdoc"
 	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
 	usecasestore "sa-ecommerce/server/internal/usecase/store"
+	usecasestoresale "sa-ecommerce/server/internal/usecase/storesale"
 	usecaseuser "sa-ecommerce/server/internal/usecase/user"
 )
 
@@ -109,6 +111,7 @@ type Container struct {
 	StockDocUsecase    portsusecase.StockDocUsecase
 	CashUsecase        portsusecase.CashUsecase
 	PurchasingUsecase  portsusecase.PurchasingUsecase
+	StoreSaleUsecase   portsusecase.StoreSaleUsecase
 	FinanceUsecase     portsusecase.FinanceUsecase
 	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
@@ -270,13 +273,15 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		StockDocUsecase:    stockDocUC,
 		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
 		PurchasingUsecase:  purchasingUC,
-		FinanceUsecase:     financeUC,
-		LedgerUsecase:      ledgerUC,
-		ShippingUsecase:    shippingUC,
-		BranchUsecase:      usecasebranch.NewUsecase(branchRepo, tm),
-		ProviderUsecase:    providerUC,
-		StoreUsecase:       storeUC,
-		OrderUsecase:       orderUC,
+		StoreSaleUsecase: usecasestoresale.NewUsecase(usecasestoresale.Deps{Repo: repostoresale.NewRepository(db), Cash: cashRepo,
+			Stock: stockRepo, Inventory: inventoryRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, Journals: journals, TM: tm}),
+		FinanceUsecase:  financeUC,
+		LedgerUsecase:   ledgerUC,
+		ShippingUsecase: shippingUC,
+		BranchUsecase:   usecasebranch.NewUsecase(branchRepo, tm),
+		ProviderUsecase: providerUC,
+		StoreUsecase:    storeUC,
+		OrderUsecase:    orderUC,
 		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
 			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,
 			Shipping: shippingUC, Branches: branchRepo, Router: router(cfg)}),

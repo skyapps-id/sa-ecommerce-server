@@ -11,13 +11,24 @@ import (
 // so does a late payment on an expired order that could not be filled.
 var SalesStatuses = []OrderStatus{OrderPaid, OrderProcessing, OrderShipped, OrderDelivered, OrderCompleted}
 
+// SalesChannel is where sales are made; "" is everywhere.
+type SalesChannel string
+
+const (
+	ChannelOnline SalesChannel = "online"
+	ChannelStore  SalesChannel = "store"
+)
+
+func (c SalesChannel) Valid() bool { return c == "" || c == ChannelOnline || c == ChannelStore }
+
 // SalesReportDays are the periods the dashboard offers.
 var SalesReportDays = []int{7, 30, 90}
 
 // TopProductsLimit is how many best sellers a sales report lists.
 const TopProductsLimit = 5
 
-// SalesTotals adds up sales: an order counts on the day it was paid (WIB).
+// SalesTotals adds up sales: an order counts on the day it was paid (WIB), a
+// store sale on its date. What a store takes back counts against its own day.
 type SalesTotals struct {
 	// Revenue is what shoppers paid: items, shipping and discounts.
 	Revenue decimal.Decimal

@@ -213,10 +213,17 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/supplier-payments", "supplier_payment.create", entity.PermPurchasePay)
 	t.write(post, "/supplier-payments/:id/void", "supplier_payment.void", entity.PermPurchaseVoid)
 
+	// Sales in a store. Money leaves again with a void or a return.
+	documents(t, "/store-sales", "store_sale", entity.PermStoreSaleView, entity.PermStoreSaleManage)
+	t.read("/store-sales/items", entity.PermStoreSaleManage)
+	t.unlogged(post, "/store-sales/calculate", entity.PermStoreSaleManage)
+	t.write(post, "/store-sales/:id/void", "store_sale.void", entity.PermStoreSaleVoid)
+	t.write(post, "/store-sales/:id/returns", "store_sale.return", entity.PermStoreSaleVoid)
+
 	// Cash & bank. Whoever pays or refunds picks an account; the balance is
 	// left out for them.
 	t.read("/cash-accounts", entity.PermCashView, entity.PermPurchaseManage, entity.PermPurchasePay, entity.PermOrderRefund,
-		entity.PermDeliveryDeposit)
+		entity.PermDeliveryDeposit, entity.PermStoreSaleManage, entity.PermStoreSaleVoid)
 	t.read("/cash-accounts/:id/entries", entity.PermCashView)
 	t.write(post, "/cash-accounts", "cash_account.create", entity.PermCashAccount)
 	t.write(put, "/cash-accounts/:id", "cash_account.update", entity.PermCashAccount)
@@ -282,14 +289,14 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/branches", "branch.create", entity.PermBranchManage)
 	t.write(put, "/branches/:id", "branch.update", entity.PermBranchManage)
 	t.write(put, "/branches/:id/active", "branch.set_active", entity.PermBranchManage)
-	t.read("/branches/:id/shipping", entity.PermSettingsManage, entity.PermBranchManage, entity.PermOrderView)
+	t.read("/branches/:id/shipping", entity.PermSettingsManage, entity.PermBranchManage, entity.PermOrderView, entity.PermStoreSaleView)
 	t.write(put, "/branches/:id/shipping", "branch.update_shipping", entity.PermSettingsManage, entity.PermBranchManage)
 
 	// Settings. Tiers, tax and reviews are read by other pages too.
 	t.lookup("/settings/loyalty")
 	t.lookup("/settings/tax")
 	t.lookup("/settings/reviews")
-	t.read("/settings/store", entity.PermSettingsManage, entity.PermOrderView)
+	t.read("/settings/store", entity.PermSettingsManage, entity.PermOrderView, entity.PermStoreSaleView)
 	t.read("/settings/seo", entity.PermSettingsManage)
 	t.read("/settings/numbering", entity.PermSettingsManage)
 	t.read("/settings/order-number", entity.PermSettingsManage)

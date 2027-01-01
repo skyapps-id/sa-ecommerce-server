@@ -37,10 +37,13 @@ func NewUsecase(reports repository.ReportRepository, settings repository.Setting
 	return &Usecase{reports: reports, settings: settings}
 }
 
-func (u *Usecase) Sales(ctx context.Context, days int) (*entity.SalesReport, error) {
+func (u *Usecase) Sales(ctx context.Context, days int, channel entity.SalesChannel) (*entity.SalesReport, error) {
 	if !slices.Contains(entity.SalesReportDays, days) {
 		return nil, apperror.New(apperror.ValidationFailed, "invalid days").
 			WithDetails(map[string]string{"days": "one of 7, 30, 90"})
+	}
+	if err := validChannel(channel); err != nil {
+		return nil, err
 	}
 
 	now := clock.Now().In(wib)
@@ -49,11 +52,11 @@ func (u *Usecase) Sales(ctx context.Context, days int) (*entity.SalesReport, err
 	// The previous period too, for the comparison.
 	before := from.AddDate(0, 0, -days)
 
-	sales, err := u.reports.SalesByDay(ctx, before, tomorrow, timeZone)
+	sales, err := u.reports.SalesByDay(ctx, before, tomorrow, timeZone, channel)
 	if err != nil {
 		return nil, internal(ctx, err)
 	}
-	top, err := u.reports.TopProducts(ctx, from, tomorrow, entity.TopProductsLimit)
+	top, err := u.reports.TopProducts(ctx, from, tomorrow, channel, entity.TopProductsLimit)
 	if err != nil {
 		return nil, internal(ctx, err)
 	}
@@ -75,6 +78,14 @@ func (u *Usecase) Sales(ctx context.Context, days int) (*entity.SalesReport, err
 	out.Today = byDate[tomorrow.AddDate(0, 0, -1).Format(dateLayout)]
 	out.Yesterday = byDate[tomorrow.AddDate(0, 0, -2).Format(dateLayout)]
 	return out, nil
+}
+
+func validChannel(c entity.SalesChannel) error {
+	if c.Valid() {
+		return nil
+	}
+	return apperror.New(apperror.ValidationFailed, "invalid channel").
+		WithDetails(map[string]string{"channel": "one of online, store"})
 }
 
 func internal(ctx context.Context, err error) error {

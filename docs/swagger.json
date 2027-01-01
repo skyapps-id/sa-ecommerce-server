@@ -10843,7 +10843,7 @@
         },
         "/v1/admin/reports/profit": {
             "get": {
-                "description": "Orders paid in the period (WIB) and not cancelled, their cost, other income and expenses, next to the period of the same length before (RFC 0014 §1).",
+                "description": "Orders paid in the period (WIB) and not cancelled, store sales less what came back, their cost, other income and expenses, next to the period of the same length before (RFC 0014 §1).",
                 "produces": [
                     "application/json"
                 ],
@@ -10947,7 +10947,7 @@
         },
         "/v1/admin/reports/sales": {
             "get": {
-                "description": "Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included.",
+                "description": "Sales over the last days, today included. An order counts on the day it was paid (WIB) while it is paid and not cancelled; revenue is what shoppers paid, shipping included. Posted store sales count on their date; what a store took back is taken off on the day of the return.",
                 "produces": [
                     "application/json"
                 ],
@@ -10965,6 +10965,16 @@
                         "type": "integer",
                         "description": "Period in days (default 7)",
                         "name": "days",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "online",
+                            "store"
+                        ],
+                        "type": "string",
+                        "description": "Only this channel; empty for both",
+                        "name": "channel",
                         "in": "query"
                     }
                 ],
@@ -10988,7 +10998,7 @@
                         }
                     },
                     "400": {
-                        "description": "VALIDATION_FAILED: days",
+                        "description": "VALIDATION_FAILED: days, channel",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -11070,6 +11080,16 @@
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "online",
+                            "store"
+                        ],
+                        "type": "string",
+                        "description": "Only for channeled reports: this channel; empty for both",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Page, from 1",
                         "name": "page",
@@ -11102,7 +11122,7 @@
                         }
                     },
                     "400": {
-                        "description": "VALIDATION_FAILED: from, to, group",
+                        "description": "VALIDATION_FAILED: from, to, group, channel",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -14984,6 +15004,656 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Store sales",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "draft",
+                                "posted",
+                                "cancelled",
+                                "voided"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "cash",
+                                "transfer",
+                                "qris"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "payment_method",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "First business date, yyyy-mm-dd",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last business date, yyyy-mm-dd",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number, number of a return, buyer or notes",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Create a draft store sale",
+                "parameters": [
+                    {
+                        "description": "Sale",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreSaleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/calculate": {
+            "post": {
+                "description": "Computes every amount exactly as posting would, without saving.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Price a store sale",
+                "parameters": [
+                    {
+                        "description": "Sale",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreSaleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/items": {
+            "get": {
+                "description": "At most 20 variants with their units and what the warehouse has available. Without costs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Items to sell in a store",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Warehouse sold from",
+                        "name": "warehouse_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/StoreItemResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Replace a draft store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Sale",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreSaleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Delete a draft store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SuccessResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Cancel a draft store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/{id}/post": {
+            "post": {
+                "description": "Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and the money in. INSUFFICIENT_STOCK when the goods are gone or held by online orders.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Post a store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/{id}/returns": {
+            "post": {
+                "description": "Posted at once (RSO-YYYY-NNNNN): the goods' share of the price is paid out, and what can be sold again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the sale.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Take goods of a store sale back",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Return",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreSaleReturnRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/{id}/void": {
+            "post": {
+                "description": "Puts the goods back at their cost and takes the money out again. Refused once goods were returned (STORE_SALE_HAS_RETURNS) or the money is ticked in a bank reconciliation (ENTRY_RECONCILED).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Void a posted store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sale ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/VoidRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreSaleResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -23332,6 +24002,8 @@
                         "stock_adjustment",
                         "stock_opname",
                         "stock_transfer",
+                        "store_sale",
+                        "store_sale_return",
                         "year_closing"
                     ]
                 },
@@ -28783,7 +29455,9 @@
                         "status",
                         "provider",
                         "payout",
-                        "cash_kind"
+                        "cash_kind",
+                        "channel",
+                        "method"
                     ]
                 }
             }
@@ -29860,6 +30534,71 @@
                 }
             }
         },
+        "StoreItemResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "string",
+                    "example": "10"
+                },
+                "barcode": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "price": {
+                    "description": "Price and Available are per base unit; Available leaves out what online orders hold.",
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "product_name": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "units": {
+                    "description": "Units: the base unit first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreItemUnitResponse"
+                    }
+                },
+                "variant_id": {
+                    "type": "string"
+                },
+                "variant_label": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreItemUnitResponse": {
+            "type": "object",
+            "properties": {
+                "allow_decimal": {
+                    "type": "boolean"
+                },
+                "code": {
+                    "type": "string",
+                    "example": "DUS"
+                },
+                "factor": {
+                    "description": "Factor is how many base units it holds.",
+                    "type": "string",
+                    "example": "12"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "StorePickupRequest": {
             "type": "object",
             "properties": {
@@ -30023,6 +30762,460 @@
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleLineRequest": {
+            "type": "object",
+            "required": [
+                "qty",
+                "unit_price",
+                "variant_id"
+            ],
+            "properties": {
+                "discount_kind": {
+                    "type": "string",
+                    "enum": [
+                        "amount",
+                        "percent"
+                    ]
+                },
+                "discount_value": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "qty": {
+                    "description": "Qty is in the line's unit.",
+                    "type": "string",
+                    "example": "2"
+                },
+                "unit_id": {
+                    "description": "UnitID defaults to the variant's base unit.",
+                    "type": "string"
+                },
+                "unit_price": {
+                    "description": "UnitPrice per line unit; it need not be the product's price.",
+                    "type": "string",
+                    "example": "75000"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleLineResponse": {
+            "type": "object",
+            "properties": {
+                "discount_kind": {
+                    "type": "string",
+                    "enum": [
+                        "amount",
+                        "percent"
+                    ]
+                },
+                "discount_value": {
+                    "type": "string"
+                },
+                "factor": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item": {
+                    "$ref": "#/definitions/DocItemResponse"
+                },
+                "line_amount": {
+                    "type": "string"
+                },
+                "net_amount": {
+                    "description": "NetAmount is after the line's discount, LineAmount also after its share of the sale's.",
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "string"
+                },
+                "returned_amount": {
+                    "type": "string"
+                },
+                "returned_qty": {
+                    "type": "string"
+                },
+                "unit_id": {
+                    "type": "string"
+                },
+                "unit_price": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleSummaryResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "StoreSaleRequest": {
+            "type": "object",
+            "required": [
+                "cash_account_id",
+                "lines",
+                "payment_method",
+                "warehouse_id"
+            ],
+            "properties": {
+                "business_date": {
+                    "type": "string",
+                    "example": "2027-01-01"
+                },
+                "buyer_name": {
+                    "description": "BuyerName and BuyerPhone are optional.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "buyer_phone": {
+                    "type": "string",
+                    "maxLength": 30
+                },
+                "cash_account_id": {
+                    "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest.",
+                    "type": "string"
+                },
+                "discount_kind": {
+                    "type": "string",
+                    "enum": [
+                        "amount",
+                        "percent"
+                    ]
+                },
+                "discount_value": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "lines": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleLineRequest"
+                    }
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "payment_method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "received_amount": {
+                    "description": "ReceivedAmount is the cash handed over, for the change.",
+                    "type": "string",
+                    "example": "200000"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "buyer_name": {
+                    "type": "string"
+                },
+                "buyer_phone": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "change_amount": {
+                    "description": "ChangeAmount is what the buyer got back of the cash.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "discount_amount": {
+                    "type": "string"
+                },
+                "discount_kind": {
+                    "type": "string",
+                    "enum": [
+                        "amount",
+                        "percent"
+                    ]
+                },
+                "discount_value": {
+                    "type": "string"
+                },
+                "goods_amount": {
+                    "description": "GoodsAmount is before any discount; DiscountAmount is the lines' and the sale's.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleLineResponse"
+                    }
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "SO-2027-00001"
+                },
+                "payment_method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "posted_at": {
+                    "type": "string"
+                },
+                "posted_name": {
+                    "type": "string"
+                },
+                "received_amount": {
+                    "type": "string"
+                },
+                "returned_amount": {
+                    "type": "string"
+                },
+                "returns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleReturnResponse"
+                    }
+                },
+                "sold_at": {
+                    "description": "SoldAt is the business date at the time it was posted.",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status: draft can change; posted moved stock and money; voided was reversed.",
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled",
+                        "voided"
+                    ]
+                },
+                "total_amount": {
+                    "type": "string"
+                },
+                "void_reason": {
+                    "type": "string"
+                },
+                "voided_at": {
+                    "type": "string"
+                },
+                "voided_name": {
+                    "type": "string"
+                },
+                "warehouse": {
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleReturnLineRequest": {
+            "type": "object",
+            "required": [
+                "line_id",
+                "qty"
+            ],
+            "properties": {
+                "line_id": {
+                    "description": "LineID is the line of the sale.",
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "string",
+                    "example": "1"
+                },
+                "restock": {
+                    "description": "Restock: fit to sell again. Otherwise it is written off.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "StoreSaleReturnLineResponse": {
+            "type": "object",
+            "properties": {
+                "line_amount": {
+                    "type": "string"
+                },
+                "line_id": {
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "string"
+                },
+                "restock": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "StoreSaleReturnRequest": {
+            "type": "object",
+            "required": [
+                "cash_account_id",
+                "client_id",
+                "lines",
+                "reason"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "description": "CashAccountID is where the money given back comes from.",
+                    "type": "string"
+                },
+                "client_id": {
+                    "description": "ClientID makes a repeated request give one return.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "lines": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleReturnLineRequest"
+                    }
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "StoreSaleReturnResponse": {
+            "type": "object",
+            "properties": {
+                "business_date": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreSaleReturnLineResponse"
+                    }
+                },
+                "number": {
+                    "type": "string",
+                    "example": "RSO-2027-00001"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "total_amount": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreSaleSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "type": "string",
+                    "example": "Jakarta"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "buyer_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "payment_method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "returned_amount": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "draft",
+                        "posted",
+                        "cancelled",
+                        "voided"
+                    ]
+                },
+                "total_amount": {
                     "type": "string"
                 }
             }
@@ -30358,6 +31551,10 @@
                 },
                 "branched": {
                     "description": "Branched: it follows the chosen branch; else it is about the whole company.",
+                    "type": "boolean"
+                },
+                "channeled": {
+                    "description": "Channeled: the channel parameter applies.",
                     "type": "boolean"
                 },
                 "code": {

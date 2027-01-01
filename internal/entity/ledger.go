@@ -197,13 +197,15 @@ const (
 	LedgerStockAdjustment = "stock_adjustment"
 	LedgerStockOpname     = "stock_opname"
 	LedgerStockTransfer   = "stock_transfer"
+	LedgerStoreSale       = "store_sale"
+	LedgerStoreReturn     = "store_sale_return"
 	LedgerYearClosing     = "year_closing"
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
 	LedgerOrderDelivered, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
-	LedgerStockOpname, LedgerStockTransfer, LedgerYearClosing}
+	LedgerStockOpname, LedgerStockTransfer, LedgerStoreSale, LedgerStoreReturn, LedgerYearClosing}
 
 type Journal struct {
 	ID           string

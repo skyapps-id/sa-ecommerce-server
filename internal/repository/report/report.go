@@ -30,23 +30,28 @@ func salesStatuses() []string {
 	return out
 }
 
-func (r *Repository) SalesByDay(ctx context.Context, from, to time.Time, tz string) ([]entity.SalesDay, error) {
+// between are the arguments of the dashboard's queries.
+func between(from, to time.Time, channel entity.SalesChannel) map[string]any {
+	return map[string]any{"start": from, "end": to, "sales": salesStatuses(), "channel": string(channel)}
+}
+
+func (r *Repository) SalesByDay(ctx context.Context, from, to time.Time, tz string, channel entity.SalesChannel) ([]entity.SalesDay, error) {
 	var rows []struct {
 		Day     string
 		Revenue decimal.Decimal
 		Orders  int
 		Items   int
 	}
+	in := between(from, to, channel)
+	in["tz"] = tz
 	err := r.db.WithContext(ctx).Raw(scoped(ctx, `
-SELECT to_char(o.paid_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day,
-       SUM(o.total)               AS revenue,
-       COUNT(*)                   AS orders,
-       COALESCE(SUM(i.units), 0)  AS items
-FROM orders o
-LEFT JOIN LATERAL (SELECT SUM(quantity) AS units FROM order_items WHERE order_id = o.id) i ON true
-WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ? AND {in o.branch_id}
+SELECT to_char(x.sold_at AT TIME ZONE CAST(@tz AS text), 'YYYY-MM-DD') AS day,
+       SUM(x.total)                     AS revenue,
+       SUM(x.orders)                    AS orders,
+       round(COALESCE(SUM(x.units), 0)) AS items
+FROM `+costedRows("@start", "@end")+` x
 GROUP BY 1
-ORDER BY 1`), tz, salesStatuses(), from, to).Scan(&rows).Error
+ORDER BY 1`), in).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +63,7 @@ ORDER BY 1`), tz, salesStatuses(), from, to).Scan(&rows).Error
 	return out, nil
 }
 
-func (r *Repository) TopProducts(ctx context.Context, from, to time.Time, limit int) ([]entity.TopProduct, error) {
+func (r *Repository) TopProducts(ctx context.Context, from, to time.Time, channel entity.SalesChannel, limit int) ([]entity.TopProduct, error) {
 	var rows []struct {
 		ProductID string
 		Name      string
@@ -67,19 +72,21 @@ func (r *Repository) TopProducts(ctx context.Context, from, to time.Time, limit 
 		Quantity  int
 		Revenue   decimal.Decimal
 	}
+	in := between(from, to, channel)
+	in["limit"] = limit
 	err := r.db.WithContext(ctx).Raw(scoped(ctx, `
-SELECT i.product_id::text                                                  AS product_id,
-       (array_agg(i.product_name ORDER BY o.paid_at DESC))[1]              AS name,
-       (array_agg(i.product_slug ORDER BY o.paid_at DESC))[1]              AS slug,
-       COALESCE((array_agg(i.image_url ORDER BY o.paid_at DESC))[1], '')   AS image_url,
-       SUM(i.quantity)                                                     AS quantity,
-       SUM(i.line_total - d.off)                                           AS revenue
-FROM order_items i
-JOIN orders o ON o.id = i.order_id`+itemDiscount+`
-WHERE o.status IN ? AND o.paid_at >= ? AND o.paid_at < ? AND {in o.branch_id}
-GROUP BY i.product_id
-ORDER BY quantity DESC, revenue DESC, name
-LIMIT ?`), salesStatuses(), from, to, limit).Scan(&rows).Error
+SELECT x.product_id::text                                  AS product_id,
+       (array_agg(x.name ORDER BY x.sold_at DESC))[1]      AS name,
+       (array_agg(x.slug ORDER BY x.sold_at DESC))[1]      AS slug,
+       COALESCE((array_agg(x.image_url ORDER BY x.sold_at DESC) FILTER (WHERE x.image_url IS NOT NULL))[1],
+                (SELECT url FROM product_images WHERE product_id = x.product_id ORDER BY sort_order LIMIT 1), '') AS image_url,
+       round(SUM(x.qty))                                   AS quantity,
+       SUM(x.sales)                                        AS revenue
+FROM `+itemRows("@start", "@end")+` x
+GROUP BY x.product_id
+HAVING SUM(x.qty) > 0
+ORDER BY SUM(x.qty) DESC, revenue DESC, name
+LIMIT @limit`), in).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

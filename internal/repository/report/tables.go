@@ -24,6 +24,8 @@ type tableDef struct {
 	// asOf reports show @to only.
 	asOf    bool
 	grouped bool
+	// channeled reports can show online or store sales only (@channel).
+	channeled bool
 }
 
 func col(key string, t entity.ReportColumnType) entity.ReportColumn {
@@ -49,72 +51,79 @@ JOIN LATERAL (SELECT COALESCE(sum(amount), 0) AS off FROM order_item_discounts W
 
 var tables = map[string]tableDef{
 	// --- Sales ---
-	"sales-summary": {grouped: true, order: "period DESC",
-		columns: []entity.ReportColumn{col("period", entity.ColPeriod), sum("orders", entity.ColInt), sum("items", entity.ColInt),
+	"sales-summary": {grouped: true, channeled: true, order: "period DESC",
+		columns: []entity.ReportColumn{col("period", entity.ColPeriod), sum("orders", entity.ColInt), sum("items", entity.ColQty),
 			sum("goods", entity.ColMoney), sum("discount", entity.ColMoney), sum("shipping", entity.ColMoney),
 			sum("total", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
 		query: `
-SELECT date_trunc(CAST(@group AS text), o.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS period, count(*) AS orders,
-       COALESCE(sum(i.units), 0) AS items, sum(o.subtotal) AS goods, sum(o.discount) AS discount,
-       sum(o.shipping_cost) AS shipping, sum(o.total) AS total, round(COALESCE(sum(i.cogs), 0)) AS cogs,
-       ` + beforeTax + `sum(o.subtotal - o.discount)` + afterTax + ` - round(COALESCE(sum(i.cogs), 0)) AS gross_profit
-FROM orders o
-LEFT JOIN LATERAL (SELECT sum(quantity) AS units, sum(cogs_amount) AS cogs FROM order_items WHERE order_id = o.id) i ON true
-WHERE` + sold + `GROUP BY 1`},
+SELECT date_trunc(CAST(@group AS text), x.sold_at AT TIME ZONE 'Asia/Jakarta')::date AS period, sum(x.orders) AS orders,
+       trim_scale(COALESCE(sum(x.units), 0)) AS items, sum(x.goods) AS goods, sum(x.discount) AS discount,
+       sum(x.shipping) AS shipping, sum(x.total) AS total, round(COALESCE(sum(x.cogs), 0)) AS cogs,
+       ` + beforeTax + `sum(x.goods - x.discount)` + afterTax + ` - round(COALESCE(sum(x.cogs), 0)) AS gross_profit
+FROM ` + costedRows(since, until) + ` x GROUP BY 1`},
 
-	"sales-transactions": {order: "paid_at DESC, order_no",
-		columns: []entity.ReportColumn{col("order_no", entity.ColOrder), col("paid_at", entity.ColDateTime),
+	"sales-transactions": {channeled: true, order: "paid_at DESC, order_no",
+		columns: []entity.ReportColumn{col("order_no", entity.ColOrder), col("channel", entity.ColChannel), col("paid_at", entity.ColDateTime),
 			col("customer", entity.ColText), col("status", entity.ColStatus), sum("goods", entity.ColMoney),
 			sum("discount", entity.ColMoney), sum("shipping", entity.ColMoney), sum("total", entity.ColMoney)},
 		query: `
-SELECT o.order_no, o.paid_at, o.contact_name AS customer, o.status, o.subtotal AS goods, o.discount,
-       o.shipping_cost AS shipping, o.total
-FROM orders o WHERE` + sold},
+SELECT x.number AS order_no, x.channel, x.sold_at AS paid_at, x.customer, x.status, x.goods, x.discount, x.shipping, x.total
+FROM ` + salesRows(since, until) + ` x`},
 
-	"sales-by-product": {order: "sales DESC, product, sku",
-		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), sum("items", entity.ColInt),
+	"sales-by-product": {channeled: true, order: "sales DESC, product, sku",
+		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), sum("items", entity.ColQty),
 			col("orders", entity.ColInt), sum("sales", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
 		query: `
-SELECT (array_agg(` + itemName + ` ORDER BY o.paid_at DESC))[1] AS product, (array_agg(i.sku ORDER BY o.paid_at DESC))[1] AS sku,
-       sum(i.quantity) AS items, count(DISTINCT o.id) AS orders, sum(i.line_total - d.off) AS sales,
-       round(COALESCE(sum(i.cogs_amount), 0)) AS cogs,
-       ` + beforeTax + `sum(i.line_total - d.off)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
-FROM orders o JOIN order_items i ON i.order_id = o.id` + itemDiscount + `
-WHERE` + sold + `GROUP BY COALESCE(i.variant_id::text, i.sku)`},
+SELECT (array_agg(x.label ORDER BY x.sold_at DESC))[1] AS product, (array_agg(x.sku ORDER BY x.sold_at DESC))[1] AS sku,
+       trim_scale(sum(x.qty)) AS items, count(DISTINCT x.sale_id) AS orders, sum(x.sales) AS sales,
+       round(COALESCE(sum(x.cogs), 0)) AS cogs,
+       ` + beforeTax + `sum(x.sales)` + afterTax + ` - round(COALESCE(sum(x.cogs), 0)) AS gross_profit
+FROM ` + itemRows(since, until) + ` x
+GROUP BY x.variant_id`},
 
-	"sales-by-category": {order: "sales DESC, category",
-		columns: []entity.ReportColumn{col("category", entity.ColText), col("parent", entity.ColText), sum("items", entity.ColInt),
+	"sales-by-category": {channeled: true, order: "sales DESC, category",
+		columns: []entity.ReportColumn{col("category", entity.ColText), col("parent", entity.ColText), sum("items", entity.ColQty),
 			sum("sales", entity.ColMoney), sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
 		query: `
-SELECT COALESCE(c.name, '') AS category, COALESCE(up.name, '') AS parent, sum(i.quantity) AS items, sum(i.line_total - d.off) AS sales,
-       round(COALESCE(sum(i.cogs_amount), 0)) AS cogs,
-       ` + beforeTax + `sum(i.line_total - d.off)` + afterTax + ` - round(COALESCE(sum(i.cogs_amount), 0)) AS gross_profit
-FROM orders o JOIN order_items i ON i.order_id = o.id` + itemDiscount + `
-LEFT JOIN products p ON p.id = i.product_id
+SELECT COALESCE(c.name, '') AS category, COALESCE(up.name, '') AS parent, trim_scale(sum(x.qty)) AS items, sum(x.sales) AS sales,
+       round(COALESCE(sum(x.cogs), 0)) AS cogs,
+       ` + beforeTax + `sum(x.sales)` + afterTax + ` - round(COALESCE(sum(x.cogs), 0)) AS gross_profit
+FROM ` + itemRows(since, until) + ` x
+LEFT JOIN products p ON p.id = x.product_id
 LEFT JOIN categories c ON c.id = p.category_id
 LEFT JOIN categories up ON up.id = c.parent_id
-WHERE` + sold + `GROUP BY c.id, up.name`},
+GROUP BY c.id, up.name`},
 
-	"sales-by-hour": {order: "hour",
+	"sales-by-hour": {channeled: true, order: "hour",
 		columns: []entity.ReportColumn{col("hour", entity.ColText), sum("orders", entity.ColInt), sum("total", entity.ColMoney)},
 		query: `
-SELECT to_char(o.paid_at AT TIME ZONE 'Asia/Jakarta', 'HH24":00–"HH24":59"') AS hour, count(*) AS orders, sum(o.total) AS total
-FROM orders o WHERE` + sold + `GROUP BY 1`},
+SELECT to_char(x.sold_at AT TIME ZONE 'Asia/Jakarta', 'HH24":00–"HH24":59"') AS hour, sum(x.orders) AS orders, sum(x.total) AS total
+FROM ` + salesRows(since, until) + ` x GROUP BY 1`},
 
-	"sales-by-method": {order: "total DESC, provider, method",
-		columns: []entity.ReportColumn{col("provider", entity.ColProvider), col("method", entity.ColText), sum("payments", entity.ColInt),
+	// A store sale's provider is "store" and its method cash, transfer or qris;
+	// a refund counts under the kind of account it came from.
+	"sales-by-method": {channeled: true, order: "total DESC, provider, method",
+		columns: []entity.ReportColumn{col("provider", entity.ColProvider), col("method", entity.ColMethod), sum("payments", entity.ColInt),
 			sum("amount", entity.ColMoney), sum("refunds", entity.ColMoney), sum("total", entity.ColMoney)},
 		query: `
 SELECT x.provider, COALESCE(c.label, max(x.method), '') AS method, sum(x.n) AS payments, sum(x.amount) AS amount,
        sum(x.refund) AS refunds, sum(x.amount - x.refund) AS total
 FROM (SELECT p.provider, p.channel_id, p.method, 1 AS n, sum(po.amount) AS amount, 0 AS refund
       FROM payments p JOIN payment_orders po ON po.payment_id = p.id JOIN orders o ON o.id = po.order_id
-      WHERE p.status = 'paid' AND p.paid_date ` + dates + ` AND {in o.branch_id} GROUP BY p.id
+      WHERE p.status = 'paid' AND p.paid_date ` + dates + ` AND {in o.branch_id}` + online + `GROUP BY p.id
       UNION ALL
       SELECT p.provider, p.channel_id, p.method, 0, 0, r.amount FROM order_refunds r JOIN payments p ON p.id = r.payment_id JOIN orders o ON o.id = r.order_id
-      WHERE r.refund_date ` + dates + ` AND {in o.branch_id}) x
+      WHERE r.refund_date ` + dates + ` AND {in o.branch_id}` + online + `
+      UNION ALL
+      SELECT 'store', NULL, s.payment_method, 1, s.total_amount, 0 FROM store_sales s
+      WHERE s.status = 'posted' AND s.business_date ` + dates + ` AND {in s.branch_id}` + inStore + `
+      UNION ALL
+      SELECT 'store', NULL, CASE WHEN a.type = 'cash' THEN 'cash' WHEN s.payment_method = 'cash' THEN 'transfer' ELSE s.payment_method END,
+             0, 0, r.total_amount
+      FROM store_sale_returns r JOIN store_sales s ON s.id = r.store_sale_id JOIN cash_accounts a ON a.id = r.cash_account_id
+      WHERE r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `) x
 LEFT JOIN payment_channels c ON c.id = x.channel_id
-GROUP BY x.provider, x.channel_id, c.label`},
+GROUP BY x.provider, x.channel_id, c.label, CASE WHEN x.provider = 'store' THEN x.method END`},
 
 	"sales-by-courier": {order: "orders DESC, courier, service",
 		columns: []entity.ReportColumn{col("courier", entity.ColText), col("service", entity.ColText), sum("orders", entity.ColInt),
@@ -152,16 +161,20 @@ SELECT p.name AS promotion, op.code, count(*) AS orders, sum(op.discount) AS dis
 FROM orders o JOIN order_promotions op ON op.order_id = o.id JOIN promotions p ON p.id = op.promotion_id
 WHERE` + sold + `GROUP BY p.id, op.code`},
 
-	// Only orders that were paid: the others never moved money.
-	"sales-cancelled": {order: "cancelled_at DESC, order_no",
-		columns: []entity.ReportColumn{col("order_no", entity.ColOrder), col("cancelled_at", entity.ColDateTime),
+	// Only orders that were paid: the others never moved money. And voided store sales.
+	"sales-cancelled": {channeled: true, order: "cancelled_at DESC, order_no",
+		columns: []entity.ReportColumn{col("order_no", entity.ColOrder), col("channel", entity.ColChannel), col("cancelled_at", entity.ColDateTime),
 			col("customer", entity.ColText), col("reason", entity.ColText), sum("total", entity.ColMoney),
 			sum("refunded", entity.ColMoney)},
 		query: `
-SELECT o.order_no, o.cancelled_at, o.contact_name AS customer, COALESCE(o.cancel_reason, '') AS reason, o.total,
+SELECT o.order_no, 'online' AS channel, o.cancelled_at, o.contact_name AS customer, COALESCE(o.cancel_reason, '') AS reason, o.total,
        COALESCE((SELECT sum(amount) FROM order_refunds WHERE order_id = o.id), 0) AS refunded
 FROM orders o
-WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >= ` + since + ` AND o.cancelled_at < ` + until + ` AND {in o.branch_id}`},
+WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >= ` + since + ` AND o.cancelled_at < ` + until + ` AND {in o.branch_id}` + online + `
+UNION ALL
+SELECT s.number, 'store', s.voided_at, s.buyer_name, s.void_reason, s.total_amount, s.total_amount
+FROM store_sales s
+WHERE s.status = 'voided' AND s.voided_at >= ` + since + ` AND s.voided_at < ` + until + ` AND {in s.branch_id}` + inStore},
 
 	// Orders that never became a sale, by the day they were placed.
 	"sales-unpaid": {order: "created_at DESC, order_no",
@@ -325,9 +338,9 @@ GROUP BY c.id HAVING sum(x.amount) <> 0`},
 		query: `
 SELECT month, sum(sales) - sum(output_tax) AS sales_base, sum(output_tax) AS output_tax, sum(base) AS purchase_base,
        sum(input_tax) AS input_tax, sum(output_tax) - sum(input_tax) AS tax_due
-FROM (SELECT date_trunc('month', o.paid_at AT TIME ZONE 'Asia/Jakarta')::date AS month, sum(o.subtotal - o.discount) AS sales,
-             sum(o.subtotal - o.discount) - ` + beforeTax + `sum(o.subtotal - o.discount)` + afterTax + ` AS output_tax, 0 AS base, 0 AS input_tax
-      FROM orders o WHERE` + sold + `GROUP BY 1
+FROM (SELECT date_trunc('month', s.sold_at AT TIME ZONE 'Asia/Jakarta')::date AS month, sum(s.goods - s.discount) AS sales,
+             sum(s.goods - s.discount) - ` + beforeTax + `sum(s.goods - s.discount)` + afterTax + ` AS output_tax, 0 AS base, 0 AS input_tax
+      FROM ` + salesRows(since, until) + ` s GROUP BY 1
       UNION ALL
       SELECT date_trunc('month', business_date)::date, 0, 0, sum(total_amount - tax_amount), sum(tax_amount)
       FROM purchases WHERE status = 'posted' AND tax_enabled AND tax_amount > 0 AND {in branch_id} AND business_date ` + dates + ` GROUP BY 1) x
@@ -384,12 +397,17 @@ LEFT JOIN {totals} t ON t.variant_id = v.id`},
 			col("on_hand", entity.ColQty), col("unit", entity.ColText), sum("value", entity.ColMoney)},
 		query: `
 SELECT ` + variantName + ` AS product, v.sku, t.on_hand, u.code AS unit, round(t.value) AS value,
-       (SELECT max(o.paid_at) FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE i.variant_id = v.id AND o.status IN @sales AND {in o.branch_id}) AS last_sold
+       greatest((SELECT max(o.paid_at) FROM order_items i JOIN orders o ON o.id = i.order_id
+                 WHERE i.variant_id = v.id AND o.status IN @sales AND {in o.branch_id}),
+                (SELECT max(s.sold_at) FROM store_sale_lines l JOIN store_sales s ON s.id = l.store_sale_id
+                 WHERE l.variant_id = v.id AND s.status = 'posted' AND {in s.branch_id})) AS last_sold
 FROM {totals} t
 JOIN product_variants v ON v.id = t.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
 WHERE t.on_hand > 0
-  AND v.id NOT IN (SELECT i.variant_id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.variant_id IS NOT NULL AND` + sold + `)`},
+  AND v.id NOT IN (SELECT i.variant_id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.variant_id IS NOT NULL AND` + sold + `
+                   UNION ALL
+                   SELECT l.variant_id FROM store_sales s JOIN store_sale_lines l ON l.store_sale_id = s.id
+                   WHERE s.status = 'posted' AND s.sold_at >= ` + since + ` AND s.sold_at < ` + until + ` AND {in s.branch_id})`},
 
 	"stock-expiry": {snapshot: true, order: "expiry, product, batch, warehouse",
 		columns: []entity.ReportColumn{col("expiry", entity.ColDate), col("days_left", entity.ColInt), col("product", entity.ColText),
@@ -450,6 +468,9 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	in := args(q.Period)
 	in["group"], in["tax"], in["today"] = q.Group, q.TaxRate, q.Today.Format(dateLayout)
 	in["tiers"], in["year"] = q.Tiers, q.Today.Year()
+	if def.channeled {
+		in["channel"] = string(q.Channel)
+	}
 	page, limit := q.Page, entity.ReportPageSize
 	if q.All {
 		page, limit = 1, entity.ReportExportLimit
@@ -457,7 +478,7 @@ func (r *Repository) Table(ctx context.Context, code string, q entity.TableQuery
 	in["limit"], in["offset"] = limit+1, (page-1)*limit
 
 	out := &entity.TableReport{Code: code, Period: q.Period, Snapshot: def.snapshot, AsOf: def.asOf, Branched: branched, Grouped: def.grouped, Group: q.Group,
-		Columns: def.columns, Page: page, Limit: limit, Totals: map[string]string{}, Rows: []map[string]string{}}
+		Channeled: def.channeled, Columns: def.columns, Page: page, Limit: limit, Totals: map[string]string{}, Rows: []map[string]string{}}
 	var shown, totals []string
 	var totalKeys []string
 	for i, c := range def.columns {

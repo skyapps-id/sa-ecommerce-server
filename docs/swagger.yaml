@@ -3061,6 +3061,8 @@ definitions:
         - stock_adjustment
         - stock_opname
         - stock_transfer
+        - store_sale
+        - store_sale_return
         - year_closing
         type: string
       source_id:
@@ -6970,6 +6972,8 @@ definitions:
         - provider
         - payout
         - cash_kind
+        - channel
+        - method
         type: string
     type: object
   ResetPasswordRequest:
@@ -7743,6 +7747,52 @@ definitions:
       region_code:
         type: string
     type: object
+  StoreItemResponse:
+    properties:
+      available:
+        example: "10"
+        type: string
+      barcode:
+        type: string
+      image_url:
+        type: string
+      price:
+        description: Price and Available are per base unit; Available leaves out what
+          online orders hold.
+        example: "75000"
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      sku:
+        type: string
+      units:
+        description: 'Units: the base unit first.'
+        items:
+          $ref: '#/definitions/StoreItemUnitResponse'
+        type: array
+      variant_id:
+        type: string
+      variant_label:
+        type: string
+    type: object
+  StoreItemUnitResponse:
+    properties:
+      allow_decimal:
+        type: boolean
+      code:
+        example: DUS
+        type: string
+      factor:
+        description: Factor is how many base units it holds.
+        example: "12"
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
   StorePickupRequest:
     properties:
       address:
@@ -7857,6 +7907,329 @@ definitions:
       description:
         type: string
       title:
+        type: string
+    type: object
+  StoreSaleLineRequest:
+    properties:
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        example: "0"
+        type: string
+      qty:
+        description: Qty is in the line's unit.
+        example: "2"
+        type: string
+      unit_id:
+        description: UnitID defaults to the variant's base unit.
+        type: string
+      unit_price:
+        description: UnitPrice per line unit; it need not be the product's price.
+        example: "75000"
+        type: string
+      variant_id:
+        type: string
+    required:
+    - qty
+    - unit_price
+    - variant_id
+    type: object
+  StoreSaleLineResponse:
+    properties:
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        type: string
+      factor:
+        type: string
+      id:
+        type: string
+      item:
+        $ref: '#/definitions/DocItemResponse'
+      line_amount:
+        type: string
+      net_amount:
+        description: NetAmount is after the line's discount, LineAmount also after
+          its share of the sale's.
+        type: string
+      qty:
+        type: string
+      returned_amount:
+        type: string
+      returned_qty:
+        type: string
+      unit_id:
+        type: string
+      unit_price:
+        type: string
+      variant_id:
+        type: string
+    type: object
+  StoreSaleListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/StoreSaleSummaryResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  StoreSaleRequest:
+    properties:
+      business_date:
+        example: "2027-01-01"
+        type: string
+      buyer_name:
+        description: BuyerName and BuyerPhone are optional.
+        maxLength: 100
+        type: string
+      buyer_phone:
+        maxLength: 30
+        type: string
+      cash_account_id:
+        description: 'CashAccountID: a cash account for cash, a bank or e-wallet for
+          the rest.'
+        type: string
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        example: "0"
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StoreSaleLineRequest'
+        maxItems: 200
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 500
+        type: string
+      payment_method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      received_amount:
+        description: ReceivedAmount is the cash handed over, for the change.
+        example: "200000"
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - cash_account_id
+    - lines
+    - payment_method
+    - warehouse_id
+    type: object
+  StoreSaleResponse:
+    properties:
+      branch:
+        type: string
+      branch_id:
+        type: string
+      business_date:
+        type: string
+      buyer_name:
+        type: string
+      buyer_phone:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      change_amount:
+        description: ChangeAmount is what the buyer got back of the cash.
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      discount_amount:
+        type: string
+      discount_kind:
+        enum:
+        - amount
+        - percent
+        type: string
+      discount_value:
+        type: string
+      goods_amount:
+        description: GoodsAmount is before any discount; DiscountAmount is the lines'
+          and the sale's.
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StoreSaleLineResponse'
+        type: array
+      notes:
+        type: string
+      number:
+        example: SO-2027-00001
+        type: string
+      payment_method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      posted_at:
+        type: string
+      posted_name:
+        type: string
+      received_amount:
+        type: string
+      returned_amount:
+        type: string
+      returns:
+        items:
+          $ref: '#/definitions/StoreSaleReturnResponse'
+        type: array
+      sold_at:
+        description: SoldAt is the business date at the time it was posted.
+        type: string
+      status:
+        description: 'Status: draft can change; posted moved stock and money; voided
+          was reversed.'
+        enum:
+        - draft
+        - posted
+        - cancelled
+        - voided
+        type: string
+      total_amount:
+        type: string
+      void_reason:
+        type: string
+      voided_at:
+        type: string
+      voided_name:
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
+        type: string
+    type: object
+  StoreSaleReturnLineRequest:
+    properties:
+      line_id:
+        description: LineID is the line of the sale.
+        type: string
+      qty:
+        example: "1"
+        type: string
+      restock:
+        description: 'Restock: fit to sell again. Otherwise it is written off.'
+        type: boolean
+    required:
+    - line_id
+    - qty
+    type: object
+  StoreSaleReturnLineResponse:
+    properties:
+      line_amount:
+        type: string
+      line_id:
+        type: string
+      qty:
+        type: string
+      restock:
+        type: boolean
+    type: object
+  StoreSaleReturnRequest:
+    properties:
+      cash_account_id:
+        description: CashAccountID is where the money given back comes from.
+        type: string
+      client_id:
+        description: ClientID makes a repeated request give one return.
+        maxLength: 100
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StoreSaleReturnLineRequest'
+        maxItems: 200
+        minItems: 1
+        type: array
+      reason:
+        maxLength: 500
+        type: string
+    required:
+    - cash_account_id
+    - client_id
+    - lines
+    - reason
+    type: object
+  StoreSaleReturnResponse:
+    properties:
+      business_date:
+        type: string
+      cash_account:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/StoreSaleReturnLineResponse'
+        type: array
+      number:
+        example: RSO-2027-00001
+        type: string
+      reason:
+        type: string
+      total_amount:
+        type: string
+    type: object
+  StoreSaleSummaryResponse:
+    properties:
+      branch:
+        example: Jakarta
+        type: string
+      business_date:
+        type: string
+      buyer_name:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        type: integer
+      number:
+        type: string
+      payment_method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      returned_amount:
+        type: string
+      status:
+        enum:
+        - draft
+        - posted
+        - cancelled
+        - voided
+        type: string
+      total_amount:
         type: string
     type: object
   SuccessResponse:
@@ -8098,6 +8471,9 @@ definitions:
       branched:
         description: 'Branched: it follows the chosen branch; else it is about the
           whole company.'
+        type: boolean
+      channeled:
+        description: 'Channeled: the channel parameter applies.'
         type: boolean
       code:
         example: sales-by-product
@@ -15544,9 +15920,9 @@ paths:
       - Admin Reports
   /v1/admin/reports/profit:
     get:
-      description: Orders paid in the period (WIB) and not cancelled, their cost,
-        other income and expenses, next to the period of the same length before (RFC
-        0014 §1).
+      description: Orders paid in the period (WIB) and not cancelled, store sales
+        less what came back, their cost, other income and expenses, next to the period
+        of the same length before (RFC 0014 §1).
       parameters:
       - description: 'First date, yyyy-mm-dd (default: the 1st of this month)'
         in: query
@@ -15610,7 +15986,8 @@ paths:
     get:
       description: Sales over the last days, today included. An order counts on the
         day it was paid (WIB) while it is paid and not cancelled; revenue is what
-        shoppers paid, shipping included.
+        shoppers paid, shipping included. Posted store sales count on their date;
+        what a store took back is taken off on the day of the return.
       parameters:
       - description: Period in days (default 7)
         enum:
@@ -15620,6 +15997,13 @@ paths:
         in: query
         name: days
         type: integer
+      - description: Only this channel; empty for both
+        enum:
+        - online
+        - store
+        in: query
+        name: channel
+        type: string
       produces:
       - application/json
       responses:
@@ -15633,7 +16017,7 @@ paths:
                   $ref: '#/definitions/SalesReportResponse'
               type: object
         "400":
-          description: 'VALIDATION_FAILED: days'
+          description: 'VALIDATION_FAILED: days, channel'
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Sales report (admin dashboard)
@@ -15688,6 +16072,13 @@ paths:
         in: query
         name: group
         type: string
+      - description: 'Only for channeled reports: this channel; empty for both'
+        enum:
+        - online
+        - store
+        in: query
+        name: channel
+        type: string
       - description: Page, from 1
         in: query
         name: page
@@ -15710,7 +16101,7 @@ paths:
                   $ref: '#/definitions/TableReportResponse'
               type: object
         "400":
-          description: 'VALIDATION_FAILED: from, to, group'
+          description: 'VALIDATION_FAILED: from, to, group, channel'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "404":
@@ -18110,6 +18501,414 @@ paths:
       summary: Test an object storage account
       tags:
       - Admin Storage
+  /v1/admin/store-sales:
+    get:
+      parameters:
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - draft
+          - posted
+          - cancelled
+          - voided
+          type: string
+        name: status
+        type: array
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - cash
+          - transfer
+          - qris
+          type: string
+        name: payment_method
+        type: array
+      - description: First business date, yyyy-mm-dd
+        in: query
+        name: from
+        type: string
+      - description: Last business date, yyyy-mm-dd
+        in: query
+        name: to
+        type: string
+      - description: Number, number of a return, buyer or notes
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Store sales
+      tags:
+      - Admin Store Sales
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Sale
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreSaleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Create a draft store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/{id}:
+    delete:
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Delete a draft store sale
+      tags:
+      - Admin Store Sales
+    get:
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Store sale
+      tags:
+      - Admin Store Sales
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Sale
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreSaleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Replace a draft store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/{id}/cancel:
+    post:
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Cancel a draft store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/{id}/post:
+    post:
+      description: Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and
+        the money in. INSUFFICIENT_STOCK when the goods are gone or held by online
+        orders.
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Post a store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/{id}/returns:
+    post:
+      consumes:
+      - application/json
+      description: 'Posted at once (RSO-YYYY-NNNNN): the goods'' share of the price
+        is paid out, and what can be sold again goes back to the stock at the cost
+        it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the
+        sale.'
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Return
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreSaleReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Take goods of a store sale back
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/{id}/void:
+    post:
+      consumes:
+      - application/json
+      description: Puts the goods back at their cost and takes the money out again.
+        Refused once goods were returned (STORE_SALE_HAS_RETURNS) or the money is
+        ticked in a bank reconciliation (ENTRY_RECONCILED).
+      parameters:
+      - description: Sale ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Void a posted store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/calculate:
+    post:
+      consumes:
+      - application/json
+      description: Computes every amount exactly as posting would, without saving.
+      parameters:
+      - description: Sale
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreSaleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreSaleResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Price a store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/items:
+    get:
+      description: At most 20 variants with their units and what the warehouse has
+        available. Without costs.
+      parameters:
+      - description: Warehouse sold from
+        in: query
+        name: warehouse_id
+        required: true
+        type: string
+      - description: Product name or SKU; 8, 12, 13 or 14 digits match a barcode exactly
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/StoreItemResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Items to sell in a store
+      tags:
+      - Admin Store Sales
   /v1/admin/supplier-payments:
     get:
       parameters:

@@ -165,6 +165,12 @@ const layerState = `SELECT COALESCE(string_agg(concat_ws(' ', warehouse_id, vari
 
 func TestPurgeTransactions(t *testing.T) {
 	k := openKeeper(t)
+	// Given away, so the money stays as it was.
+	gift, err := k.sell(k.sale(k.account("LACI", entity.CashTypeCash), 0, 1, k.variants[0]))
+	k.must(err)
+	_, err = k.c.StoreSaleUsecase.Return(ctx, k.admin, gift.ID, entity.StoreSaleReturnInput{ClientID: utils.NewID(), CashAccountID: gift.CashAccountID,
+		Reason: "Batal", Lines: []entity.StoreSaleReturnLineInput{{SaleLineID: gift.Lines[0].ID, Qty: gift.Lines[0].Qty, Restock: true}}})
+	k.must(err)
 	stock, layers := k.text(stockState), k.text(layerState)
 	products, users := k.count("SELECT count(*) FROM products"), k.count("SELECT count(*) FROM admins")
 	k.exec("UPDATE document_sequences SET last_number = 77")
@@ -178,7 +184,7 @@ func TestPurgeTransactions(t *testing.T) {
 	if j.Status != entity.DataJobDone || j.Backup == "" {
 		t.Fatalf("job = %+v", j)
 	}
-	if n := k.count("SELECT (SELECT count(*) FROM orders) + (SELECT count(*) FROM payments) + (SELECT count(*) FROM carts) + (SELECT count(*) FROM ledger_journals)"); n != 0 {
+	if n := k.count("SELECT (SELECT count(*) FROM orders) + (SELECT count(*) FROM payments) + (SELECT count(*) FROM carts) + (SELECT count(*) FROM store_sales) + (SELECT count(*) FROM store_sale_returns) + (SELECT count(*) FROM ledger_journals)"); n != 0 {
 		t.Errorf("%d transactions left", n)
 	}
 	if k.count("SELECT count(*) FROM products") != products || k.count("SELECT count(*) FROM admins") != users {

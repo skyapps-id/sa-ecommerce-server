@@ -214,7 +214,7 @@ type JournalResponse struct {
 	ID        string `json:"id"`
 	Number    string `json:"number"`
 	EntryDate string `json:"entry_date"`
-	Source    string `json:"source" enums:"manual,opening_balance,order_payment,order_stock,order_delivered,order_cancelled,order_refund,clearing_settlement,purchase,purchase_return,supplier_payment,cash_transaction,cash_opening,stock_adjustment,stock_opname,stock_transfer,year_closing"`
+	Source    string `json:"source" enums:"manual,opening_balance,order_payment,order_stock,order_delivered,order_cancelled,order_refund,clearing_settlement,purchase,purchase_return,supplier_payment,cash_transaction,cash_opening,stock_adjustment,stock_opname,stock_transfer,store_sale,store_sale_return,year_closing"`
 	// SourceID and SourceNumber are the document's.
 	SourceID     *string `json:"source_id"`
 	SourceNumber string  `json:"source_number"`

@@ -374,8 +374,12 @@ func (d *demo) restock(day time.Time) error {
 		}
 		if err := d.db.WithContext(d.ctx).Raw(`
 SELECT v.id AS variant_id, v.uom_id, l.supplier_id, s.payment_term_days AS terms, v.last_purchase_cost AS cost, sold.qty AS sold, sb.qty_available AS have
-FROM (SELECT i.variant_id, sum(i.quantity) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id
-      WHERE o.branch_id = @branch AND o.created_at > @since AND o.status NOT IN ('CANCELLED', 'EXPIRED', 'PENDING_PAYMENT') GROUP BY 1) sold
+FROM (SELECT variant_id, sum(qty) AS qty
+      FROM (SELECT i.variant_id, i.quantity AS qty FROM order_items i JOIN orders o ON o.id = i.order_id
+            WHERE o.branch_id = @branch AND o.created_at > @since AND o.status NOT IN ('CANCELLED', 'EXPIRED', 'PENDING_PAYMENT')
+            UNION ALL
+            SELECT l.variant_id, l.qty * l.factor FROM store_sale_lines l JOIN store_sales s ON s.id = l.store_sale_id
+            WHERE s.branch_id = @branch AND s.sold_at > @since AND s.status = 'posted') x GROUP BY 1) sold
 JOIN product_variants v ON v.id = sold.variant_id AND v.is_active AND v.last_purchase_cost > 0
 JOIN products p ON p.id = v.product_id AND p.status = 'active' AND NOT p.is_lot_tracked
 JOIN stock_balances sb ON sb.variant_id = v.id AND sb.warehouse_id = @warehouse AND sb.batch_id IS NULL

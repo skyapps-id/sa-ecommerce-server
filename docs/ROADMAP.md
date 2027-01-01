@@ -307,6 +307,16 @@ Terakhir diperbarui: 2026-12-31
 - [x] Biaya payment gateway dibagi ke cabang menurut nilai pesanannya
 - [x] Pilihan cabang di setiap form dokumen; bayar hutang hanya melunasi cabang yang dipilih
 
+## MT — Penjualan Toko (RFC 0029, konsep grosir SA-POS)
+
+- [x] Penjualan langsung di toko, bayar lunas: cari/scan barang, harga bisa diubah atau didiskon, tunai ke kas, transfer/QRIS ke bank
+- [x] Posting mengurangi stok yang sama dengan toko online, mencatat uang dan jurnalnya; barang yang dipesan online tidak bisa dijual
+- [x] Void dan retur sebagian, dengan pilihan masuk stok lagi atau dicatat rugi
+- [x] Cetak nota 72 mm
+- [x] Laporan dan grafik beranda menggabungkan online dan toko, dengan pilihan kanal
+- [x] Demo harian mengisi penjualan toko
+- [ ] Bon: penjualan tempo, pelunasan, dan umur piutang
+
 ## M6 — Hardening & Deploy
 
 - [ ] CORS dibatasi ke origin admin & front di produksi

@@ -140,6 +140,13 @@ SELECT source, id, is_void, movement_id, day, value, COALESCE(at, CAST(day AS ti
     UNION ALL
     SELECT 'stock_transfer', id, false, NULL, posted_at, business_date, 1 FROM stock_transfers
     WHERE status = 'posted' AND source_branch_id <> dest_branch_id
+    UNION ALL
+    SELECT 'store_sale', id, false, NULL, posted_at, business_date, goods_amount + cogs_amount FROM store_sales WHERE status IN ('posted', 'voided')
+    UNION ALL
+    SELECT 'store_sale', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), goods_amount + cogs_amount FROM store_sales
+    WHERE status = 'voided'
+    UNION ALL
+    SELECT 'store_sale_return', id, false, NULL, created_at, business_date, total_amount + cogs_amount FROM store_sale_returns
 ) raw`
 
 // Requeue is for documents already there when bookkeeping starts.
@@ -256,6 +263,19 @@ SELECT t.number, t.branch_id, t.business_date AS date, COALESCE(NULLIF(t.descrip
        COALESCE(c.system_key, '') AS category_key, l.ledger_account_id
 FROM cash_transactions t LEFT JOIN expense_categories c ON c.id = t.expense_category_id
 LEFT JOIN cash_transaction_accounts l ON l.cash_transaction_id = t.id WHERE t.id = @id`,
+	entity.LedgerStoreSale: `
+SELECT s.number, s.branch_id, s.business_date AS date, s.buyer_name AS note, s.posted_by AS user_id, s.total_amount AS amount,
+       s.goods_amount AS goods, s.discount_amount AS discount, s.cash_account_id,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
+        WHERE reference_type = 'store_sale' AND reference_id = s.id AND movement_type = 'issue') AS cost
+FROM store_sales s WHERE s.id = @id`,
+	// Cost is what came back to the shelf.
+	entity.LedgerStoreReturn: `
+SELECT r.number, r.branch_id, r.business_date AS date, r.reason AS note, r.created_by AS user_id, r.total_amount AS amount, r.cash_account_id,
+       r.written_off_amount AS write_off,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
+        WHERE reference_type = 'store_sale_return' AND reference_id = r.id) AS cost
+FROM store_sale_returns r WHERE r.id = @id`,
 	entity.LedgerCashOpening: `
 SELECT a.name AS number, a.branch_id, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,

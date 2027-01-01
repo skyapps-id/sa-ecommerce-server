@@ -22,13 +22,16 @@ const (
 	ColInt      ReportColumnType = "int"
 	ColQty      ReportColumnType = "qty"
 	ColMoney    ReportColumnType = "money"
-	ColPercent  ReportColumnType = "percent"   // 12.5 is 12.5%
-	ColRating   ReportColumnType = "rating"    // average stars, 1 to 5
-	ColDuration ReportColumnType = "duration"  // whole minutes
-	ColOrder    ReportColumnType = "order"     // an order number
-	ColStatus   ReportColumnType = "status"    // an order status
-	ColProvider ReportColumnType = "provider"  // a payment provider's code
-	ColPayout   ReportColumnType = "payout"    // direct, waiting or paid_out
+	ColPercent  ReportColumnType = "percent"  // 12.5 is 12.5%
+	ColRating   ReportColumnType = "rating"   // average stars, 1 to 5
+	ColDuration ReportColumnType = "duration" // whole minutes
+	ColOrder    ReportColumnType = "order"    // an order number
+	ColStatus   ReportColumnType = "status"   // an order status
+	ColProvider ReportColumnType = "provider" // a payment provider's code
+	ColPayout   ReportColumnType = "payout"   // direct, waiting or paid_out
+	// ColMethod is a payment method: a label, or cash, transfer or qris in a store.
+	ColMethod   ReportColumnType = "method"
+	ColChannel  ReportColumnType = "channel"   // online, store or store_return
 	ColCashKind ReportColumnType = "cash_kind" // a cash book entry type
 )
 
@@ -48,7 +51,9 @@ func ValidReportGroup(g string) bool { return slices.Contains(ReportGroups, g) }
 type TableQuery struct {
 	Period Period
 	Group  string
-	Page   int
+	// Channel only matters to reports that are Channeled.
+	Channel SalesChannel
+	Page    int
 	// All ignores Page and gives every row, up to ReportExportLimit.
 	All   bool
 	Today time.Time
@@ -70,9 +75,11 @@ type TableReport struct {
 	// Branched: it follows the chosen branch; else it is the whole company's.
 	Branched bool
 	Grouped  bool
-	Group    string
-	Columns  []ReportColumn
-	Rows     []map[string]string
+	// Channeled: TableQuery.Channel applies.
+	Channeled bool
+	Group     string
+	Columns   []ReportColumn
+	Rows      []map[string]string
 	// Totals are over every page, for the columns with Total.
 	Totals  map[string]string
 	Page    int

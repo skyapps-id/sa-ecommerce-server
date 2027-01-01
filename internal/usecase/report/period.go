@@ -40,7 +40,7 @@ func period(from, to *time.Time) (entity.Period, error) {
 }
 
 // Table runs the report with this code: one page of it, or all its rows.
-func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, group string, page int, all bool) (*entity.TableReport, error) {
+func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, group string, channel entity.SalesChannel, page int, all bool) (*entity.TableReport, error) {
 	p, err := period(from, to)
 	if err != nil {
 		return nil, err
@@ -51,6 +51,9 @@ func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, g
 	if !entity.ValidReportGroup(group) {
 		return nil, apperror.New(apperror.ValidationFailed, "invalid group").
 			WithDetails(map[string]string{"group": "one of day, week, month"})
+	}
+	if err := validChannel(channel); err != nil {
+		return nil, err
 	}
 	tax := entity.DefaultTaxSettings()
 	if _, err := u.settings.Get(ctx, entity.SettingTax, &tax); err != nil {
@@ -68,7 +71,7 @@ func (u *Usecase) Table(ctx context.Context, code string, from, to *time.Time, g
 	if tax.TaxEnabled {
 		rate = tax.PurchaseTaxRate.String()
 	}
-	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Page: max(page, 1), All: all,
+	out, err := u.reports.Table(ctx, code, entity.TableQuery{Period: p, Group: group, Channel: channel, Page: max(page, 1), All: all,
 		Today: clock.Today(), TaxRate: rate, Tiers: string(tiers)})
 	if errors.Is(err, repository.ErrCompanyOnly) {
 		return nil, apperror.New(apperror.Forbidden, "this report is for those who work in every branch")

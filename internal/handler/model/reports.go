@@ -230,7 +230,7 @@ func ToGatewayFeeReportResponse(r *entity.GatewayFeeReport) GatewayFeeReportResp
 type ReportColumnResponse struct {
 	Key string `json:"key" example:"total"`
 	// Type tells how to show the values; they are always sent as text.
-	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,percent,rating,duration,order,status,provider,payout,cash_kind"`
+	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,percent,rating,duration,order,status,provider,payout,cash_kind,channel,method"`
 }
 
 type TableReportResponse struct {
@@ -243,17 +243,19 @@ type TableReportResponse struct {
 	// Branched: it follows the chosen branch; else it is about the whole company.
 	Branched bool `json:"branched"`
 	// Grouped: the group parameter applies.
-	Grouped bool                   `json:"grouped"`
-	Group   string                 `json:"group" enums:"day,week,month"`
-	Columns []ReportColumnResponse `json:"columns"`
-	Rows    []map[string]string    `json:"rows"`
+	Grouped bool `json:"grouped"`
+	// Channeled: the channel parameter applies.
+	Channeled bool                   `json:"channeled"`
+	Group     string                 `json:"group" enums:"day,week,month"`
+	Columns   []ReportColumnResponse `json:"columns"`
+	Rows      []map[string]string    `json:"rows"`
 	// Totals are over every page; only for columns that add up.
 	Totals     map[string]string              `json:"totals"`
 	Pagination response.HasMorePaginationMeta `json:"pagination"`
 }
 
 func ToTableReportResponse(r *entity.TableReport) TableReportResponse {
-	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, AsOf: r.AsOf, Branched: r.Branched, Grouped: r.Grouped, Group: r.Group,
+	return TableReportResponse{Code: r.Code, Period: toPeriod(r.Period), Snapshot: r.Snapshot, AsOf: r.AsOf, Branched: r.Branched, Grouped: r.Grouped, Channeled: r.Channeled, Group: r.Group,
 		Columns: Each(r.Columns, func(c *entity.ReportColumn) ReportColumnResponse {
 			return ReportColumnResponse{Key: c.Key, Type: string(c.Type)}
 		}), Rows: r.Rows, Totals: r.Totals,

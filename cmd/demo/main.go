@@ -1,5 +1,5 @@
 // Command demo keeps a demo store alive: it plays every day since its last run
-// (orders, payments, deliveries, purchases, costs, payouts) up to yesterday.
+// (orders, store sales, payments, deliveries, purchases, costs, payouts) up to yesterday.
 //
 //	go run ./cmd/demo                      up to yesterday
 //	go run ./cmd/demo -now                 up to this moment
@@ -72,7 +72,7 @@ type demo struct {
 	count tally
 }
 
-type tally struct{ orders, customers, delivered, purchases, payments, skipped int }
+type tally struct{ orders, store, customers, delivered, purchases, payments, skipped int }
 
 func run(ctx context.Context, until string, now bool) error {
 	cfg := config.Load()
@@ -248,6 +248,7 @@ func (d *demo) day(day, from, end time.Time) error {
 			return d.order(fmt.Sprintf("demo-%s-%03d", day.Format("20060102"), i))
 		}})
 	}
+	steps = append(steps, d.counterSteps(day)...)
 	slices.SortStableFunc(steps, func(a, b step) int { return a.at.Compare(b.at) })
 
 	d.count = tally{}
@@ -279,8 +280,8 @@ func (d *demo) day(day, from, end time.Time) error {
 		}
 	}
 	c := d.count
-	fmt.Printf("%s  %2d orders, %d new customers, %d delivered, %d purchases, %d payments and costs, %d skipped\n",
-		day.Format(dateLayout), c.orders, c.customers, c.delivered, c.purchases, c.payments, c.skipped)
+	fmt.Printf("%s  %2d orders, %d store sales, %d new customers, %d delivered, %d purchases, %d payments and costs, %d skipped\n",
+		day.Format(dateLayout), c.orders, c.store, c.customers, c.delivered, c.purchases, c.payments, c.skipped)
 	return nil
 }
 

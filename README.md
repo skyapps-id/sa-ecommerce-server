@@ -38,7 +38,7 @@ Swagger UI ada di `http://localhost:8080/swagger/index.html` bila `ENABLE_SWAGGE
 | `make vet` | `go vet ./...` |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Jalankan, rollback 1 langkah, atau lihat status migrasi |
 | `make seed` | Isi katalog contoh untuk development: 16 kategori, 35 produk dengan varian, stok, dan foto. Aman dijalankan ulang (yang sudah ada dilewati). Foto diunduh dari CDN demo DummyJSON, jadi hanya untuk development. |
-| `make demo` | Lanjutkan toko demo hari demi hari sampai kemarin: pesanan, pembayaran, pengiriman, pembelian stok, biaya, dan pencairan. Rekonsiliasi bank dan tutup bulan tidak disentuh, dikerjakan sendiri di dashboard. Aman dijalankan ulang, hanya untuk toko sandbox. Otomatis tiap pagi (macOS): `scripts/demo-daily.sh install`. |
+| `make demo` | Lanjutkan toko demo hari demi hari sampai kemarin: pesanan, penjualan toko, pembayaran, pengiriman, pembelian stok, biaya, dan pencairan. Rekonsiliasi bank dan tutup bulan tidak disentuh, dikerjakan sendiri di dashboard. Aman dijalankan ulang, hanya untuk toko sandbox. Otomatis tiap pagi (macOS): `scripts/demo-daily.sh install`. |
 | `make swag` | Generate ulang `docs/docs.go`, `swagger.json`, `swagger.yaml` |
 
 ## Konfigurasi
