@@ -29,10 +29,13 @@ const (
 	ColStatus   ReportColumnType = "status"   // an order status
 	ColProvider ReportColumnType = "provider" // a payment provider's code
 	ColPayout   ReportColumnType = "payout"   // direct, waiting or paid_out
-	// ColMethod is a payment method: a label, or cash, transfer or qris in a store.
+	// ColMethod is a payment method: a label, or cash, transfer, qris, credit or return.
 	ColMethod   ReportColumnType = "method"
 	ColChannel  ReportColumnType = "channel"   // online, store or store_return
 	ColCashKind ReportColumnType = "cash_kind" // a cash book entry type
+	ColReason   ReportColumnType = "reason"    // why stock was adjusted
+	// ColSettlement is how a purchase return was settled.
+	ColSettlement ReportColumnType = "settlement"
 )
 
 type ReportColumn struct {

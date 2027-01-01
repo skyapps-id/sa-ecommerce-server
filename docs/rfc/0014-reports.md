@@ -7,7 +7,7 @@
 
 ## Ringkasan
 
-27 laporan di menu **Laporan**, mengikuti daftar SA-POS yang relevan untuk toko online. Lima punya halaman sendiri (Laba Penjualan, Umur Hutang, Payment Gateway, Nilai Stok, Pembelian); 22 lainnya berupa satu tabel (§6). Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
+50 laporan di menu **Laporan**, mengikuti daftar SA-POS yang relevan untuk toko ini. Lima punya halaman sendiri (Laba Penjualan, Umur Hutang, Payment Gateway, Nilai Stok, Pembelian); 45 lainnya berupa satu tabel (§6). Halaman depannya berisi kartu per kelompok seperti SA-POS; setiap kartu membuka satu laporan.
 
 ## Keputusan
 
@@ -66,11 +66,11 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 
 | Kelompok | Kode |
 |---|---|
-| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled`, `sales-unpaid`, `delivery-speed`, `flash-sessions` (RFC 0009) |
-| Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat`, `receivable-aging` |
-| Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname`, `stock-as-of` |
-| Pembelian | `purchases-by-product` |
-| Pelanggan | `top-customers`, `customers-retention`, `loyalty-tiers`, `loyalty-points` (RFC 0015), `reviews-by-product` |
+| Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-branch`, `sales-by-method`, `sales-by-seller`, `sales-discounts`, `sales-returns`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled`, `sales-unpaid`, `delivery-speed`, `deliveries-by-driver`, `flash-sessions` (RFC 0009) |
+| Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat`, `receivable-aging`, `receivable-payments`, `refunds` |
+| Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname`, `stock-as-of`, `stock-adjustments`, `stock-transfers` |
+| Pembelian | `purchases-transactions`, `purchases-by-product`, `purchases-returns`, `purchases-payments` |
+| Pelanggan | `top-customers`, `sales-by-buyer`, `customers-retention`, `loyalty-tiers`, `loyalty-points` (RFC 0015), `reviews-by-product` |
 
 - Penjualan memakai aturan yang sama dengan Laba Penjualan: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
 - Laba kotor per produk, kategori, dan periode belum dikurangi selisih retur ke supplier. Kalau toko PKP, PPN sudah dikeluarkan.
@@ -83,6 +83,12 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 - `flash-sessions`: sesi yang mulai di periode itu, termasuk yang tidak menjual apa pun.
 - `customers-retention`: pembeli **baru** di sebuah periode belum pernah membeli sebelumnya; selebihnya pembeli lama.
 - `loyalty-tiers`: hanya pelanggan yang mendapat poin tahun ini.
+- `sales-by-seller`, `sales-by-buyer`, `sales-discounts`, `sales-returns`: hanya penjualan toko. Kasir adalah yang memposting; retur dihitung ke yang menerimanya. Pembeli yang tidak dicatat digabung di satu baris. Sisa bon adalah keadaan sekarang.
+- `sales-discounts`: hanya diskon yang diisi kasir. Harga jual yang diubah kasir tidak terlihat, karena harga daftar saat itu tidak disimpan.
+- `deliveries-by-driver`: perjalanan kurir toko yang mulai di periode itu. % sampai tidak menghitung paket yang belum selesai.
+- `receivable-payments`: tanpa uang muka, karena itu bagian dari penjualannya. Yang di-void tidak dihitung, begitu juga di `purchases-payments`.
+- `stock-adjustments` dan `stock-transfers`: jumlah dan nilainya dari mutasi, jadi baris yang sudah dibalik tidak muncul. Transfer antar cabang terlihat di kedua cabang.
+- `purchases-transactions`: dibayar dan sisa adalah keadaan sekarang.
 - `stock-as-of`: stok dan nilainya pada akhir satu tanggal, dihitung mundur dari stok sekarang. Memakai `to`; jawabannya berisi `as_of`.
 
 ### 7. Unduh Excel dan CSV
@@ -95,7 +101,7 @@ Semua laporan dan halaman akuntansi (neraca saldo, neraca, arus kas, laba rugi, 
 
 ### 8. Kanal: online dan toko
 
-Laporan penjualan menggabungkan pesanan online dan penjualan toko (RFC 0029). Pilihan **Kanal** (`channel=online` atau `store`) menampilkan salah satunya di `sales-summary`, `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-hour`, `sales-by-method`, `sales-cancelled`, dan grafik penjualan di beranda. Jawaban laporan tabel berisi `channeled: true` bila kanalnya bisa dipilih.
+Laporan penjualan menggabungkan pesanan online dan penjualan toko (RFC 0029). Pilihan **Kanal** (`channel=online` atau `store`) menampilkan salah satunya di `sales-summary`, `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-branch`, `sales-by-hour`, `sales-by-method`, `sales-cancelled`, dan grafik penjualan di beranda. Jawaban laporan tabel berisi `channeled: true` bila kanalnya bisa dipilih.
 
 - Penjualan toko dihitung pada tanggal bisnisnya. Yang di-void tidak dihitung, dan muncul di `sales-cancelled`.
 - Retur toko mengurangi penjualan **pada hari returnya**, bukan hari penjualannya, dan tidak menambah jumlah pesanan. Jadi satu hari bisa bernilai minus.

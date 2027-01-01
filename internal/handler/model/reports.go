@@ -230,7 +230,7 @@ func ToGatewayFeeReportResponse(r *entity.GatewayFeeReport) GatewayFeeReportResp
 type ReportColumnResponse struct {
 	Key string `json:"key" example:"total"`
 	// Type tells how to show the values; they are always sent as text.
-	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,percent,rating,duration,order,status,provider,payout,cash_kind,channel,method"`
+	Type string `json:"type" enums:"text,date,datetime,period,int,qty,money,percent,rating,duration,order,status,provider,payout,cash_kind,channel,method,reason,settlement"`
 }
 
 type TableReportResponse struct {

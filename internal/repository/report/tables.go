@@ -38,9 +38,12 @@ func sum(key string, t entity.ReportColumnType) entity.ReportColumn {
 
 const (
 	// sold: orders o paid in the period and not cancelled.
-	sold        = ` o.status IN @sales AND o.paid_at >= ` + since + ` AND o.paid_at < ` + until + ` AND {in o.branch_id} `
-	variantName = `p.name || COALESCE(' · ' || NULLIF(` + model.VariantLabelSQL + `, ''), '')`
-	itemName    = `i.product_name || COALESCE(' · ' || NULLIF(i.variant_label, ''), '')`
+	sold = ` o.status IN @sales AND o.paid_at >= ` + since + ` AND o.paid_at < ` + until + ` AND {in o.branch_id} `
+	// storeSold and storeReturned: store sales s and returns r of the period.
+	storeSold     = ` s.status = 'posted' AND s.sold_at >= ` + since + ` AND s.sold_at < ` + until + ` AND {in s.branch_id}`
+	storeReturned = ` r.created_at >= ` + since + ` AND r.created_at < ` + until + ` AND {in r.branch_id}`
+	variantName   = `p.name || COALESCE(' · ' || NULLIF(` + model.VariantLabelSQL + `, ''), '')`
+	itemName      = `i.product_name || COALESCE(' · ' || NULLIF(i.variant_label, ''), '')`
 	// itemDiscount is d.off, what promotions took off item i (RFC 0018).
 	itemDiscount = `
 JOIN LATERAL (SELECT COALESCE(sum(amount), 0) AS off FROM order_item_discounts WHERE order_item_id = i.id) d ON true`
@@ -228,6 +231,88 @@ JOIN LATERAL (SELECT count(DISTINCT o.id) AS orders, COALESCE(sum(i.quantity), 0
               WHERE fi.flash_sale_id = f.id) x ON true
 WHERE f.starts_at >= ` + since + ` AND f.starts_at < ` + until},
 
+	"sales-by-branch": {channeled: true, order: "total DESC, branch",
+		columns: []entity.ReportColumn{col("branch", entity.ColText), sum("orders", entity.ColInt), sum("items", entity.ColQty), sum("goods", entity.ColMoney),
+			sum("discount", entity.ColMoney), sum("shipping", entity.ColMoney), sum("total", entity.ColMoney),
+			sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
+		query: `
+SELECT b.name AS branch, sum(x.orders) AS orders, trim_scale(COALESCE(sum(x.units), 0)) AS items, sum(x.goods) AS goods,
+       sum(x.discount) AS discount, sum(x.shipping) AS shipping, sum(x.total) AS total, round(COALESCE(sum(x.cogs), 0)) AS cogs,
+       ` + beforeTax + `sum(x.goods - x.discount)` + afterTax + ` - round(COALESCE(sum(x.cogs), 0)) AS gross_profit
+FROM ` + costedRows(since, until) + ` x JOIN branches b ON b.id = x.branch_id GROUP BY b.id`},
+
+	// Store sales by who posted them; a return counts for who took it back.
+	"sales-by-seller": {order: "net DESC, seller",
+		columns: []entity.ReportColumn{col("seller", entity.ColText), sum("entries", entity.ColInt), sum("gross_sales", entity.ColMoney),
+			sum("returned_amount", entity.ColMoney), sum("net", entity.ColMoney), col("average", entity.ColMoney),
+			sum("cogs", entity.ColMoney), sum("gross_profit", entity.ColMoney)},
+		query: `
+SELECT COALESCE(a.name, '') AS seller, sum(x.n) AS entries, sum(x.sold) AS gross_sales, sum(x.back) AS returned_amount, sum(x.sold - x.back) AS net,
+       round(sum(x.sold) / NULLIF(sum(x.n), 0)) AS average, round(sum(x.cogs)) AS cogs,
+       ` + beforeTax + `sum(x.sold - x.back)` + afterTax + ` - round(sum(x.cogs)) AS gross_profit
+FROM (SELECT s.posted_by AS admin_id, 1 AS n, s.total_amount AS sold, 0 AS back, s.cogs_amount AS cogs
+      FROM store_sales s WHERE` + storeSold + `
+      UNION ALL
+      SELECT r.created_by, 0, 0, r.total_amount, -r.cogs_amount FROM store_sale_returns r WHERE` + storeReturned + `) x
+LEFT JOIN admins a ON a.id = x.admin_id GROUP BY a.id`},
+
+	// Store sales by buyer; those without a known buyer are one row without a name.
+	// What is owed is as of now, whatever the period.
+	"sales-by-buyer": {order: "net DESC, buyer",
+		columns: []entity.ReportColumn{col("buyer", entity.ColText), col("phone", entity.ColText), sum("entries", entity.ColInt),
+			sum("gross_sales", entity.ColMoney), sum("returned_amount", entity.ColMoney), sum("net", entity.ColMoney),
+			sum("on_credit", entity.ColMoney), sum("owed", entity.ColMoney), col("last_sale", entity.ColDateTime)},
+		query: `
+SELECT COALESCE(b.name, '') AS buyer, COALESCE(b.phone, '') AS phone, sum(x.n) AS entries, sum(x.sold) AS gross_sales, sum(x.back) AS returned_amount,
+       sum(x.sold - x.back) AS net, sum(x.credit) AS on_credit, max(x.sold_at) AS last_sale,
+       COALESCE((SELECT sum(o.owed_amount) FROM store_sales o WHERE o.buyer_id = b.id AND o.owed_amount > 0 AND {in o.branch_id}), 0) AS owed
+FROM (SELECT s.buyer_id, 1 AS n, s.total_amount AS sold, 0 AS back, CASE WHEN s.payment_method = 'credit' THEN s.total_amount ELSE 0 END AS credit, s.sold_at
+      FROM store_sales s WHERE` + storeSold + `
+      UNION ALL
+      SELECT s.buyer_id, 0, 0, r.total_amount, 0, NULL
+      FROM store_sale_returns r JOIN store_sales s ON s.id = r.store_sale_id WHERE` + storeReturned + `) x
+LEFT JOIN store_buyers b ON b.id = x.buyer_id GROUP BY b.id`},
+
+	// What staff took off store sales by hand; online discounts are promotions.
+	"sales-discounts": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("buyer", entity.ColText), col("seller", entity.ColText),
+			sum("list_amount", entity.ColMoney), sum("line_discount", entity.ColMoney), sum("sale_discount", entity.ColMoney),
+			sum("discount", entity.ColMoney), col("discount_share", entity.ColPercent)},
+		query: `
+SELECT s.business_date AS date, s.number, s.buyer_name AS buyer, COALESCE(a.name, '') AS seller, l.list AS list_amount, l.list - s.goods_amount AS line_discount,
+       s.discount_amount AS sale_discount, l.list - s.total_amount AS discount, round(100 * (l.list - s.total_amount) / NULLIF(l.list, 0), 1) AS discount_share
+FROM store_sales s
+JOIN LATERAL (SELECT sum(round(qty * unit_price, 2)) AS list FROM store_sale_lines WHERE store_sale_id = s.id) l ON true
+LEFT JOIN admins a ON a.id = s.posted_by
+WHERE` + storeSold + ` AND l.list > s.total_amount`},
+
+	// Store returns; written_off is the cost of what did not go back on the shelf.
+	"sales-returns": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("sale_no", entity.ColText), col("buyer", entity.ColText),
+			col("reason", entity.ColText), sum("qty", entity.ColQty), sum("total", entity.ColMoney), sum("debt_cut", entity.ColMoney),
+			sum("paid_back", entity.ColMoney), sum("written_off", entity.ColMoney)},
+		query: `
+SELECT r.business_date AS date, r.number, s.number AS sale_no, s.buyer_name AS buyer, r.reason,
+       trim_scale((SELECT sum(x.qty * l.factor) FROM store_sale_return_lines x JOIN store_sale_lines l ON l.id = x.store_sale_line_id
+                   WHERE x.store_sale_return_id = r.id)) AS qty,
+       r.total_amount AS total, r.debt_amount AS debt_cut, r.total_amount - r.debt_amount AS paid_back, round(r.written_off_amount) AS written_off
+FROM store_sale_returns r JOIN store_sales s ON s.id = r.store_sale_id
+WHERE` + storeReturned},
+
+	// The store's own couriers, by trips started in the period.
+	"deliveries-by-driver": {order: "delivered DESC, driver",
+		columns: []entity.ReportColumn{col("driver", entity.ColText), sum("trips", entity.ColInt), sum("stops", entity.ColInt), sum("delivered", entity.ColInt),
+			sum("failed", entity.ColInt), col("success_share", entity.ColPercent), col("per_trip", entity.ColDuration)},
+		query: `
+SELECT a.name AS driver, count(*) AS trips, sum(s.stops) AS stops, sum(s.delivered) AS delivered, sum(s.failed) AS failed,
+       round(100.0 * sum(s.delivered) / NULLIF(sum(s.delivered + s.failed), 0), 1) AS success_share,
+       round(avg(extract(epoch FROM t.finished_at - t.started_at)) / 60) AS per_trip
+FROM delivery_trips t JOIN admins a ON a.id = t.driver_id
+JOIN LATERAL (SELECT count(*) AS stops, count(*) FILTER (WHERE status = 'delivered') AS delivered, count(*) FILTER (WHERE status = 'failed') AS failed
+              FROM delivery_stops WHERE trip_id = t.id) s ON true
+WHERE t.status <> 'cancelled' AND {in t.branch_id} AND t.started_at >= ` + since + ` AND t.started_at < ` + until + `
+GROUP BY a.id`},
+
 	// --- Customers ---
 	// A guest order counts for the customer with the same email.
 	"top-customers": {order: "total DESC, customer",
@@ -350,6 +435,31 @@ FROM (SELECT date_trunc('month', s.sold_at AT TIME ZONE 'Asia/Jakarta')::date AS
       FROM purchases WHERE status = 'posted' AND tax_enabled AND tax_amount > 0 AND {in branch_id} AND business_date ` + dates + ` GROUP BY 1) x
 GROUP BY month`},
 
+	// Money sent back for online orders, from an own account or through the gateway.
+	"refunds": {order: "date DESC, order_no",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("order_no", entity.ColOrder), col("customer", entity.ColText), col("reason", entity.ColText),
+			col("account", entity.ColText), sum("amount", entity.ColMoney)},
+		query: `
+SELECT r.refund_date AS date, o.order_no, o.contact_name AS customer, COALESCE(NULLIF(o.cancel_reason, ''), r.note, '') AS reason,
+       COALESCE(a.name, c.label, '') AS account, r.amount
+FROM order_refunds r JOIN orders o ON o.id = r.order_id
+LEFT JOIN cash_accounts a ON a.id = r.cash_account_id
+LEFT JOIN payment_channels c ON c.id = r.channel_id
+WHERE {in o.branch_id} AND r.refund_date ` + dates},
+
+	// Down payments are not here: they are part of the sale.
+	"receivable-payments": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("buyer", entity.ColText), col("sales_paid", entity.ColText),
+			col("method", entity.ColMethod), col("account", entity.ColText), col("seller", entity.ColText),
+			sum("amount", entity.ColMoney)},
+		query: `
+SELECT p.business_date AS date, p.number, b.name AS buyer, p.method, a.name AS account, COALESCE(u.name, '') AS seller, p.amount,
+       COALESCE((SELECT string_agg(s.number, ', ' ORDER BY s.number) FROM receivable_allocations x JOIN store_sales s ON s.id = x.store_sale_id
+                 WHERE x.receivable_payment_id = p.id), '') AS sales_paid
+FROM receivable_payments p JOIN store_buyers b ON b.id = p.buyer_id JOIN cash_accounts a ON a.id = p.cash_account_id
+LEFT JOIN admins u ON u.id = p.created_by
+WHERE p.status = 'posted' AND {in p.branch_id} AND p.business_date ` + dates},
+
 	// --- Stock ---
 	"stock-low": {snapshot: true, order: "available, product, sku",
 		columns: []entity.ReportColumn{col("product", entity.ColText), col("sku", entity.ColText), col("on_hand", entity.ColQty),
@@ -439,6 +549,36 @@ JOIN warehouses w ON w.id = d.warehouse_id
 JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id
 WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates},
 
+	// Its quantity and value are what moved, so a corrected line shows its result.
+	"stock-adjustments": {order: "date DESC, number DESC, product, sku",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("warehouse", entity.ColText), col("product", entity.ColText),
+			col("sku", entity.ColText), col("reason", entity.ColReason), col("qty", entity.ColQty), col("unit", entity.ColText),
+			sum("value", entity.ColMoney), col("notes", entity.ColText)},
+		query: `
+SELECT d.business_date AS date, d.number, w.name AS warehouse, ` + variantName + ` AS product, v.sku, l.reason, m.qty, u.code AS unit, round(m.cost) AS value,
+       COALESCE(NULLIF(l.notes, ''), d.notes) AS notes
+FROM stock_adjustments d JOIN stock_adjustment_lines l ON l.stock_adjustment_id = d.id
+JOIN LATERAL (SELECT sum(qty_base) AS qty, sum(total_cost) AS cost FROM stock_movements
+              WHERE reference_type = 'stock_adjustment' AND reference_id = d.id AND reference_line_id = l.id) m ON true
+JOIN warehouses w ON w.id = d.warehouse_id
+JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
+WHERE d.status = 'posted' AND m.qty <> 0 AND {in d.branch_id} AND d.business_date ` + dates},
+
+	// Each side of a transfer between branches sees it.
+	"stock-transfers": {order: "date DESC, number DESC, product, sku",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("from_warehouse", entity.ColText),
+			col("to_warehouse", entity.ColText), col("product", entity.ColText), col("sku", entity.ColText), col("qty", entity.ColQty),
+			col("unit", entity.ColText), sum("value", entity.ColMoney)},
+		query: `
+SELECT d.business_date AS date, d.number, f.name AS from_warehouse, t.name AS to_warehouse, ` + variantName + ` AS product, v.sku, m.qty, u.code AS unit,
+       round(m.cost) AS value
+FROM stock_transfers d JOIN stock_transfer_lines l ON l.stock_transfer_id = d.id
+JOIN LATERAL (SELECT -sum(qty_base) AS qty, -sum(total_cost) AS cost FROM stock_movements
+              WHERE reference_type = 'stock_transfer' AND reference_id = d.id AND reference_line_id = l.id AND warehouse_id = d.source_warehouse_id) m ON true
+JOIN warehouses f ON f.id = d.source_warehouse_id JOIN warehouses t ON t.id = d.dest_warehouse_id
+JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
+WHERE d.status = 'posted' AND m.qty <> 0 AND ({in d.source_branch_id} OR {in d.dest_branch_id}) AND d.business_date ` + dates},
+
 	// What store buyers owe today, by how long it is overdue.
 	"receivable-aging": {snapshot: true, order: "total DESC, buyer",
 		columns: []entity.ReportColumn{col("buyer", entity.ColText), col("phone", entity.ColText), sum("sales", entity.ColInt),
@@ -470,6 +610,39 @@ FROM (SELECT variant_id, sum(bought) AS bought, sum(returned) AS returned, sum(a
             WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates + `) y
       GROUP BY variant_id) x
 JOIN product_variants v ON v.id = x.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id`},
+
+	// Paid and remaining are as of now.
+	"purchases-transactions": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("supplier", entity.ColText),
+			col("invoice_no", entity.ColText), col("payment", entity.ColMethod), col("due_date", entity.ColDate),
+			sum("tax", entity.ColMoney), sum("total", entity.ColMoney), sum("paid", entity.ColMoney), sum("remaining", entity.ColMoney)},
+		query: `
+SELECT d.business_date AS date, d.number, COALESCE(s.name, '') AS supplier, d.supplier_invoice_no AS invoice_no, d.payment_type AS payment, d.due_date,
+       d.tax_amount AS tax, d.total_amount AS total, d.paid_amount AS paid, d.total_amount - d.paid_amount AS remaining
+FROM purchases d LEFT JOIN suppliers s ON s.id = d.supplier_id
+WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates},
+
+	"purchases-returns": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("supplier", entity.ColText),
+			col("purchase_no", entity.ColText), col("settlement", entity.ColSettlement), col("notes", entity.ColText),
+			sum("total", entity.ColMoney), sum("cogs", entity.ColMoney), sum("difference", entity.ColMoney)},
+		query: `
+SELECT d.business_date AS date, d.number, COALESCE(s.name, '') AS supplier, COALESCE(b.number, '') AS purchase_no, d.settlement, d.notes,
+       d.total_amount AS total, round(d.cogs_amount) AS cogs, d.total_amount - round(d.cogs_amount) AS difference
+FROM purchase_returns d LEFT JOIN suppliers s ON s.id = d.supplier_id LEFT JOIN purchases b ON b.id = d.purchase_id
+WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates},
+
+	// Debt cut by a return is a payment too, without an account.
+	"purchases-payments": {order: "date DESC, number DESC",
+		columns: []entity.ReportColumn{col("date", entity.ColDate), col("number", entity.ColText), col("supplier", entity.ColText),
+			col("purchases_paid", entity.ColText), col("method", entity.ColMethod), col("account", entity.ColText),
+			sum("amount", entity.ColMoney)},
+		query: `
+SELECT p.business_date AS date, p.number, s.name AS supplier, p.method, COALESCE(a.name, '') AS account, p.amount,
+       COALESCE((SELECT string_agg(d.number, ', ' ORDER BY d.number) FROM supplier_payment_allocations x JOIN purchases d ON d.id = x.purchase_id
+                 WHERE x.supplier_payment_id = p.id), '') AS purchases_paid
+FROM supplier_payments p JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN cash_accounts a ON a.id = p.cash_account_id
+WHERE p.status = 'posted' AND {in p.branch_id} AND p.business_date ` + dates},
 }
 
 // Table runs a table report; nil when there is no report with this code.

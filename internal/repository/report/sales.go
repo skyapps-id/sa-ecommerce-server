@@ -32,24 +32,24 @@ func salesRows(from, to string) string {
 }
 
 // costedRows is salesRows with the units and cost of each: sold_at, orders,
-// goods, discount, shipping, total, units, cogs, uncosted.
+// goods, discount, shipping, total, units, cogs, uncosted, branch_id.
 func costedRows(from, to string) string {
 	orders, sales, returns := soldBetween(from, to)
 	return `(
       SELECT o.paid_at AS sold_at, 1 AS orders, o.subtotal AS goods, o.discount, o.shipping_cost AS shipping, o.total,
-             i.units, i.cogs, COALESCE(i.uncosted, false) AS uncosted
+             i.units, i.cogs, COALESCE(i.uncosted, false) AS uncosted, o.branch_id
       FROM orders o
       LEFT JOIN LATERAL (SELECT sum(quantity) AS units, sum(cogs_amount) AS cogs, bool_or(COALESCE(cogs_amount, 0) = 0) AS uncosted
                          FROM order_items WHERE order_id = o.id) i ON true
       WHERE` + orders + `
       UNION ALL
-      SELECT s.sold_at, 1, s.goods_amount, s.discount_amount, 0, s.total_amount, i.units, s.cogs_amount, COALESCE(i.uncosted, false)
+      SELECT s.sold_at, 1, s.goods_amount, s.discount_amount, 0, s.total_amount, i.units, s.cogs_amount, COALESCE(i.uncosted, false), s.branch_id
       FROM store_sales s
       LEFT JOIN LATERAL (SELECT sum(qty * factor) AS units, bool_or(cogs_amount = 0) AS uncosted
                          FROM store_sale_lines WHERE store_sale_id = s.id) i ON true
       WHERE` + sales + `
       UNION ALL
-      SELECT r.created_at, 0, -r.total_amount, 0, 0, -r.total_amount, -i.units, -r.cogs_amount, false
+      SELECT r.created_at, 0, -r.total_amount, 0, 0, -r.total_amount, -i.units, -r.cogs_amount, false, r.branch_id
       FROM store_sale_returns r
       LEFT JOIN LATERAL (SELECT sum(x.qty * l.factor) AS units FROM store_sale_return_lines x
                          JOIN store_sale_lines l ON l.id = x.store_sale_line_id WHERE x.store_sale_return_id = r.id) i ON true

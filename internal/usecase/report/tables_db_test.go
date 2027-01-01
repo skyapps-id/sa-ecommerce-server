@@ -16,7 +16,9 @@ var tableCodes = []string{"sales-summary", "sales-transactions", "sales-by-produ
 	"sales-by-method", "sales-by-courier", "sales-by-region", "sales-flash", "sales-promotions", "sales-cancelled", "top-customers", "payments",
 	"cash-book", "cash-flow", "expenses", "tax-vat", "receivable-aging", "stock-low", "stock-movements", "stock-slow", "stock-expiry",
 	"stock-opname", "purchases-by-product", "sales-unpaid", "delivery-speed", "flash-sessions", "customers-retention",
-	"loyalty-tiers", "loyalty-points", "reviews-by-product", "stock-as-of"}
+	"loyalty-tiers", "loyalty-points", "reviews-by-product", "stock-as-of",
+	"sales-by-branch", "sales-by-seller", "sales-by-buyer", "sales-discounts", "sales-returns", "deliveries-by-driver", "refunds", "receivable-payments",
+	"stock-adjustments", "stock-transfers", "purchases-transactions", "purchases-returns", "purchases-payments"}
 
 func (f *fixture) table(code, group string, page int) *entity.TableReport {
 	f.t.Helper()
@@ -405,4 +407,94 @@ func TestSalesChannels(t *testing.T) {
 	if !errors.As(err, &ae) || ae.BizCode != apperror.ValidationFailed {
 		t.Errorf("unknown channel: %v", err)
 	}
+}
+
+func TestStoreTables(t *testing.T) {
+	f := setup(t)
+	ani, budi, buyer := utils.NewID(), utils.NewID(), utils.NewID()
+	f.exec("INSERT INTO admins (id, email, name, password_hash) VALUES (?, 'ani@b.c', 'Ani', ''), (?, 'budi@b.c', 'Budi', '')", ani, budi)
+	f.exec("INSERT INTO store_buyers (id, name, phone) VALUES (?, 'Toko Maju', '0812')", buyer)
+	first, line := f.storeSale("posted", "2026-12-02 11:00:00", 2, 24000, 12000)
+	second, _ := f.storeSale("posted", "2026-12-03 11:00:00", 1, 9000, 6000)
+	f.storeSale("voided", "2026-12-03 12:00:00", 1, 77000, 1)
+	f.storeSale("posted", "2026-11-30 23:59:59", 1, 55000, 1)
+	f.exec("UPDATE store_sales SET posted_by = ? WHERE id IN (?, ?)", ani, first, second)
+	f.exec("UPDATE store_sales SET buyer_id = ? WHERE id = ?", buyer, first)
+	// Listed at 30.000: 5.000 off the item and 1.000 off the sale.
+	f.exec("UPDATE store_sale_lines SET unit_price = 15000, net_amount = 25000 WHERE id = ?", line)
+	f.exec("UPDATE store_sale_lines SET unit_price = 10000, net_amount = 10000 WHERE store_sale_id = ?", second)
+	f.storeReturn(first, line, "2026-12-05 09:00:00", "0.25", 3000, 1500, 1500)
+	f.exec("UPDATE store_sale_returns SET created_by = ?", budi)
+
+	r := f.table("sales-by-seller", "", 1)
+	if len(r.Rows) != 2 || r.Rows[0]["seller"] != "Ani" || r.Rows[1]["seller"] != "Budi" || r.Rows[1]["average"] != "" {
+		t.Fatalf("sellers = %+v", r.Rows)
+	}
+	for k, want := range map[string]int64{"entries": 2, "gross_sales": 33000, "returned_amount": 3000, "net": 30000, "cogs": 16500, "gross_profit": 13500} {
+		same(t, "seller "+k, r.Totals[k], want)
+	}
+	r = f.table("sales-by-buyer", "", 1)
+	if len(r.Rows) != 2 || r.Rows[0]["buyer"] != "Toko Maju" || r.Rows[1]["buyer"] != "" {
+		t.Fatalf("buyers = %+v", r.Rows)
+	}
+	same(t, "buyer net", r.Rows[0]["net"], 21000)
+	same(t, "unknown buyers", r.Rows[1]["net"], 9000)
+
+	r = f.table("sales-discounts", "", 1)
+	if len(r.Rows) != 2 || r.Rows[1]["discount_share"] != "20.0" {
+		t.Fatalf("discounts = %+v", r.Rows)
+	}
+	for k, want := range map[string]int64{"list_amount": 40000, "line_discount": 5000, "sale_discount": 2000, "discount": 7000} {
+		same(t, "discounts "+k, r.Totals[k], want)
+	}
+	r = f.table("sales-returns", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["qty"] != "1.5" || r.Rows[0]["reason"] != "rusak" {
+		t.Fatalf("returns = %+v", r.Rows)
+	}
+	same(t, "paid back", r.Totals["paid_back"], 3000)
+	same(t, "written off", r.Totals["written_off"], 1500)
+
+	f.order(entity.OrderPaid, "2026-12-04 10:00:00", 100000, 5000, 60000, nil)
+	branches, summary := f.table("sales-by-branch", "", 1), f.table("sales-summary", "", 1)
+	if len(branches.Rows) != 1 {
+		t.Fatalf("branches = %+v", branches.Rows)
+	}
+	for k, v := range summary.Totals {
+		if branches.Totals[k] != v {
+			t.Errorf("branches %s = %s, want %s", k, branches.Totals[k], v)
+		}
+	}
+}
+
+func TestDocumentTables(t *testing.T) {
+	f := setup(t)
+	s := f.supplier("Sumber")
+	f.purchase("2026-12-02", "posted", s, "2026-12-30", 50000, 20000, 0)
+	f.purchase("2026-12-02", "voided", s, "2026-12-30", 90000, 0, 0)
+	f.purchase("2026-11-02", "posted", s, "2026-12-30", 90000, 0, 0)
+	r := f.table("purchases-transactions", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["payment"] != "credit" || r.Rows[0]["due_date"] != "2026-12-30" {
+		t.Fatalf("purchases = %+v", r.Rows)
+	}
+	same(t, "remaining", r.Totals["remaining"], 30000)
+
+	f.returned("2026-12-03", s, "reduce_debt", 8000, 7000)
+	r = f.table("purchases-returns", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["settlement"] != "reduce_debt" {
+		t.Fatalf("returns = %+v", r.Rows)
+	}
+	same(t, "difference", r.Totals["difference"], 1000)
+
+	// A line undone by a reversal is not in the report.
+	f.adjust("2026-12-04", "damage", -2, -2000)
+	f.adjust("2026-12-05", "found", 3, 3000)
+	var doc, line string
+	f.get(&doc, "SELECT stock_adjustment_id FROM stock_adjustment_lines WHERE reason = 'found'")
+	f.get(&line, "SELECT id FROM stock_adjustment_lines WHERE reason = 'found'")
+	f.move("2026-12-05", "reversal", "stock_adjustment", doc, line, -3, -3000)
+	r = f.table("stock-adjustments", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["reason"] != "damage" {
+		t.Fatalf("adjustments = %+v", r.Rows)
+	}
+	same(t, "adjusted", r.Totals["value"], -2000)
 }

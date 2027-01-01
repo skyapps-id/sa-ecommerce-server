@@ -151,7 +151,7 @@ func CompletePermissions(codes []string) (out []string, unknown string) {
 // ReportPermission is what a table report needs (RFC 0014), by its code.
 func ReportPermission(code string) string {
 	switch code {
-	case "payments", "cash-book", "cash-flow", "expenses", "tax-vat", "receivable-aging":
+	case "payments", "cash-book", "cash-flow", "expenses", "tax-vat", "receivable-aging", "receivable-payments", "refunds":
 		return PermReportFinance
 	}
 	switch {

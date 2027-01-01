@@ -393,7 +393,9 @@ func TestTwoBranches(t *testing.T) {
 	paid := buy("SANDBOX_QRIS", sku["A-1"], sku["B-1"])
 	s.payAll(paid[0])
 	for _, code := range []string{"sales-summary", "sales-transactions", "sales-by-product", "sales-by-category", "sales-by-hour", "sales-by-method", "sales-by-courier",
-		"sales-by-region", "payments", "cash-flow", "expenses", "stock-as-of", "purchases-by-product", "customers-retention", "loyalty-tiers", "top-customers"} {
+		"sales-by-region", "payments", "cash-flow", "expenses", "stock-as-of", "purchases-by-product", "customers-retention", "loyalty-tiers", "top-customers",
+		"sales-by-branch", "sales-by-seller", "sales-by-buyer", "sales-discounts", "sales-returns", "deliveries-by-driver", "refunds", "receivable-payments",
+		"stock-adjustments", "purchases-transactions", "purchases-returns", "purchases-payments"} {
 		path := "/reports/tables/" + code + "?from=" + from + "&to=" + to
 		if code == "stock-as-of" {
 			path = "/reports/tables/" + code
