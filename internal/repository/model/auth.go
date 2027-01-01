@@ -3,6 +3,8 @@ package model
 import (
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"sa-ecommerce/server/internal/entity"
 )
 
@@ -66,7 +68,7 @@ func ToAdminModel(a *entity.Admin) *Admin {
 
 type Customer struct {
 	ID              string `gorm:"primaryKey"`
-	Email           string
+	Email           *string
 	Name            string
 	Phone           *string
 	PasswordHash    *string
@@ -75,14 +77,20 @@ type Customer struct {
 	LastLoginAt     *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Address         string
+	Notes           string
+	CreditLimit     *decimal.Decimal
+	// New customers always may: gorm leaves false to the database, which says true.
+	CreditAllowed bool `gorm:"default:true"`
 }
 
 func (Customer) TableName() string { return "customers" }
 
 func (m *Customer) ToEntity() *entity.Customer {
-	c := &entity.Customer{ID: m.ID, Email: m.Email, Name: m.Name, Phone: m.Phone,
+	c := &entity.Customer{ID: m.ID, Email: deref(m.Email), Name: m.Name, Phone: m.Phone,
 		EmailVerifiedAt: m.EmailVerifiedAt, AvatarURL: m.AvatarURL, LastLoginAt: m.LastLoginAt,
-		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Address: m.Address, Notes: m.Notes,
+		CreditLimit: m.CreditLimit, CreditAllowed: m.CreditAllowed}
 	if m.PasswordHash != nil {
 		c.PasswordHash = *m.PasswordHash
 	}
@@ -90,8 +98,9 @@ func (m *Customer) ToEntity() *entity.Customer {
 }
 
 func ToCustomerModel(c *entity.Customer) *Customer {
-	m := &Customer{ID: c.ID, Email: c.Email, Name: c.Name, Phone: c.Phone,
-		EmailVerifiedAt: c.EmailVerifiedAt, AvatarURL: c.AvatarURL}
+	m := &Customer{ID: c.ID, Email: nilIfEmpty(c.Email), Name: c.Name, Phone: c.Phone,
+		EmailVerifiedAt: c.EmailVerifiedAt, AvatarURL: c.AvatarURL, Address: c.Address, Notes: c.Notes,
+		CreditLimit: c.CreditLimit, CreditAllowed: c.CreditAllowed}
 	if c.PasswordHash != "" {
 		m.PasswordHash = &c.PasswordHash
 	}

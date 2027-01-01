@@ -9,7 +9,8 @@ func storeSalesMigration() Migration {
 		Description: "create store sales and their returns",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
--- Posting issues the stock and takes the money at once.
+-- Posting issues the stock and takes the money at once, or leaves what was not
+-- paid down as the customer's debt.
 CREATE TABLE store_sales (
     id                   uuid          PRIMARY KEY,
     number               text          UNIQUE,
@@ -19,6 +20,8 @@ CREATE TABLE store_sales (
     -- sold_at is the business date at the time of day it was posted.
     sold_at              timestamptz,
     status               text          NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled','voided')),
+    customer_id          uuid          REFERENCES customers (id),
+    -- As they were at the sale.
     buyer_name           text          NOT NULL DEFAULT '',
     buyer_phone          text          NOT NULL DEFAULT '',
     discount_kind        text          NOT NULL DEFAULT 'amount' CHECK (discount_kind IN ('amount','percent')),
@@ -29,10 +32,15 @@ CREATE TABLE store_sales (
     total_amount         numeric(18,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
     cogs_amount          numeric(18,2) NOT NULL DEFAULT 0,
     returned_amount      numeric(18,2) NOT NULL DEFAULT 0 CHECK (returned_amount >= 0),
-    payment_method       text          NOT NULL CHECK (payment_method IN ('cash','transfer','qris')),
-    cash_account_id      uuid          NOT NULL REFERENCES cash_accounts (id),
+    payment_method       text          NOT NULL CHECK (payment_method IN ('cash','transfer','qris','credit')),
+    -- A credit sale has an account only for its down payment.
+    cash_account_id      uuid          REFERENCES cash_accounts (id),
     -- received_amount is the cash handed over; the rest is change.
     received_amount      numeric(18,2) CHECK (received_amount >= 0),
+    due_date             date,
+    down_amount          numeric(18,2) NOT NULL DEFAULT 0 CHECK (down_amount >= 0),
+    -- owed_amount is what the customer still has to pay now: 0 until it is posted.
+    owed_amount          numeric(18,2) NOT NULL DEFAULT 0,
     notes                text          NOT NULL DEFAULT '',
     created_by           uuid          REFERENCES admins (id),
     posted_by            uuid          REFERENCES admins (id),
@@ -43,6 +51,10 @@ CREATE TABLE store_sales (
     created_at           timestamptz   NOT NULL DEFAULT now(),
     updated_at           timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT ck_store_sales_returned CHECK (returned_amount <= total_amount),
+    CONSTRAINT ck_store_sales_credit CHECK (CASE WHEN payment_method = 'credit'
+        THEN customer_id IS NOT NULL AND due_date >= business_date AND (down_amount = 0 OR cash_account_id IS NOT NULL)
+        ELSE cash_account_id IS NOT NULL AND due_date IS NULL AND down_amount = 0 AND owed_amount = 0 END),
+    CONSTRAINT ck_store_sales_owed CHECK (owed_amount BETWEEN 0 AND total_amount AND (status = 'posted' OR owed_amount = 0)),
     CONSTRAINT ck_store_sales_posted CHECK (status NOT IN ('posted','voided') OR number IS NOT NULL AND sold_at IS NOT NULL)
 );
 CREATE TRIGGER trg_store_sales_branch BEFORE INSERT OR UPDATE OF warehouse_id ON store_sales
@@ -51,6 +63,8 @@ CREATE INDEX idx_store_sales_list ON store_sales (created_at DESC);
 CREATE INDEX idx_store_sales_branch ON store_sales (branch_id, created_at DESC);
 CREATE INDEX idx_store_sales_sold ON store_sales (sold_at) WHERE status = 'posted';
 CREATE INDEX idx_store_sales_voided ON store_sales (voided_at) WHERE status = 'voided';
+CREATE INDEX idx_store_sales_owed ON store_sales (customer_id, due_date) WHERE owed_amount > 0;
+CREATE INDEX idx_store_sales_customer ON store_sales (customer_id) WHERE customer_id IS NOT NULL;
 
 CREATE TABLE store_sale_lines (
     id              uuid          PRIMARY KEY,
@@ -74,7 +88,8 @@ CREATE TABLE store_sale_lines (
 );
 CREATE INDEX idx_store_sale_lines_variant ON store_sale_lines (variant_id);
 
--- Goods brought back and paid out again: posted when saved.
+-- Goods brought back, posted when saved. A return first takes off what is still
+-- owed (debt_amount); only the rest is paid out.
 CREATE TABLE store_sale_returns (
     id                 uuid          PRIMARY KEY,
     client_id          text          NOT NULL UNIQUE,
@@ -83,14 +98,16 @@ CREATE TABLE store_sale_returns (
     warehouse_id       uuid          NOT NULL REFERENCES warehouses (id),
     branch_id          uuid          NOT NULL REFERENCES branches (id),
     business_date      date          NOT NULL,
-    cash_account_id    uuid          NOT NULL REFERENCES cash_accounts (id),
+    cash_account_id    uuid          REFERENCES cash_accounts (id),
     total_amount       numeric(18,2) NOT NULL CHECK (total_amount >= 0),
+    debt_amount        numeric(18,2) NOT NULL DEFAULT 0 CHECK (debt_amount BETWEEN 0 AND total_amount),
     -- cogs_amount is what the goods cost; written_off_amount the part not fit to sell again.
     cogs_amount        numeric(18,2) NOT NULL DEFAULT 0,
     written_off_amount numeric(18,2) NOT NULL DEFAULT 0,
     reason             text          NOT NULL,
     created_by         uuid          REFERENCES admins (id),
-    created_at         timestamptz   NOT NULL DEFAULT now()
+    created_at         timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT ck_store_sale_returns_cash CHECK (debt_amount = total_amount OR cash_account_id IS NOT NULL)
 );
 CREATE TRIGGER trg_store_sale_returns_branch BEFORE INSERT ON store_sale_returns
     FOR EACH ROW EXECUTE FUNCTION branch_from_warehouse();

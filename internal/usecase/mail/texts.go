@@ -81,6 +81,17 @@ func testView(l lang) *view {
 func linkView(l lang, link *entity.CustomerLink, c *entity.Customer, url string) *view {
 	v := &view{Lang: l}
 	until := l.time(link.ExpiresAt)
+	if link.Purpose == entity.LinkResetPassword && !c.HasPassword() {
+		v.Subject = l.t("Lanjutkan akun Anda", "Finish your account")
+		v.Heading = v.Subject
+		v.Paragraphs = []string{l.hello(c.Name),
+			l.t("Anda sudah terdaftar sebagai pelanggan di toko kami. Buat password untuk mulai belanja online dengan akun yang sama, lengkap dengan poinnya.",
+				"You are already a customer of our stores. Set a password to shop online with the same account and its points.")}
+		v.Button = &button{l.t("Buat Password", "Set a Password"), url}
+		v.Note = l.t("Tautan ini berlaku sampai "+until+" dan hanya bisa dipakai sekali. Bila Anda tidak memintanya, abaikan email ini.",
+			"This link works until "+until+" and only once. If you did not ask for it, ignore this email.")
+		return v
+	}
 	if link.Purpose == entity.LinkResetPassword {
 		v.Subject = l.t("Buat password baru", "Set a new password")
 		v.Heading = v.Subject

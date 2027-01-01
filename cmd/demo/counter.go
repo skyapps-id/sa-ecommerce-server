@@ -8,6 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"sa-ecommerce/server/internal/entity"
+	"sa-ecommerce/server/internal/pkg/clock"
 )
 
 // What is sold over the counter, at once or on credit; bons.go has what
@@ -137,8 +138,9 @@ func (d *demo) basket(b *branch, goods []good) (entity.StoreSaleInput, error) {
 		}
 	}
 	if d.chance(0.35) {
-		who := d.newName()
-		in.BuyerName, in.BuyerPhone = who.Name, who.Phone
+		if err := d.named(&in); err != nil {
+			return in, err
+		}
 	}
 	switch x := d.rng.Float64(); {
 	case x < 0.55 && total < 1_500_000:
@@ -152,6 +154,34 @@ func (d *demo) basket(b *branch, goods []good) (entity.StoreSaleInput, error) {
 		in.PaymentMethod, in.CashAccountID = entity.StorePayTransfer, d.bank
 	}
 	return in, nil
+}
+
+// named says who buys: someone who bought before, online or here, someone the
+// cashier adds so they earn points, or only a name on the receipt.
+func (d *demo) named(in *entity.StoreSaleInput) error {
+	x := d.rng.Float64()
+	if x < 0.4 {
+		// Registered before today: a run that stopped halfway picks the same again.
+		var ids []string
+		if err := d.db.WithContext(d.ctx).Raw("SELECT id FROM customers WHERE created_at < ? ORDER BY id", clock.Today()).Scan(&ids).Error; err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			in.CustomerID = ids[d.rng.IntN(len(ids))]
+			return nil
+		}
+	}
+	who := d.newName()
+	if x < 0.6 {
+		c, err := d.ctn.CustomerUsecase.Save(d.ctx, "", entity.CustomerInput{Name: who.Name, Phone: who.Phone, CreditAllowed: true})
+		if err != nil {
+			return d.soft("new customer", err)
+		}
+		in.CustomerID = c.ID
+		return nil
+	}
+	in.BuyerName, in.BuyerPhone = who.Name, who.Phone
+	return nil
 }
 
 // counterSteps are the day's sales in the stores.

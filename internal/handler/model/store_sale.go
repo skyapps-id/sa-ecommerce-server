@@ -26,8 +26,8 @@ type StoreSaleLineRequest struct {
 type StoreSaleRequest struct {
 	WarehouseID  string  `json:"warehouse_id" validate:"required,uuid"`
 	BusinessDate *string `json:"business_date" example:"2027-01-01"`
-	// BuyerID is a known buyer, required on credit; it fills the name and phone.
-	BuyerID string `json:"buyer_id" validate:"omitempty,uuid"`
+	// CustomerID is required on credit; it fills the name and phone, and earns points once paid.
+	CustomerID string `json:"customer_id" validate:"omitempty,uuid"`
 	// BuyerName and BuyerPhone are optional.
 	BuyerName     string `json:"buyer_name" validate:"max=100"`
 	BuyerPhone    string `json:"buyer_phone" validate:"max=30"`
@@ -49,7 +49,7 @@ type StoreSaleRequest struct {
 func (r StoreSaleRequest) ToEntity() (entity.StoreSaleInput, error) {
 	var dec DecimalFields
 	in := entity.StoreSaleInput{WarehouseID: r.WarehouseID, BusinessDate: dec.Date("business_date", r.BusinessDate),
-		BuyerID: r.BuyerID, DueDate: dec.Date("due_date", r.DueDate), DownAmount: orZero(&dec, "down_amount", r.DownAmount),
+		CustomerID: r.CustomerID, DueDate: dec.Date("due_date", r.DueDate), DownAmount: orZero(&dec, "down_amount", r.DownAmount),
 		BuyerName: r.BuyerName, BuyerPhone: r.BuyerPhone, DiscountKind: entity.DiscountKind(r.DiscountKind),
 		DiscountValue: orZero(&dec, "discount_value", r.DiscountValue), PaymentMethod: entity.StorePayment(r.PaymentMethod),
 		CashAccountID: r.CashAccountID, ReceivedAmount: dec.Optional("received_amount", r.ReceivedAmount), Notes: r.Notes,
@@ -152,7 +152,7 @@ type StoreSaleResponse struct {
 	SoldAt *string `json:"sold_at"`
 	// Status: draft can change; posted moved stock and money; voided was reversed.
 	Status        string  `json:"status" enums:"draft,posted,cancelled,voided"`
-	BuyerID       *string `json:"buyer_id"`
+	CustomerID    *string `json:"customer_id"`
 	BuyerName     string  `json:"buyer_name"`
 	BuyerPhone    string  `json:"buyer_phone"`
 	DiscountKind  string  `json:"discount_kind" enums:"amount,percent"`
@@ -172,17 +172,19 @@ type StoreSaleResponse struct {
 	CashAccount    string  `json:"cash_account"`
 	ReceivedAmount *string `json:"received_amount"`
 	// ChangeAmount is what the buyer got back of the cash.
-	ChangeAmount string                    `json:"change_amount"`
-	Notes        string                    `json:"notes"`
-	CreatedName  string                    `json:"created_name"`
-	PostedName   string                    `json:"posted_name"`
-	PostedAt     *string                   `json:"posted_at"`
-	VoidedName   string                    `json:"voided_name"`
-	VoidedAt     *string                   `json:"voided_at"`
-	VoidReason   string                    `json:"void_reason"`
-	CreatedAt    string                    `json:"created_at"`
-	Lines        []StoreSaleLineResponse   `json:"lines"`
-	Returns      []StoreSaleReturnResponse `json:"returns"`
+	ChangeAmount string `json:"change_amount"`
+	Notes        string `json:"notes"`
+	// Points are what it earned the customer.
+	Points      int                       `json:"points"`
+	CreatedName string                    `json:"created_name"`
+	PostedName  string                    `json:"posted_name"`
+	PostedAt    *string                   `json:"posted_at"`
+	VoidedName  string                    `json:"voided_name"`
+	VoidedAt    *string                   `json:"voided_at"`
+	VoidReason  string                    `json:"void_reason"`
+	CreatedAt   string                    `json:"created_at"`
+	Lines       []StoreSaleLineResponse   `json:"lines"`
+	Returns     []StoreSaleReturnResponse `json:"returns"`
 	// Payments made later on a credit sale, without voided ones.
 	Payments []SalePaymentResponse `json:"payments"`
 }
@@ -190,12 +192,12 @@ type StoreSaleResponse struct {
 func ToStoreSaleResponse(s *entity.StoreSale) StoreSaleResponse {
 	out := StoreSaleResponse{ID: s.ID, Number: s.Number, BranchID: s.BranchID, Branch: s.Branch, WarehouseID: s.WarehouseID,
 		Warehouse: s.Warehouse, BusinessDate: s.BusinessDate.Format(dateLayout), SoldAt: timePtr(s.SoldAt), Status: string(s.Status),
-		BuyerID: s.BuyerID, DueDate: datePtr(s.DueDate), DownAmount: money.String(s.DownAmount), OwedAmount: money.String(s.OwedAmount),
+		CustomerID: s.CustomerID, DueDate: datePtr(s.DueDate), DownAmount: money.String(s.DownAmount), OwedAmount: money.String(s.OwedAmount),
 		BuyerName: s.BuyerName, BuyerPhone: s.BuyerPhone, DiscountKind: string(s.DiscountKind), DiscountValue: price(s.DiscountValue),
 		GoodsAmount: money.String(s.GoodsAmount), DiscountAmount: money.String(s.DiscountAmount), TotalAmount: money.String(s.TotalAmount),
 		ReturnedAmount: money.String(s.ReturnedAmount), PaymentMethod: string(s.PaymentMethod), CashAccountID: s.CashAccountID,
 		CashAccount: s.CashAccount, ReceivedAmount: money.StringPtr(s.ReceivedAmount), ChangeAmount: money.String(s.Change()),
-		Notes: s.Notes, CreatedName: s.CreatedName, PostedName: s.PostedName, PostedAt: timePtr(s.PostedAt), VoidedName: s.VoidedName,
+		Notes: s.Notes, Points: s.Points, CreatedName: s.CreatedName, PostedName: s.PostedName, PostedAt: timePtr(s.PostedAt), VoidedName: s.VoidedName,
 		VoidedAt: timePtr(s.VoidedAt), VoidReason: s.VoidReason,
 		Lines: make([]StoreSaleLineResponse, len(s.Lines)), Returns: make([]StoreSaleReturnResponse, len(s.Returns)),
 		Payments: make([]SalePaymentResponse, len(s.Payments))}

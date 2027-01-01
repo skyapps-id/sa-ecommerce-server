@@ -48,6 +48,11 @@ type CustomerRepository interface {
 	FindByEmail(ctx context.Context, email string) (*entity.Customer, error)
 	// LockForUpdate serializes writes that span a customer's rows (addresses).
 	LockForUpdate(ctx context.Context, tx *gorm.DB, id string) error
+	// Unclaimed is a customer a store added with this phone and no email, locked
+	// until commit.
+	Unclaimed(ctx context.Context, tx *gorm.DB, phone string) (*entity.Customer, error)
+	// Claim saves the email, password, name, phone and notes of such a customer.
+	Claim(ctx context.Context, tx *gorm.DB, c *entity.Customer) error
 	// Create assigns c.ID (UUIDv7).
 	Create(ctx context.Context, tx *gorm.DB, c *entity.Customer) error
 	UpdateProfile(ctx context.Context, c *entity.Customer) error

@@ -38,6 +38,14 @@ func (m *memPoints) AddPoints(_ context.Context, _ *gorm.DB, e entity.PointEntry
 	return nil
 }
 
+func (m *memPoints) SalePoints(context.Context, *gorm.DB, string) (entity.SalePoints, error) {
+	return entity.SalePoints{}, nil
+}
+
+func (m *memPoints) AddSalePoints(ctx context.Context, tx *gorm.DB, e entity.PointEntry) error {
+	return m.AddPoints(ctx, tx, e)
+}
+
 func (m *memPoints) Points(_ context.Context, id string, year int) (int, error) {
 	n := 0
 	for _, e := range m.entries {

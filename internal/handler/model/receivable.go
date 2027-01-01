@@ -9,59 +9,12 @@ import (
 	"sa-ecommerce/server/internal/pkg/response"
 )
 
-// What store buyers owe and pay (RFC 0029). Money is a decimal string of whole rupiah.
-
-type StoreBuyerRequest struct {
-	Name    string `json:"name" validate:"required,max=100"`
-	Phone   string `json:"phone" validate:"max=30"`
-	Address string `json:"address" validate:"max=300"`
-	Notes   string `json:"notes" validate:"max=500"`
-	// CreditLimit is the most they may owe; null is no limit. Setting one needs receivable.manage.
-	CreditLimit *string `json:"credit_limit" example:"2000000"`
-	// IsActive only matters when changing a buyer; default true.
-	IsActive *bool `json:"is_active"`
-}
-
-func (r StoreBuyerRequest) ToEntity() (entity.StoreBuyerInput, error) {
-	var dec DecimalFields
-	return entity.StoreBuyerInput{Name: r.Name, Phone: r.Phone, Address: r.Address, Notes: r.Notes,
-		CreditLimit: dec.Optional("credit_limit", r.CreditLimit), IsActive: r.IsActive == nil || *r.IsActive}, dec.Err()
-}
-
-type StoreBuyerResponse struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Phone       string  `json:"phone"`
-	Address     string  `json:"address"`
-	Notes       string  `json:"notes"`
-	CreditLimit *string `json:"credit_limit"`
-	IsActive    bool    `json:"is_active"`
-	// Owed is their debt to every branch.
-	Owed string `json:"owed"`
-}
-
-func ToStoreBuyerResponse(b *entity.StoreBuyer) StoreBuyerResponse {
-	return StoreBuyerResponse{ID: b.ID, Name: b.Name, Phone: b.Phone, Address: b.Address, Notes: b.Notes,
-		CreditLimit: money.StringPtr(b.CreditLimit), IsActive: b.IsActive, Owed: money.String(b.Owed)}
-}
-
-type StoreBuyerListResponse struct {
-	List       []StoreBuyerResponse           `json:"list"`
-	Pagination response.HasMorePaginationMeta `json:"pagination"`
-}
-
-func ToStoreBuyerListResponse(r *entity.StoreBuyerList, page, limit int) StoreBuyerListResponse {
-	out := StoreBuyerListResponse{List: make([]StoreBuyerResponse, len(r.Items)), Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore)}
-	for i := range r.Items {
-		out.List[i] = ToStoreBuyerResponse(&r.Items[i])
-	}
-	return out
-}
+// What customers owe the stores and pay (RFC 0029). Money is a decimal string of whole rupiah.
 
 type ReceivableResponse struct {
-	BuyerID string `json:"buyer_id"`
-	Buyer   string `json:"buyer"`
-	Phone   string `json:"phone"`
+	CustomerID string `json:"customer_id"`
+	Customer   string `json:"customer"`
+	Phone      string `json:"phone"`
 	// Branch names the branches they owe, joined.
 	Branch string `json:"branch" example:"Jakarta"`
 	Debt   string `json:"debt"`
@@ -83,7 +36,7 @@ func ToReceivablesResponse(rows []entity.Receivable, t entity.ReceivableTotals) 
 	out := ReceivablesResponse{List: make([]ReceivableResponse, len(rows)), Debt: money.String(t.Debt), Overdue: money.String(t.Overdue),
 		DueSoon: money.String(t.DueSoon)}
 	for i, r := range rows {
-		out.List[i] = ReceivableResponse{BuyerID: r.BuyerID, Buyer: r.Buyer, Phone: r.Phone, Branch: r.Branch, Debt: money.String(r.Debt),
+		out.List[i] = ReceivableResponse{CustomerID: r.CustomerID, Customer: r.Customer, Phone: r.Phone, Branch: r.Branch, Debt: money.String(r.Debt),
 			Overdue: money.String(r.Overdue), DueSoon: money.String(r.DueSoon), Sales: r.Sales, NextDue: r.NextDue.Format(dateLayout)}
 	}
 	return out
@@ -100,14 +53,14 @@ type OpenSaleResponse struct {
 	OwedAmount   string `json:"owed_amount"`
 }
 
-type BuyerDebtResponse struct {
-	Buyer StoreBuyerResponse `json:"buyer"`
+type CustomerDebtResponse struct {
+	Customer StoreCustomerResponse `json:"customer"`
 	// Sales they still owe, first due first.
 	Sales []OpenSaleResponse `json:"sales"`
 }
 
-func ToBuyerDebtResponse(d *entity.BuyerDebt) BuyerDebtResponse {
-	out := BuyerDebtResponse{Buyer: ToStoreBuyerResponse(&d.Buyer), Sales: make([]OpenSaleResponse, len(d.Sales))}
+func ToCustomerDebtResponse(d *entity.CustomerDebt) CustomerDebtResponse {
+	out := CustomerDebtResponse{Customer: ToStoreCustomerResponse(&d.Customer), Sales: make([]OpenSaleResponse, len(d.Sales))}
 	for i, s := range d.Sales {
 		out.Sales[i] = OpenSaleResponse{ID: s.ID, Number: s.Number, BranchID: s.BranchID, Branch: s.Branch,
 			BusinessDate: s.BusinessDate.Format(dateLayout), DueDate: s.DueDate.Format(dateLayout), TotalAmount: money.String(s.TotalAmount),
@@ -123,8 +76,8 @@ type ReceivableAllocationRequest struct {
 
 type ReceivablePaymentRequest struct {
 	// ClientID makes a repeated request give one payment.
-	ClientID string `json:"client_id" validate:"required,max=100"`
-	BuyerID  string `json:"buyer_id" validate:"required,uuid"`
+	ClientID   string `json:"client_id" validate:"required,max=100"`
+	CustomerID string `json:"customer_id" validate:"required,uuid"`
 	// BranchID is whose sales it pays.
 	BranchID     string  `json:"branch_id" validate:"required,uuid"`
 	BusinessDate *string `json:"business_date" example:"2027-01-31"`
@@ -140,7 +93,7 @@ type ReceivablePaymentRequest struct {
 
 func (r ReceivablePaymentRequest) ToEntity() (entity.ReceivablePaymentInput, error) {
 	var dec DecimalFields
-	in := entity.ReceivablePaymentInput{ClientID: r.ClientID, BuyerID: r.BuyerID, BranchID: r.BranchID,
+	in := entity.ReceivablePaymentInput{ClientID: r.ClientID, CustomerID: r.CustomerID, BranchID: r.BranchID,
 		BusinessDate: dec.Date("business_date", r.BusinessDate), Method: entity.StorePayment(r.Method), CashAccountID: r.CashAccountID,
 		Amount: dec.Parse("amount", r.Amount), Reference: r.Reference, Notes: r.Notes}
 	for i, a := range r.Allocations {
@@ -159,8 +112,8 @@ type ReceivableAllocationResponse struct {
 type ReceivablePaymentResponse struct {
 	ID            string `json:"id"`
 	Number        string `json:"number" example:"PP-2027-00001"`
-	BuyerID       string `json:"buyer_id"`
-	Buyer         string `json:"buyer"`
+	CustomerID    string `json:"customer_id"`
+	Customer      string `json:"customer"`
 	BranchID      string `json:"branch_id"`
 	Branch        string `json:"branch"`
 	BusinessDate  string `json:"business_date"`
@@ -179,7 +132,7 @@ type ReceivablePaymentResponse struct {
 }
 
 func ToReceivablePaymentResponse(p *entity.ReceivablePayment) ReceivablePaymentResponse {
-	out := ReceivablePaymentResponse{ID: p.ID, Number: p.Number, BuyerID: p.BuyerID, Buyer: p.Buyer, BranchID: p.BranchID, Branch: p.Branch,
+	out := ReceivablePaymentResponse{ID: p.ID, Number: p.Number, CustomerID: p.CustomerID, Customer: p.Customer, BranchID: p.BranchID, Branch: p.Branch,
 		BusinessDate: p.BusinessDate.Format(dateLayout), Method: string(p.Method), CashAccountID: p.CashAccountID, CashAccount: p.CashAccount,
 		Amount: money.String(p.Amount), Reference: p.Reference, Notes: p.Notes, Status: string(p.Status), VoidReason: p.VoidReason,
 		CreatedName: p.CreatedName, CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339),

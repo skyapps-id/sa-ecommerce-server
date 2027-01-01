@@ -2,58 +2,20 @@ package migration
 
 import "database/sql"
 
-// receivablesMigration adds store sales on credit, the buyers who owe them and
-// what they pay later (RFC 0029).
+// receivablesMigration creates what customers pay later on store sales on
+// credit (RFC 0029).
 func receivablesMigration() Migration {
 	return Migration{
 		Version:     "2027010102",
-		Description: "create store buyers, credit sales and their payments",
+		Description: "create payments on credit sales",
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
-CREATE TABLE store_buyers (
-    id           uuid          PRIMARY KEY,
-    name         text          NOT NULL CHECK (name <> ''),
-    phone        text          NOT NULL DEFAULT '',
-    address      text          NOT NULL DEFAULT '',
-    notes        text          NOT NULL DEFAULT '',
-    -- The most they may owe at once; NULL is no limit.
-    credit_limit numeric(18,2) CHECK (credit_limit >= 0),
-    is_active    boolean       NOT NULL DEFAULT true,
-    created_at   timestamptz   NOT NULL DEFAULT now(),
-    updated_at   timestamptz   NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX uq_store_buyers_phone ON store_buyers (phone) WHERE phone <> '';
-CREATE INDEX idx_store_buyers_name ON store_buyers (lower(name));
-
-ALTER TABLE store_sales
-    DROP CONSTRAINT store_sales_payment_method_check,
-    ADD CONSTRAINT store_sales_payment_method_check CHECK (payment_method IN ('cash','transfer','qris','credit')),
-    -- A credit sale has an account only for its down payment.
-    ALTER COLUMN cash_account_id DROP NOT NULL,
-    ADD COLUMN buyer_id    uuid          REFERENCES store_buyers (id),
-    ADD COLUMN due_date    date,
-    ADD COLUMN down_amount numeric(18,2) NOT NULL DEFAULT 0 CHECK (down_amount >= 0),
-    -- owed_amount is what the buyer still has to pay now: 0 until it is posted.
-    ADD COLUMN owed_amount numeric(18,2) NOT NULL DEFAULT 0,
-    ADD CONSTRAINT ck_store_sales_credit CHECK (CASE WHEN payment_method = 'credit'
-        THEN buyer_id IS NOT NULL AND due_date >= business_date AND (down_amount = 0 OR cash_account_id IS NOT NULL)
-        ELSE cash_account_id IS NOT NULL AND due_date IS NULL AND down_amount = 0 AND owed_amount = 0 END),
-    ADD CONSTRAINT ck_store_sales_owed CHECK (owed_amount BETWEEN 0 AND total_amount AND (status = 'posted' OR owed_amount = 0));
-CREATE INDEX idx_store_sales_owed ON store_sales (buyer_id, due_date) WHERE owed_amount > 0;
-CREATE INDEX idx_store_sales_buyer ON store_sales (buyer_id) WHERE buyer_id IS NOT NULL;
-
--- A return first takes off what is still owed; only the rest is paid out.
-ALTER TABLE store_sale_returns
-    ALTER COLUMN cash_account_id DROP NOT NULL,
-    ADD COLUMN debt_amount numeric(18,2) NOT NULL DEFAULT 0 CHECK (debt_amount BETWEEN 0 AND total_amount),
-    ADD CONSTRAINT ck_store_sale_returns_cash CHECK (debt_amount = total_amount OR cash_account_id IS NOT NULL);
-
--- Money a buyer pays later, on one or more sales of one branch.
+-- Money a customer pays later, on one or more sales of one branch.
 CREATE TABLE receivable_payments (
     id              uuid          PRIMARY KEY,
     client_id       text          NOT NULL UNIQUE,
     number          text          NOT NULL UNIQUE,
-    buyer_id        uuid          NOT NULL REFERENCES store_buyers (id),
+    customer_id     uuid          NOT NULL REFERENCES customers (id),
     branch_id       uuid          NOT NULL REFERENCES branches (id),
     business_date   date          NOT NULL,
     method          text          NOT NULL CHECK (method IN ('cash','transfer','qris')),
@@ -69,7 +31,7 @@ CREATE TABLE receivable_payments (
     void_reason     text          NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_receivable_payments_list ON receivable_payments (created_at DESC);
-CREATE INDEX idx_receivable_payments_buyer ON receivable_payments (buyer_id, created_at DESC);
+CREATE INDEX idx_receivable_payments_customer ON receivable_payments (customer_id, created_at DESC);
 
 CREATE TABLE receivable_allocations (
     receivable_payment_id uuid          NOT NULL REFERENCES receivable_payments (id) ON DELETE CASCADE,
@@ -86,18 +48,8 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM ledger_accounts WHERE code = '1-1202') TH
 `)
 		},
 		Down: func(tx *sql.Tx) error {
-			// Refuses while there are credit sales: they have no account to go back to.
 			return exec(tx, `
 DROP TABLE IF EXISTS receivable_allocations, receivable_payments;
-ALTER TABLE store_sale_returns
-    DROP CONSTRAINT ck_store_sale_returns_cash, DROP COLUMN debt_amount, ALTER COLUMN cash_account_id SET NOT NULL;
-ALTER TABLE store_sales
-    DROP CONSTRAINT ck_store_sales_credit, DROP CONSTRAINT ck_store_sales_owed,
-    DROP CONSTRAINT store_sales_payment_method_check,
-    ADD CONSTRAINT store_sales_payment_method_check CHECK (payment_method IN ('cash','transfer','qris')),
-    DROP COLUMN buyer_id, DROP COLUMN due_date, DROP COLUMN down_amount, DROP COLUMN owed_amount,
-    ALTER COLUMN cash_account_id SET NOT NULL;
-DROP TABLE IF EXISTS store_buyers;
 DELETE FROM document_sequences WHERE doc_type = 'RECEIVABLE_PAYMENT';
 DELETE FROM document_number_configs WHERE doc_type = 'RECEIVABLE_PAYMENT';
 DELETE FROM ledger_accounts a WHERE system_key = 'receivable'

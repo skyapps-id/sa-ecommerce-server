@@ -24,18 +24,16 @@ type StoreSaleRepository interface {
 	// CreateReturn writes a return, adds it to what its sale's lines gave back and
 	// takes its DebtAmount off what is owed.
 	CreateReturn(ctx context.Context, tx *gorm.DB, r *entity.StoreSaleReturn) error
+	// Worth is the sale's customer and what its goods are worth to them in points:
+	// nothing unless it is posted and fully paid. An empty id is no customer.
+	Worth(ctx context.Context, tx *gorm.DB, id string) (customerID string, worth decimal.Decimal, err error)
 	// Units are what each variant is counted in, the base unit first.
 	Units(ctx context.Context, variantIDs []string) (map[string][]entity.VariantUnit, error)
 
-	Buyers(ctx context.Context, f entity.StoreBuyerFilter) (*entity.StoreBuyerList, error)
-	// Buyer reads a buyer with their debt to every branch; lock holds them until commit.
-	Buyer(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StoreBuyer, error)
-	SaveBuyer(ctx context.Context, tx *gorm.DB, b *entity.StoreBuyer, create bool) error
-
 	Receivables(ctx context.Context, today time.Time) ([]entity.Receivable, error)
-	// OpenSales are what a buyer still owes, first due first; with tx they are
+	// OpenSales are what a customer still owes, first due first; with tx they are
 	// locked until commit. An empty branchID is every branch one may see.
-	OpenSales(ctx context.Context, tx *gorm.DB, buyerID, branchID string) ([]entity.OpenSale, error)
+	OpenSales(ctx context.Context, tx *gorm.DB, customerID, branchID string) ([]entity.OpenSale, error)
 	// AddOwed changes what is owed on a sale.
 	AddOwed(ctx context.Context, tx *gorm.DB, saleID string, amount decimal.Decimal) error
 

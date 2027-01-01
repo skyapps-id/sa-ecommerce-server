@@ -315,7 +315,8 @@ Terakhir diperbarui: 2026-12-31
 - [x] Cetak nota 72 mm
 - [x] Laporan dan grafik beranda menggabungkan online dan toko, dengan pilihan kanal
 - [x] Demo harian mengisi penjualan toko
-- [x] Bon: penjualan tempo dengan uang muka dan batas per pembeli, pelunasan dicicil, dan laporan umur piutang
+- [x] Satu daftar pelanggan untuk online dan toko: belanja di toko dapat poin, dan akunnya dilanjutkan saat mendaftar online (RFC 0015)
+- [x] Kredit: penjualan tempo dengan uang muka dan batas per pelanggan, pelunasan dicicil, dan laporan umur piutang
 
 ## M6 — Hardening & Deploy
 

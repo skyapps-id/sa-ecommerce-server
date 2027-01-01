@@ -1,4 +1,5 @@
-// Package customer is the admin's view of shoppers with an account (RFC 0015).
+// Package customer is the admin's view of customers, online and in the stores
+// (RFC 0015).
 package customer
 
 import (
@@ -24,12 +25,26 @@ type Usecase struct {
 	customers repository.CustomerDirectory
 	addresses repository.AddressRepository
 	loyalty   usecase.LoyaltyUsecase
+	tm        usecase.TransactionManager
 }
 
 func NewUsecase(customers repository.CustomerDirectory, addresses repository.AddressRepository,
-	loyalty usecase.LoyaltyUsecase) *Usecase {
-	return &Usecase{customers: customers, addresses: addresses, loyalty: loyalty}
+	loyalty usecase.LoyaltyUsecase, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{customers: customers, addresses: addresses, loyalty: loyalty, tm: tm}
 }
+
+func tidy(query *string, page, limit *int) {
+	*page = max(*page, 1)
+	if *limit < 1 || *limit > 100 {
+		*limit = 20
+	}
+	*query = strings.TrimSpace(*query)
+	if utf8.RuneCountInString(*query) > 100 {
+		*query = string([]rune(*query)[:100])
+	}
+}
+
+func notFound() error { return apperror.New(apperror.CustomerNotFound, "customer not found") }
 
 func (u *Usecase) List(ctx context.Context, f entity.CustomerFilter) ([]entity.CustomerRow, bool, error) {
 	s, err := u.loyalty.Settings(ctx)
@@ -45,14 +60,7 @@ func (u *Usecase) List(ctx context.Context, f entity.CustomerFilter) ([]entity.C
 		}
 		ranges = append(ranges, r)
 	}
-	f.Page = max(f.Page, 1)
-	if f.Limit < 1 || f.Limit > 100 {
-		f.Limit = 20
-	}
-	f.Query = strings.TrimSpace(f.Query)
-	if utf8.RuneCountInString(f.Query) > 100 {
-		f.Query = string([]rune(f.Query)[:100])
-	}
+	tidy(&f.Query, &f.Page, &f.Limit)
 	rows, more, err := u.customers.ListAdmin(ctx, f, clock.Today().Year(), ranges)
 	if err != nil {
 		return nil, false, internal(ctx, "failed to list customers", err)
@@ -66,13 +74,12 @@ func (u *Usecase) List(ctx context.Context, f entity.CustomerFilter) ([]entity.C
 }
 
 func (u *Usecase) Get(ctx context.Context, id string) (*entity.CustomerDetail, error) {
-	notFound := apperror.New(apperror.CustomerNotFound, "customer not found")
 	if _, err := uuid.Parse(id); err != nil {
-		return nil, notFound
+		return nil, notFound()
 	}
 	c, err := u.customers.FindByID(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, notFound
+		return nil, notFound()
 	}
 	if err != nil {
 		return nil, internal(ctx, "failed to load customer", err)

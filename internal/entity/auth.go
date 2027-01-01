@@ -1,6 +1,10 @@
 package entity
 
-import "time"
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
 
 // Admin is a dashboard user (RFC 0006, 0021).
 type Admin struct {
@@ -20,10 +24,11 @@ type Admin struct {
 	UpdatedAt   time.Time
 }
 
-// Customer is a shopper account. PasswordHash is empty for accounts that only
-// sign in with a provider such as Google.
+// Customer is a shopper, online or in a store. One a store added may have no
+// email, and no password until they continue the account online (RFC 0015).
 type Customer struct {
-	ID              string
+	ID string
+	// Email is empty for some of those a store added.
 	Email           string
 	Name            string
 	Phone           *string
@@ -33,9 +38,16 @@ type Customer struct {
 	LastLoginAt     *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// Address and Notes are the store's, not the shopper's own.
+	Address string
+	Notes   string
+	// CreditLimit is the most they may owe the stores at once; nil is no limit.
+	CreditLimit *decimal.Decimal
+	// CreditAllowed: may buy on credit in a store.
+	CreditAllowed bool
 }
 
-// HasPassword is false for provider-only accounts.
+// HasPassword is false until the shopper sets one.
 func (c *Customer) HasPassword() bool { return c.PasswordHash != "" }
 
 // CustomerIdentity links a customer to a third-party sign-in (Google).

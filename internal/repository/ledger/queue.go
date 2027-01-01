@@ -284,7 +284,7 @@ SELECT r.number, r.branch_id, r.business_date AS date, r.reason AS note, r.creat
 FROM store_sale_returns r WHERE r.id = @id`,
 	entity.LedgerReceivablePayment: `
 SELECT p.number, p.branch_id, p.business_date AS date, b.name AS note, p.created_by AS user_id, p.amount, p.cash_account_id
-FROM receivable_payments p JOIN store_buyers b ON b.id = p.buyer_id WHERE p.id = @id`,
+FROM receivable_payments p JOIN customers b ON b.id = p.customer_id WHERE p.id = @id`,
 	entity.LedgerCashOpening: `
 SELECT a.name AS number, a.branch_id, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,

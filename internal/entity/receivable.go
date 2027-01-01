@@ -6,7 +6,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// What buyers in a store owe and pay later (RFC 0029).
+// What customers of a store owe and pay later (RFC 0029).
 
 const (
 	RefReceivablePayment = "receivable_payment"
@@ -14,49 +14,11 @@ const (
 	DocReceivablePayment DocType = "RECEIVABLE_PAYMENT"
 )
 
-// StoreBuyer is someone who buys in a store, known by name so they can buy on
-// credit. They need no account in the online store.
-type StoreBuyer struct {
-	ID      string
-	Name    string
-	Phone   string
-	Address string
-	Notes   string
-	// CreditLimit is the most they may owe at once; nil is no limit.
-	CreditLimit *decimal.Decimal
-	IsActive    bool
-	// Owed is their debt to every branch.
-	Owed      decimal.Decimal
-	CreatedAt time.Time
-}
-
-type StoreBuyerInput struct {
-	Name        string
-	Phone       string
-	Address     string
-	Notes       string
-	CreditLimit *decimal.Decimal
-	IsActive    bool
-}
-
-type StoreBuyerFilter struct {
-	Search string
-	// Active keeps those who can still buy.
-	Active bool
-	Page   int
-	Limit  int
-}
-
-type StoreBuyerList struct {
-	Items   []StoreBuyer
-	HasMore bool
-}
-
-// Receivable is what one buyer owes the branches one may see.
+// Receivable is what one customer owes the branches one may see.
 type Receivable struct {
-	BuyerID string
-	Buyer   string
-	Phone   string
+	CustomerID string
+	Customer   string
+	Phone      string
 	// Branch names the branches they owe, joined.
 	Branch  string
 	Debt    decimal.Decimal
@@ -83,10 +45,10 @@ type OpenSale struct {
 	OwedAmount   decimal.Decimal
 }
 
-// BuyerDebt is a buyer with the sales they still owe, first due first.
-type BuyerDebt struct {
-	Buyer StoreBuyer
-	Sales []OpenSale
+// CustomerDebt is a customer with the sales they still owe, first due first.
+type CustomerDebt struct {
+	Customer CustomerBalance
+	Sales    []OpenSale
 }
 
 type ReceivableAllocation struct {
@@ -99,8 +61,8 @@ type ReceivablePayment struct {
 	ID            string
 	ClientID      string
 	Number        string
-	BuyerID       string
-	Buyer         string
+	CustomerID    string
+	Customer      string
 	BranchID      string
 	Branch        string
 	BusinessDate  time.Time
@@ -120,8 +82,8 @@ type ReceivablePayment struct {
 
 type ReceivablePaymentInput struct {
 	// ClientID makes a repeated request give one payment.
-	ClientID string
-	BuyerID  string
+	ClientID   string
+	CustomerID string
 	// BranchID is whose sales it pays.
 	BranchID      string
 	BusinessDate  *time.Time
@@ -135,11 +97,11 @@ type ReceivablePaymentInput struct {
 }
 
 type ReceivablePaymentFilter struct {
-	Statuses []PaymentStatus
-	BuyerID  string
-	Search   string
-	Page     int
-	Limit    int
+	Statuses   []PaymentStatus
+	CustomerID string
+	Search     string
+	Page       int
+	Limit      int
 }
 
 type ReceivablePaymentList struct {

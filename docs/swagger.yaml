@@ -250,6 +250,8 @@ definitions:
     type: object
   AdminCustomerResponse:
     properties:
+      address:
+        type: string
       addresses:
         items:
           $ref: '#/definitions/AddressResponse'
@@ -257,6 +259,11 @@ definitions:
       avatar_url:
         type: string
       created_at:
+        type: string
+      credit_allowed:
+        type: boolean
+      credit_limit:
+        description: CreditLimit is the most they may owe; null is no limit.
         type: string
       email:
         type: string
@@ -277,12 +284,25 @@ definitions:
         $ref: '#/definitions/LoyaltyStatusResponse'
       name:
         type: string
+      notes:
+        type: string
+      online_spent:
+        type: string
       order_count:
-        description: OrderCount and TotalSpent cover paid orders that were not cancelled.
+        description: OrderCount and OnlineSpent cover paid orders that were not cancelled.
         type: integer
+      owed:
+        type: string
       phone:
         type: string
+      store_sales:
+        description: StoreSales and StoreSpent are what they bought in the stores,
+          without returns.
+        type: integer
+      store_spent:
+        type: string
       total_spent:
+        description: TotalSpent is both.
         type: string
     type: object
   AdminCustomerRow:
@@ -290,12 +310,21 @@ definitions:
       created_at:
         type: string
       email:
+        description: Email is empty for some of those a store added.
         type: string
+      has_account:
+        description: HasAccount is false for one a store added who has not signed
+          up online.
+        type: boolean
       id:
         type: string
       last_order_at:
+        description: LastOrderAt is their last order or store sale.
         type: string
       name:
+        type: string
+      owed:
+        description: Owed to every branch, for store sales on credit.
         type: string
       phone:
         type: string
@@ -1223,16 +1252,6 @@ definitions:
         type: string
       phone:
         type: string
-    type: object
-  BuyerDebtResponse:
-    properties:
-      buyer:
-        $ref: '#/definitions/StoreBuyerResponse'
-      sales:
-        description: Sales they still owe, first due first.
-        items:
-          $ref: '#/definitions/OpenSaleResponse'
-        type: array
     type: object
   CODSettingsRequest:
     properties:
@@ -2253,6 +2272,46 @@ definitions:
     - name
     - password
     - role_id
+    type: object
+  CustomerDebtResponse:
+    properties:
+      customer:
+        $ref: '#/definitions/StoreCustomerResponse'
+      sales:
+        description: Sales they still owe, first due first.
+        items:
+          $ref: '#/definitions/OpenSaleResponse'
+        type: array
+    type: object
+  CustomerRequest:
+    properties:
+      address:
+        description: Address and Notes are for the store; the customer does not see
+          them.
+        maxLength: 300
+        type: string
+      credit_allowed:
+        description: 'CreditAllowed: may buy on credit. Default true.'
+        type: boolean
+      credit_limit:
+        description: CreditLimit is the most they may owe; null is no limit. Setting
+          one needs receivable.manage.
+        example: "2000000"
+        type: string
+      email:
+        maxLength: 254
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      phone:
+        maxLength: 30
+        type: string
+    required:
+    - name
     type: object
   CustomerResponse:
     properties:
@@ -4618,6 +4677,33 @@ definitions:
           type: string
         type: array
     type: object
+  PickCustomerListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/PickCustomerResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  PickCustomerResponse:
+    properties:
+      credit_allowed:
+        type: boolean
+      credit_limit:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      owed:
+        description: Owed is their debt to every branch.
+        type: string
+      phone:
+        type: string
+    type: object
   PickupResponse:
     properties:
       address:
@@ -6770,8 +6856,6 @@ definitions:
       business_date:
         example: "2027-01-31"
         type: string
-      buyer_id:
-        type: string
       cash_account_id:
         description: 'CashAccountID: a cash account for cash, a bank or e-wallet for
           the rest.'
@@ -6779,6 +6863,8 @@ definitions:
       client_id:
         description: ClientID makes a repeated request give one payment.
         maxLength: 100
+        type: string
+      customer_id:
         type: string
       method:
         enum:
@@ -6795,9 +6881,9 @@ definitions:
     required:
     - amount
     - branch_id
-    - buyer_id
     - cash_account_id
     - client_id
+    - customer_id
     - method
     type: object
   ReceivablePaymentResponse:
@@ -6815,10 +6901,6 @@ definitions:
         type: string
       business_date:
         type: string
-      buyer:
-        type: string
-      buyer_id:
-        type: string
       cash_account:
         type: string
       cash_account_id:
@@ -6826,6 +6908,10 @@ definitions:
       created_at:
         type: string
       created_name:
+        type: string
+      customer:
+        type: string
+      customer_id:
         type: string
       id:
         type: string
@@ -6856,9 +6942,9 @@ definitions:
         description: Branch names the branches they owe, joined.
         example: Jakarta
         type: string
-      buyer:
+      customer:
         type: string
-      buyer_id:
+      customer_id:
         type: string
       debt:
         type: string
@@ -7901,60 +7987,6 @@ definitions:
         example: 34
         type: integer
     type: object
-  StoreBuyerListResponse:
-    properties:
-      list:
-        items:
-          $ref: '#/definitions/StoreBuyerResponse'
-        type: array
-      pagination:
-        $ref: '#/definitions/HasMorePaginationMeta'
-    type: object
-  StoreBuyerRequest:
-    properties:
-      address:
-        maxLength: 300
-        type: string
-      credit_limit:
-        description: CreditLimit is the most they may owe; null is no limit. Setting
-          one needs receivable.manage.
-        example: "2000000"
-        type: string
-      is_active:
-        description: IsActive only matters when changing a buyer; default true.
-        type: boolean
-      name:
-        maxLength: 100
-        type: string
-      notes:
-        maxLength: 500
-        type: string
-      phone:
-        maxLength: 30
-        type: string
-    required:
-    - name
-    type: object
-  StoreBuyerResponse:
-    properties:
-      address:
-        type: string
-      credit_limit:
-        type: string
-      id:
-        type: string
-      is_active:
-        type: boolean
-      name:
-        type: string
-      notes:
-        type: string
-      owed:
-        description: Owed is their debt to every branch.
-        type: string
-      phone:
-        type: string
-    type: object
   StoreCourierRequest:
     properties:
       cod:
@@ -8016,6 +8048,32 @@ definitions:
       price:
         type: string
       region_code:
+        type: string
+    type: object
+  StoreCustomerResponse:
+    properties:
+      address:
+        type: string
+      credit_allowed:
+        type: boolean
+      credit_limit:
+        type: string
+      email:
+        type: string
+      has_account:
+        description: 'HasAccount: they signed up online, so name, email and phone
+          are their own to change.'
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      owed:
+        description: Owed is their debt to every branch.
+        type: string
+      phone:
         type: string
     type: object
   StoreItemResponse:
@@ -8256,10 +8314,6 @@ definitions:
       business_date:
         example: "2027-01-01"
         type: string
-      buyer_id:
-        description: BuyerID is a known buyer, required on credit; it fills the name
-          and phone.
-        type: string
       buyer_name:
         description: BuyerName and BuyerPhone are optional.
         maxLength: 100
@@ -8271,6 +8325,10 @@ definitions:
         description: |-
           CashAccountID: a cash account for cash, a bank or e-wallet for the rest. On
           credit it takes the down payment, and is not needed without one.
+        type: string
+      customer_id:
+        description: CustomerID is required on credit; it fills the name and phone,
+          and earns points once paid.
         type: string
       discount_kind:
         enum:
@@ -8323,8 +8381,6 @@ definitions:
         type: string
       business_date:
         type: string
-      buyer_id:
-        type: string
       buyer_name:
         type: string
       buyer_phone:
@@ -8340,6 +8396,8 @@ definitions:
       created_at:
         type: string
       created_name:
+        type: string
+      customer_id:
         type: string
       discount_amount:
         type: string
@@ -8385,6 +8443,9 @@ definitions:
         items:
           $ref: '#/definitions/SalePaymentResponse'
         type: array
+      points:
+        description: Points are what it earned the customer.
+        type: integer
       posted_at:
         type: string
       posted_name:
@@ -11914,8 +11975,8 @@ paths:
       - Admin Finance
   /v1/admin/customers:
     get:
-      description: Shoppers with an account, newest first. Guests are only on their
-        orders.
+      description: Customers of the online store and of the stores, newest first.
+        Guests are only on their orders.
       parameters:
       - description: Name, email or phone
         in: query
@@ -11955,6 +12016,42 @@ paths:
       summary: List customers (admin)
       tags:
       - Admin Customers
+    post:
+      consumes:
+      - application/json
+      description: Someone who buys in a store; an email is optional. They finish
+        the account by signing up online with the same email or phone.
+      parameters:
+      - description: Customer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CustomerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreCustomerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CUSTOMER_EXISTS, with the id and name of the one that has this
+            phone or email
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add a customer (admin)
+      tags:
+      - Admin Customers
   /v1/admin/customers/{id}:
     get:
       description: 'Profile, addresses, order totals and loyalty. Their orders: /v1/admin/orders?customer_id=.'
@@ -11981,6 +12078,50 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Get a customer (admin)
+      tags:
+      - Admin Customers
+    put:
+      consumes:
+      - application/json
+      description: 'The name, email and phone of someone with an account stay as they
+        are: those are theirs to change.'
+      parameters:
+      - description: Customer id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Customer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CustomerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreCustomerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: CUSTOMER_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a customer (admin)
       tags:
       - Admin Customers
   /v1/admin/data/backups:
@@ -16145,11 +16286,11 @@ paths:
           type: string
         name: status
         type: array
-      - description: One buyer
+      - description: One customer
         in: query
-        name: buyer_id
+        name: customer_id
         type: string
-      - description: Number, number of a sale, buyer or reference
+      - description: Number, number of a sale, customer or reference
         in: query
         name: search
         type: string
@@ -16177,7 +16318,7 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Payments of store buyers
+      summary: Payments of customers on credit
       tags:
       - Admin Receivables
     post:
@@ -16212,7 +16353,7 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Take a payment from a store buyer
+      summary: Take a payment from a customer on credit
       tags:
       - Admin Receivables
   /v1/admin/receivable-payments/{id}:
@@ -16239,7 +16380,7 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Payment of a store buyer
+      summary: Payment of a customer on credit
       tags:
       - Admin Receivables
   /v1/admin/receivable-payments/{id}/void:
@@ -16280,7 +16421,7 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: Void a payment of a store buyer
+      summary: Void a payment of a customer on credit
       tags:
       - Admin Receivables
   /v1/admin/receivables:
@@ -16297,13 +16438,13 @@ paths:
                 data:
                   $ref: '#/definitions/ReceivablesResponse'
               type: object
-      summary: What store buyers owe
+      summary: What customers owe the stores
       tags:
       - Admin Receivables
   /v1/admin/receivables/{id}:
     get:
       parameters:
-      - description: Buyer ID
+      - description: Customer ID
         in: path
         name: id
         required: true
@@ -16318,13 +16459,13 @@ paths:
             - $ref: '#/definitions/SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/BuyerDebtResponse'
+                  $ref: '#/definitions/CustomerDebtResponse'
               type: object
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/ErrorResponse'
-      summary: A buyer with the sales they still owe
+      summary: A customer with the sales they still owe
       tags:
       - Admin Receivables
   /v1/admin/refunds:
@@ -19009,116 +19150,6 @@ paths:
       summary: Test an object storage account
       tags:
       - Admin Storage
-  /v1/admin/store-buyers:
-    get:
-      parameters:
-      - description: Name or phone
-        in: query
-        name: search
-        type: string
-      - description: Only those who can still buy
-        in: query
-        name: active
-        type: boolean
-      - description: Page (default 1)
-        in: query
-        name: page
-        type: integer
-      - description: Rows per page (default 20, max 100)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/StoreBuyerListResponse'
-              type: object
-      summary: Buyers known in the stores
-      tags:
-      - Admin Receivables
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Buyer
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/StoreBuyerRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/StoreBuyerResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Add a store buyer
-      tags:
-      - Admin Receivables
-  /v1/admin/store-buyers/{id}:
-    put:
-      consumes:
-      - application/json
-      parameters:
-      - description: Buyer ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Buyer
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/StoreBuyerRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/StoreBuyerResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-      summary: Change a store buyer
-      tags:
-      - Admin Receivables
   /v1/admin/store-sales:
     get:
       parameters:
@@ -19150,6 +19181,10 @@ paths:
         in: query
         name: owing
         type: boolean
+      - description: One customer
+        in: query
+        name: customer_id
+        type: string
       - description: First business date, yyyy-mm-dd
         in: query
         name: from
@@ -19496,6 +19531,37 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Price a store sale
+      tags:
+      - Admin Store Sales
+  /v1/admin/store-sales/customers:
+    get:
+      description: By name, with what they owe and may owe.
+      parameters:
+      - description: Name, phone or email
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/PickCustomerListResponse'
+              type: object
+      summary: Customers for a store sale
       tags:
       - Admin Store Sales
   /v1/admin/store-sales/items:

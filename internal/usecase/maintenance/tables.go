@@ -61,7 +61,6 @@ var tables = map[string]category{
 	"product_variants":       master,
 	"product_variant_units":  master,
 	"suppliers":              master,
-	"store_buyers":           master,
 	"customers":              master,
 	"customer_addresses":     master,
 	"customer_bank_accounts": master,

@@ -50,3 +50,18 @@ func NormalizePhone(s string) (string, bool) {
 	}
 	return p, true
 }
+
+// PhoneKey is what two ways of writing one Indonesian number share: +62812…,
+// 62812… and 0812… all give 812….
+func PhoneKey(s string) string {
+	d := strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, s)
+	if k, ok := strings.CutPrefix(d, "62"); ok {
+		return k
+	}
+	return strings.TrimPrefix(d, "0")
+}

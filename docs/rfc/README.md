@@ -51,4 +51,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0026](0026-object-storage.md) | Penyimpanan File (Object Storage) | Implemented |
 | [0027](0027-multi-branch.md) | Multi Cabang | Implemented |
 | [0028](0028-meilisearch.md) | Pencarian Produk dengan Meilisearch | Draft |
-| [0029](0029-store-sales.md) | Penjualan Toko | Implemented |
+| [0029](0029-store-sales.md) | Penjualan Offline | Implemented |

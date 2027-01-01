@@ -23,23 +23,24 @@ func (d *demo) onCredit(b *branch, in *entity.StoreSaleInput, total float64) (bo
 	}
 	var known []string
 	if err := d.db.WithContext(d.ctx).Raw(`
-SELECT b.id FROM store_buyers b
-WHERE b.is_active AND NOT EXISTS (SELECT 1 FROM store_sales s WHERE s.buyer_id = b.id AND (s.branch_id <> @branch
+SELECT b.id FROM customers b
+WHERE b.credit_allowed AND EXISTS (SELECT 1 FROM store_sales s WHERE s.customer_id = b.id AND s.payment_method = 'credit')
+  AND NOT EXISTS (SELECT 1 FROM store_sales s WHERE s.customer_id = b.id AND s.payment_method = 'credit' AND (s.branch_id <> @branch
       OR s.status = 'posted' AND s.owed_amount > 0 AND s.due_date < @today))
   AND (b.credit_limit IS NULL OR b.credit_limit >= @more + (SELECT COALESCE(sum(s.owed_amount), 0) FROM store_sales s
-      WHERE s.buyer_id = b.id AND s.status = 'posted'))
+      WHERE s.customer_id = b.id AND s.status = 'posted'))
 ORDER BY b.id`, map[string]any{"branch": b.ID, "today": clock.Today(), "more": decimal.NewFromFloat(total).Sub(down)}).Scan(&known).Error; err != nil {
 		return false, err
 	}
 	// The first few are all new; later mostly the same people come back.
 	if len(known) > 0 && !d.chance(math.Max(0.05, 0.9-0.1*float64(len(known)))) {
-		in.BuyerID = known[d.rng.IntN(len(known))]
+		in.CustomerID = known[d.rng.IntN(len(known))]
 	} else {
-		buyer, err := d.ctn.ReceivableUsecase.SaveBuyer(d.ctx, "", d.newRegular(total))
+		c, err := d.ctn.CustomerUsecase.Save(d.ctx, "", d.newRegular(total))
 		if err != nil {
-			return false, d.soft("new buyer", err)
+			return false, d.soft("new customer", err)
 		}
-		in.BuyerID = buyer.ID
+		in.CustomerID = c.ID
 	}
 	days := 30
 	if d.chance(0.3) {
@@ -54,9 +55,9 @@ ORDER BY b.id`, map[string]any{"branch": b.ID, "today": clock.Today(), "more": d
 }
 
 // newRegular is a person or a small business nearby.
-func (d *demo) newRegular(total float64) entity.StoreBuyerInput {
+func (d *demo) newRegular(total float64) entity.CustomerInput {
 	who := d.newName()
-	in := entity.StoreBuyerInput{Name: who.Name, Phone: who.Phone, IsActive: true}
+	in := entity.CustomerInput{Name: who.Name, Phone: who.Phone, CreditAllowed: true}
 	if d.chance(0.4) {
 		kinds := []string{"Toko", "Salon", "Kafe", "Butik", "Laundry", "Warung", "Kos"}
 		names := []string{"Rejeki", "Barokah", "Melati", "Cempaka", "Sinar Jaya", "Mekar Sari", "Anugerah", "Harapan", "Kenanga", "Maju Bersama"}
@@ -107,13 +108,13 @@ func habit(saleID string) []instalment {
 // settleBons takes what buyers come to pay today.
 func (d *demo) settleBons(time.Time) error {
 	var bons []struct {
-		ID, Number, BuyerID, BranchID string
-		DueDate, BusinessDate         time.Time
-		Owed, Total                   decimal.Decimal
-		Paid                          int
+		ID, Number, CustomerID, BranchID string
+		DueDate, BusinessDate            time.Time
+		Owed, Total                      decimal.Decimal
+		Paid                             int
 	}
 	if err := d.db.WithContext(d.ctx).Raw(`
-SELECT s.id, s.number, s.buyer_id, s.branch_id, s.due_date, s.business_date, s.owed_amount AS owed, s.total_amount AS total,
+SELECT s.id, s.number, s.customer_id, s.branch_id, s.due_date, s.business_date, s.owed_amount AS owed, s.total_amount AS total,
        (SELECT count(*) FROM receivable_payments p WHERE p.client_id LIKE 'demo-bon-' || s.id || '-%') AS paid
 FROM store_sales s WHERE s.status = 'posted' AND s.payment_method = 'credit' AND s.owed_amount > 0 AND s.business_date < ?
 ORDER BY s.due_date, s.number`, clock.Today()).Scan(&bons).Error; err != nil {
@@ -141,7 +142,7 @@ ORDER BY s.due_date, s.number`, clock.Today()).Scan(&bons).Error; err != nil {
 		if s.Paid < len(plan)-1 || p.open {
 			amount = decimal.Min(s.Owed, s.Total.Mul(decimal.NewFromFloat(p.part)).Div(rp(10_000)).Ceil().Mul(rp(10_000)))
 		}
-		in := entity.ReceivablePaymentInput{ClientID: fmt.Sprintf("demo-bon-%s-%d", s.ID, s.Paid), BuyerID: s.BuyerID, BranchID: s.BranchID,
+		in := entity.ReceivablePaymentInput{ClientID: fmt.Sprintf("demo-bon-%s-%d", s.ID, s.Paid), CustomerID: s.CustomerID, BranchID: s.BranchID,
 			Method: entity.StorePayCash, CashAccountID: at.till, Amount: amount,
 			Allocations: []entity.ReceivableAllocation{{StoreSaleID: s.ID, Amount: amount}}}
 		if x := d.rng.Float64(); x > 0.85 {

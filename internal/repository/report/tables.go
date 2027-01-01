@@ -256,7 +256,7 @@ FROM (SELECT s.posted_by AS admin_id, 1 AS n, s.total_amount AS sold, 0 AS back,
       SELECT r.created_by, 0, 0, r.total_amount, -r.cogs_amount FROM store_sale_returns r WHERE` + storeReturned + `) x
 LEFT JOIN admins a ON a.id = x.admin_id GROUP BY a.id`},
 
-	// Store sales by buyer; those without a known buyer are one row without a name.
+	// Store sales by customer; those without one are one row without a name.
 	// What is owed is as of now, whatever the period.
 	"sales-by-buyer": {order: "net DESC, buyer",
 		columns: []entity.ReportColumn{col("buyer", entity.ColText), col("phone", entity.ColText), sum("entries", entity.ColInt),
@@ -265,13 +265,13 @@ LEFT JOIN admins a ON a.id = x.admin_id GROUP BY a.id`},
 		query: `
 SELECT COALESCE(b.name, '') AS buyer, COALESCE(b.phone, '') AS phone, sum(x.n) AS entries, sum(x.sold) AS gross_sales, sum(x.back) AS returned_amount,
        sum(x.sold - x.back) AS net, sum(x.credit) AS on_credit, max(x.sold_at) AS last_sale,
-       COALESCE((SELECT sum(o.owed_amount) FROM store_sales o WHERE o.buyer_id = b.id AND o.owed_amount > 0 AND {in o.branch_id}), 0) AS owed
-FROM (SELECT s.buyer_id, 1 AS n, s.total_amount AS sold, 0 AS back, CASE WHEN s.payment_method = 'credit' THEN s.total_amount ELSE 0 END AS credit, s.sold_at
+       COALESCE((SELECT sum(o.owed_amount) FROM store_sales o WHERE o.customer_id = b.id AND o.owed_amount > 0 AND {in o.branch_id}), 0) AS owed
+FROM (SELECT s.customer_id, 1 AS n, s.total_amount AS sold, 0 AS back, CASE WHEN s.payment_method = 'credit' THEN s.total_amount ELSE 0 END AS credit, s.sold_at
       FROM store_sales s WHERE` + storeSold + `
       UNION ALL
-      SELECT s.buyer_id, 0, 0, r.total_amount, 0, NULL
+      SELECT s.customer_id, 0, 0, r.total_amount, 0, NULL
       FROM store_sale_returns r JOIN store_sales s ON s.id = r.store_sale_id WHERE` + storeReturned + `) x
-LEFT JOIN store_buyers b ON b.id = x.buyer_id GROUP BY b.id`},
+LEFT JOIN customers b ON b.id = x.customer_id GROUP BY b.id`},
 
 	// What staff took off store sales by hand; online discounts are promotions.
 	"sales-discounts": {order: "date DESC, number DESC",
@@ -317,14 +317,20 @@ GROUP BY a.id`},
 	// A guest order counts for the customer with the same email.
 	"top-customers": {order: "total DESC, customer",
 		columns: []entity.ReportColumn{col("customer", entity.ColText), col("email", entity.ColText), sum("orders", entity.ColInt),
-			sum("total", entity.ColMoney), col("last_order", entity.ColDateTime)},
+			sum("online", entity.ColMoney), sum("store", entity.ColMoney), sum("total", entity.ColMoney), col("last_order", entity.ColDateTime)},
 		query: `
-SELECT (array_agg(o.contact_name ORDER BY o.paid_at DESC))[1] AS customer, (array_agg(o.email ORDER BY o.paid_at DESC))[1] AS email,
-       count(*) AS orders, sum(o.total) AS total, max(o.paid_at) AS last_order
-FROM orders o LEFT JOIN customers m ON o.customer_id IS NULL AND m.email = lower(o.email)
-WHERE` + sold + `GROUP BY COALESCE(o.customer_id::text, m.id::text, lower(o.email))`},
+SELECT (array_agg(x.name ORDER BY x.at DESC))[1] AS customer, (array_agg(x.email ORDER BY x.email = '', x.at DESC))[1] AS email,
+       count(*) AS orders, sum(x.online) AS online, sum(x.store) AS store, sum(x.online + x.store) AS total, max(x.at) AS last_order
+FROM (SELECT COALESCE(o.customer_id::text, m.id::text, lower(o.email)) AS who, o.contact_name AS name, o.email, o.total AS online, 0 AS store,
+             o.paid_at AS at
+      FROM orders o LEFT JOIN customers m ON o.customer_id IS NULL AND m.email = lower(o.email)
+      WHERE` + sold + `
+      UNION ALL
+      SELECT s.customer_id::text, s.buyer_name, COALESCE(c.email, ''), 0, s.total_amount - s.returned_amount, s.sold_at
+      FROM store_sales s JOIN customers c ON c.id = s.customer_id WHERE` + storeSold + `) x
+GROUP BY x.who`},
 
-	// New: the first order ever is in this row. The same people as top-customers.
+	// Online only. New: the first order ever is in this row.
 	"customers-retention": {grouped: true, order: "period DESC",
 		columns: []entity.ReportColumn{col("period", entity.ColPeriod), col("buyers", entity.ColInt), sum("new_buyers", entity.ColInt),
 			col("returning_buyers", entity.ColInt), col("returning_share", entity.ColPercent), sum("orders", entity.ColInt),
@@ -363,8 +369,8 @@ GROUP BY t.name, t.min_points`},
 		columns: []entity.ReportColumn{col("period", entity.ColPeriod), sum("orders", entity.ColInt), col("customers", entity.ColInt),
 			sum("points", entity.ColInt)},
 		query: `
-SELECT date_trunc(CAST(@group AS text), created_at AT TIME ZONE 'Asia/Jakarta')::date AS period, count(*) AS orders,
-       count(DISTINCT customer_id) AS customers, sum(points) AS points
+SELECT date_trunc(CAST(@group AS text), created_at AT TIME ZONE 'Asia/Jakarta')::date AS period,
+       count(DISTINCT COALESCE(order_id, store_sale_id)) AS orders, count(DISTINCT customer_id) AS customers, sum(points) AS points
 FROM point_entries WHERE created_at >= ` + since + ` AND created_at < ` + until + `
 GROUP BY 1`},
 
@@ -456,7 +462,7 @@ WHERE {in o.branch_id} AND r.refund_date ` + dates},
 SELECT p.business_date AS date, p.number, b.name AS buyer, p.method, a.name AS account, COALESCE(u.name, '') AS seller, p.amount,
        COALESCE((SELECT string_agg(s.number, ', ' ORDER BY s.number) FROM receivable_allocations x JOIN store_sales s ON s.id = x.store_sale_id
                  WHERE x.receivable_payment_id = p.id), '') AS sales_paid
-FROM receivable_payments p JOIN store_buyers b ON b.id = p.buyer_id JOIN cash_accounts a ON a.id = p.cash_account_id
+FROM receivable_payments p JOIN customers b ON b.id = p.customer_id JOIN cash_accounts a ON a.id = p.cash_account_id
 LEFT JOIN admins u ON u.id = p.created_by
 WHERE p.status = 'posted' AND {in p.branch_id} AND p.business_date ` + dates},
 
@@ -579,18 +585,18 @@ JOIN warehouses f ON f.id = d.source_warehouse_id JOIN warehouses t ON t.id = d.
 JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
 WHERE d.status = 'posted' AND m.qty <> 0 AND ({in d.source_branch_id} OR {in d.dest_branch_id}) AND d.business_date ` + dates},
 
-	// What store buyers owe today, by how long it is overdue.
+	// What customers owe the stores today, by how long it is overdue.
 	"receivable-aging": {snapshot: true, order: "total DESC, buyer",
 		columns: []entity.ReportColumn{col("buyer", entity.ColText), col("phone", entity.ColText), sum("sales", entity.ColInt),
 			sum("not_due", entity.ColMoney), sum("to30", entity.ColMoney), sum("to60", entity.ColMoney), sum("to90", entity.ColMoney),
 			sum("over90", entity.ColMoney), sum("total", entity.ColMoney)},
 		query: `
-SELECT b.name AS buyer, b.phone, count(*) AS sales,
+SELECT b.name AS buyer, COALESCE(b.phone, '') AS phone, count(*) AS sales,
        COALESCE(sum(x.owed) FILTER (WHERE x.late <= 0), 0) AS not_due, COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 1 AND 30), 0) AS to30,
        COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 31 AND 60), 0) AS to60, COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 61 AND 90), 0) AS to90,
        COALESCE(sum(x.owed) FILTER (WHERE x.late > 90), 0) AS over90, sum(x.owed) AS total
-FROM (SELECT buyer_id, owed_amount AS owed, CAST(@today AS date) - due_date AS late FROM store_sales
-      WHERE owed_amount > 0 AND {in branch_id}) x JOIN store_buyers b ON b.id = x.buyer_id
+FROM (SELECT customer_id, owed_amount AS owed, CAST(@today AS date) - due_date AS late FROM store_sales
+      WHERE owed_amount > 0 AND {in branch_id}) x JOIN customers b ON b.id = x.customer_id
 GROUP BY b.id`},
 
 	// --- Purchases ---

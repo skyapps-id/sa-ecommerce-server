@@ -36,6 +36,7 @@ var (
 
 type Deps struct {
 	Repo      repository.StoreSaleRepository
+	Customers repository.CustomerDirectory
 	Cash      repository.CashRepository
 	Stock     repository.StockRepository
 	Inventory repository.InventoryRepository
@@ -43,6 +44,7 @@ type Deps struct {
 	CashBook  *cashengine.Engine
 	Numbers   *numbering.Numbering
 	Journals  usecase.JournalPosting
+	Loyalty   usecase.StoreLoyalty
 	TM        usecase.TransactionManager
 }
 
@@ -108,6 +110,9 @@ func (u *Usecase) List(ctx context.Context, f entity.StoreSaleFilter) (*entity.S
 		if !m.Valid() {
 			return nil, invalid("payment_method", "cash, transfer, qris or credit")
 		}
+	}
+	if f.CustomerID != "" && !validID(f.CustomerID) {
+		return nil, invalid("customer_id", "unknown customer")
 	}
 	f.Search = strings.TrimSpace(f.Search)
 	out, err := u.Repo.List(ctx, f)
@@ -264,7 +269,7 @@ func (u *Usecase) build(ctx context.Context, tx *gorm.DB, id string, in entity.S
 	if !s.PaymentMethod.Valid() {
 		return nil, invalid("payment_method", "cash, transfer, qris or credit")
 	}
-	if err := u.buyer(ctx, tx, s, in.BuyerID); err != nil {
+	if err := u.customer(ctx, tx, s, in.CustomerID); err != nil {
 		return nil, err
 	}
 	if err := u.lines(ctx, tx, s, in.Lines); err != nil {
@@ -420,8 +425,8 @@ func inputOf(s *entity.StoreSale) entity.StoreSaleInput {
 		BuyerPhone: s.BuyerPhone, DueDate: s.DueDate, DownAmount: s.DownAmount, DiscountKind: s.DiscountKind, DiscountValue: s.DiscountValue, PaymentMethod: s.PaymentMethod,
 		CashAccountID: s.CashAccountID, ReceivedAmount: s.ReceivedAmount, Notes: s.Notes,
 		Lines: make([]entity.StoreSaleLineInput, len(s.Lines))}
-	if s.BuyerID != nil {
-		in.BuyerID = *s.BuyerID
+	if s.CustomerID != nil {
+		in.CustomerID = *s.CustomerID
 	}
 	for i, l := range s.Lines {
 		in.Lines[i] = entity.StoreSaleLineInput{VariantID: l.VariantID, UnitID: l.UnitID, Qty: l.Qty, UnitPrice: l.UnitPrice,
@@ -447,7 +452,7 @@ func (u *Usecase) Post(ctx context.Context, actor, id string) (*entity.StoreSale
 			return err
 		}
 		if s.OwedAmount = s.TotalAmount.Sub(s.Paid()); s.OwedAmount.IsPositive() {
-			if err := u.allow(ctx, tx, *s.BuyerID, s.OwedAmount); err != nil {
+			if err := u.allow(ctx, tx, *s.CustomerID, s.OwedAmount); err != nil {
 				return err
 			}
 		}
@@ -480,6 +485,9 @@ func (u *Usecase) Post(ctx context.Context, actor, id string) (*entity.StoreSale
 			return internal(ctx, "failed to post store sale", err)
 		}
 		if err := u.Journals.Post(ctx, tx, entity.LedgerStoreSale, s.ID); err != nil {
+			return err
+		}
+		if err := u.syncPoints(ctx, tx, s.ID); err != nil {
 			return err
 		}
 		if s.Paid().IsZero() {
@@ -568,6 +576,9 @@ func (u *Usecase) Void(ctx context.Context, actor, id, reason string) (*entity.S
 		s.OwedAmount = decimal.Zero
 		if err := u.Repo.SetStatus(ctx, tx, s); err != nil {
 			return internal(ctx, "failed to void store sale", err)
+		}
+		if err := u.syncPoints(ctx, tx, id); err != nil {
+			return err
 		}
 		if err := u.Journals.Reverse(ctx, tx, entity.LedgerStoreSale, id); err != nil {
 			return err

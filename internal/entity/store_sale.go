@@ -7,7 +7,7 @@ import (
 )
 
 // Sales made in a store (RFC 0029): a document of its own, next to online
-// orders. It is paid when it is posted, or later by a known buyer.
+// orders. It is paid when it is posted, or later by a known customer.
 
 const (
 	RefStoreSale       = "store_sale"
@@ -100,8 +100,9 @@ type StoreSale struct {
 	BusinessDate time.Time
 	SoldAt       *time.Time
 	Status       StoreSaleStatus
-	// BuyerID is set for a known buyer, and always on credit.
-	BuyerID       *string
+	// CustomerID is set for a known customer, and always on credit. BuyerName and
+	// BuyerPhone are who it was for then, and may be typed without a customer.
+	CustomerID    *string
 	BuyerName     string
 	BuyerPhone    string
 	DiscountKind  DiscountKind
@@ -138,6 +139,8 @@ type StoreSale struct {
 	Returns        []StoreSaleReturn
 	// Payments are those made later, without voided ones.
 	Payments []SalePayment
+	// Points are what it earned the customer.
+	Points int
 }
 
 // Paid is the money that came in when it was posted.
@@ -168,8 +171,8 @@ type StoreSaleLineInput struct {
 type StoreSaleInput struct {
 	WarehouseID  string
 	BusinessDate *time.Time
-	// BuyerID fills the name and phone.
-	BuyerID        string
+	// CustomerID fills the name and phone.
+	CustomerID     string
 	BuyerName      string
 	BuyerPhone     string
 	DiscountKind   DiscountKind
@@ -189,10 +192,12 @@ type StoreSaleFilter struct {
 	Methods  []StorePayment
 	From, To *time.Time
 	// Owing keeps sales not fully paid.
-	Owing  bool
-	Search string
-	Page   int
-	Limit  int
+	Owing bool
+	// CustomerID keeps the sales of one customer.
+	CustomerID string
+	Search     string
+	Page       int
+	Limit      int
 }
 
 type StoreSaleSummary struct {

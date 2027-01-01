@@ -137,6 +137,26 @@ func (u *Usecase) Award(ctx context.Context, tx *gorm.DB, s *entity.LoyaltySetti
 	return nil
 }
 
+func (u *Usecase) SyncSale(ctx context.Context, tx *gorm.DB, saleID, customerID string, worth decimal.Decimal) error {
+	s, err := u.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	had, err := u.repo.SalePoints(ctx, tx, saleID)
+	if err != nil {
+		return internal(ctx, "failed to read points of a store sale", err)
+	}
+	e, ok := s.SaleEntry(had, worth, currentYear())
+	if !ok {
+		return nil
+	}
+	e.CustomerID, e.StoreSaleID = customerID, saleID
+	if err := u.repo.AddSalePoints(ctx, tx, e); err != nil {
+		return internal(ctx, "failed to save points of a store sale", err)
+	}
+	return nil
+}
+
 func (u *Usecase) Status(ctx context.Context, customerID string) (*entity.LoyaltyStatus, error) {
 	s, err := u.Settings(ctx)
 	if err != nil {

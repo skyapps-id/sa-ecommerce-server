@@ -21,21 +21,32 @@ CREATE TABLE admins (
 );
 CREATE UNIQUE INDEX uq_admins_email ON admins (email);
 
--- Shoppers. password_hash is NULL for accounts that only sign in with a
--- provider such as Google (customer_identities).
+-- Everyone who buys, online and in the stores (RFC 0015). password_hash is NULL
+-- for accounts that only sign in with a provider such as Google
+-- (customer_identities), and for those a store added who have no account yet.
 CREATE TABLE customers (
-    id                uuid        PRIMARY KEY,
-    email             text        NOT NULL,
-    name              text        NOT NULL,
+    id                uuid          PRIMARY KEY,
+    -- NULL for some of those a store added.
+    email             text,
+    name              text          NOT NULL,
     phone             text,
     password_hash     text,
     email_verified_at timestamptz,
     avatar_url        text,
     last_login_at     timestamptz,
-    created_at        timestamptz NOT NULL DEFAULT now(),
-    updated_at        timestamptz NOT NULL DEFAULT now()
+    address           text          NOT NULL DEFAULT '',
+    notes             text          NOT NULL DEFAULT '',
+    -- The most they may owe the stores at once; NULL is no limit.
+    credit_limit      numeric(18,2) CHECK (credit_limit >= 0),
+    credit_allowed    boolean       NOT NULL DEFAULT true,
+    created_at        timestamptz   NOT NULL DEFAULT now(),
+    updated_at        timestamptz   NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX uq_customers_email ON customers (email);
+-- The same phone, however it is written: 0812…, 62812… and +62 812… are one.
+CREATE INDEX idx_customers_phone ON customers (regexp_replace(regexp_replace(phone, '[^0-9]', '', 'g'), '^(62|0)', ''));
+CREATE UNIQUE INDEX uq_customers_store_phone ON customers (regexp_replace(regexp_replace(phone, '[^0-9]', '', 'g'), '^(62|0)', ''))
+    WHERE email IS NULL;
 
 -- Third-party sign-in (Google), keyed by the provider's stable subject id.
 CREATE TABLE customer_identities (

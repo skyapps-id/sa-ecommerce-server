@@ -35,6 +35,7 @@ func reply(c echo.Context, s *entity.StoreSale, err error) error {
 // @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled,voided) collectionFormat(csv)
 // @Param payment_method query []string false "Any of these, comma separated; empty for all" Enums(cash,transfer,qris,credit) collectionFormat(csv)
 // @Param owing query bool false "Only sales not fully paid"
+// @Param customer_id query string false "One customer"
 // @Param from query string false "First business date, yyyy-mm-dd"
 // @Param to query string false "Last business date, yyyy-mm-dd"
 // @Param search query string false "Number, number of a return, buyer or notes"
@@ -49,7 +50,7 @@ func (h *StoreSaleHandler) List(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	f := entity.StoreSaleFilter{Statuses: request.CSV[entity.StoreSaleStatus](c, "status"),
 		Methods: request.CSV[entity.StorePayment](c, "payment_method"), From: dec.Date("from", &from), To: dec.Date("to", &to),
-		Owing: c.QueryParam("owing") == "true", Search: c.QueryParam("search"), Page: page, Limit: limit}
+		Owing: c.QueryParam("owing") == "true", CustomerID: c.QueryParam("customer_id"), Search: c.QueryParam("search"), Page: page, Limit: limit}
 	if err := dec.Err(); err != nil {
 		return err
 	}

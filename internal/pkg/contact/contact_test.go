@@ -41,3 +41,11 @@ func TestNormalizePhone(t *testing.T) {
 		}
 	}
 }
+
+func TestPhoneKey(t *testing.T) {
+	for _, p := range []string{"0812-3456-789", "+62 812 3456 789", "628123456789"} {
+		if k := PhoneKey(p); k != "8123456789" {
+			t.Errorf("PhoneKey(%q) = %q", p, k)
+		}
+	}
+}

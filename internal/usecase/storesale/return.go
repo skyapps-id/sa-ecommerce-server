@@ -100,6 +100,9 @@ func (u *Usecase) Return(ctx context.Context, actor, id string, in entity.StoreS
 		if err := u.Repo.CreateReturn(ctx, tx, r); err != nil {
 			return internal(ctx, "failed to save the return", err)
 		}
+		if err := u.syncPoints(ctx, tx, s.ID); err != nil {
+			return err
+		}
 		if err := u.Journals.Post(ctx, tx, entity.LedgerStoreReturn, r.ID); err != nil {
 			return err
 		}

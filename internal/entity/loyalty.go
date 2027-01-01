@@ -44,11 +44,39 @@ func DefaultLoyaltySettings() LoyaltySettings {
 // PointsFor is what an order earns: its goods after discount, without
 // shipping, rounded down.
 func (s *LoyaltySettings) PointsFor(o *Order) int {
-	if !s.Enabled || !s.AmountPerPoint.IsPositive() {
+	if !s.Enabled {
 		return 0
 	}
-	n := o.Subtotal.Sub(o.Discount).Div(s.AmountPerPoint).Floor().IntPart()
-	return int(max(n, 0))
+	return pointsAt(s.AmountPerPoint, o.Subtotal.Sub(o.Discount))
+}
+
+func pointsAt(rate, amount decimal.Decimal) int {
+	if !rate.IsPositive() {
+		return 0
+	}
+	return int(max(amount.Div(rate).Floor().IntPart(), 0))
+}
+
+// SalePoints is what a store sale has earned so far: Rate and Year are those
+// of the last time it did.
+type SalePoints struct {
+	Points int
+	Rate   decimal.Decimal
+	Year   int
+}
+
+// SaleEntry brings the points of a store sale to what its goods are worth now:
+// the whole once paid, less after a return, none when it is owed again. What
+// it earned before keeps its rate and year. ok is false when nothing changes.
+func (s *LoyaltySettings) SaleEntry(had SalePoints, worth decimal.Decimal, year int) (e PointEntry, ok bool) {
+	rate := s.AmountPerPoint
+	if had.Points > 0 {
+		rate, year = had.Rate, had.Year
+	} else if !s.Enabled {
+		return e, false
+	}
+	e = PointEntry{Year: year, Points: pointsAt(rate, worth) - had.Points, Rate: rate}
+	return e, e.Points != 0
 }
 
 // TierFor returns the tier points reach and the one after it; either may be nil.
@@ -83,12 +111,15 @@ func (s *LoyaltySettings) RangeOf(id string) (r PointRange, ok bool) {
 	return r, false
 }
 
-// PointEntry is what one completed order earned.
+// PointEntry is what one completed order earned, or a store sale earned or
+// lost again; Rate is only for the latter.
 type PointEntry struct {
-	CustomerID string
-	OrderID    string
-	Year       int
-	Points     int
+	CustomerID  string
+	OrderID     string
+	StoreSaleID string
+	Year        int
+	Points      int
+	Rate        decimal.Decimal
 }
 
 // LoyaltyStatus is where one customer stands this year.

@@ -11,12 +11,10 @@ func reportIndexesMigration() Migration {
 		Up: func(tx *sql.Tx) error {
 			return exec(tx, `
 CREATE INDEX idx_orders_guest_email ON orders (lower(email), paid_at) WHERE customer_id IS NULL;
-CREATE INDEX idx_point_entries_created ON point_entries (created_at);
 `)
 		},
 		Down: func(tx *sql.Tx) error {
 			return exec(tx, `
-DROP INDEX IF EXISTS idx_point_entries_created;
 DROP INDEX IF EXISTS idx_orders_guest_email;
 `)
 		},

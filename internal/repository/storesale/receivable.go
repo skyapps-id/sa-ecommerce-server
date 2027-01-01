@@ -14,73 +14,23 @@ import (
 	"sa-ecommerce/server/internal/repository/model"
 )
 
-// --- Buyers -----------------------------------------------------------------------
-
-const buyerColumns = `b.*, COALESCE((SELECT sum(s.owed_amount) FROM store_sales s WHERE s.buyer_id = b.id AND s.owed_amount > 0), 0) AS owed`
-
-func (r *Repository) Buyers(ctx context.Context, f entity.StoreBuyerFilter) (*entity.StoreBuyerList, error) {
-	q := r.db.WithContext(ctx).Table("store_buyers b").Select(buyerColumns)
-	if f.Active {
-		q = q.Where("b.is_active")
-	}
-	if f.Search != "" {
-		p := "%" + escapeLike(f.Search) + "%"
-		q = q.Where("(b.name ILIKE ? OR b.phone ILIKE ?)", p, p)
-	}
-	var rows []entity.StoreBuyer
-	if err := q.Order("lower(b.name), b.id").Offset((f.Page - 1) * f.Limit).Limit(f.Limit + 1).Scan(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := &entity.StoreBuyerList{Items: rows}
-	if len(rows) > f.Limit {
-		out.Items, out.HasMore = rows[:f.Limit], true
-	}
-	return out, nil
-}
-
-func (r *Repository) Buyer(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StoreBuyer, error) {
-	db := r.conn(ctx, tx)
-	if lock {
-		// First the lock, then the sum: it must see what others just sold.
-		if err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).Take(&model.StoreBuyer{}).Error; err != nil {
-			return nil, err
-		}
-	}
-	var b entity.StoreBuyer
-	res := db.Table("store_buyers b").Select(buyerColumns).Where("b.id = ?", id).Scan(&b)
-	if res.Error == nil && res.RowsAffected == 0 {
-		return nil, gorm.ErrRecordNotFound
-	}
-	return &b, res.Error
-}
-
-func (r *Repository) SaveBuyer(ctx context.Context, tx *gorm.DB, b *entity.StoreBuyer, create bool) error {
-	db, now := tx.WithContext(ctx), clock.Now()
-	if create {
-		return db.Create(&model.StoreBuyer{ID: b.ID, Name: b.Name, Phone: b.Phone, Address: b.Address, Notes: b.Notes,
-			CreditLimit: b.CreditLimit, IsActive: b.IsActive, CreatedAt: now, UpdatedAt: now}).Error
-	}
-	return db.Model(&model.StoreBuyer{}).Where("id = ?", b.ID).Updates(map[string]any{"name": b.Name, "phone": b.Phone,
-		"address": b.Address, "notes": b.Notes, "credit_limit": b.CreditLimit, "is_active": b.IsActive, "updated_at": now}).Error
-}
-
 // --- Debts ------------------------------------------------------------------------
 
 func (r *Repository) Receivables(ctx context.Context, today time.Time) ([]entity.Receivable, error) {
 	rows := []entity.Receivable{}
 	err := branch.Where(ctx, r.db.WithContext(ctx).Table("store_sales s"), "s.branch_id").
-		Select(`b.id AS buyer_id, b.name AS buyer, b.phone, sum(s.owed_amount) AS debt,
+		Select(`b.id AS customer_id, b.name AS customer, COALESCE(b.phone, '') AS phone, sum(s.owed_amount) AS debt,
 			COALESCE(sum(s.owed_amount) FILTER (WHERE s.due_date < ?), 0) AS overdue,
 			COALESCE(sum(s.owed_amount) FILTER (WHERE s.due_date BETWEEN ? AND ?), 0) AS due_soon,
 			count(*) AS sales, min(s.due_date) AS next_due, string_agg(DISTINCT br.name, ', ') AS branch`, today, today, today.AddDate(0, 0, 7)).
-		Joins("JOIN store_buyers b ON b.id = s.buyer_id").
+		Joins("JOIN customers b ON b.id = s.customer_id").
 		Joins("JOIN branches br ON br.id = s.branch_id").
 		Where("s.owed_amount > 0").Group("b.id").
 		Order("min(s.due_date), lower(b.name), b.id").Scan(&rows).Error
 	return rows, err
 }
 
-func (r *Repository) OpenSales(ctx context.Context, tx *gorm.DB, buyerID, branchID string) ([]entity.OpenSale, error) {
+func (r *Repository) OpenSales(ctx context.Context, tx *gorm.DB, customerID, branchID string) ([]entity.OpenSale, error) {
 	own := branch.Where
 	if branchID != "" {
 		// That branch was asked for, whichever one the dashboard shows.
@@ -89,7 +39,7 @@ func (r *Repository) OpenSales(ctx context.Context, tx *gorm.DB, buyerID, branch
 	q := own(ctx, r.conn(ctx, tx).Table("store_sales s"), "s.branch_id").
 		Select("s.id, s.number, s.branch_id, b.name AS branch, s.business_date, s.due_date, s.total_amount, s.owed_amount").
 		Joins("JOIN branches b ON b.id = s.branch_id").
-		Where("s.buyer_id = ? AND s.owed_amount > 0", buyerID)
+		Where("s.customer_id = ? AND s.owed_amount > 0", customerID)
 	if branchID != "" {
 		q = q.Where("s.branch_id = ?", branchID)
 	}
@@ -109,8 +59,8 @@ func (r *Repository) AddOwed(ctx context.Context, tx *gorm.DB, saleID string, am
 
 func payments(db *gorm.DB) *gorm.DB {
 	return db.Table("receivable_payments p").
-		Select("p.*, b.name AS buyer, br.name AS branch, c.name AS cash_account, COALESCE(a.name, '') AS created_name").
-		Joins("JOIN store_buyers b ON b.id = p.buyer_id").
+		Select("p.*, b.name AS customer, br.name AS branch, c.name AS cash_account, COALESCE(a.name, '') AS created_name").
+		Joins("JOIN customers b ON b.id = p.customer_id").
 		Joins("JOIN branches br ON br.id = p.branch_id").
 		Joins("JOIN cash_accounts c ON c.id = p.cash_account_id").
 		Joins("LEFT JOIN admins a ON a.id = p.created_by")
@@ -121,8 +71,8 @@ func (r *Repository) ListPayments(ctx context.Context, f entity.ReceivablePaymen
 	if len(f.Statuses) > 0 {
 		q = q.Where("p.status IN ?", f.Statuses)
 	}
-	if f.BuyerID != "" {
-		q = q.Where("p.buyer_id = ?", f.BuyerID)
+	if f.CustomerID != "" {
+		q = q.Where("p.customer_id = ?", f.CustomerID)
 	}
 	if f.Search != "" {
 		p := "%" + escapeLike(f.Search) + "%"
@@ -172,7 +122,7 @@ func (r *Repository) PaymentByClientID(ctx context.Context, clientID string) (*e
 
 func (r *Repository) CreatePayment(ctx context.Context, tx *gorm.DB, p *entity.ReceivablePayment) error {
 	db := tx.WithContext(ctx)
-	if err := db.Create(&model.ReceivablePayment{ID: p.ID, ClientID: p.ClientID, Number: p.Number, BuyerID: p.BuyerID, BranchID: p.BranchID,
+	if err := db.Create(&model.ReceivablePayment{ID: p.ID, ClientID: p.ClientID, Number: p.Number, CustomerID: p.CustomerID, BranchID: p.BranchID,
 		BusinessDate: p.BusinessDate, Method: string(p.Method), CashAccountID: p.CashAccountID, Amount: p.Amount, Reference: p.Reference,
 		Notes: p.Notes, Status: string(p.Status), CreatedBy: p.CreatedBy, CreatedAt: clock.Now()}).Error; err != nil {
 		return err

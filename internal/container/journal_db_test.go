@@ -120,11 +120,11 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 	_, err = s.c.StoreSaleUsecase.Void(ctx, s.admin, wrong.ID, "salah")
 	must(err)
 	// One on credit, paid later, and the payment voided.
-	buyer, err := s.c.ReceivableUsecase.SaveBuyer(ctx, "", entity.StoreBuyerInput{Name: "Bu Sri"})
+	sri, err := s.c.CustomerUsecase.Save(ctx, "", entity.CustomerInput{Name: "Bu Sri", CreditAllowed: true})
 	must(err)
-	owed, err := s.sell(s.onCredit(buyer.ID, till, 1, 0))
+	owed, err := s.sell(s.onCredit(sri.ID, till, 1, 0))
 	must(err)
-	later, err := s.c.ReceivableUsecase.Pay(ctx, s.admin, entity.ReceivablePaymentInput{ClientID: utils.NewID(), BuyerID: buyer.ID, BranchID: owed.BranchID,
+	later, err := s.c.ReceivableUsecase.Pay(ctx, s.admin, entity.ReceivablePaymentInput{ClientID: utils.NewID(), CustomerID: sri.ID, BranchID: owed.BranchID,
 		Method: entity.StorePayCash, CashAccountID: till, Amount: rp(4000)})
 	must(err)
 	_, err = s.c.ReceivableUsecase.VoidPayment(ctx, s.admin, later.ID, "salah")

@@ -30,15 +30,11 @@ type StoreSaleUsecase interface {
 	Return(ctx context.Context, actor, id string, in entity.StoreSaleReturnInput) (*entity.StoreSale, error)
 }
 
-// ReceivableUsecase keeps the buyers known in the stores, what they owe and
-// what they pay later (RFC 0029).
+// ReceivableUsecase keeps what customers owe the stores and pay later (RFC 0029).
 type ReceivableUsecase interface {
-	Buyers(ctx context.Context, f entity.StoreBuyerFilter) (*entity.StoreBuyerList, error)
-	// SaveBuyer adds a buyer (id "") or changes one; STORE_BUYER_PHONE_TAKEN.
-	SaveBuyer(ctx context.Context, id string, in entity.StoreBuyerInput) (*entity.StoreBuyer, error)
 	Receivables(ctx context.Context) ([]entity.Receivable, entity.ReceivableTotals, error)
-	// Debt is a buyer with the sales they still owe.
-	Debt(ctx context.Context, buyerID string) (*entity.BuyerDebt, error)
+	// Debt is a customer with the sales they still owe.
+	Debt(ctx context.Context, customerID string) (*entity.CustomerDebt, error)
 	ListPayments(ctx context.Context, f entity.ReceivablePaymentFilter) (*entity.ReceivablePaymentList, error)
 	GetPayment(ctx context.Context, id string) (*entity.ReceivablePayment, error)
 	// Pay never takes more than is owed: PAYMENT_EXCEEDS_DEBT.

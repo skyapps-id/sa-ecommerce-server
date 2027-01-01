@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-Admin bisa melihat pelanggan yang punya akun: profil, alamat, pesanan, dan total belanja. Pelanggan mengumpulkan poin dari pesanan yang selesai. Poin tahun berjalan menentukan golongannya (Bronze, Silver, Gold, Platinum), yang nanti dipakai untuk voucher per golongan.
+Satu daftar pelanggan untuk toko online dan toko fisik: profil, alamat, pesanan, belanja di toko, dan hutangnya. Pelanggan mengumpulkan poin dari pesanan yang selesai dan penjualan toko yang lunas. Poin tahun berjalan menentukan golongannya (Bronze, Silver, Gold, Platinum), yang nanti dipakai untuk voucher per golongan.
 
 ## Keputusan
 
@@ -19,6 +19,12 @@ Admin bisa melihat pelanggan yang punya akun: profil, alamat, pesanan, dan total
 | L5 | Poin tidak dibelanjakan. Voucher memilih golongan, bukan menukar poin. | Sesuai kebutuhan: poin untuk menentukan golongan. |
 | L6 | Tiap golongan punya `id` dari server yang tidak pernah berubah. | Voucher menunjuk `id`, jadi mengganti nama golongan tidak merusak voucher. |
 | L7 | Perubahan nominal per poin hanya berlaku untuk pesanan yang selesai sesudahnya. | Poin yang sudah didapat tidak berubah. |
+| L8 | Penjualan toko ([RFC 0029](0029-store-sales.md)) memberi poin begitu **lunas**, dari total dikurangi retur. Retur, void, dan void pelunasan menariknya kembali dengan nominal per poin saat itu. | Penjualan toko bisa berubah setelah lunas, berbeda dengan pesanan COMPLETED. |
+| L9 | Staf boleh menambah pelanggan dengan HP atau email. HP atau email yang sudah dipakai ditolak (`CUSTOMER_EXISTS`) dan pelanggan yang ada ditawarkan. | Mencegah satu orang tercatat dua kali. |
+| L10 | Pelanggan dari toko **melanjutkan akunnya** saat mendaftar online, lengkap dengan poin dan riwayatnya. Dengan **HP** yang sama langsung tersambung; dengan **email** yang sama, tautan untuk membuat password dikirim ke email itu (`ACCOUNT_SETUP_SENT`). | Poin dari toko tidak hilang dan pelanggan tidak perlu mendaftar ulang. |
+| L11 | Nama, HP, dan email pelanggan yang sudah punya akun hanya bisa diubah oleh dirinya. | Itu data untuk masuk ke akunnya. |
+
+**Risiko L10:** nomor HP tidak diverifikasi. Orang yang mendaftar online dengan nomor HP pelanggan toko yang belum punya akun akan mendapat poin dan riwayat pelanggan itu. Nama di toko disimpan di catatan supaya bisa diperiksa. Menutupnya butuh kode OTP lewat SMS atau WhatsApp. Lewat email aman, karena tautannya dikirim ke pemilik email.
 
 ## Pengaturan
 
@@ -38,7 +44,8 @@ Boleh 1 sampai 10 golongan, nama dan batas tidak boleh sama, dan satu golongan h
 ## Data
 
 ```
-point_entries     id, customer_id, order_id UNIQUE, year, points, created_at
+customers         + address, notes, credit_limit, credit_allowed; email boleh kosong
+point_entries     id, customer_id, order_id UNIQUE | store_sale_id + rate, year, points, created_at
 customer_points   (customer_id, year) PK, points
 ```
 
@@ -51,7 +58,9 @@ Migrasi memberi poin untuk pesanan yang sudah selesai sebelumnya, dengan nilai a
 | Method | Path | Keterangan |
 |---|---|---|
 | GET | `/v1/admin/customers` | `q`, `tier` (beberapa id, dipisah koma), `page`, `limit`; terbaru dulu, `has_more` |
-| GET | `/v1/admin/customers/:id` | Profil, alamat, total belanja, loyalty |
+| GET | `/v1/admin/customers/:id` | Profil, alamat, belanja online dan toko, hutang, loyalty |
+| POST | `/v1/admin/customers` | Menambah pelanggan; `store_sale.manage` atau `receivable.manage` |
+| PUT | `/v1/admin/customers/:id` | Mengubah pelanggan; `receivable.manage` |
 | GET | `/v1/admin/orders?customer_id=` | Pesanan satu pelanggan |
 | GET, PUT | `/v1/admin/settings/loyalty` | Pengaturan |
 | GET | `/v1/account/loyalty` | Poin dan golongan pelanggan yang login, beserta semua golongan (`tiers`) untuk tangga golongan di profil |
@@ -60,6 +69,8 @@ Daftar pelanggan tidak memakai `count(*)`. Pesanan terakhir dibaca per baris hal
 
 ## Belum termasuk
 
+- Menggabungkan dua pelanggan yang sudah ada.
+- Verifikasi nomor HP.
 - Voucher per golongan: dikerjakan di [RFC 0018](0018-promotions-vouchers.md).
 - Koreksi poin manual dan penukaran poin.
 - Memblokir akun pelanggan.

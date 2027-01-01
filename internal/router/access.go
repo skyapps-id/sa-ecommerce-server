@@ -220,10 +220,10 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/store-sales/:id/void", "store_sale.void", entity.PermStoreSaleVoid)
 	t.write(post, "/store-sales/:id/returns", "store_sale.return", entity.PermStoreSaleVoid)
 
-	// Buyers on credit. Whoever sells may add one.
-	t.read("/store-buyers", entity.PermStoreSaleManage, entity.PermReceivableView)
-	t.write(post, "/store-buyers", "store_buyer.create", entity.PermStoreSaleManage, entity.PermReceivableManage)
-	t.write(put, "/store-buyers/:id", "store_buyer.update", entity.PermReceivableManage)
+	// Whoever sells may add a customer.
+	t.read("/store-sales/customers", entity.PermStoreSaleManage)
+	t.write(post, "/customers", "customer.create", entity.PermStoreSaleManage, entity.PermReceivableManage)
+	t.write(put, "/customers/:id", "customer.update", entity.PermReceivableManage)
 	t.read("/receivables", entity.PermReceivableView)
 	t.read("/receivables/:id", entity.PermReceivableView)
 	t.read("/receivable-payments", entity.PermReceivableView)

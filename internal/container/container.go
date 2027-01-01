@@ -236,8 +236,9 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Events:     events,
 	}, usecaseorder.Config{PaymentTTL: cfg.Order.PaymentTTL, TokenSecret: secret, FrontURL: cfg.FrontURL})
 
-	storeSaleUC := usecasestoresale.NewUsecase(usecasestoresale.Deps{Repo: repostoresale.NewRepository(db), Cash: cashRepo,
-		Stock: stockRepo, Inventory: inventoryRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, Journals: journals, TM: tm})
+	storeSaleUC := usecasestoresale.NewUsecase(usecasestoresale.Deps{Repo: repostoresale.NewRepository(db), Customers: customerRepo, Cash: cashRepo,
+		Stock: stockRepo, Inventory: inventoryRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, Journals: journals,
+		Loyalty: loyaltyUC, TM: tm})
 	authUC := usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
 		ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret})
 	auditUC := usecaseaudit.NewUsecase(repoaudit.NewRepository(db))
@@ -289,7 +290,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,
 			Shipping: shippingUC, Branches: branchRepo, Router: router(cfg)}),
 		ReviewUsecase:      usecasereview.NewUsecase(settingsRepo, reporeview.NewRepository(db), orderUC),
-		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC),
+		CustomerUsecase:    usecasecustomer.NewUsecase(customerRepo, addressRepo, loyaltyUC, tm),
 		LoyaltyUsecase:     loyaltyUC,
 		NumberingUsecase:   usecasenumbering.NewSettings(numberingRepo, tm),
 		OrderNumberUsecase: orderNumbers,

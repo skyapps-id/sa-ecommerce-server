@@ -413,13 +413,13 @@ func TestStoreTables(t *testing.T) {
 	f := setup(t)
 	ani, budi, buyer := utils.NewID(), utils.NewID(), utils.NewID()
 	f.exec("INSERT INTO admins (id, email, name, password_hash) VALUES (?, 'ani@b.c', 'Ani', ''), (?, 'budi@b.c', 'Budi', '')", ani, budi)
-	f.exec("INSERT INTO store_buyers (id, name, phone) VALUES (?, 'Toko Maju', '0812')", buyer)
+	f.exec("INSERT INTO customers (id, name, phone) VALUES (?, 'Toko Maju', '0812')", buyer)
 	first, line := f.storeSale("posted", "2026-12-02 11:00:00", 2, 24000, 12000)
 	second, _ := f.storeSale("posted", "2026-12-03 11:00:00", 1, 9000, 6000)
 	f.storeSale("voided", "2026-12-03 12:00:00", 1, 77000, 1)
 	f.storeSale("posted", "2026-11-30 23:59:59", 1, 55000, 1)
 	f.exec("UPDATE store_sales SET posted_by = ? WHERE id IN (?, ?)", ani, first, second)
-	f.exec("UPDATE store_sales SET buyer_id = ? WHERE id = ?", buyer, first)
+	f.exec("UPDATE store_sales SET customer_id = ? WHERE id = ?", buyer, first)
 	// Listed at 30.000: 5.000 off the item and 1.000 off the sale.
 	f.exec("UPDATE store_sale_lines SET unit_price = 15000, net_amount = 25000 WHERE id = ?", line)
 	f.exec("UPDATE store_sale_lines SET unit_price = 10000, net_amount = 10000 WHERE store_sale_id = ?", second)
@@ -439,6 +439,17 @@ func TestStoreTables(t *testing.T) {
 	}
 	same(t, "buyer net", r.Rows[0]["net"], 21000)
 	same(t, "unknown buyers", r.Rows[1]["net"], 9000)
+	f.exec("UPDATE store_sales SET returned_amount = 3000 WHERE id = ?", first)
+	r = f.table("top-customers", "", 1)
+	if len(r.Rows) != 1 || r.Rows[0]["email"] != "" || r.Rows[0]["orders"] != "1" {
+		t.Fatalf("top customers = %+v", r.Rows)
+	}
+	same(t, "bought in a store", r.Rows[0]["store"], 21000)
+	f.exec("INSERT INTO point_entries (id, customer_id, store_sale_id, rate, year, points, created_at) VALUES (gen_random_uuid(), ?, ?, 10000, 2026, 3, '2026-12-02'), (gen_random_uuid(), ?, ?, 10000, 2026, -1, '2026-12-05')",
+		buyer, first, buyer, first)
+	if p := f.table("loyalty-points", "month", 1); len(p.Rows) != 1 || p.Rows[0]["orders"] != "1" || p.Rows[0]["points"] != "2" {
+		t.Errorf("points = %+v", p.Rows)
+	}
 
 	r = f.table("sales-discounts", "", 1)
 	if len(r.Rows) != 2 || r.Rows[1]["discount_share"] != "20.0" {

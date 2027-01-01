@@ -39,7 +39,10 @@ const (
 	// Auth & account (RFC 0006)
 	InvalidCredentials = "INVALID_CREDENTIALS"
 	EmailTaken         = "EMAIL_TAKEN"
-	TooManyAttempts    = "TOO_MANY_ATTEMPTS"
+	// AccountSetupSent: a store already added this email; a link to finish the
+	// account was sent to it.
+	AccountSetupSent = "ACCOUNT_SETUP_SENT"
+	TooManyAttempts  = "TOO_MANY_ATTEMPTS"
 	// LinkInvalid: a link from an email was used, has expired or is not ours.
 	LinkInvalid = "LINK_INVALID"
 
@@ -134,6 +137,8 @@ const (
 	// Flash sales (RFC 0009)
 	FlashSaleNotFound = "FLASH_SALE_NOT_FOUND"
 	CustomerNotFound  = "CUSTOMER_NOT_FOUND"
+	// CustomerExists: another customer has this phone or email.
+	CustomerExists = "CUSTOMER_EXISTS"
 	// FlashSaleOverlap: another active session shares part of the schedule.
 	FlashSaleOverlap = "FLASH_SALE_OVERLAP"
 	// FlashSaleLocked: the change touches what a started session fixes.
@@ -212,10 +217,9 @@ const (
 	StoreSaleHasReturns = "STORE_SALE_HAS_RETURNS"
 	// StoreSaleHasPayments: a credit sale was paid on; void those payments first.
 	StoreSaleHasPayments = "STORE_SALE_HAS_PAYMENTS"
-	StoreBuyerNotFound   = "STORE_BUYER_NOT_FOUND"
-	StoreBuyerPhoneTaken = "STORE_BUYER_PHONE_TAKEN"
-	StoreBuyerInactive   = "STORE_BUYER_INACTIVE"
-	// CreditLimitExceeded: the buyer would owe more than they may.
+	// CreditNotAllowed: the customer may not buy on credit.
+	CreditNotAllowed = "CREDIT_NOT_ALLOWED"
+	// CreditLimitExceeded: the customer would owe more than they may.
 	CreditLimitExceeded = "CREDIT_LIMIT_EXCEEDED"
 	ReturnQtyExceeded   = "RETURN_QTY_EXCEEDED"
 	PaymentNotFound     = "PAYMENT_NOT_FOUND"
@@ -299,6 +303,7 @@ var codeMap = map[string]int{
 
 	InvalidCredentials:  http.StatusUnauthorized,
 	EmailTaken:          http.StatusConflict,
+	AccountSetupSent:    http.StatusConflict,
 	UserNotFound:        http.StatusNotFound,
 	RoleNotFound:        http.StatusNotFound,
 	RoleNameTaken:       http.StatusConflict,
@@ -363,6 +368,7 @@ var codeMap = map[string]int{
 
 	FlashSaleNotFound:      http.StatusNotFound,
 	CustomerNotFound:       http.StatusNotFound,
+	CustomerExists:         http.StatusConflict,
 	FlashSaleOverlap:       http.StatusConflict,
 	FlashSaleLocked:        http.StatusConflict,
 	FlashSaleInUse:         http.StatusConflict,
@@ -416,9 +422,7 @@ var codeMap = map[string]int{
 	PurchaseHasPayments:     http.StatusConflict,
 	StoreSaleHasReturns:     http.StatusConflict,
 	StoreSaleHasPayments:    http.StatusConflict,
-	StoreBuyerNotFound:      http.StatusNotFound,
-	StoreBuyerPhoneTaken:    http.StatusConflict,
-	StoreBuyerInactive:      http.StatusConflict,
+	CreditNotAllowed:        http.StatusConflict,
 	CreditLimitExceeded:     http.StatusConflict,
 	ReturnQtyExceeded:       http.StatusConflict,
 	PaymentNotFound:         http.StatusNotFound,

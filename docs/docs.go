@@ -3848,7 +3848,7 @@ const docTemplate = `{
         },
         "/v1/admin/customers": {
             "get": {
-                "description": "Shoppers with an account, newest first. Guests are only on their orders.",
+                "description": "Customers of the online store and of the stores, newest first. Guests are only on their orders.",
                 "produces": [
                     "application/json"
                 ],
@@ -3912,6 +3912,62 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Someone who buys in a store; an email is optional. They finish the account by signing up online with the same email or phone.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Customers"
+                ],
+                "summary": "Add a customer (admin)",
+                "parameters": [
+                    {
+                        "description": "Customer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CustomerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreCustomerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CUSTOMER_EXISTS, with the id and name of the one that has this phone or email",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/v1/admin/customers/{id}": {
@@ -3954,6 +4010,75 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "CUSTOMER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "The name, email and phone of someone with an account stay as they are: those are theirs to change.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Customers"
+                ],
+                "summary": "Change a customer (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Customer id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Customer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CustomerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreCustomerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CUSTOMER_EXISTS",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -10699,7 +10824,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "Payments of store buyers",
+                "summary": "Payments of customers on credit",
                 "parameters": [
                     {
                         "type": "array",
@@ -10717,13 +10842,13 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "One buyer",
-                        "name": "buyer_id",
+                        "description": "One customer",
+                        "name": "customer_id",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Number, number of a sale, buyer or reference",
+                        "description": "Number, number of a sale, customer or reference",
                         "name": "search",
                         "in": "query"
                     },
@@ -10778,7 +10903,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "Take a payment from a store buyer",
+                "summary": "Take a payment from a customer on credit",
                 "parameters": [
                     {
                         "description": "Payment",
@@ -10832,7 +10957,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "Payment of a store buyer",
+                "summary": "Payment of a customer on credit",
                 "parameters": [
                     {
                         "type": "string",
@@ -10882,7 +11007,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "Void a payment of a store buyer",
+                "summary": "Void a payment of a customer on credit",
                 "parameters": [
                     {
                         "type": "string",
@@ -10943,7 +11068,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "What store buyers owe",
+                "summary": "What customers owe the stores",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -10974,11 +11099,11 @@ const docTemplate = `{
                 "tags": [
                     "Admin Receivables"
                 ],
-                "summary": "A buyer with the sales they still owe",
+                "summary": "A customer with the sales they still owe",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Buyer ID",
+                        "description": "Customer ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -10996,7 +11121,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/BuyerDebtResponse"
+                                            "$ref": "#/definitions/CustomerDebtResponse"
                                         }
                                     }
                                 }
@@ -15339,188 +15464,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/store-buyers": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Receivables"
-                ],
-                "summary": "Buyers known in the stores",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Name or phone",
-                        "name": "search",
-                        "in": "query"
-                    },
-                    {
-                        "type": "boolean",
-                        "description": "Only those who can still buy",
-                        "name": "active",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Page (default 1)",
-                        "name": "page",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Rows per page (default 20, max 100)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/StoreBuyerListResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            },
-            "post": {
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Receivables"
-                ],
-                "summary": "Add a store buyer",
-                "parameters": [
-                    {
-                        "description": "Buyer",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/StoreBuyerRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/StoreBuyerResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/v1/admin/store-buyers/{id}": {
-            "put": {
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin Receivables"
-                ],
-                "summary": "Change a store buyer",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Buyer ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Buyer",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/StoreBuyerRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/StoreBuyerResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/v1/admin/store-sales": {
             "get": {
                 "produces": [
@@ -15567,6 +15510,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only sales not fully paid",
                         "name": "owing",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One customer",
+                        "name": "customer_id",
                         "in": "query"
                     },
                     {
@@ -15724,6 +15673,58 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-sales/customers": {
+            "get": {
+                "description": "By name, with what they owe and may owe.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Store Sales"
+                ],
+                "summary": "Customers for a store sale",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Name, phone or email",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/PickCustomerListResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -20552,6 +20553,9 @@ const docTemplate = `{
         "AdminCustomerResponse": {
             "type": "object",
             "properties": {
+                "address": {
+                    "type": "string"
+                },
                 "addresses": {
                     "type": "array",
                     "items": {
@@ -20562,6 +20566,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
+                    "type": "string"
+                },
+                "credit_allowed": {
+                    "type": "boolean"
+                },
+                "credit_limit": {
+                    "description": "CreditLimit is the most they may owe; null is no limit.",
                     "type": "string"
                 },
                 "email": {
@@ -20589,14 +20600,31 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "notes": {
+                    "type": "string"
+                },
+                "online_spent": {
+                    "type": "string"
+                },
                 "order_count": {
-                    "description": "OrderCount and TotalSpent cover paid orders that were not cancelled.",
+                    "description": "OrderCount and OnlineSpent cover paid orders that were not cancelled.",
                     "type": "integer"
+                },
+                "owed": {
+                    "type": "string"
                 },
                 "phone": {
                     "type": "string"
                 },
+                "store_sales": {
+                    "description": "StoreSales and StoreSpent are what they bought in the stores, without returns.",
+                    "type": "integer"
+                },
+                "store_spent": {
+                    "type": "string"
+                },
                 "total_spent": {
+                    "description": "TotalSpent is both.",
                     "type": "string"
                 }
             }
@@ -20608,15 +20636,25 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "email": {
+                    "description": "Email is empty for some of those a store added.",
                     "type": "string"
+                },
+                "has_account": {
+                    "description": "HasAccount is false for one a store added who has not signed up online.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
                 },
                 "last_order_at": {
+                    "description": "LastOrderAt is their last order or store sale.",
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "owed": {
+                    "description": "Owed to every branch, for store sales on credit.",
                     "type": "string"
                 },
                 "phone": {
@@ -21940,21 +21978,6 @@ const docTemplate = `{
                 },
                 "phone": {
                     "type": "string"
-                }
-            }
-        },
-        "BuyerDebtResponse": {
-            "type": "object",
-            "properties": {
-                "buyer": {
-                    "$ref": "#/definitions/StoreBuyerResponse"
-                },
-                "sales": {
-                    "description": "Sales they still owe, first due first.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/OpenSaleResponse"
-                    }
                 }
             }
         },
@@ -23387,6 +23410,59 @@ const docTemplate = `{
                 },
                 "role_id": {
                     "type": "string"
+                }
+            }
+        },
+        "CustomerDebtResponse": {
+            "type": "object",
+            "properties": {
+                "customer": {
+                    "$ref": "#/definitions/StoreCustomerResponse"
+                },
+                "sales": {
+                    "description": "Sales they still owe, first due first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OpenSaleResponse"
+                    }
+                }
+            }
+        },
+        "CustomerRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "address": {
+                    "description": "Address and Notes are for the store; the customer does not see them.",
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "credit_allowed": {
+                    "description": "CreditAllowed: may buy on credit. Default true.",
+                    "type": "boolean"
+                },
+                "credit_limit": {
+                    "description": "CreditLimit is the most they may owe; null is no limit. Setting one needs receivable.manage.",
+                    "type": "string",
+                    "example": "2000000"
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 30
                 }
             }
         },
@@ -26721,6 +26797,47 @@ const docTemplate = `{
                 }
             }
         },
+        "PickCustomerListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PickCustomerResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "PickCustomerResponse": {
+            "type": "object",
+            "properties": {
+                "credit_allowed": {
+                    "type": "boolean"
+                },
+                "credit_limit": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "owed": {
+                    "description": "Owed is their debt to every branch.",
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                }
+            }
+        },
         "PickupResponse": {
             "type": "object",
             "properties": {
@@ -29691,9 +29808,9 @@ const docTemplate = `{
             "required": [
                 "amount",
                 "branch_id",
-                "buyer_id",
                 "cash_account_id",
                 "client_id",
+                "customer_id",
                 "method"
             ],
             "properties": {
@@ -29717,9 +29834,6 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2027-01-31"
                 },
-                "buyer_id": {
-                    "type": "string"
-                },
                 "cash_account_id": {
                     "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest.",
                     "type": "string"
@@ -29728,6 +29842,9 @@ const docTemplate = `{
                     "description": "ClientID makes a repeated request give one payment.",
                     "type": "string",
                     "maxLength": 100
+                },
+                "customer_id": {
+                    "type": "string"
                 },
                 "method": {
                     "type": "string",
@@ -29769,12 +29886,6 @@ const docTemplate = `{
                 "business_date": {
                     "type": "string"
                 },
-                "buyer": {
-                    "type": "string"
-                },
-                "buyer_id": {
-                    "type": "string"
-                },
                 "cash_account": {
                     "type": "string"
                 },
@@ -29785,6 +29896,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_name": {
+                    "type": "string"
+                },
+                "customer": {
+                    "type": "string"
+                },
+                "customer_id": {
                     "type": "string"
                 },
                 "id": {
@@ -29828,10 +29945,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Jakarta"
                 },
-                "buyer": {
+                "customer": {
                     "type": "string"
                 },
-                "buyer_id": {
+                "customer_id": {
                     "type": "string"
                 },
                 "debt": {
@@ -31270,83 +31387,6 @@ const docTemplate = `{
                 }
             }
         },
-        "StoreBuyerListResponse": {
-            "type": "object",
-            "properties": {
-                "list": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/StoreBuyerResponse"
-                    }
-                },
-                "pagination": {
-                    "$ref": "#/definitions/HasMorePaginationMeta"
-                }
-            }
-        },
-        "StoreBuyerRequest": {
-            "type": "object",
-            "required": [
-                "name"
-            ],
-            "properties": {
-                "address": {
-                    "type": "string",
-                    "maxLength": 300
-                },
-                "credit_limit": {
-                    "description": "CreditLimit is the most they may owe; null is no limit. Setting one needs receivable.manage.",
-                    "type": "string",
-                    "example": "2000000"
-                },
-                "is_active": {
-                    "description": "IsActive only matters when changing a buyer; default true.",
-                    "type": "boolean"
-                },
-                "name": {
-                    "type": "string",
-                    "maxLength": 100
-                },
-                "notes": {
-                    "type": "string",
-                    "maxLength": 500
-                },
-                "phone": {
-                    "type": "string",
-                    "maxLength": 30
-                }
-            }
-        },
-        "StoreBuyerResponse": {
-            "type": "object",
-            "properties": {
-                "address": {
-                    "type": "string"
-                },
-                "credit_limit": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "is_active": {
-                    "type": "boolean"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "notes": {
-                    "type": "string"
-                },
-                "owed": {
-                    "description": "Owed is their debt to every branch.",
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
         "StoreCourierRequest": {
             "type": "object",
             "properties": {
@@ -31434,6 +31474,43 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "region_code": {
+                    "type": "string"
+                }
+            }
+        },
+        "StoreCustomerResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "credit_allowed": {
+                    "type": "boolean"
+                },
+                "credit_limit": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "has_account": {
+                    "description": "HasAccount: they signed up online, so name, email and phone are their own to change.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "owed": {
+                    "description": "Owed is their debt to every branch.",
+                    "type": "string"
+                },
+                "phone": {
                     "type": "string"
                 }
             }
@@ -31783,10 +31860,6 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2027-01-01"
                 },
-                "buyer_id": {
-                    "description": "BuyerID is a known buyer, required on credit; it fills the name and phone.",
-                    "type": "string"
-                },
                 "buyer_name": {
                     "description": "BuyerName and BuyerPhone are optional.",
                     "type": "string",
@@ -31798,6 +31871,10 @@ const docTemplate = `{
                 },
                 "cash_account_id": {
                     "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest. On\ncredit it takes the down payment, and is not needed without one.",
+                    "type": "string"
+                },
+                "customer_id": {
+                    "description": "CustomerID is required on credit; it fills the name and phone, and earns points once paid.",
                     "type": "string"
                 },
                 "discount_kind": {
@@ -31863,9 +31940,6 @@ const docTemplate = `{
                 "business_date": {
                     "type": "string"
                 },
-                "buyer_id": {
-                    "type": "string"
-                },
                 "buyer_name": {
                     "type": "string"
                 },
@@ -31887,6 +31961,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_name": {
+                    "type": "string"
+                },
+                "customer_id": {
                     "type": "string"
                 },
                 "discount_amount": {
@@ -31947,6 +32024,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/SalePaymentResponse"
                     }
+                },
+                "points": {
+                    "description": "Points are what it earned the customer.",
+                    "type": "integer"
                 },
                 "posted_at": {
                     "type": "string"

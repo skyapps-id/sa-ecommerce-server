@@ -77,13 +77,13 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 - `stock-movements`: stok akhir = stok sekarang − mutasi setelah periode, jadi mutasi lama tidak dibaca. Transfer antar gudang tidak dihitung.
 - `stock-low`, `stock-expiry`, dan `receivable-aging` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.
 - `tax-vat`: PPN masukan hanya dari pembelian yang diposting saat toko PKP. Retur pembelian belum mengurangi PPN masukan, karena retur tidak menyimpan PPN-nya.
-- `top-customers` dan `customers-retention`: pesanan tamu digabung ke pelanggan dengan email yang sama.
+- `top-customers` dan `customers-retention`: pesanan tamu digabung ke pelanggan dengan email yang sama. `top-customers` menjumlahkan belanja online dan toko; `customers-retention` hanya online.
 - `sales-unpaid`: pesanan yang kedaluwarsa atau batal tanpa pernah dibayar, menurut tanggal dipesan.
 - `delivery-speed`: rata-rata waktu dari dibayar, dikemas, dikirim, sampai tiba, per kurir dan layanan. Ambil di toko tidak dihitung.
 - `flash-sessions`: sesi yang mulai di periode itu, termasuk yang tidak menjual apa pun.
 - `customers-retention`: pembeli **baru** di sebuah periode belum pernah membeli sebelumnya; selebihnya pembeli lama.
 - `loyalty-tiers`: hanya pelanggan yang mendapat poin tahun ini.
-- `sales-by-seller`, `sales-by-buyer`, `sales-discounts`, `sales-returns`: hanya penjualan toko. Kasir adalah yang memposting; retur dihitung ke yang menerimanya. Pembeli yang tidak dicatat digabung di satu baris. Sisa bon adalah keadaan sekarang.
+- `sales-by-seller`, `sales-by-buyer`, `sales-discounts`, `sales-returns`: hanya penjualan toko. Kasir adalah yang memposting; retur dihitung ke yang menerimanya. Penjualan tanpa pelanggan digabung di satu baris. Sisa kredit adalah keadaan sekarang.
 - `sales-discounts`: hanya diskon yang diisi kasir. Harga jual yang diubah kasir tidak terlihat, karena harga daftar saat itu tidak disimpan.
 - `deliveries-by-driver`: perjalanan kurir toko yang mulai di periode itu. % sampai tidak menghitung paket yang belum selesai.
 - `receivable-payments`: tanpa uang muka, karena itu bagian dari penjualannya. Yang di-void tidak dihitung, begitu juga di `purchases-payments`.

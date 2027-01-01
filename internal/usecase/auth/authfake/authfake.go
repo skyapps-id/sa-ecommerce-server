@@ -13,6 +13,7 @@ import (
 
 	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/pkg/clock"
+	"sa-ecommerce/server/internal/pkg/contact"
 	"sa-ecommerce/server/internal/utils"
 )
 
@@ -130,7 +131,7 @@ func (r CustomerRepo) FindByEmail(_ context.Context, email string) (*entity.Cust
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, c := range r.Customers {
-		if c.Email == email {
+		if c.Email == email && email != "" {
 			return &c, nil
 		}
 	}
@@ -138,6 +139,24 @@ func (r CustomerRepo) FindByEmail(_ context.Context, email string) (*entity.Cust
 }
 
 func (r CustomerRepo) LockForUpdate(context.Context, *gorm.DB, string) error { return nil }
+
+func (r CustomerRepo) Unclaimed(_ context.Context, _ *gorm.DB, phone string) (*entity.Customer, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.Customers {
+		if c.Email == "" && !c.HasPassword() && c.Phone != nil && contact.PhoneKey(*c.Phone) == contact.PhoneKey(phone) {
+			return &c, nil
+		}
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (r CustomerRepo) Claim(_ context.Context, _ *gorm.DB, c *entity.Customer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Customers[c.ID] = *c
+	return nil
+}
 
 func (r CustomerRepo) Create(_ context.Context, _ *gorm.DB, c *entity.Customer) error {
 	r.mu.Lock()

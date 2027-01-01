@@ -23,93 +23,56 @@ func isUnique(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// --- Buyers -----------------------------------------------------------------------
+// --- Customers --------------------------------------------------------------------
 
-func (u *Usecase) Buyers(ctx context.Context, f entity.StoreBuyerFilter) (*entity.StoreBuyerList, error) {
-	pages(&f.Page, &f.Limit)
-	f.Search = strings.TrimSpace(f.Search)
-	out, err := u.Repo.Buyers(ctx, f)
-	if err != nil {
-		return nil, internal(ctx, "failed to list store buyers", err)
-	}
-	return out, nil
-}
-
-func (u *Usecase) readBuyer(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.StoreBuyer, error) {
-	missing := apperror.New(apperror.StoreBuyerNotFound, "buyer not found")
+func (u *Usecase) readCustomer(ctx context.Context, tx *gorm.DB, id string, lock bool) (*entity.CustomerBalance, error) {
+	missing := apperror.New(apperror.CustomerNotFound, "customer not found")
 	if !validID(id) {
 		return nil, missing
 	}
-	b, err := u.Repo.Buyer(ctx, tx, id, lock)
+	c, err := u.Customers.Balance(ctx, tx, id, lock)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, missing
 	}
 	if err != nil {
-		return nil, internal(ctx, "failed to read store buyer", err)
+		return nil, internal(ctx, "failed to read customer", err)
 	}
-	return b, nil
+	return c, nil
 }
 
-func (u *Usecase) SaveBuyer(ctx context.Context, id string, in entity.StoreBuyerInput) (*entity.StoreBuyer, error) {
-	create := id == ""
-	b := &entity.StoreBuyer{ID: id, CreditLimit: in.CreditLimit, IsActive: in.IsActive || create}
-	if create {
-		b.ID = utils.NewID()
-	}
-	var err error
-	for _, f := range []struct {
-		dst        *string
-		field, src string
-		max        int
-	}{{&b.Name, "name", in.Name, 100}, {&b.Phone, "phone", in.Phone, 30}, {&b.Address, "address", in.Address, 300}, {&b.Notes, "notes", in.Notes, maxNotesLen}} {
-		if *f.dst, err = text(f.field, f.src, f.max); err != nil {
-			return nil, err
-		}
-	}
-	if b.Name == "" {
-		return nil, invalid("name", "required")
-	}
-	if b.CreditLimit != nil && (b.CreditLimit.IsNegative() || !money.Valid(*b.CreditLimit)) {
-		return nil, invalid("credit_limit", "whole rupiah, not below 0")
-	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		if !create {
-			if _, err := u.readBuyer(ctx, tx, id, true); err != nil {
-				return err
-			}
-		}
-		return u.Repo.SaveBuyer(ctx, tx, b, create)
-	})
-	var known *apperror.AppError
-	switch {
-	case isUnique(err):
-		return nil, apperror.New(apperror.StoreBuyerPhoneTaken, "another buyer has this phone number").
-			WithDetails(map[string]string{"phone": b.Phone})
-	case errors.As(err, &known):
-		return nil, err
-	case err != nil:
-		return nil, internal(ctx, "failed to save store buyer", err)
-	}
-	return u.readBuyer(ctx, nil, b.ID, false)
-}
-
-// buyer puts a known buyer on the sale, with their name and phone as they are now.
-func (u *Usecase) buyer(ctx context.Context, tx *gorm.DB, s *entity.StoreSale, id string) error {
+// customer puts a customer on the sale, with their name and phone as they are now.
+func (u *Usecase) customer(ctx context.Context, tx *gorm.DB, s *entity.StoreSale, id string) error {
+	credit := s.PaymentMethod == entity.StorePayCredit
 	if id == "" {
-		if s.PaymentMethod == entity.StorePayCredit {
-			return invalid("buyer_id", "required to buy on credit")
+		if credit {
+			return invalid("customer_id", "required to buy on credit")
 		}
 		return nil
 	}
-	b, err := u.readBuyer(ctx, tx, id, false)
+	c, err := u.readCustomer(ctx, tx, id, false)
 	if err != nil {
 		return err
 	}
-	if !b.IsActive {
-		return apperror.New(apperror.StoreBuyerInactive, "the buyer is switched off").WithDetails(map[string]string{"buyer_id": b.Name})
+	if credit && !c.CreditAllowed {
+		return apperror.New(apperror.CreditNotAllowed, "the customer may not buy on credit").WithDetails(map[string]string{"customer_id": c.Name})
 	}
-	s.BuyerID, s.BuyerName, s.BuyerPhone = &b.ID, b.Name, b.Phone
+	s.CustomerID, s.BuyerName, s.BuyerPhone = &c.ID, c.Name, ""
+	if c.Phone != nil {
+		s.BuyerPhone = *c.Phone
+	}
 	return nil
+}
+
+// syncPoints gives or takes back the points of a sale that just changed.
+func (u *Usecase) syncPoints(ctx context.Context, tx *gorm.DB, saleID string) error {
+	customerID, worth, err := u.Repo.Worth(ctx, tx, saleID)
+	if err != nil {
+		return internal(ctx, "failed to read store sale", err)
+	}
+	if customerID == "" {
+		return nil
+	}
+	return u.Loyalty.SyncSale(ctx, tx, saleID, customerID, worth)
 }
 
 // credit checks the terms of a sale paid later; its total is known.
@@ -124,15 +87,15 @@ func credit(s *entity.StoreSale, in entity.StoreSaleInput) error {
 	return nil
 }
 
-// allow refuses more debt than the buyer may have. It holds the buyer, so two
+// allow refuses more debt than the customer may have. It holds them, so two
 // sales at once cannot both fit under the limit.
-func (u *Usecase) allow(ctx context.Context, tx *gorm.DB, buyerID string, more decimal.Decimal) error {
-	b, err := u.readBuyer(ctx, tx, buyerID, true)
+func (u *Usecase) allow(ctx context.Context, tx *gorm.DB, customerID string, more decimal.Decimal) error {
+	b, err := u.readCustomer(ctx, tx, customerID, true)
 	if err != nil {
 		return err
 	}
 	if b.CreditLimit != nil && b.Owed.Add(more).GreaterThan(*b.CreditLimit) {
-		return apperror.New(apperror.CreditLimitExceeded, "the buyer would owe more than their limit").
+		return apperror.New(apperror.CreditLimitExceeded, "the customer would owe more than their limit").
 			WithDetails(map[string]string{"limit": money.String(*b.CreditLimit), "owed": money.String(b.Owed)})
 	}
 	return nil
@@ -152,8 +115,8 @@ func (u *Usecase) Receivables(ctx context.Context) ([]entity.Receivable, entity.
 	return rows, t, nil
 }
 
-func (u *Usecase) Debt(ctx context.Context, buyerID string) (*entity.BuyerDebt, error) {
-	b, err := u.readBuyer(ctx, nil, buyerID, false)
+func (u *Usecase) Debt(ctx context.Context, customerID string) (*entity.CustomerDebt, error) {
+	b, err := u.readCustomer(ctx, nil, customerID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +124,7 @@ func (u *Usecase) Debt(ctx context.Context, buyerID string) (*entity.BuyerDebt, 
 	if err != nil {
 		return nil, internal(ctx, "failed to read open sales", err)
 	}
-	return &entity.BuyerDebt{Buyer: *b, Sales: sales}, nil
+	return &entity.CustomerDebt{Customer: *b, Sales: sales}, nil
 }
 
 // --- Payments ---------------------------------------------------------------------
@@ -182,8 +145,8 @@ func (u *Usecase) ListPayments(ctx context.Context, f entity.ReceivablePaymentFi
 			return nil, invalid("status", "posted or voided")
 		}
 	}
-	if f.BuyerID != "" && !validID(f.BuyerID) {
-		return nil, invalid("buyer_id", "unknown buyer")
+	if f.CustomerID != "" && !validID(f.CustomerID) {
+		return nil, invalid("customer_id", "unknown customer")
 	}
 	f.Search = strings.TrimSpace(f.Search)
 	out, err := u.Repo.ListPayments(ctx, f)
@@ -254,11 +217,11 @@ func (u *Usecase) Pay(ctx context.Context, actor string, in entity.ReceivablePay
 		return nil, err
 	}
 	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		b, err := u.readBuyer(ctx, tx, in.BuyerID, false)
+		b, err := u.readCustomer(ctx, tx, in.CustomerID, false)
 		if err != nil {
 			return err
 		}
-		p.BuyerID = b.ID
+		p.CustomerID = b.ID
 		a, err := u.account(ctx, tx, in.CashAccountID, p.BranchID)
 		if err != nil {
 			return err
@@ -284,12 +247,15 @@ func (u *Usecase) Pay(ctx context.Context, actor string, in entity.ReceivablePay
 			if err := u.Repo.AddOwed(ctx, tx, x.StoreSaleID, x.Amount.Neg()); err != nil {
 				return internal(ctx, "failed to record payment", err)
 			}
+			if err := u.syncPoints(ctx, tx, x.StoreSaleID); err != nil {
+				return err
+			}
 		}
 		if err := u.Journals.Post(ctx, tx, entity.LedgerReceivablePayment, p.ID); err != nil {
 			return err
 		}
 		_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefReceivablePayment, ID: p.ID, Number: p.Number,
-			BusinessDate: p.BusinessDate, UserID: p.CreatedBy, Notes: note("Pelunasan bon", b.Name)},
+			BusinessDate: p.BusinessDate, UserID: p.CreatedBy, Notes: note("Pelunasan kredit", b.Name)},
 			[]cashengine.Posting{{AccountID: a.ID, Type: entity.CashSalesSettlement, Amount: p.Amount}})
 		return err
 	})
@@ -313,7 +279,7 @@ func spread(open []entity.OpenSale, p *entity.ReceivablePayment, want []entity.R
 		debt = debt.Add(s.OwedAmount)
 	}
 	if p.Amount.GreaterThan(debt) {
-		return nil, apperror.New(apperror.PaymentExceedsDebt, "more than the buyer owes").
+		return nil, apperror.New(apperror.PaymentExceedsDebt, "more than the customer owes").
 			WithDetails(map[string]string{"debt": money.String(debt)})
 	}
 	if len(want) == 0 {
@@ -332,7 +298,7 @@ func spread(open []entity.OpenSale, p *entity.ReceivablePayment, want []entity.R
 		field := fmt.Sprintf("allocations[%d]", i)
 		s, ok := owed[x.StoreSaleID]
 		if !ok {
-			return nil, invalid(field+".store_sale_id", "not an open sale of this buyer in this branch")
+			return nil, invalid(field+".store_sale_id", "not an open sale of this customer in this branch")
 		}
 		// Each sale once.
 		delete(owed, x.StoreSaleID)
@@ -370,6 +336,9 @@ func (u *Usecase) VoidPayment(ctx context.Context, actor, id, reason string) (*e
 		for _, x := range p.Allocations {
 			if err := u.Repo.AddOwed(ctx, tx, x.StoreSaleID, x.Amount); err != nil {
 				return internal(ctx, "failed to release payment", err)
+			}
+			if err := u.syncPoints(ctx, tx, x.StoreSaleID); err != nil {
+				return err
 			}
 		}
 		if err := u.Repo.VoidPayment(ctx, tx, p.ID, actorPtr(actor), reason, clock.Now()); err != nil {

@@ -257,6 +257,21 @@ func TestRegisterThrottle(t *testing.T) {
 	wantCode(t, err, apperror.TooManyAttempts)
 }
 
+// The store wrote the email down: only a link sent to it finishes the account.
+func TestRegisterWithAStoresEmail(t *testing.T) {
+	e := newEnv(t)
+	store := &entity.Customer{Name: "Bu Sri", Email: "sri@mail.id"}
+	authfake.CustomerRepo{Store: e.store}.Create(ctx, nil, store)
+	_, tok, err := e.uc.CustomerRegister(ctx, entity.Customer{Name: "Orang Lain", Email: "Sri@mail.id"}, pw, client)
+	wantCode(t, err, apperror.AccountSetupSent)
+	if tok != nil || e.store.Customers[store.ID].PasswordHash != "" {
+		t.Fatal("signed in without the link")
+	}
+	if m := e.store.Mails; len(m) != 1 || m[0].Link.CustomerID != store.ID || m[0].Link.Purpose != entity.LinkResetPassword {
+		t.Fatalf("mails = %+v", m)
+	}
+}
+
 // A Google-only account has no password; a password login must fail the same
 // way as a wrong password.
 func TestProviderOnlyCustomerCannotUsePassword(t *testing.T) {

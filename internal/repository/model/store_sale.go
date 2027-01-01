@@ -26,7 +26,7 @@ type StoreSale struct {
 	ReturnedAmount decimal.Decimal
 	PaymentMethod  string
 	CashAccountID  *string
-	BuyerID        *string
+	CustomerID     *string
 	DueDate        *time.Time
 	DownAmount     decimal.Decimal
 	OwedAmount     decimal.Decimal
@@ -98,25 +98,11 @@ type StoreSaleReturnLine struct {
 
 func (StoreSaleReturnLine) TableName() string { return "store_sale_return_lines" }
 
-type StoreBuyer struct {
-	ID          string `gorm:"primaryKey"`
-	Name        string
-	Phone       string
-	Address     string
-	Notes       string
-	CreditLimit *decimal.Decimal
-	IsActive    bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (StoreBuyer) TableName() string { return "store_buyers" }
-
 type ReceivablePayment struct {
 	ID            string `gorm:"primaryKey"`
 	ClientID      string
 	Number        string
-	BuyerID       string
+	CustomerID    string
 	BranchID      string
 	BusinessDate  time.Time
 	Method        string
