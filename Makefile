@@ -3,7 +3,7 @@ BUILD_DIR := bin
 MAIN := ./cmd/rest/
 MIGRATE_MAIN := ./cmd/migrate/
 
-.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create backup restore seed disposable-domains routing-data
+.PHONY: build run dev clean tidy test vet lint migrate-up migrate-down migrate-status swag up down admin-create backup restore seed demo disposable-domains routing-data
 
 build:
 	go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
@@ -62,6 +62,11 @@ restore:
 # Sample catalog for development (safe to run again).
 seed:
 	go run ./cmd/seed
+
+# Play the demo store's days since the last run, up to yesterday; months are closed by hand.
+# Every morning by itself: scripts/demo-daily.sh install
+demo:
+	./scripts/demo-daily.sh
 
 # Refresh the throwaway email domains refused at registration.
 disposable-domains:
