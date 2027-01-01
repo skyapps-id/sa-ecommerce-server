@@ -67,7 +67,7 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 | Kelompok | Kode |
 |---|---|
 | Penjualan | `sales-summary` (per hari/minggu/bulan), `sales-transactions`, `sales-by-product`, `sales-by-category`, `sales-by-method`, `sales-by-courier`, `sales-by-region`, `sales-by-hour`, `sales-flash`, `sales-promotions` (RFC 0018), `sales-cancelled`, `sales-unpaid`, `delivery-speed`, `flash-sessions` (RFC 0009) |
-| Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat` |
+| Keuangan | `payments`, `cash-flow`, `cash-book`, `expenses`, `tax-vat`, `receivable-aging` |
 | Stok | `stock-low`, `stock-movements`, `stock-slow`, `stock-expiry`, `stock-opname`, `stock-as-of` |
 | Pembelian | `purchases-by-product` |
 | Pelanggan | `top-customers`, `customers-retention`, `loyalty-tiers`, `loyalty-points` (RFC 0015), `reviews-by-product` |
@@ -75,7 +75,7 @@ Satu endpoint menjalankan semua laporan yang berupa satu query, seperti SA-POS: 
 - Penjualan memakai aturan yang sama dengan Laba Penjualan: dibayar, tidak dibatalkan, menurut tanggal bayar. `sales-by-method` dan `payments` mencatat **uang**, jadi pesanan yang batal setelah dibayar tetap ada di sana sampai di-refund.
 - Laba kotor per produk, kategori, dan periode belum dikurangi selisih retur ke supplier. Kalau toko PKP, PPN sudah dikeluarkan.
 - `stock-movements`: stok akhir = stok sekarang − mutasi setelah periode, jadi mutasi lama tidak dibaca. Transfer antar gudang tidak dihitung.
-- `stock-low` dan `stock-expiry` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.
+- `stock-low`, `stock-expiry`, dan `receivable-aging` adalah keadaan saat ini, tanpa periode. Kedaluwarsa: sudah lewat atau dalam 90 hari.
 - `tax-vat`: PPN masukan hanya dari pembelian yang diposting saat toko PKP. Retur pembelian belum mengurangi PPN masukan, karena retur tidak menyimpan PPN-nya.
 - `top-customers` dan `customers-retention`: pesanan tamu digabung ke pelanggan dengan email yang sama.
 - `sales-unpaid`: pesanan yang kedaluwarsa atau batal tanpa pernah dibayar, menurut tanggal dipesan.

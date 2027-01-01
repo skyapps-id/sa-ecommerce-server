@@ -1,5 +1,5 @@
-// Package storesale is RFC 0029: sales made in a store, paid in full when
-// they are posted, and the goods brought back from them. Stock and money move
+// Package storesale is RFC 0029: sales made in a store, the goods brought back
+// from them, and what buyers on credit pay later. Stock and money move
 // through the same engines as every other document.
 package storesale
 
@@ -29,7 +29,10 @@ import (
 	"sa-ecommerce/server/internal/utils"
 )
 
-var _ usecase.StoreSaleUsecase = (*Usecase)(nil)
+var (
+	_ usecase.StoreSaleUsecase  = (*Usecase)(nil)
+	_ usecase.ReceivableUsecase = (*Usecase)(nil)
+)
 
 type Deps struct {
 	Repo      repository.StoreSaleRepository
@@ -103,7 +106,7 @@ func (u *Usecase) List(ctx context.Context, f entity.StoreSaleFilter) (*entity.S
 	}
 	for _, m := range f.Methods {
 		if !m.Valid() {
-			return nil, invalid("payment_method", "cash, transfer or qris")
+			return nil, invalid("payment_method", "cash, transfer, qris or credit")
 		}
 	}
 	f.Search = strings.TrimSpace(f.Search)
@@ -259,18 +262,28 @@ func (u *Usecase) build(ctx context.Context, tx *gorm.DB, id string, in entity.S
 		return nil, invalid("discount_kind", "amount or percent")
 	}
 	if !s.PaymentMethod.Valid() {
-		return nil, invalid("payment_method", "cash, transfer or qris")
+		return nil, invalid("payment_method", "cash, transfer, qris or credit")
 	}
-	a, err := u.account(ctx, tx, in.CashAccountID, w.BranchID)
-	if err != nil {
+	if err := u.buyer(ctx, tx, s, in.BuyerID); err != nil {
 		return nil, err
 	}
-	if !s.PaymentMethod.Accepts(a.Type) {
-		return nil, invalid("cash_account_id", "cash goes to a cash account, transfer and QRIS to a bank or e-wallet")
-	}
-	s.CashAccountID, s.CashAccount = a.ID, a.Name
 	if err := u.lines(ctx, tx, s, in.Lines); err != nil {
 		return nil, err
+	}
+	if s.PaymentMethod == entity.StorePayCredit {
+		if err := credit(s, in); err != nil {
+			return nil, err
+		}
+	}
+	if s.PaymentMethod != entity.StorePayCredit || s.DownAmount.IsPositive() {
+		a, err := u.account(ctx, tx, in.CashAccountID, w.BranchID)
+		if err != nil {
+			return nil, err
+		}
+		if !s.PaymentMethod.Accepts(a.Type) {
+			return nil, invalid("cash_account_id", "cash goes to a cash account, transfer and QRIS to a bank or e-wallet")
+		}
+		s.CashAccountID, s.CashAccount = a.ID, a.Name
 	}
 	if in.ReceivedAmount != nil && s.PaymentMethod == entity.StorePayCash {
 		r := *in.ReceivedAmount
@@ -404,9 +417,12 @@ func (u *Usecase) Save(ctx context.Context, actor, id string, in entity.StoreSal
 // inputOf turns a stored draft back into input, so posting recomputes it.
 func inputOf(s *entity.StoreSale) entity.StoreSaleInput {
 	in := entity.StoreSaleInput{WarehouseID: s.WarehouseID, BusinessDate: &s.BusinessDate, BuyerName: s.BuyerName,
-		BuyerPhone: s.BuyerPhone, DiscountKind: s.DiscountKind, DiscountValue: s.DiscountValue, PaymentMethod: s.PaymentMethod,
+		BuyerPhone: s.BuyerPhone, DueDate: s.DueDate, DownAmount: s.DownAmount, DiscountKind: s.DiscountKind, DiscountValue: s.DiscountValue, PaymentMethod: s.PaymentMethod,
 		CashAccountID: s.CashAccountID, ReceivedAmount: s.ReceivedAmount, Notes: s.Notes,
 		Lines: make([]entity.StoreSaleLineInput, len(s.Lines))}
+	if s.BuyerID != nil {
+		in.BuyerID = *s.BuyerID
+	}
 	for i, l := range s.Lines {
 		in.Lines[i] = entity.StoreSaleLineInput{VariantID: l.VariantID, UnitID: l.UnitID, Qty: l.Qty, UnitPrice: l.UnitPrice,
 			DiscountKind: l.DiscountKind, DiscountValue: l.DiscountValue}
@@ -429,6 +445,11 @@ func (u *Usecase) Post(ctx context.Context, actor, id string) (*entity.StoreSale
 		s, err := u.build(ctx, tx, id, inputOf(draft))
 		if err != nil {
 			return err
+		}
+		if s.OwedAmount = s.TotalAmount.Sub(s.Paid()); s.OwedAmount.IsPositive() {
+			if err := u.allow(ctx, tx, *s.BuyerID, s.OwedAmount); err != nil {
+				return err
+			}
 		}
 		number, err := u.Numbers.Next(ctx, tx, entity.DocStoreSale, s.BusinessDate)
 		if err != nil {
@@ -461,12 +482,12 @@ func (u *Usecase) Post(ctx context.Context, actor, id string) (*entity.StoreSale
 		if err := u.Journals.Post(ctx, tx, entity.LedgerStoreSale, s.ID); err != nil {
 			return err
 		}
-		if s.TotalAmount.IsZero() {
+		if s.Paid().IsZero() {
 			return nil
 		}
 		_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefStoreSale, ID: s.ID, Number: number, BusinessDate: s.BusinessDate,
 			UserID: actorPtr(actor), Notes: note("Penjualan toko", s.BuyerName)},
-			[]cashengine.Posting{{AccountID: s.CashAccountID, Type: entity.CashSalesSettlement, Amount: s.TotalAmount}})
+			[]cashengine.Posting{{AccountID: s.CashAccountID, Type: entity.CashSalesSettlement, Amount: s.Paid()}})
 		return err
 	})
 	if err != nil {
@@ -526,6 +547,10 @@ func (u *Usecase) Void(ctx context.Context, actor, id, reason string) (*entity.S
 			return apperror.New(apperror.StoreSaleHasReturns, "goods of this sale came back; return the rest instead").
 				WithDetails(map[string]string{"return": s.Returns[0].Number})
 		}
+		if len(s.Payments) > 0 {
+			return apperror.New(apperror.StoreSaleHasPayments, "this sale was paid on; void those payments first").
+				WithDetails(map[string]string{"payment": s.Payments[0].Number})
+		}
 		moves, err := u.Stock.MovementsByReference(ctx, tx, entity.RefStoreSale, id)
 		if err != nil {
 			return internal(ctx, "failed to read stock movements", err)
@@ -540,6 +565,7 @@ func (u *Usecase) Void(ctx context.Context, actor, id, reason string) (*entity.S
 			return err
 		}
 		s.Status, s.VoidedBy, s.VoidedAt, s.VoidReason = entity.StoreSaleVoided, actorPtr(actor), &now, reason
+		s.OwedAmount = decimal.Zero
 		if err := u.Repo.SetStatus(ctx, tx, s); err != nil {
 			return internal(ctx, "failed to void store sale", err)
 		}

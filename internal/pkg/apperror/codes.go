@@ -210,6 +210,13 @@ const (
 	PurchaseStockUsed   = "PURCHASE_STOCK_USED"
 	PurchaseHasPayments = "PURCHASE_HAS_PAYMENTS"
 	StoreSaleHasReturns = "STORE_SALE_HAS_RETURNS"
+	// StoreSaleHasPayments: a credit sale was paid on; void those payments first.
+	StoreSaleHasPayments = "STORE_SALE_HAS_PAYMENTS"
+	StoreBuyerNotFound   = "STORE_BUYER_NOT_FOUND"
+	StoreBuyerPhoneTaken = "STORE_BUYER_PHONE_TAKEN"
+	StoreBuyerInactive   = "STORE_BUYER_INACTIVE"
+	// CreditLimitExceeded: the buyer would owe more than they may.
+	CreditLimitExceeded = "CREDIT_LIMIT_EXCEEDED"
 	ReturnQtyExceeded   = "RETURN_QTY_EXCEEDED"
 	PaymentNotFound     = "PAYMENT_NOT_FOUND"
 	// PaymentExceedsDebt: more than the supplier is owed, or than an invoice still owes.
@@ -408,6 +415,11 @@ var codeMap = map[string]int{
 	PurchaseStockUsed:       http.StatusConflict,
 	PurchaseHasPayments:     http.StatusConflict,
 	StoreSaleHasReturns:     http.StatusConflict,
+	StoreSaleHasPayments:    http.StatusConflict,
+	StoreBuyerNotFound:      http.StatusNotFound,
+	StoreBuyerPhoneTaken:    http.StatusConflict,
+	StoreBuyerInactive:      http.StatusConflict,
+	CreditLimitExceeded:     http.StatusConflict,
 	ReturnQtyExceeded:       http.StatusConflict,
 	PaymentNotFound:         http.StatusNotFound,
 	PaymentExceedsDebt:      http.StatusBadRequest,

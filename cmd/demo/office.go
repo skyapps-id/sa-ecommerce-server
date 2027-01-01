@@ -18,6 +18,8 @@ type branch struct {
 	IsHq           bool
 	// warehouse is the one online orders ship from.
 	warehouse string
+	// counter is the warehouse the store itself sells from: its own, or the online one.
+	counter string
 	// keeper is the admin who does the branch's work.
 	keeper  string
 	drivers []string
@@ -75,6 +77,11 @@ WHERE a.is_active AND NOT EXISTS (SELECT 1 FROM delivery_drivers dr WHERE dr.adm
 		}
 		if err := db.Raw("SELECT id FROM warehouses WHERE is_active AND is_online AND branch_id = ? LIMIT 1", b.ID).
 			Scan(&b.warehouse).Error; err != nil {
+			return err
+		}
+		b.counter = b.warehouse
+		if err := db.Raw("SELECT id FROM warehouses WHERE is_active AND NOT is_online AND branch_id = ? ORDER BY created_at LIMIT 1", b.ID).
+			Scan(&b.counter).Error; err != nil {
 			return err
 		}
 		// The system account is the till; a second one, if any, is petty cash.
@@ -367,19 +374,33 @@ func (d *demo) restock(day time.Time) error {
 		if int(day.Weekday()) != 2+i%5 {
 			continue
 		}
-		var low []struct {
-			VariantID, UomID, SupplierID string
-			Terms                        int
-			Cost, Sold, Have             decimal.Decimal
+		places := []string{b.warehouse}
+		if b.counter != b.warehouse {
+			places = append(places, b.counter)
 		}
-		if err := d.db.WithContext(d.ctx).Raw(`
+		for _, place := range places {
+			if err := d.restockAt(day, b, place); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (d *demo) restockAt(day time.Time, b *branch, place string) error {
+	var low []struct {
+		VariantID, UomID, SupplierID string
+		Terms                        int
+		Cost, Sold, Have             decimal.Decimal
+	}
+	if err := d.db.WithContext(d.ctx).Raw(`
 SELECT v.id AS variant_id, v.uom_id, l.supplier_id, s.payment_term_days AS terms, v.last_purchase_cost AS cost, sold.qty AS sold, sb.qty_available AS have
 FROM (SELECT variant_id, sum(qty) AS qty
       FROM (SELECT i.variant_id, i.quantity AS qty FROM order_items i JOIN orders o ON o.id = i.order_id
-            WHERE o.branch_id = @branch AND o.created_at > @since AND o.status NOT IN ('CANCELLED', 'EXPIRED', 'PENDING_PAYMENT')
+            WHERE @online AND o.branch_id = @branch AND o.created_at > @since AND o.status NOT IN ('CANCELLED', 'EXPIRED', 'PENDING_PAYMENT')
             UNION ALL
             SELECT l.variant_id, l.qty * l.factor FROM store_sale_lines l JOIN store_sales s ON s.id = l.store_sale_id
-            WHERE s.branch_id = @branch AND s.sold_at > @since AND s.status = 'posted') x GROUP BY 1) sold
+            WHERE s.warehouse_id = @warehouse AND s.sold_at > @since AND s.status = 'posted') x GROUP BY 1) sold
 JOIN product_variants v ON v.id = sold.variant_id AND v.is_active AND v.last_purchase_cost > 0
 JOIN products p ON p.id = v.product_id AND p.status = 'active' AND NOT p.is_lot_tracked
 JOIN stock_balances sb ON sb.variant_id = v.id AND sb.warehouse_id = @warehouse AND sb.batch_id IS NULL
@@ -387,36 +408,35 @@ JOIN LATERAL (SELECT pu.supplier_id FROM purchase_lines pl JOIN purchases pu ON 
       WHERE pl.variant_id = v.id AND pu.status = 'posted' AND pu.supplier_id IS NOT NULL ORDER BY pu.business_date DESC, pu.id DESC LIMIT 1) l ON true
 JOIN suppliers s ON s.id = l.supplier_id AND s.is_active
 WHERE sb.qty_available <= greatest(2, sold.qty * 0.4)
-ORDER BY l.supplier_id, v.id`, map[string]any{"branch": b.ID, "warehouse": b.warehouse, "since": d.at.AddDate(0, 0, -30)}).Scan(&low).Error; err != nil {
+ORDER BY l.supplier_id, v.id`, map[string]any{"branch": b.ID, "warehouse": place, "online": place == b.warehouse, "since": d.at.AddDate(0, 0, -30)}).Scan(&low).Error; err != nil {
+		return err
+	}
+	for from := 0; from < len(low); {
+		to := from
+		sup := low[from].SupplierID
+		in := entity.PurchaseInput{SupplierID: &sup, WarehouseID: place, PaymentType: entity.PayCredit,
+			SupplierInvoiceNo: fmt.Sprintf("INV/%s/%04d", day.Format("0601"), d.rng.IntN(10000)), Notes: "Isi ulang stok"}
+		if low[from].Terms == 0 {
+			in.PaymentType, in.CashAccountID = entity.PayCash, &d.bank
+		}
+		for ; to < len(low) && low[to].SupplierID == sup && len(in.Lines) < 40; to++ {
+			x := low[to]
+			qty := x.Sold.Mul(decimal.NewFromFloat(1.3)).Sub(x.Have).Ceil()
+			in.Lines = append(in.Lines, entity.PurchaseLineInput{VariantID: x.VariantID, UnitID: x.UomID,
+				Qty: decimal.Max(qty, rp(4)), UnitPrice: x.Cost.Round(0)})
+		}
+		from = to
+		p, err := d.ctn.PurchasingUsecase.SavePurchase(d.ctx, b.keeper, "", in)
+		if err == nil {
+			_, err = d.ctn.PurchasingUsecase.PostPurchase(d.ctx, b.keeper, p.ID)
+		}
+		if err := d.soft("purchase for "+b.Name, err); err != nil {
 			return err
 		}
-		for from := 0; from < len(low); {
-			to := from
-			sup := low[from].SupplierID
-			in := entity.PurchaseInput{SupplierID: &sup, WarehouseID: b.warehouse, PaymentType: entity.PayCredit,
-				SupplierInvoiceNo: fmt.Sprintf("INV/%s/%04d", day.Format("0601"), d.rng.IntN(10000)), Notes: "Isi ulang stok"}
-			if low[from].Terms == 0 {
-				in.PaymentType, in.CashAccountID = entity.PayCash, &d.bank
-			}
-			for ; to < len(low) && low[to].SupplierID == sup && len(in.Lines) < 40; to++ {
-				x := low[to]
-				qty := x.Sold.Mul(decimal.NewFromFloat(1.3)).Sub(x.Have).Ceil()
-				in.Lines = append(in.Lines, entity.PurchaseLineInput{VariantID: x.VariantID, UnitID: x.UomID,
-					Qty: decimal.Max(qty, rp(4)), UnitPrice: x.Cost.Round(0)})
-			}
-			from = to
-			p, err := d.ctn.PurchasingUsecase.SavePurchase(d.ctx, b.keeper, "", in)
-			if err == nil {
-				_, err = d.ctn.PurchasingUsecase.PostPurchase(d.ctx, b.keeper, p.ID)
-			}
-			if err := d.soft("purchase for "+b.Name, err); err != nil {
-				return err
-			}
-			if err == nil {
-				d.count.purchases++
-			}
-			d.wait(3*time.Minute, 8*time.Minute)
+		if err == nil {
+			d.count.purchases++
 		}
+		d.wait(3*time.Minute, 8*time.Minute)
 	}
 	return nil
 }

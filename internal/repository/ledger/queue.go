@@ -147,6 +147,11 @@ SELECT source, id, is_void, movement_id, day, value, COALESCE(at, CAST(day AS ti
     WHERE status = 'voided'
     UNION ALL
     SELECT 'store_sale_return', id, false, NULL, created_at, business_date, total_amount + cogs_amount FROM store_sale_returns
+    UNION ALL
+    SELECT 'receivable_payment', id, false, NULL, created_at, business_date, amount FROM receivable_payments
+    UNION ALL
+    SELECT 'receivable_payment', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), amount FROM receivable_payments
+    WHERE status = 'voided'
 ) raw`
 
 // Requeue is for documents already there when bookkeeping starts.
@@ -265,6 +270,7 @@ FROM cash_transactions t LEFT JOIN expense_categories c ON c.id = t.expense_cate
 LEFT JOIN cash_transaction_accounts l ON l.cash_transaction_id = t.id WHERE t.id = @id`,
 	entity.LedgerStoreSale: `
 SELECT s.number, s.branch_id, s.business_date AS date, s.buyer_name AS note, s.posted_by AS user_id, s.total_amount AS amount,
+       CASE WHEN s.payment_method = 'credit' THEN s.total_amount - s.down_amount ELSE 0 END AS debt,
        s.goods_amount AS goods, s.discount_amount AS discount, s.cash_account_id,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
         WHERE reference_type = 'store_sale' AND reference_id = s.id AND movement_type = 'issue') AS cost
@@ -272,10 +278,13 @@ FROM store_sales s WHERE s.id = @id`,
 	// Cost is what came back to the shelf.
 	entity.LedgerStoreReturn: `
 SELECT r.number, r.branch_id, r.business_date AS date, r.reason AS note, r.created_by AS user_id, r.total_amount AS amount, r.cash_account_id,
-       r.written_off_amount AS write_off,
+       r.debt_amount AS debt, r.written_off_amount AS write_off,
        (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
         WHERE reference_type = 'store_sale_return' AND reference_id = r.id) AS cost
 FROM store_sale_returns r WHERE r.id = @id`,
+	entity.LedgerReceivablePayment: `
+SELECT p.number, p.branch_id, p.business_date AS date, b.name AS note, p.created_by AS user_id, p.amount, p.cash_account_id
+FROM receivable_payments p JOIN store_buyers b ON b.id = p.buyer_id WHERE p.id = @id`,
 	entity.LedgerCashOpening: `
 SELECT a.name AS number, a.branch_id, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
@@ -326,7 +335,7 @@ func (r *Repository) Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOp
 	}
 	// Deposits: what shoppers paid, less what went back and what delivered
 	// orders earned.
-	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, CourierPayable, Deposits decimal.Decimal }
+	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, Receivable, CourierPayable, Deposits decimal.Decimal }
 	if err := db.Raw(`
 SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AND clearing_settlement_id IS NULL)
      - (SELECT COALESCE(sum(amount), 0) FROM order_refunds WHERE via = 'gateway' AND clearing_settlement_id IS NULL) AS clearing,
@@ -336,6 +345,7 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
         JOIN stock_movements m ON m.reference_type = 'order' AND m.reference_id = o.id
         WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED')) AS goods_in_progress,
        (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
+       (SELECT COALESCE(sum(owed_amount), 0) FROM store_sales) AS receivable,
        (SELECT COALESCE(sum(` + courierCost + `), 0) FROM orders o WHERE o.status IN ('DELIVERED', 'COMPLETED'))
      - (SELECT COALESCE(sum(t.amount), 0) FROM cash_transactions t JOIN expense_categories c ON c.id = t.expense_category_id
         WHERE t.status = 'posted' AND c.system_key = 'courier') AS courier_payable,
@@ -345,7 +355,7 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
 		return nil, err
 	}
 	out.Clearing, out.Inventory, out.GoodsInProgress = sums.Clearing, sums.Inventory, sums.GoodsInProgress
-	out.Payable, out.CourierPayable, out.Deposits = sums.Payable, sums.CourierPayable, sums.Deposits
+	out.Payable, out.Receivable, out.CourierPayable, out.Deposits = sums.Payable, sums.Receivable, sums.CourierPayable, sums.Deposits
 	return out, nil
 }
 

@@ -10684,6 +10684,327 @@
                 }
             }
         },
+        "/v1/admin/receivable-payments": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Payments of store buyers",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "posted",
+                                "voided"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "One buyer",
+                        "name": "buyer_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number, number of a sale, buyer or reference",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceivablePaymentListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Posted at once (PP-YYYY-NNNNN), for sales of one branch. PAYMENT_EXCEEDS_DEBT above what is owed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Take a payment from a store buyer",
+                "parameters": [
+                    {
+                        "description": "Payment",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ReceivablePaymentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceivablePaymentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/receivable-payments/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Payment of a store buyer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceivablePaymentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/receivable-payments/{id}/void": {
+            "post": {
+                "description": "The sales it paid are owed again and the money leaves the account. ENTRY_RECONCILED once it is in a bank reconciliation.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Void a payment of a store buyer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/VoidRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceivablePaymentResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/receivables": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "What store buyers owe",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/ReceivablesResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/receivables/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "A buyer with the sales they still owe",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Buyer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/BuyerDebtResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/refunds": {
             "get": {
                 "description": "Orders waiting for a refund, then refunds made, each newest first.",
@@ -11040,7 +11361,7 @@
         },
         "/v1/admin/reports/tables/{code}": {
             "get": {
-                "description": "Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, sales-unpaid, delivery-speed, flash-sessions, top-customers, customers-retention, loyalty-tiers, loyalty-points, reviews-by-product, payments, cash-book, cash-flow, expenses, tax-vat, stock-as-of (its date is \"to\"), stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).",
+                "description": "Codes: sales-summary, sales-transactions, sales-by-product, sales-by-category, sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash, sales-promotions, sales-cancelled, sales-unpaid, delivery-speed, flash-sessions, top-customers, customers-retention, loyalty-tiers, loyalty-points, reviews-by-product, payments, cash-book, cash-flow, expenses, tax-vat, receivable-aging, stock-as-of (its date is \"to\"), stock-low, stock-movements, stock-slow, stock-expiry, stock-opname, purchases-by-product (RFC 0014 §6).",
                 "produces": [
                     "application/json"
                 ],
@@ -15011,6 +15332,188 @@
                 }
             }
         },
+        "/v1/admin/store-buyers": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Buyers known in the stores",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Name or phone",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only those who can still buy",
+                        "name": "active",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreBuyerListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Add a store buyer",
+                "parameters": [
+                    {
+                        "description": "Buyer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreBuyerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreBuyerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/store-buyers/{id}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Receivables"
+                ],
+                "summary": "Change a store buyer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Buyer ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Buyer",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StoreBuyerRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StoreBuyerResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/store-sales": {
             "get": {
                 "produces": [
@@ -15043,13 +15546,20 @@
                             "enum": [
                                 "cash",
                                 "transfer",
-                                "qris"
+                                "qris",
+                                "credit"
                             ],
                             "type": "string"
                         },
                         "collectionFormat": "csv",
                         "description": "Any of these, comma separated; empty for all",
                         "name": "payment_method",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only sales not fully paid",
+                        "name": "owing",
                         "in": "query"
                     },
                     {
@@ -15474,7 +15984,7 @@
         },
         "/v1/admin/store-sales/{id}/post": {
             "post": {
-                "description": "Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and the money in. INSUFFICIENT_STOCK when the goods are gone or held by online orders.",
+                "description": "Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and the money in. INSUFFICIENT_STOCK when the goods are gone or held by online orders, CREDIT_LIMIT_EXCEEDED when the buyer would owe too much.",
                 "produces": [
                     "application/json"
                 ],
@@ -15527,7 +16037,7 @@
         },
         "/v1/admin/store-sales/{id}/returns": {
             "post": {
-                "description": "Posted at once (RSO-YYYY-NNNNN): the goods' share of the price is paid out, and what can be sold again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the sale.",
+                "description": "Posted at once (RSO-YYYY-NNNNN): the goods' share of the price goes off what the buyer owes and the rest is paid out, and what can be sold again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the sale.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15598,7 +16108,7 @@
         },
         "/v1/admin/store-sales/{id}/void": {
             "post": {
-                "description": "Puts the goods back at their cost and takes the money out again. Refused once goods were returned (STORE_SALE_HAS_RETURNS) or the money is ticked in a bank reconciliation (ENTRY_RECONCILED).",
+                "description": "Puts the goods back at their cost and takes the money out again. Refused once goods were returned (STORE_SALE_HAS_RETURNS), later payments stand (STORE_SALE_HAS_PAYMENTS) or the money is ticked in a bank reconciliation (ENTRY_RECONCILED).",
                 "consumes": [
                     "application/json"
                 ],
@@ -21426,6 +21936,21 @@
                 }
             }
         },
+        "BuyerDebtResponse": {
+            "type": "object",
+            "properties": {
+                "buyer": {
+                    "$ref": "#/definitions/StoreBuyerResponse"
+                },
+                "sales": {
+                    "description": "Sales they still owe, first due first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/OpenSaleResponse"
+                    }
+                }
+            }
+        },
         "CODSettingsRequest": {
             "type": "object",
             "properties": {
@@ -24004,6 +24529,7 @@
                         "stock_transfer",
                         "store_sale",
                         "store_sale_return",
+                        "receivable_payment",
                         "year_closing"
                     ]
                 },
@@ -24756,6 +25282,36 @@
                 },
                 "start_number": {
                     "type": "integer"
+                }
+            }
+        },
+        "OpenSaleResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "due_date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "SO-2027-00001"
+                },
+                "owed_amount": {
+                    "type": "string"
+                },
+                "total_amount": {
+                    "type": "string"
                 }
             }
         },
@@ -29079,6 +29635,239 @@
                 }
             }
         },
+        "ReceivableAllocationRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "store_sale_id"
+            ],
+            "properties": {
+                "amount": {
+                    "type": "string",
+                    "example": "100000"
+                },
+                "store_sale_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "ReceivableAllocationResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "store_sale_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "ReceivablePaymentListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ReceivablePaymentResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "ReceivablePaymentRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "branch_id",
+                "buyer_id",
+                "cash_account_id",
+                "client_id",
+                "method"
+            ],
+            "properties": {
+                "allocations": {
+                    "description": "Allocations must add up to the amount; empty pays what is due first.",
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/definitions/ReceivableAllocationRequest"
+                    }
+                },
+                "amount": {
+                    "type": "string",
+                    "example": "100000"
+                },
+                "branch_id": {
+                    "description": "BranchID is whose sales it pays.",
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string",
+                    "example": "2027-01-31"
+                },
+                "buyer_id": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest.",
+                    "type": "string"
+                },
+                "client_id": {
+                    "description": "ClientID makes a repeated request give one payment.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "reference": {
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
+        "ReceivablePaymentResponse": {
+            "type": "object",
+            "properties": {
+                "allocations": {
+                    "description": "Allocations are empty in a list.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ReceivableAllocationResponse"
+                    }
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "branch_id": {
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "buyer": {
+                    "type": "string"
+                },
+                "buyer_id": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string",
+                    "example": "PP-2027-00001"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "posted",
+                        "voided"
+                    ]
+                },
+                "void_reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "ReceivableResponse": {
+            "type": "object",
+            "properties": {
+                "branch": {
+                    "description": "Branch names the branches they owe, joined.",
+                    "type": "string",
+                    "example": "Jakarta"
+                },
+                "buyer": {
+                    "type": "string"
+                },
+                "buyer_id": {
+                    "type": "string"
+                },
+                "debt": {
+                    "type": "string"
+                },
+                "due_soon": {
+                    "type": "string"
+                },
+                "next_due": {
+                    "type": "string"
+                },
+                "overdue": {
+                    "description": "Overdue is past its due date; DueSoon falls due within 7 days.",
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "sales": {
+                    "type": "integer"
+                }
+            }
+        },
+        "ReceivablesResponse": {
+            "type": "object",
+            "properties": {
+                "debt": {
+                    "type": "string"
+                },
+                "due_soon": {
+                    "type": "string"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ReceivableResponse"
+                    }
+                },
+                "overdue": {
+                    "type": "string"
+                }
+            }
+        },
         "ReconciliationAdjustRequest": {
             "type": "object",
             "required": [
@@ -29629,6 +30418,35 @@
                     "items": {
                         "type": "number"
                     }
+                }
+            }
+        },
+        "SalePaymentResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "string"
+                },
+                "business_date": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string",
+                    "enum": [
+                        "cash",
+                        "transfer",
+                        "qris"
+                    ]
+                },
+                "number": {
+                    "type": "string",
+                    "example": "PP-2027-00001"
                 }
             }
         },
@@ -30443,6 +31261,83 @@
                 }
             }
         },
+        "StoreBuyerListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StoreBuyerResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/HasMorePaginationMeta"
+                }
+            }
+        },
+        "StoreBuyerRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "credit_limit": {
+                    "description": "CreditLimit is the most they may owe; null is no limit. Setting one needs receivable.manage.",
+                    "type": "string",
+                    "example": "2000000"
+                },
+                "is_active": {
+                    "description": "IsActive only matters when changing a buyer; default true.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "phone": {
+                    "type": "string",
+                    "maxLength": 30
+                }
+            }
+        },
+        "StoreBuyerResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "credit_limit": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "owed": {
+                    "description": "Owed is their debt to every branch.",
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                }
+            }
+        },
         "StoreCourierRequest": {
             "type": "object",
             "properties": {
@@ -30870,7 +31765,6 @@
         "StoreSaleRequest": {
             "type": "object",
             "required": [
-                "cash_account_id",
                 "lines",
                 "payment_method",
                 "warehouse_id"
@@ -30879,6 +31773,10 @@
                 "business_date": {
                     "type": "string",
                     "example": "2027-01-01"
+                },
+                "buyer_id": {
+                    "description": "BuyerID is a known buyer, required on credit; it fills the name and phone.",
+                    "type": "string"
                 },
                 "buyer_name": {
                     "description": "BuyerName and BuyerPhone are optional.",
@@ -30890,7 +31788,7 @@
                     "maxLength": 30
                 },
                 "cash_account_id": {
-                    "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest.",
+                    "description": "CashAccountID: a cash account for cash, a bank or e-wallet for the rest. On\ncredit it takes the down payment, and is not needed without one.",
                     "type": "string"
                 },
                 "discount_kind": {
@@ -30903,6 +31801,15 @@
                 "discount_value": {
                     "type": "string",
                     "example": "0"
+                },
+                "down_amount": {
+                    "type": "string",
+                    "example": "0"
+                },
+                "due_date": {
+                    "description": "DueDate and DownAmount are for credit sales; the date is required there.",
+                    "type": "string",
+                    "example": "2027-01-31"
                 },
                 "lines": {
                     "type": "array",
@@ -30921,7 +31828,8 @@
                     "enum": [
                         "cash",
                         "transfer",
-                        "qris"
+                        "qris",
+                        "credit"
                     ]
                 },
                 "received_amount": {
@@ -30946,6 +31854,9 @@
                 "business_date": {
                     "type": "string"
                 },
+                "buyer_id": {
+                    "type": "string"
+                },
                 "buyer_name": {
                     "type": "string"
                 },
@@ -30956,6 +31867,7 @@
                     "type": "string"
                 },
                 "cash_account_id": {
+                    "description": "CashAccountID is empty for a credit sale without a down payment.",
                     "type": "string"
                 },
                 "change_amount": {
@@ -30981,6 +31893,12 @@
                 "discount_value": {
                     "type": "string"
                 },
+                "down_amount": {
+                    "type": "string"
+                },
+                "due_date": {
+                    "type": "string"
+                },
                 "goods_amount": {
                     "description": "GoodsAmount is before any discount; DiscountAmount is the lines' and the sale's.",
                     "type": "string"
@@ -31001,13 +31919,25 @@
                     "type": "string",
                     "example": "SO-2027-00001"
                 },
+                "owed_amount": {
+                    "description": "OwedAmount is what the buyer still has to pay, after payments and returns.",
+                    "type": "string"
+                },
                 "payment_method": {
                     "type": "string",
                     "enum": [
                         "cash",
                         "transfer",
-                        "qris"
+                        "qris",
+                        "credit"
                     ]
+                },
+                "payments": {
+                    "description": "Payments made later on a credit sale, without voided ones.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SalePaymentResponse"
+                    }
                 },
                 "posted_at": {
                     "type": "string"
@@ -31102,14 +32032,13 @@
         "StoreSaleReturnRequest": {
             "type": "object",
             "required": [
-                "cash_account_id",
                 "client_id",
                 "lines",
                 "reason"
             ],
             "properties": {
                 "cash_account_id": {
-                    "description": "CashAccountID is where the money given back comes from.",
+                    "description": "CashAccountID is where the money given back comes from; not needed when it\nall goes off what the buyer owes.",
                     "type": "string"
                 },
                 "client_id": {
@@ -31144,6 +32073,10 @@
                     "type": "string"
                 },
                 "created_name": {
+                    "type": "string"
+                },
+                "debt_amount": {
+                    "description": "DebtAmount was taken off the debt; the rest was paid out.",
                     "type": "string"
                 },
                 "id": {
@@ -31186,6 +32119,9 @@
                 "created_name": {
                     "type": "string"
                 },
+                "due_date": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -31195,12 +32131,16 @@
                 "number": {
                     "type": "string"
                 },
+                "owed_amount": {
+                    "type": "string"
+                },
                 "payment_method": {
                     "type": "string",
                     "enum": [
                         "cash",
                         "transfer",
-                        "qris"
+                        "qris",
+                        "credit"
                     ]
                 },
                 "returned_amount": {

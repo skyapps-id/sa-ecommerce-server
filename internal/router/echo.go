@@ -76,6 +76,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	cashH := handlercash.NewCashHandler(ctn.CashUsecase)
 	purchH := handlerpurchasing.NewPurchasingHandler(ctn.PurchasingUsecase)
 	storeSaleH := handlerstoresale.NewStoreSaleHandler(ctn.StoreSaleUsecase)
+	receivableH := handlerstoresale.NewReceivableHandler(ctn.ReceivableUsecase)
 	promotionH := handlerpromotion.NewPromotionHandler(ctn.PromotionUsecase)
 	financeH := handlerfinance.NewFinanceHandler(ctn.FinanceUsecase)
 	ledgerH := handlerledger.NewLedgerHandler(ctn.LedgerUsecase)
@@ -582,6 +583,15 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	sales.POST("/:id/cancel", storeSaleH.Cancel)
 	sales.POST("/:id/void", storeSaleH.Void)
 	sales.POST("/:id/returns", storeSaleH.Return)
+	admin.GET("/store-buyers", receivableH.Buyers, signedIn)
+	admin.POST("/store-buyers", receivableH.CreateBuyer, signedIn)
+	admin.PUT("/store-buyers/:id", receivableH.UpdateBuyer, signedIn)
+	admin.GET("/receivables", receivableH.List, signedIn)
+	admin.GET("/receivables/:id", receivableH.Debt, signedIn)
+	admin.GET("/receivable-payments", receivableH.Payments, signedIn)
+	admin.POST("/receivable-payments", receivableH.Pay, signedIn)
+	admin.GET("/receivable-payments/:id", receivableH.Payment, signedIn)
+	admin.POST("/receivable-payments/:id/void", receivableH.VoidPayment, signedIn)
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e

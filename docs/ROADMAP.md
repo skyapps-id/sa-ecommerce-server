@@ -315,7 +315,7 @@ Terakhir diperbarui: 2026-12-31
 - [x] Cetak nota 72 mm
 - [x] Laporan dan grafik beranda menggabungkan online dan toko, dengan pilihan kanal
 - [x] Demo harian mengisi penjualan toko
-- [ ] Bon: penjualan tempo, pelunasan, dan umur piutang
+- [x] Bon: penjualan tempo dengan uang muka dan batas per pembeli, pelunasan dicicil, dan laporan umur piutang
 
 ## M6 — Hardening & Deploy
 

@@ -25,7 +25,11 @@ type StoreSale struct {
 	CogsAmount     decimal.Decimal
 	ReturnedAmount decimal.Decimal
 	PaymentMethod  string
-	CashAccountID  string
+	CashAccountID  *string
+	BuyerID        *string
+	DueDate        *time.Time
+	DownAmount     decimal.Decimal
+	OwedAmount     decimal.Decimal
 	ReceivedAmount *decimal.Decimal
 	Notes          string
 	CreatedBy      *string
@@ -69,8 +73,9 @@ type StoreSaleReturn struct {
 	StoreSaleID      string
 	WarehouseID      string
 	BusinessDate     time.Time
-	CashAccountID    string
+	CashAccountID    *string
 	TotalAmount      decimal.Decimal
+	DebtAmount       decimal.Decimal
 	CogsAmount       decimal.Decimal
 	WrittenOffAmount decimal.Decimal
 	Reason           string
@@ -92,3 +97,47 @@ type StoreSaleReturnLine struct {
 }
 
 func (StoreSaleReturnLine) TableName() string { return "store_sale_return_lines" }
+
+type StoreBuyer struct {
+	ID          string `gorm:"primaryKey"`
+	Name        string
+	Phone       string
+	Address     string
+	Notes       string
+	CreditLimit *decimal.Decimal
+	IsActive    bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (StoreBuyer) TableName() string { return "store_buyers" }
+
+type ReceivablePayment struct {
+	ID            string `gorm:"primaryKey"`
+	ClientID      string
+	Number        string
+	BuyerID       string
+	BranchID      string
+	BusinessDate  time.Time
+	Method        string
+	CashAccountID string
+	Amount        decimal.Decimal
+	Reference     string
+	Notes         string
+	Status        string
+	CreatedBy     *string
+	CreatedAt     time.Time
+	VoidedBy      *string
+	VoidedAt      *time.Time
+	VoidReason    string
+}
+
+func (ReceivablePayment) TableName() string { return "receivable_payments" }
+
+type ReceivableAllocation struct {
+	ReceivablePaymentID string `gorm:"primaryKey"`
+	StoreSaleID         string `gorm:"primaryKey"`
+	Amount              decimal.Decimal
+}
+
+func (ReceivableAllocation) TableName() string { return "receivable_allocations" }

@@ -1,5 +1,5 @@
 // Command demo keeps a demo store alive: it plays every day since its last run
-// (orders, store sales, payments, deliveries, purchases, costs, payouts) up to yesterday.
+// (orders, store sales and what is owed for them, payments, deliveries, purchases, costs, payouts) up to yesterday.
 //
 //	go run ./cmd/demo                      up to yesterday
 //	go run ./cmd/demo -now                 up to this moment
@@ -70,6 +70,8 @@ type demo struct {
 	// rng is the current step's own: a day always plays the same way.
 	rng   *rand.Rand
 	count tally
+	// habits tells how a bon gets paid.
+	habits func(saleID string) []instalment
 }
 
 type tally struct{ orders, store, customers, delivered, purchases, payments, skipped int }
@@ -115,7 +117,7 @@ func run(ctx context.Context, until string, now bool) error {
 		return fmt.Errorf("another run is busy")
 	}
 
-	d := &demo{ctx: ctx, db: db, ctn: ctn}
+	d := &demo{ctx: ctx, db: db, ctn: ctn, habits: habit}
 	if err := d.loadStaff(); err != nil {
 		return err
 	}
@@ -235,6 +237,7 @@ func (d *demo) day(day, from, end time.Time) error {
 		{at(9, 10), "ship", d.ship},
 		{at(9, 40), "office", func() error { return d.office(day) }},
 		{at(10, 30), "trips", d.trips},
+		{at(11, 15), "bons", func() error { return d.settleBons(day) }},
 		{at(13, 20), "couriers", d.couriersArrive},
 		{at(14, 5), "pack2", func() error { return d.pack(0.6) }},
 		{at(15, 30), "ship2", d.ship},
@@ -309,8 +312,11 @@ WHERE o.id = p.order_id AND o.completed_at >= @day AND o.completed_at < @tomorro
 	return nil
 }
 
-// journals writes what waits, in case the server is not running.
+// journals writes what waits, in case the server is not running. The queue is
+// stamped with the real time, which the simulated clock has not reached.
 func (d *demo) journals() error {
+	clock.Set(nil)
+	defer clock.Set(func() time.Time { return d.at })
 	for {
 		_, more, err := d.ctn.LedgerUsecase.Sync(d.ctx)
 		if err != nil || !more {

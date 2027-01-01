@@ -10,7 +10,8 @@ import (
 	"sa-ecommerce/server/internal/entity"
 )
 
-// What is sold over the counter.
+// What is sold over the counter, at once or on credit; bons.go has what
+// buyers on credit pay later.
 
 // visit is a buyer in a branch at a moment of the day.
 type visit struct {
@@ -35,9 +36,9 @@ func (d *demo) visits(day time.Time) []visit {
 	return out
 }
 
-// counterSale sells one to three things, paid at once. Now and then a piece
+// counterSale sells one to three things, now and then on credit. Now and then a piece
 // comes back.
-func (d *demo) counterSale(key string, b *branch) error {
+func (d *demo) counterSale(key string, b *branch, goods []good) error {
 	// A run cut off in this step plays it again at the same moment.
 	var done struct{ ID, Status string }
 	if err := d.db.WithContext(d.ctx).Raw("SELECT id, status FROM store_sales WHERE branch_id = ? AND created_at = ? AND created_by = ? LIMIT 1",
@@ -48,7 +49,7 @@ func (d *demo) counterSale(key string, b *branch) error {
 		return nil
 	}
 	if done.Status != string(entity.StoreSaleDraft) {
-		in, err := d.basket(b)
+		in, err := d.basket(b, goods)
 		if err != nil || len(in.Lines) == 0 {
 			return err
 		}
@@ -69,27 +70,36 @@ func (d *demo) counterSale(key string, b *branch) error {
 	d.wait(15*time.Minute, 50*time.Minute)
 	reasons := []string{"Salah beli ukuran", "Barang cacat", "Tidak jadi dipakai"}
 	why := d.rng.IntN(len(reasons))
-	_, err = d.ctn.StoreSaleUsecase.Return(d.ctx, b.keeper, sold.ID, entity.StoreSaleReturnInput{ClientID: key, CashAccountID: sold.CashAccountID,
+	from := sold.CashAccountID
+	if from == "" {
+		from = b.till
+	}
+	_, err = d.ctn.StoreSaleUsecase.Return(d.ctx, b.keeper, sold.ID, entity.StoreSaleReturnInput{ClientID: key, CashAccountID: from,
 		Reason: reasons[why], Lines: []entity.StoreSaleReturnLineInput{{SaleLineID: sold.Lines[0].ID, Qty: rp(1), Restock: why != 1}}})
 	return d.soft("store return", err)
 }
 
-// basket picks from what the branch has free; dear things sell less.
-func (d *demo) basket(b *branch) (entity.StoreSaleInput, error) {
-	var goods []struct {
-		ID    string
-		Price float64
-		Free  float64
-	}
-	in := entity.StoreSaleInput{WarehouseID: b.warehouse}
-	if err := d.db.WithContext(d.ctx).Raw(`
+// good is a variant on a shelf.
+type good struct {
+	ID          string
+	Price, Free float64
+}
+
+// shelf is what the branch's counter has enough of.
+func (d *demo) shelf(b *branch) ([]good, error) {
+	var goods []good
+	err := d.db.WithContext(d.ctx).Raw(`
 SELECT v.id, v.price, sum(sb.qty_available) AS free
 FROM product_variants v
 JOIN products p ON p.id = v.product_id AND p.status = 'active'
 JOIN stock_balances sb ON sb.variant_id = v.id AND sb.warehouse_id = ?
-WHERE v.is_active GROUP BY v.id HAVING sum(sb.qty_available) >= 4 ORDER BY v.id`, b.warehouse).Scan(&goods).Error; err != nil {
-		return in, err
-	}
+WHERE v.is_active GROUP BY v.id HAVING sum(sb.qty_available) >= 4 ORDER BY v.id`, b.counter).Scan(&goods).Error
+	return goods, err
+}
+
+// basket picks from the shelf; dear things sell less.
+func (d *demo) basket(b *branch, goods []good) (entity.StoreSaleInput, error) {
+	in := entity.StoreSaleInput{WarehouseID: b.counter}
 	if len(goods) == 0 {
 		d.count.skipped++
 		return in, nil
@@ -111,7 +121,7 @@ WHERE v.is_active GROUP BY v.id HAVING sum(sb.qty_available) >= 4 ORDER BY v.id`
 		taken[pick] = true
 		qty := int64(1)
 		if goods[pick].Price < 150_000 {
-			qty += int64(d.rng.IntN(3))
+			qty = min(qty+int64(d.rng.IntN(3)), int64(goods[pick].Free))
 		}
 		in.Lines = append(in.Lines, entity.StoreSaleLineInput{VariantID: goods[pick].ID, Qty: rp(qty), UnitPrice: decimal.NewFromFloat(goods[pick].Price)})
 		total += goods[pick].Price * float64(qty)
@@ -120,6 +130,11 @@ WHERE v.is_active GROUP BY v.id HAVING sum(sb.qty_available) >= 4 ORDER BY v.id`
 	if total > 300_000 && d.chance(0.25) {
 		in.DiscountKind, in.DiscountValue = entity.DiscountAmount, rp(10_000)
 		total -= 10_000
+	}
+	if total > 150_000 && d.chance(0.12) {
+		if ok, err := d.onCredit(b, &in, total); ok || err != nil {
+			return in, err
+		}
 	}
 	if d.chance(0.35) {
 		who := d.newName()
@@ -147,7 +162,11 @@ func (d *demo) counterSteps(day time.Time) []step {
 	for i, v := range d.visits(day) {
 		key := fmt.Sprintf("store%d", i)
 		out = append(out, step{v.at, key, func() error {
-			return d.counterSale("demo-"+day.Format("20060102")+"-"+key, v.branch)
+			goods, err := d.shelf(v.branch)
+			if err != nil {
+				return err
+			}
+			return d.counterSale("demo-"+day.Format("20060102")+"-"+key, v.branch, goods)
 		}})
 	}
 	return out

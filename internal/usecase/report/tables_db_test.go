@@ -14,7 +14,7 @@ import (
 
 var tableCodes = []string{"sales-summary", "sales-transactions", "sales-by-product", "sales-by-category", "sales-by-hour",
 	"sales-by-method", "sales-by-courier", "sales-by-region", "sales-flash", "sales-promotions", "sales-cancelled", "top-customers", "payments",
-	"cash-book", "cash-flow", "expenses", "tax-vat", "stock-low", "stock-movements", "stock-slow", "stock-expiry",
+	"cash-book", "cash-flow", "expenses", "tax-vat", "receivable-aging", "stock-low", "stock-movements", "stock-slow", "stock-expiry",
 	"stock-opname", "purchases-by-product", "sales-unpaid", "delivery-speed", "flash-sessions", "customers-retention",
 	"loyalty-tiers", "loyalty-points", "reviews-by-product", "stock-as-of"}
 

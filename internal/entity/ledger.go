@@ -87,6 +87,7 @@ const (
 	LedgerKeyGoodsInProgress    = "goods_in_progress"
 	LedgerKeyInputVAT           = "input_vat"
 	LedgerKeyPayable            = "payable"
+	LedgerKeyReceivable         = "receivable"
 	LedgerKeyDeposits           = "customer_deposits"
 	LedgerKeyCourierPayable     = "courier_payable"
 	LedgerKeyOutputVAT          = "output_vat"
@@ -123,7 +124,7 @@ type LedgerAccount struct {
 }
 
 // Controlled accounts equal a book kept elsewhere (cash, stock, supplier debt,
-// gateway money, orders), so only documents post to them.
+// and buyer debt, gateway money, orders), so only documents post to them.
 func (a *LedgerAccount) Controlled() bool {
 	if a.CashLinked {
 		return true
@@ -132,7 +133,7 @@ func (a *LedgerAccount) Controlled() bool {
 		return false
 	}
 	switch *a.SystemKey {
-	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyDeposits:
+	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyReceivable, LedgerKeyDeposits:
 		return true
 	}
 	return false
@@ -181,31 +182,32 @@ type LedgerLink struct {
 
 // Sources of a journal: the document it was written for.
 const (
-	LedgerManual          = "manual"
-	LedgerOpeningBalance  = "opening_balance"
-	LedgerOrderPayment    = "order_payment"
-	LedgerOrderStock      = "order_stock"
-	LedgerOrderDelivered  = "order_delivered"
-	LedgerOrderCancelled  = "order_cancelled"
-	LedgerOrderRefund     = "order_refund"
-	LedgerSettlement      = "clearing_settlement"
-	LedgerPurchase        = "purchase"
-	LedgerPurchaseReturn  = "purchase_return"
-	LedgerSupplierPayment = "supplier_payment"
-	LedgerCashTransaction = "cash_transaction"
-	LedgerCashOpening     = "cash_opening"
-	LedgerStockAdjustment = "stock_adjustment"
-	LedgerStockOpname     = "stock_opname"
-	LedgerStockTransfer   = "stock_transfer"
-	LedgerStoreSale       = "store_sale"
-	LedgerStoreReturn     = "store_sale_return"
-	LedgerYearClosing     = "year_closing"
+	LedgerManual            = "manual"
+	LedgerOpeningBalance    = "opening_balance"
+	LedgerOrderPayment      = "order_payment"
+	LedgerOrderStock        = "order_stock"
+	LedgerOrderDelivered    = "order_delivered"
+	LedgerOrderCancelled    = "order_cancelled"
+	LedgerOrderRefund       = "order_refund"
+	LedgerSettlement        = "clearing_settlement"
+	LedgerPurchase          = "purchase"
+	LedgerPurchaseReturn    = "purchase_return"
+	LedgerSupplierPayment   = "supplier_payment"
+	LedgerCashTransaction   = "cash_transaction"
+	LedgerCashOpening       = "cash_opening"
+	LedgerStockAdjustment   = "stock_adjustment"
+	LedgerStockOpname       = "stock_opname"
+	LedgerStockTransfer     = "stock_transfer"
+	LedgerStoreSale         = "store_sale"
+	LedgerStoreReturn       = "store_sale_return"
+	LedgerReceivablePayment = "receivable_payment"
+	LedgerYearClosing       = "year_closing"
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
 	LedgerOrderDelivered, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
-	LedgerStockOpname, LedgerStockTransfer, LedgerStoreSale, LedgerStoreReturn, LedgerYearClosing}
+	LedgerStockOpname, LedgerStockTransfer, LedgerStoreSale, LedgerStoreReturn, LedgerReceivablePayment, LedgerYearClosing}
 
 type Journal struct {
 	ID           string
@@ -349,6 +351,8 @@ type LedgerFacts struct {
 	CourierCost decimal.Decimal
 	Tax         decimal.Decimal
 	Fee         decimal.Decimal
+	// Debt is the part of Amount a store buyer owes, or a return takes off it.
+	Debt decimal.Decimal
 	// Cost is the stock's value, signed as the stock moved.
 	Cost decimal.Decimal
 	// Parts of Cost: starting stock, stock found and lost, and stock written off
@@ -375,6 +379,7 @@ type LedgerOpening struct {
 	Inventory       decimal.Decimal
 	GoodsInProgress decimal.Decimal
 	Payable         decimal.Decimal
+	Receivable      decimal.Decimal
 	CourierPayable  decimal.Decimal
 	Deposits        decimal.Decimal
 }

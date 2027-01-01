@@ -192,6 +192,7 @@ func (b *book) opening(o *entity.LedgerOpening, since []*entity.Journal) ([]enti
 	o.Clearing = o.Clearing.Sub(moved[b.keys[entity.LedgerKeyClearing]])
 	o.Inventory = o.Inventory.Sub(moved[b.keys[entity.LedgerKeyInventory]])
 	o.GoodsInProgress = o.GoodsInProgress.Sub(moved[b.keys[entity.LedgerKeyGoodsInProgress]])
+	o.Receivable = o.Receivable.Sub(moved[b.keys[entity.LedgerKeyReceivable]])
 	// Credit balances.
 	o.Payable = o.Payable.Add(moved[b.keys[entity.LedgerKeyPayable]])
 	o.CourierPayable = o.CourierPayable.Add(moved[b.keys[entity.LedgerKeyCourierPayable]])

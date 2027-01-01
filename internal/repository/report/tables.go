@@ -100,8 +100,9 @@ GROUP BY c.id, up.name`},
 SELECT to_char(x.sold_at AT TIME ZONE 'Asia/Jakarta', 'HH24":00–"HH24":59"') AS hour, sum(x.orders) AS orders, sum(x.total) AS total
 FROM ` + salesRows(since, until) + ` x GROUP BY 1`},
 
-	// A store sale's provider is "store" and its method cash, transfer or qris;
-	// a refund counts under the kind of account it came from.
+	// A store sale's provider is "store" and its method cash, transfer, qris or
+	// credit (down payment included); a refund counts under the kind of account it
+	// came from, and under credit as far as it took off the debt.
 	"sales-by-method": {channeled: true, order: "total DESC, provider, method",
 		columns: []entity.ReportColumn{col("provider", entity.ColProvider), col("method", entity.ColMethod), sum("payments", entity.ColInt),
 			sum("amount", entity.ColMoney), sum("refunds", entity.ColMoney), sum("total", entity.ColMoney)},
@@ -118,10 +119,13 @@ FROM (SELECT p.provider, p.channel_id, p.method, 1 AS n, sum(po.amount) AS amoun
       SELECT 'store', NULL, s.payment_method, 1, s.total_amount, 0 FROM store_sales s
       WHERE s.status = 'posted' AND s.business_date ` + dates + ` AND {in s.branch_id}` + inStore + `
       UNION ALL
-      SELECT 'store', NULL, CASE WHEN a.type = 'cash' THEN 'cash' WHEN s.payment_method = 'cash' THEN 'transfer' ELSE s.payment_method END,
-             0, 0, r.total_amount
+      SELECT 'store', NULL, CASE WHEN a.type = 'cash' THEN 'cash' WHEN s.payment_method IN ('cash', 'credit') THEN 'transfer' ELSE s.payment_method END,
+             0, 0, r.total_amount - r.debt_amount
       FROM store_sale_returns r JOIN store_sales s ON s.id = r.store_sale_id JOIN cash_accounts a ON a.id = r.cash_account_id
-      WHERE r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `) x
+      WHERE r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `
+      UNION ALL
+      SELECT 'store', NULL, 'credit', 0, 0, r.debt_amount FROM store_sale_returns r
+      WHERE r.debt_amount > 0 AND r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `) x
 LEFT JOIN payment_channels c ON c.id = x.channel_id
 GROUP BY x.provider, x.channel_id, c.label, CASE WHEN x.provider = 'store' THEN x.method END`},
 
@@ -434,6 +438,20 @@ FROM stock_opnames d JOIN stock_opname_lines l ON l.stock_opname_id = d.id AND l
 JOIN warehouses w ON w.id = d.warehouse_id
 JOIN product_variants v ON v.id = l.variant_id JOIN products p ON p.id = v.product_id
 WHERE d.status = 'posted' AND {in d.branch_id} AND d.business_date ` + dates},
+
+	// What store buyers owe today, by how long it is overdue.
+	"receivable-aging": {snapshot: true, order: "total DESC, buyer",
+		columns: []entity.ReportColumn{col("buyer", entity.ColText), col("phone", entity.ColText), sum("sales", entity.ColInt),
+			sum("not_due", entity.ColMoney), sum("to30", entity.ColMoney), sum("to60", entity.ColMoney), sum("to90", entity.ColMoney),
+			sum("over90", entity.ColMoney), sum("total", entity.ColMoney)},
+		query: `
+SELECT b.name AS buyer, b.phone, count(*) AS sales,
+       COALESCE(sum(x.owed) FILTER (WHERE x.late <= 0), 0) AS not_due, COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 1 AND 30), 0) AS to30,
+       COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 31 AND 60), 0) AS to60, COALESCE(sum(x.owed) FILTER (WHERE x.late BETWEEN 61 AND 90), 0) AS to90,
+       COALESCE(sum(x.owed) FILTER (WHERE x.late > 90), 0) AS over90, sum(x.owed) AS total
+FROM (SELECT buyer_id, owed_amount AS owed, CAST(@today AS date) - due_date AS late FROM store_sales
+      WHERE owed_amount > 0 AND {in branch_id}) x JOIN store_buyers b ON b.id = x.buyer_id
+GROUP BY b.id`},
 
 	// --- Purchases ---
 	"purchases-by-product": {order: "amount DESC, product, sku",

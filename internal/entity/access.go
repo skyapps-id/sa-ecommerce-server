@@ -15,50 +15,53 @@ type Permission struct {
 }
 
 const (
-	PermOrderView       = "order.view"
-	PermOrderProcess    = "order.process"
-	PermOrderCancel     = "order.cancel"
-	PermOrderRefund     = "order.refund"
-	PermStoreSaleView   = "store_sale.view"
-	PermStoreSaleManage = "store_sale.manage"
-	PermStoreSaleVoid   = "store_sale.void"
-	PermDeliveryManage  = "delivery.manage"
-	PermDeliveryDrive   = "delivery.drive"
-	PermDeliveryDeposit = "delivery.deposit"
-	PermCustomerView    = "customer.view"
-	PermBannerManage    = "banner.manage"
-	PermPromotionView   = "promotion.view"
-	PermPromotionManage = "promotion.manage"
-	PermReviewManage    = "review.manage"
-	PermProductView     = "product.view"
-	PermProductManage   = "product.manage"
-	PermBranchManage    = "branch.manage"
-	PermWarehouseManage = "warehouse.manage"
-	PermSupplierManage  = "supplier.manage"
-	PermStockView       = "stock.view"
-	PermStockAdjust     = "stock.adjust"
-	PermStockOpname     = "stock.opname"
-	PermStockTransfer   = "stock.transfer"
-	PermPurchaseView    = "purchase.view"
-	PermPurchaseManage  = "purchase.manage"
-	PermPurchasePay     = "purchase.pay"
-	PermPurchaseVoid    = "purchase.void"
-	PermCashView        = "cash.view"
-	PermCashManage      = "cash.manage"
-	PermCashVoid        = "cash.void"
-	PermCashAccount     = "cash.account"
-	PermLedgerView      = "ledger.view"
-	PermLedgerManage    = "ledger.manage"
-	PermLedgerClose     = "ledger.close"
-	PermReportSales     = "report.sales"
-	PermReportFinance   = "report.finance"
-	PermReportStock     = "report.stock"
-	PermReportPurchase  = "report.purchase"
-	PermSettingsManage  = "settings.manage"
-	PermIntegration     = "integration.manage"
-	PermUserManage      = "user.manage"
-	PermRoleManage      = "role.manage"
-	PermAuditView       = "audit.view"
+	PermOrderView        = "order.view"
+	PermOrderProcess     = "order.process"
+	PermOrderCancel      = "order.cancel"
+	PermOrderRefund      = "order.refund"
+	PermStoreSaleView    = "store_sale.view"
+	PermStoreSaleManage  = "store_sale.manage"
+	PermStoreSaleVoid    = "store_sale.void"
+	PermReceivableView   = "receivable.view"
+	PermReceivablePay    = "receivable.pay"
+	PermReceivableManage = "receivable.manage"
+	PermDeliveryManage   = "delivery.manage"
+	PermDeliveryDrive    = "delivery.drive"
+	PermDeliveryDeposit  = "delivery.deposit"
+	PermCustomerView     = "customer.view"
+	PermBannerManage     = "banner.manage"
+	PermPromotionView    = "promotion.view"
+	PermPromotionManage  = "promotion.manage"
+	PermReviewManage     = "review.manage"
+	PermProductView      = "product.view"
+	PermProductManage    = "product.manage"
+	PermBranchManage     = "branch.manage"
+	PermWarehouseManage  = "warehouse.manage"
+	PermSupplierManage   = "supplier.manage"
+	PermStockView        = "stock.view"
+	PermStockAdjust      = "stock.adjust"
+	PermStockOpname      = "stock.opname"
+	PermStockTransfer    = "stock.transfer"
+	PermPurchaseView     = "purchase.view"
+	PermPurchaseManage   = "purchase.manage"
+	PermPurchasePay      = "purchase.pay"
+	PermPurchaseVoid     = "purchase.void"
+	PermCashView         = "cash.view"
+	PermCashManage       = "cash.manage"
+	PermCashVoid         = "cash.void"
+	PermCashAccount      = "cash.account"
+	PermLedgerView       = "ledger.view"
+	PermLedgerManage     = "ledger.manage"
+	PermLedgerClose      = "ledger.close"
+	PermReportSales      = "report.sales"
+	PermReportFinance    = "report.finance"
+	PermReportStock      = "report.stock"
+	PermReportPurchase   = "report.purchase"
+	PermSettingsManage   = "settings.manage"
+	PermIntegration      = "integration.manage"
+	PermUserManage       = "user.manage"
+	PermRoleManage       = "role.manage"
+	PermAuditView        = "audit.view"
 )
 
 // Permissions in the order the role page shows them. A new one also needs its
@@ -71,6 +74,9 @@ var Permissions = []Permission{
 	{PermStoreSaleView, "sales", nil},
 	{PermStoreSaleManage, "sales", []string{PermStoreSaleView}},
 	{PermStoreSaleVoid, "sales", []string{PermStoreSaleView}},
+	{PermReceivableView, "sales", nil},
+	{PermReceivablePay, "sales", []string{PermReceivableView}},
+	{PermReceivableManage, "sales", []string{PermReceivableView}},
 	{PermDeliveryManage, "sales", []string{PermOrderView}},
 	{PermDeliveryDrive, "sales", nil},
 	{PermDeliveryDeposit, "sales", nil},
@@ -145,7 +151,7 @@ func CompletePermissions(codes []string) (out []string, unknown string) {
 // ReportPermission is what a table report needs (RFC 0014), by its code.
 func ReportPermission(code string) string {
 	switch code {
-	case "payments", "cash-book", "cash-flow", "expenses", "tax-vat":
+	case "payments", "cash-book", "cash-flow", "expenses", "tax-vat", "receivable-aging":
 		return PermReportFinance
 	}
 	switch {

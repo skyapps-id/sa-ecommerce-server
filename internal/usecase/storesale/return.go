@@ -70,16 +70,22 @@ func (u *Usecase) Return(ctx context.Context, actor, id string, in entity.StoreS
 		if _, err := u.warehouse(ctx, tx, s.WarehouseID); err != nil {
 			return err
 		}
-		a, err := u.account(ctx, tx, in.CashAccountID, s.BranchID)
-		if err != nil {
-			return err
-		}
 		now := clock.Now()
 		r := &entity.StoreSaleReturn{ID: utils.NewID(), ClientID: in.ClientID, StoreSaleID: s.ID, WarehouseID: s.WarehouseID,
-			BusinessDate: clock.Today(), CashAccountID: a.ID, Reason: reason, CreatedBy: actorPtr(actor), CreatedAt: now}
+			BusinessDate: clock.Today(), Reason: reason, CreatedBy: actorPtr(actor), CreatedAt: now}
 		back, err := u.returnLines(ctx, tx, s, r, in.Lines)
 		if err != nil {
 			return err
+		}
+		// What is still owed goes first; only what was paid can be paid back.
+		r.DebtAmount = decimal.Min(s.OwedAmount, r.TotalAmount)
+		out := r.TotalAmount.Sub(r.DebtAmount)
+		if out.IsPositive() || s.PaymentMethod != entity.StorePayCredit {
+			a, err := u.account(ctx, tx, in.CashAccountID, s.BranchID)
+			if err != nil {
+				return err
+			}
+			r.CashAccountID = a.ID
 		}
 		if r.Number, err = u.Numbers.Next(ctx, tx, entity.DocStoreSaleReturn, r.BusinessDate); err != nil {
 			return internal(ctx, "failed to take document number", err)
@@ -97,12 +103,12 @@ func (u *Usecase) Return(ctx context.Context, actor, id string, in entity.StoreS
 		if err := u.Journals.Post(ctx, tx, entity.LedgerStoreReturn, r.ID); err != nil {
 			return err
 		}
-		if r.TotalAmount.IsZero() {
+		if out.IsZero() {
 			return nil
 		}
 		_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefStoreSaleReturn, ID: r.ID, Number: r.Number,
 			BusinessDate: r.BusinessDate, UserID: actorPtr(actor), Notes: note("Retur "+*s.Number, s.BuyerName)},
-			[]cashengine.Posting{{AccountID: a.ID, Type: entity.CashCustomerRefund, Amount: r.TotalAmount.Neg()}})
+			[]cashengine.Posting{{AccountID: r.CashAccountID, Type: entity.CashCustomerRefund, Amount: out.Neg()}})
 		return err
 	})
 	if err != nil {

@@ -33,7 +33,8 @@ func reply(c echo.Context, s *entity.StoreSale, err error) error {
 // @Tags Admin Store Sales
 // @Produce json
 // @Param status query []string false "Any of these, comma separated; empty for all" Enums(draft,posted,cancelled,voided) collectionFormat(csv)
-// @Param payment_method query []string false "Any of these, comma separated; empty for all" Enums(cash,transfer,qris) collectionFormat(csv)
+// @Param payment_method query []string false "Any of these, comma separated; empty for all" Enums(cash,transfer,qris,credit) collectionFormat(csv)
+// @Param owing query bool false "Only sales not fully paid"
 // @Param from query string false "First business date, yyyy-mm-dd"
 // @Param to query string false "Last business date, yyyy-mm-dd"
 // @Param search query string false "Number, number of a return, buyer or notes"
@@ -48,7 +49,7 @@ func (h *StoreSaleHandler) List(c echo.Context) error {
 	page, limit := response.ParsePagination(c)
 	f := entity.StoreSaleFilter{Statuses: request.CSV[entity.StoreSaleStatus](c, "status"),
 		Methods: request.CSV[entity.StorePayment](c, "payment_method"), From: dec.Date("from", &from), To: dec.Date("to", &to),
-		Search: c.QueryParam("search"), Page: page, Limit: limit}
+		Owing: c.QueryParam("owing") == "true", Search: c.QueryParam("search"), Page: page, Limit: limit}
 	if err := dec.Err(); err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func (h *StoreSaleHandler) Update(c echo.Context) error {
 }
 
 // @Summary Post a store sale
-// @Description Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and the money in. INSUFFICIENT_STOCK when the goods are gone or held by online orders.
+// @Description Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and the money in. INSUFFICIENT_STOCK when the goods are gone or held by online orders, CREDIT_LIMIT_EXCEEDED when the buyer would owe too much.
 // @Tags Admin Store Sales
 // @Produce json
 // @Param id path string true "Sale ID"
@@ -198,7 +199,7 @@ func (h *StoreSaleHandler) Delete(c echo.Context) error {
 }
 
 // @Summary Void a posted store sale
-// @Description Puts the goods back at their cost and takes the money out again. Refused once goods were returned (STORE_SALE_HAS_RETURNS) or the money is ticked in a bank reconciliation (ENTRY_RECONCILED).
+// @Description Puts the goods back at their cost and takes the money out again. Refused once goods were returned (STORE_SALE_HAS_RETURNS), later payments stand (STORE_SALE_HAS_PAYMENTS) or the money is ticked in a bank reconciliation (ENTRY_RECONCILED).
 // @Tags Admin Store Sales
 // @Accept json
 // @Produce json
@@ -218,7 +219,7 @@ func (h *StoreSaleHandler) Void(c echo.Context) error {
 }
 
 // @Summary Take goods of a store sale back
-// @Description Posted at once (RSO-YYYY-NNNNN): the goods' share of the price is paid out, and what can be sold again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the sale.
+// @Description Posted at once (RSO-YYYY-NNNNN): the goods' share of the price goes off what the buyer owes and the rest is paid out, and what can be sold again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the sale.
 // @Tags Admin Store Sales
 // @Accept json
 // @Produce json

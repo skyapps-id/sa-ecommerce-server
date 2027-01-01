@@ -104,8 +104,9 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.cash(f.CashAccountID, f.Amount.Neg())
 
 	case entity.LedgerStoreSale:
-		// Paid and handed over at once: no deposit, no goods in progress.
-		b.cash(f.CashAccountID, f.Amount)
+		// Handed over at once: no deposit, no goods in progress.
+		b.cash(f.CashAccountID, f.Amount.Sub(f.Debt))
+		b.key(entity.LedgerKeyReceivable, f.Debt)
 		b.key(entity.LedgerKeyDiscount, f.Discount)
 		b.key(entity.LedgerKeySales, f.Goods.Sub(f.Tax).Neg())
 		b.key(entity.LedgerKeyOutputVAT, f.Tax.Neg())
@@ -115,10 +116,15 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 	case entity.LedgerStoreReturn:
 		b.key(entity.LedgerKeySales, f.Amount.Sub(f.Tax))
 		b.key(entity.LedgerKeyOutputVAT, f.Tax)
-		b.cash(f.CashAccountID, f.Amount.Neg())
+		b.cash(f.CashAccountID, f.Debt.Sub(f.Amount))
+		b.key(entity.LedgerKeyReceivable, f.Debt.Neg())
 		b.key(entity.LedgerKeyInventory, f.Cost)
 		b.key(entity.LedgerKeyWriteOff, f.WriteOff)
 		b.key(entity.LedgerKeyCOGS, f.Cost.Add(f.WriteOff).Neg())
+
+	case entity.LedgerReceivablePayment:
+		b.cash(f.CashAccountID, f.Amount)
+		b.key(entity.LedgerKeyReceivable, f.Amount.Neg())
 
 	case entity.LedgerCashOpening:
 		b.cash(f.CashAccountID, f.Amount)
@@ -221,6 +227,7 @@ func openingParts(o *entity.LedgerOpening) ([]entity.LedgerPart, error) {
 	b.key(entity.LedgerKeyClearing, o.Clearing)
 	b.key(entity.LedgerKeyInventory, o.Inventory)
 	b.key(entity.LedgerKeyGoodsInProgress, o.GoodsInProgress)
+	b.key(entity.LedgerKeyReceivable, o.Receivable)
 	b.key(entity.LedgerKeyPayable, o.Payable.Neg())
 	b.key(entity.LedgerKeyCourierPayable, o.CourierPayable.Neg())
 	b.key(entity.LedgerKeyDeposits, o.Deposits.Neg())

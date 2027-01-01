@@ -38,7 +38,7 @@ func escapeLike(s string) string {
 func (r *Repository) List(ctx context.Context, f entity.StoreSaleFilter) (*entity.StoreSaleList, error) {
 	q := branch.Where(ctx, r.db.WithContext(ctx).Table("store_sales d"), "d.branch_id").
 		Select(`d.id, d.number, b.name AS branch, d.business_date, d.buyer_name, d.status, d.payment_method, d.total_amount,
-			d.returned_amount, (SELECT count(*) FROM store_sale_lines l WHERE l.store_sale_id = d.id) AS lines,
+			d.returned_amount, d.owed_amount, d.due_date, (SELECT count(*) FROM store_sale_lines l WHERE l.store_sale_id = d.id) AS lines,
 			COALESCE(a.name, '') AS created_name, d.created_at`).
 		Joins("JOIN branches b ON b.id = d.branch_id").
 		Joins("LEFT JOIN admins a ON a.id = d.created_by")
@@ -54,6 +54,9 @@ func (r *Repository) List(ctx context.Context, f entity.StoreSaleFilter) (*entit
 	if f.To != nil {
 		q = q.Where("d.business_date <= ?", *f.To)
 	}
+	if f.Owing {
+		q = q.Where("d.owed_amount > 0")
+	}
 	if f.Search != "" {
 		p := "%" + escapeLike(f.Search) + "%"
 		q = q.Where(`(d.number ILIKE ? OR d.buyer_name ILIKE ? OR d.buyer_phone ILIKE ? OR d.notes ILIKE ?
@@ -68,6 +71,20 @@ func (r *Repository) List(ctx context.Context, f entity.StoreSaleFilter) (*entit
 		out.Items, out.HasMore = rows[:f.Limit], true
 	}
 	return out, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 type names struct {
@@ -87,11 +104,11 @@ func (r *Repository) Get(ctx context.Context, tx *gorm.DB, id string, lock bool)
 	}
 	var n names
 	if err := db.Table("store_sales d").
-		Select(`b.name AS branch, w.name AS warehouse, c.name AS cash_account, COALESCE(ca.name, '') AS created_name,
+		Select(`b.name AS branch, w.name AS warehouse, COALESCE(c.name, '') AS cash_account, COALESCE(ca.name, '') AS created_name,
 			COALESCE(pa.name, '') AS posted_name, COALESCE(va.name, '') AS voided_name`).
 		Joins("JOIN branches b ON b.id = d.branch_id").
 		Joins("JOIN warehouses w ON w.id = d.warehouse_id").
-		Joins("JOIN cash_accounts c ON c.id = d.cash_account_id").
+		Joins("LEFT JOIN cash_accounts c ON c.id = d.cash_account_id").
 		Joins("LEFT JOIN admins ca ON ca.id = d.created_by").
 		Joins("LEFT JOIN admins pa ON pa.id = d.posted_by").
 		Joins("LEFT JOIN admins va ON va.id = d.voided_by").
@@ -113,10 +130,10 @@ func (r *Repository) Get(ctx context.Context, tx *gorm.DB, id string, lock bool)
 	}
 	s := &entity.StoreSale{ID: m.ID, Number: m.Number, BranchID: m.BranchID, Branch: n.Branch, WarehouseID: m.WarehouseID,
 		Warehouse: n.Warehouse, BusinessDate: m.BusinessDate, SoldAt: m.SoldAt, Status: entity.StoreSaleStatus(m.Status),
-		BuyerName: m.BuyerName, BuyerPhone: m.BuyerPhone, DiscountKind: entity.DiscountKind(m.DiscountKind),
+		BuyerID: m.BuyerID, DueDate: m.DueDate, DownAmount: m.DownAmount, OwedAmount: m.OwedAmount, BuyerName: m.BuyerName, BuyerPhone: m.BuyerPhone, DiscountKind: entity.DiscountKind(m.DiscountKind),
 		DiscountValue: m.DiscountValue, GoodsAmount: m.GoodsAmount, DiscountAmount: m.DiscountAmount, TotalAmount: m.TotalAmount,
 		CogsAmount: m.CogsAmount, ReturnedAmount: m.ReturnedAmount, PaymentMethod: entity.StorePayment(m.PaymentMethod),
-		CashAccountID: m.CashAccountID, CashAccount: n.CashAccount, ReceivedAmount: m.ReceivedAmount, Notes: m.Notes,
+		CashAccountID: deref(m.CashAccountID), CashAccount: n.CashAccount, ReceivedAmount: m.ReceivedAmount, Notes: m.Notes,
 		CreatedBy: m.CreatedBy, CreatedName: n.CreatedName, PostedBy: m.PostedBy, PostedName: n.PostedName, PostedAt: m.PostedAt,
 		VoidedBy: m.VoidedBy, VoidedName: n.VoidedName, VoidedAt: m.VoidedAt, VoidReason: m.VoidReason, CreatedAt: m.CreatedAt,
 		Lines: make([]entity.StoreSaleLine, len(lines))}
@@ -128,7 +145,14 @@ func (r *Repository) Get(ctx context.Context, tx *gorm.DB, id string, lock bool)
 			ReturnedAmount: l.ReturnedAmount, Item: l.ToEntity()}
 	}
 	var err error
-	s.Returns, err = r.returns(db, id)
+	if s.Returns, err = r.returns(db, id); err != nil || m.PaymentMethod != string(entity.StorePayCredit) {
+		return s, err
+	}
+	err = db.Table("receivable_allocations x").
+		Select("p.id, p.number, p.business_date, p.method, c.name AS cash_account, x.amount").
+		Joins("JOIN receivable_payments p ON p.id = x.receivable_payment_id AND p.status = 'posted'").
+		Joins("JOIN cash_accounts c ON c.id = p.cash_account_id").
+		Where("x.store_sale_id = ?", id).Order("p.business_date, p.created_at, p.id").Scan(&s.Payments).Error
 	return s, err
 }
 
@@ -139,8 +163,8 @@ func (r *Repository) returns(db *gorm.DB, saleID string) ([]entity.StoreSaleRetu
 		CreatedName string
 	}
 	if err := db.Table("store_sale_returns r").
-		Select("r.*, c.name AS cash_account, COALESCE(a.name, '') AS created_name").
-		Joins("JOIN cash_accounts c ON c.id = r.cash_account_id").
+		Select("r.*, COALESCE(c.name, '') AS cash_account, COALESCE(a.name, '') AS created_name").
+		Joins("LEFT JOIN cash_accounts c ON c.id = r.cash_account_id").
 		Joins("LEFT JOIN admins a ON a.id = r.created_by").
 		Where("r.store_sale_id = ?", saleID).Order("r.created_at, r.id").Scan(&rows).Error; err != nil || len(rows) == 0 {
 		return nil, err
@@ -151,8 +175,8 @@ func (r *Repository) returns(db *gorm.DB, saleID string) ([]entity.StoreSaleRetu
 		m := &rows[i]
 		ids[i], at[m.ID] = m.ID, i
 		out[i] = entity.StoreSaleReturn{ID: m.ID, ClientID: m.ClientID, Number: m.Number, StoreSaleID: m.StoreSaleID,
-			WarehouseID: m.WarehouseID, BusinessDate: m.BusinessDate, CashAccountID: m.CashAccountID, CashAccount: m.CashAccount,
-			TotalAmount: m.TotalAmount, CogsAmount: m.CogsAmount, WrittenOffAmount: m.WrittenOffAmount, Reason: m.Reason,
+			WarehouseID: m.WarehouseID, BusinessDate: m.BusinessDate, CashAccountID: deref(m.CashAccountID), CashAccount: m.CashAccount,
+			TotalAmount: m.TotalAmount, DebtAmount: m.DebtAmount, CogsAmount: m.CogsAmount, WrittenOffAmount: m.WrittenOffAmount, Reason: m.Reason,
 			CreatedBy: m.CreatedBy, CreatedName: m.CreatedName, CreatedAt: m.CreatedAt}
 	}
 	var lines []model.StoreSaleReturnLine
@@ -172,7 +196,8 @@ func fields(s *entity.StoreSale) map[string]any {
 		"warehouse_id": s.WarehouseID, "business_date": s.BusinessDate, "buyer_name": s.BuyerName, "buyer_phone": s.BuyerPhone,
 		"discount_kind": string(s.DiscountKind), "discount_value": s.DiscountValue, "goods_amount": s.GoodsAmount,
 		"discount_amount": s.DiscountAmount, "total_amount": s.TotalAmount, "payment_method": string(s.PaymentMethod),
-		"cash_account_id": s.CashAccountID, "received_amount": s.ReceivedAmount, "notes": s.Notes, "updated_at": clock.Now(),
+		"cash_account_id": nullable(s.CashAccountID), "buyer_id": s.BuyerID, "due_date": s.DueDate, "down_amount": s.DownAmount,
+		"received_amount": s.ReceivedAmount, "notes": s.Notes, "updated_at": clock.Now(),
 	}
 }
 
@@ -195,7 +220,7 @@ func (r *Repository) Save(ctx context.Context, tx *gorm.DB, s *entity.StoreSale,
 		now := clock.Now()
 		if err := db.Create(&model.StoreSale{ID: s.ID, WarehouseID: s.WarehouseID, BusinessDate: s.BusinessDate,
 			Status: string(entity.StoreSaleDraft), DiscountKind: string(s.DiscountKind), PaymentMethod: string(s.PaymentMethod),
-			CashAccountID: s.CashAccountID, CreatedBy: s.CreatedBy, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			CashAccountID: nullable(s.CashAccountID), BuyerID: s.BuyerID, DueDate: s.DueDate, DownAmount: s.DownAmount, CreatedBy: s.CreatedBy, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 			return err
 		}
 	}
@@ -209,6 +234,7 @@ func (r *Repository) SetPosted(ctx context.Context, tx *gorm.DB, s *entity.Store
 	db := tx.WithContext(ctx)
 	f := fields(s)
 	f["number"], f["status"], f["sold_at"], f["cogs_amount"] = s.Number, string(s.Status), s.SoldAt, s.CogsAmount
+	f["owed_amount"] = s.OwedAmount
 	f["posted_by"], f["posted_at"] = s.PostedBy, s.PostedAt
 	if err := db.Model(&model.StoreSale{}).Where("id = ?", s.ID).Updates(f).Error; err != nil {
 		return err
@@ -219,7 +245,7 @@ func (r *Repository) SetPosted(ctx context.Context, tx *gorm.DB, s *entity.Store
 func (r *Repository) SetStatus(ctx context.Context, tx *gorm.DB, s *entity.StoreSale) error {
 	return tx.WithContext(ctx).Model(&model.StoreSale{}).Where("id = ?", s.ID).Updates(map[string]any{
 		"status": string(s.Status), "voided_by": s.VoidedBy, "voided_at": s.VoidedAt, "void_reason": s.VoidReason,
-		"updated_at": clock.Now(),
+		"owed_amount": s.OwedAmount, "updated_at": clock.Now(),
 	}).Error
 }
 
@@ -230,7 +256,8 @@ func (r *Repository) Delete(ctx context.Context, tx *gorm.DB, id string) error {
 func (r *Repository) CreateReturn(ctx context.Context, tx *gorm.DB, ret *entity.StoreSaleReturn) error {
 	db := tx.WithContext(ctx)
 	if err := db.Create(&model.StoreSaleReturn{ID: ret.ID, ClientID: ret.ClientID, Number: ret.Number, StoreSaleID: ret.StoreSaleID,
-		WarehouseID: ret.WarehouseID, BusinessDate: ret.BusinessDate, CashAccountID: ret.CashAccountID, TotalAmount: ret.TotalAmount,
+		WarehouseID: ret.WarehouseID, BusinessDate: ret.BusinessDate, CashAccountID: nullable(ret.CashAccountID), TotalAmount: ret.TotalAmount,
+		DebtAmount: ret.DebtAmount,
 		CogsAmount: ret.CogsAmount, WrittenOffAmount: ret.WrittenOffAmount, Reason: ret.Reason, CreatedBy: ret.CreatedBy,
 		CreatedAt: ret.CreatedAt}).Error; err != nil {
 		return err
@@ -252,7 +279,8 @@ func (r *Repository) CreateReturn(ctx context.Context, tx *gorm.DB, ret *entity.
 		}
 	}
 	return db.Model(&model.StoreSale{}).Where("id = ?", ret.StoreSaleID).Updates(map[string]any{
-		"returned_amount": gorm.Expr("returned_amount + ?", ret.TotalAmount), "updated_at": clock.Now(),
+		"returned_amount": gorm.Expr("returned_amount + ?", ret.TotalAmount),
+		"owed_amount":     gorm.Expr("owed_amount - ?", ret.DebtAmount), "updated_at": clock.Now(),
 	}).Error
 }
 

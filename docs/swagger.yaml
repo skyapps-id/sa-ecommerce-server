@@ -1224,6 +1224,16 @@ definitions:
       phone:
         type: string
     type: object
+  BuyerDebtResponse:
+    properties:
+      buyer:
+        $ref: '#/definitions/StoreBuyerResponse'
+      sales:
+        description: Sales they still owe, first due first.
+        items:
+          $ref: '#/definitions/OpenSaleResponse'
+        type: array
+    type: object
   CODSettingsRequest:
     properties:
       enabled:
@@ -3063,6 +3073,7 @@ definitions:
         - stock_transfer
         - store_sale
         - store_sale_return
+        - receivable_payment
         - year_closing
         type: string
       source_id:
@@ -3601,6 +3612,26 @@ definitions:
         type: string
       start_number:
         type: integer
+    type: object
+  OpenSaleResponse:
+    properties:
+      branch:
+        type: string
+      branch_id:
+        type: string
+      business_date:
+        type: string
+      due_date:
+        type: string
+      id:
+        type: string
+      number:
+        example: SO-2027-00001
+        type: string
+      owed_amount:
+        type: string
+      total_amount:
+        type: string
     type: object
   OpnameCountRequest:
     properties:
@@ -6692,6 +6723,170 @@ definitions:
           $ref: '#/definitions/TripOrderResponse'
         type: array
     type: object
+  ReceivableAllocationRequest:
+    properties:
+      amount:
+        example: "100000"
+        type: string
+      store_sale_id:
+        type: string
+    required:
+    - amount
+    - store_sale_id
+    type: object
+  ReceivableAllocationResponse:
+    properties:
+      amount:
+        type: string
+      number:
+        type: string
+      store_sale_id:
+        type: string
+    type: object
+  ReceivablePaymentListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/ReceivablePaymentResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  ReceivablePaymentRequest:
+    properties:
+      allocations:
+        description: Allocations must add up to the amount; empty pays what is due
+          first.
+        items:
+          $ref: '#/definitions/ReceivableAllocationRequest'
+        maxItems: 200
+        type: array
+      amount:
+        example: "100000"
+        type: string
+      branch_id:
+        description: BranchID is whose sales it pays.
+        type: string
+      business_date:
+        example: "2027-01-31"
+        type: string
+      buyer_id:
+        type: string
+      cash_account_id:
+        description: 'CashAccountID: a cash account for cash, a bank or e-wallet for
+          the rest.'
+        type: string
+      client_id:
+        description: ClientID makes a repeated request give one payment.
+        maxLength: 100
+        type: string
+      method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      reference:
+        maxLength: 100
+        type: string
+    required:
+    - amount
+    - branch_id
+    - buyer_id
+    - cash_account_id
+    - client_id
+    - method
+    type: object
+  ReceivablePaymentResponse:
+    properties:
+      allocations:
+        description: Allocations are empty in a list.
+        items:
+          $ref: '#/definitions/ReceivableAllocationResponse'
+        type: array
+      amount:
+        type: string
+      branch:
+        type: string
+      branch_id:
+        type: string
+      business_date:
+        type: string
+      buyer:
+        type: string
+      buyer_id:
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      notes:
+        type: string
+      number:
+        example: PP-2027-00001
+        type: string
+      reference:
+        type: string
+      status:
+        enum:
+        - posted
+        - voided
+        type: string
+      void_reason:
+        type: string
+    type: object
+  ReceivableResponse:
+    properties:
+      branch:
+        description: Branch names the branches they owe, joined.
+        example: Jakarta
+        type: string
+      buyer:
+        type: string
+      buyer_id:
+        type: string
+      debt:
+        type: string
+      due_soon:
+        type: string
+      next_due:
+        type: string
+      overdue:
+        description: Overdue is past its due date; DueSoon falls due within 7 days.
+        type: string
+      phone:
+        type: string
+      sales:
+        type: integer
+    type: object
+  ReceivablesResponse:
+    properties:
+      debt:
+        type: string
+      due_soon:
+        type: string
+      list:
+        items:
+          $ref: '#/definitions/ReceivableResponse'
+        type: array
+      overdue:
+        type: string
+    type: object
   ReconciliationAdjustRequest:
     properties:
       amount:
@@ -7101,6 +7296,26 @@ definitions:
         items:
           type: number
         type: array
+    type: object
+  SalePaymentResponse:
+    properties:
+      amount:
+        type: string
+      business_date:
+        type: string
+      cash_account:
+        type: string
+      id:
+        type: string
+      method:
+        enum:
+        - cash
+        - transfer
+        - qris
+        type: string
+      number:
+        example: PP-2027-00001
+        type: string
     type: object
   SalesDayResponse:
     properties:
@@ -7684,6 +7899,60 @@ definitions:
         example: 34
         type: integer
     type: object
+  StoreBuyerListResponse:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/StoreBuyerResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/HasMorePaginationMeta'
+    type: object
+  StoreBuyerRequest:
+    properties:
+      address:
+        maxLength: 300
+        type: string
+      credit_limit:
+        description: CreditLimit is the most they may owe; null is no limit. Setting
+          one needs receivable.manage.
+        example: "2000000"
+        type: string
+      is_active:
+        description: IsActive only matters when changing a buyer; default true.
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      notes:
+        maxLength: 500
+        type: string
+      phone:
+        maxLength: 30
+        type: string
+    required:
+    - name
+    type: object
+  StoreBuyerResponse:
+    properties:
+      address:
+        type: string
+      credit_limit:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      notes:
+        type: string
+      owed:
+        description: Owed is their debt to every branch.
+        type: string
+      phone:
+        type: string
+    type: object
   StoreCourierRequest:
     properties:
       cod:
@@ -7985,6 +8254,10 @@ definitions:
       business_date:
         example: "2027-01-01"
         type: string
+      buyer_id:
+        description: BuyerID is a known buyer, required on credit; it fills the name
+          and phone.
+        type: string
       buyer_name:
         description: BuyerName and BuyerPhone are optional.
         maxLength: 100
@@ -7993,8 +8266,9 @@ definitions:
         maxLength: 30
         type: string
       cash_account_id:
-        description: 'CashAccountID: a cash account for cash, a bank or e-wallet for
-          the rest.'
+        description: |-
+          CashAccountID: a cash account for cash, a bank or e-wallet for the rest. On
+          credit it takes the down payment, and is not needed without one.
         type: string
       discount_kind:
         enum:
@@ -8003,6 +8277,14 @@ definitions:
         type: string
       discount_value:
         example: "0"
+        type: string
+      down_amount:
+        example: "0"
+        type: string
+      due_date:
+        description: DueDate and DownAmount are for credit sales; the date is required
+          there.
+        example: "2027-01-31"
         type: string
       lines:
         items:
@@ -8018,6 +8300,7 @@ definitions:
         - cash
         - transfer
         - qris
+        - credit
         type: string
       received_amount:
         description: ReceivedAmount is the cash handed over, for the change.
@@ -8026,7 +8309,6 @@ definitions:
       warehouse_id:
         type: string
     required:
-    - cash_account_id
     - lines
     - payment_method
     - warehouse_id
@@ -8039,6 +8321,8 @@ definitions:
         type: string
       business_date:
         type: string
+      buyer_id:
+        type: string
       buyer_name:
         type: string
       buyer_phone:
@@ -8046,6 +8330,7 @@ definitions:
       cash_account:
         type: string
       cash_account_id:
+        description: CashAccountID is empty for a credit sale without a down payment.
         type: string
       change_amount:
         description: ChangeAmount is what the buyer got back of the cash.
@@ -8063,6 +8348,10 @@ definitions:
         type: string
       discount_value:
         type: string
+      down_amount:
+        type: string
+      due_date:
+        type: string
       goods_amount:
         description: GoodsAmount is before any discount; DiscountAmount is the lines'
           and the sale's.
@@ -8078,12 +8367,22 @@ definitions:
       number:
         example: SO-2027-00001
         type: string
+      owed_amount:
+        description: OwedAmount is what the buyer still has to pay, after payments
+          and returns.
+        type: string
       payment_method:
         enum:
         - cash
         - transfer
         - qris
+        - credit
         type: string
+      payments:
+        description: Payments made later on a credit sale, without voided ones.
+        items:
+          $ref: '#/definitions/SalePaymentResponse'
+        type: array
       posted_at:
         type: string
       posted_name:
@@ -8150,7 +8449,9 @@ definitions:
   StoreSaleReturnRequest:
     properties:
       cash_account_id:
-        description: CashAccountID is where the money given back comes from.
+        description: |-
+          CashAccountID is where the money given back comes from; not needed when it
+          all goes off what the buyer owes.
         type: string
       client_id:
         description: ClientID makes a repeated request give one return.
@@ -8166,7 +8467,6 @@ definitions:
         maxLength: 500
         type: string
     required:
-    - cash_account_id
     - client_id
     - lines
     - reason
@@ -8180,6 +8480,9 @@ definitions:
       created_at:
         type: string
       created_name:
+        type: string
+      debt_amount:
+        description: DebtAmount was taken off the debt; the rest was paid out.
         type: string
       id:
         type: string
@@ -8208,17 +8511,22 @@ definitions:
         type: string
       created_name:
         type: string
+      due_date:
+        type: string
       id:
         type: string
       lines:
         type: integer
       number:
         type: string
+      owed_amount:
+        type: string
       payment_method:
         enum:
         - cash
         - transfer
         - qris
+        - credit
         type: string
       returned_amount:
         type: string
@@ -15822,6 +16130,201 @@ paths:
       summary: Price a purchase
       tags:
       - Admin Purchasing
+  /v1/admin/receivable-payments:
+    get:
+      parameters:
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - posted
+          - voided
+          type: string
+        name: status
+        type: array
+      - description: One buyer
+        in: query
+        name: buyer_id
+        type: string
+      - description: Number, number of a sale, buyer or reference
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReceivablePaymentListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Payments of store buyers
+      tags:
+      - Admin Receivables
+    post:
+      consumes:
+      - application/json
+      description: Posted at once (PP-YYYY-NNNNN), for sales of one branch. PAYMENT_EXCEEDS_DEBT
+        above what is owed.
+      parameters:
+      - description: Payment
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ReceivablePaymentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReceivablePaymentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Take a payment from a store buyer
+      tags:
+      - Admin Receivables
+  /v1/admin/receivable-payments/{id}:
+    get:
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReceivablePaymentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Payment of a store buyer
+      tags:
+      - Admin Receivables
+  /v1/admin/receivable-payments/{id}/void:
+    post:
+      consumes:
+      - application/json
+      description: The sales it paid are owed again and the money leaves the account.
+        ENTRY_RECONCILED once it is in a bank reconciliation.
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/VoidRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReceivablePaymentResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Void a payment of a store buyer
+      tags:
+      - Admin Receivables
+  /v1/admin/receivables:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/ReceivablesResponse'
+              type: object
+      summary: What store buyers owe
+      tags:
+      - Admin Receivables
+  /v1/admin/receivables/{id}:
+    get:
+      parameters:
+      - description: Buyer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/BuyerDebtResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: A buyer with the sales they still owe
+      tags:
+      - Admin Receivables
   /v1/admin/refunds:
     get:
       description: Orders waiting for a refund, then refunds made, each newest first.
@@ -16047,9 +16550,9 @@ paths:
         sales-by-hour, sales-by-method, sales-by-courier, sales-by-region, sales-flash,
         sales-promotions, sales-cancelled, sales-unpaid, delivery-speed, flash-sessions,
         top-customers, customers-retention, loyalty-tiers, loyalty-points, reviews-by-product,
-        payments, cash-book, cash-flow, expenses, tax-vat, stock-as-of (its date is
-        "to"), stock-low, stock-movements, stock-slow, stock-expiry, stock-opname,
-        purchases-by-product (RFC 0014 §6).'
+        payments, cash-book, cash-flow, expenses, tax-vat, receivable-aging, stock-as-of
+        (its date is "to"), stock-low, stock-movements, stock-slow, stock-expiry,
+        stock-opname, purchases-by-product (RFC 0014 §6).'
       parameters:
       - description: Report code
         in: path
@@ -18501,6 +19004,116 @@ paths:
       summary: Test an object storage account
       tags:
       - Admin Storage
+  /v1/admin/store-buyers:
+    get:
+      parameters:
+      - description: Name or phone
+        in: query
+        name: search
+        type: string
+      - description: Only those who can still buy
+        in: query
+        name: active
+        type: boolean
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreBuyerListResponse'
+              type: object
+      summary: Buyers known in the stores
+      tags:
+      - Admin Receivables
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Buyer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreBuyerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreBuyerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Add a store buyer
+      tags:
+      - Admin Receivables
+  /v1/admin/store-buyers/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Buyer ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Buyer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StoreBuyerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StoreBuyerResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a store buyer
+      tags:
+      - Admin Receivables
   /v1/admin/store-sales:
     get:
       parameters:
@@ -18524,9 +19137,14 @@ paths:
           - cash
           - transfer
           - qris
+          - credit
           type: string
         name: payment_method
         type: array
+      - description: Only sales not fully paid
+        in: query
+        name: owing
+        type: boolean
       - description: First business date, yyyy-mm-dd
         in: query
         name: from
@@ -18724,7 +19342,7 @@ paths:
     post:
       description: Numbers it (SO-YYYY-NNNNN), takes the goods out of the stock and
         the money in. INSUFFICIENT_STOCK when the goods are gone or held by online
-        orders.
+        orders, CREDIT_LIMIT_EXCEEDED when the buyer would owe too much.
       parameters:
       - description: Sale ID
         in: path
@@ -18759,9 +19377,9 @@ paths:
       consumes:
       - application/json
       description: 'Posted at once (RSO-YYYY-NNNNN): the goods'' share of the price
-        is paid out, and what can be sold again goes back to the stock at the cost
-        it left with. RETURN_QTY_EXCEEDED above what is left of a line. Gives the
-        sale.'
+        goes off what the buyer owes and the rest is paid out, and what can be sold
+        again goes back to the stock at the cost it left with. RETURN_QTY_EXCEEDED
+        above what is left of a line. Gives the sale.'
       parameters:
       - description: Sale ID
         in: path
@@ -18806,8 +19424,9 @@ paths:
       consumes:
       - application/json
       description: Puts the goods back at their cost and takes the money out again.
-        Refused once goods were returned (STORE_SALE_HAS_RETURNS) or the money is
-        ticked in a bank reconciliation (ENTRY_RECONCILED).
+        Refused once goods were returned (STORE_SALE_HAS_RETURNS), later payments
+        stand (STORE_SALE_HAS_PAYMENTS) or the money is ticked in a bank reconciliation
+        (ENTRY_RECONCILED).
       parameters:
       - description: Sale ID
         in: path

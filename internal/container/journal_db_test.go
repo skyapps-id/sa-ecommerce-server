@@ -119,6 +119,16 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 	must(err)
 	_, err = s.c.StoreSaleUsecase.Void(ctx, s.admin, wrong.ID, "salah")
 	must(err)
+	// One on credit, paid later, and the payment voided.
+	buyer, err := s.c.ReceivableUsecase.SaveBuyer(ctx, "", entity.StoreBuyerInput{Name: "Bu Sri"})
+	must(err)
+	owed, err := s.sell(s.onCredit(buyer.ID, till, 1, 0))
+	must(err)
+	later, err := s.c.ReceivableUsecase.Pay(ctx, s.admin, entity.ReceivablePaymentInput{ClientID: utils.NewID(), BuyerID: buyer.ID, BranchID: owed.BranchID,
+		Method: entity.StorePayCash, CashAccountID: till, Amount: rp(4000)})
+	must(err)
+	_, err = s.c.ReceivableUsecase.VoidPayment(ctx, s.admin, later.ID, "salah")
+	must(err)
 
 	// Orders: one completed and paid out, the payout cancelled; one cancelled
 	// after payment with its goods lost, and refunded; one never paid.
@@ -159,7 +169,7 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 		FROM ledger_queue GROUP BY source, is_void ORDER BY source, is_void`).Scan(&got).Error)
 	want := []string{"cash_opening 2", "cash_transaction 2", "cash_transaction void 1", "clearing_settlement 1", "clearing_settlement void 1",
 		"order_cancelled 1", "order_delivered 1", "order_payment 2", "order_refund 1", "order_stock 2", "purchase 2", "purchase void 1",
-		"purchase_return 1", "stock_adjustment 1", "stock_opname 1", "stock_transfer 1", "store_sale 2", "store_sale void 1", "store_sale_return 1", "supplier_payment 2", "supplier_payment void 2"}
+		"purchase_return 1", "receivable_payment 1", "receivable_payment void 1", "stock_adjustment 1", "stock_opname 1", "stock_transfer 1", "store_sale 3", "store_sale void 1", "store_sale_return 1", "supplier_payment 2", "supplier_payment void 2"}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
@@ -182,12 +192,12 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 	if !stock.Equal(booked) {
 		t.Errorf("stock is worth %s, the ledger says %s", stock, booked)
 	}
-	// Two of four pieces stay sold (20,000 for 14,000) and one of the others is lost.
+	// Three of five pieces stay sold (30,000 for 21,000) and one of the others is lost.
 	var net decimal.Decimal
 	s.get(&net, `SELECT sum(l.credit - l.debit) FROM ledger_lines l JOIN ledger_journals j ON j.id = l.journal_id
 		JOIN ledger_accounts a ON a.id = l.account_id
 		WHERE j.source IN ('store_sale', 'store_sale_return') AND a.type IN ('income', 'cogs', 'expense', 'other_income', 'other_expense')`)
-	if !net.Equal(rp(-1000)) {
-		t.Errorf("store sales made %s in the books, want -1000", net)
+	if !net.Equal(rp(2000)) {
+		t.Errorf("store sales made %s in the books, want 2000", net)
 	}
 }
