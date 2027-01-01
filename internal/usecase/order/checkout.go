@@ -145,7 +145,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 	cod := in.PaymentMethod == entity.PaymentCOD
 	if !cod {
-		if err := u.checkMethod(in.PaymentMethod); err != nil {
+		if err := u.checkMethod(ctx, in.PaymentMethod); err != nil {
 			return nil, err
 		}
 	}
@@ -205,6 +205,11 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 	// Nothing to pay at the door either: a checkout that costs nothing is paid.
 	free := total.IsZero()
+	if !free {
+		if err := u.enough(ctx, in.PaymentMethod, total); err != nil {
+			return nil, err
+		}
+	}
 	if cod = cod && !free; cod && !quote.CODFor(-1, nil) {
 		return nil, apperror.New(apperror.CODUnavailable, "this order cannot be paid at the door; choose another way to pay")
 	}
@@ -335,7 +340,7 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	if err != nil {
 		return nil, internal(ctx, "failed to load order", err)
 	}
-	if free || cod || in.PaymentMethod == "" && len(u.PaymentOptions().Methods) > 0 {
+	if free || cod || in.PaymentMethod == "" && len(u.PaymentOptions(ctx).Methods) > 0 {
 		// Nothing to pay now, or the order page asks how.
 		return placed, nil
 	}

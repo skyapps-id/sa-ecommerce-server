@@ -96,6 +96,8 @@ var tables = map[string]category{
 	"invoices":                     transaction,
 	"payments":                     transaction,
 	"payment_codes":                transaction,
+	"bank_transfers":               transaction,
+	"transfer_proofs":              transaction,
 	"payment_orders":               transaction,
 	"payment_notifications":        transaction,
 	"shipments":                    transaction,

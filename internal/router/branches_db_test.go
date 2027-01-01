@@ -318,6 +318,7 @@ func TestTwoBranches(t *testing.T) {
 		"POST /orders/:order_no/cancel":                  {"reason": "coba saja"},
 		"POST /orders/:order_no/courier/cancel":          {"reason": "coba saja"},
 		"POST /orders/:order_no/cancel-request/reject":   {"reason": "coba saja"},
+		"POST /orders/:order_no/transfer/reject":         {"reason": "coba saja"},
 		"POST /orders/:order_no/refund-done":             {"client_id": "x", "via": "account", "cash_account_id": kasB},
 		"PUT /orders/:order_no/refund-account":           {"bank_code": "014", "account_number": "1234567890", "account_name": "Siti"},
 		"POST /orders/:order_no/refund-account/reject":   {"reason": "coba saja"},

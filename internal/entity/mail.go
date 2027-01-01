@@ -18,6 +18,8 @@ const (
 	EmailOrderCancelled EmailKind = "order_cancelled"
 	// EmailCancelRefused: the store goes on with the order; Detail is why.
 	EmailCancelRefused EmailKind = "cancel_refused"
+	// EmailTransferRejected: the store did not find the bank transfer; Detail is why.
+	EmailTransferRejected EmailKind = "transfer_rejected"
 	// EmailRefundDue: money goes back without a cancellation, or the account
 	// given for it was refused.
 	EmailRefundDue EmailKind = "refund_due"

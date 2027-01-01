@@ -30,9 +30,21 @@ func (u *Usecase) Received(ctx context.Context, tx *gorm.DB, o *entity.Order, p 
 	if p.Method != nil {
 		method = *p.Method
 	}
-	c, err := u.Repo.EnsureChannel(ctx, tx, p.Provider, method, entity.ChannelLabel(p.Provider, method))
+	label := entity.ChannelLabel(p.Provider, method)
+	if p.Transfer != nil {
+		label = entity.TransferLabel(p.Transfer)
+	}
+	c, err := u.Repo.EnsureChannel(ctx, tx, p.Provider, method, label)
 	if err != nil {
 		return internal(ctx, "failed to read payment channel", err)
+	}
+	if t := p.Transfer; t != nil {
+		if err := u.transferChannel(ctx, tx, c, t); err != nil {
+			return err
+		}
+		if err := u.surplus(ctx, tx, o, p); err != nil {
+			return err
+		}
 	}
 	direct := !c.RequiresClearing && c.CashAccountID != nil && p.Amount.IsPositive()
 	if direct {
@@ -55,6 +67,35 @@ func (u *Usecase) Received(ctx context.Context, tx *gorm.DB, o *entity.Order, p 
 	_, err = u.CashBook.Post(ctx, tx, cashengine.Ref{Type: entity.RefOrderPayment, ID: p.ID, Number: o.OrderNo,
 		BusinessDate: today, Notes: c.Label}, []cashengine.Posting{{AccountID: *c.CashAccountID,
 		Type: entity.CashSalesSettlement, Amount: p.Amount}})
+	return err
+}
+
+// transferChannel: a transfer is in the store's account already, never in a payout.
+func (u *Usecase) transferChannel(ctx context.Context, tx *gorm.DB, c *entity.PaymentChannel, t *entity.BankTransfer) error {
+	if !c.RequiresClearing && c.CashAccountID != nil && *c.CashAccountID == t.CashAccountID {
+		return nil
+	}
+	c.RequiresClearing, c.CashAccountID = false, &t.CashAccountID
+	if err := u.Repo.UpdateChannel(ctx, tx, c); err != nil {
+		return internal(ctx, "failed to save payment channel", err)
+	}
+	return nil
+}
+
+// surplus books what the shopper sent beyond the bill, so the account agrees
+// with the bank. Its number comes before the account, as everywhere.
+func (u *Usecase) surplus(ctx context.Context, tx *gorm.DB, o *entity.Order, p *entity.Payment) error {
+	more := p.Surplus()
+	if !more.IsPositive() {
+		return nil
+	}
+	actor := ""
+	if p.Transfer.DecidedBy != nil {
+		actor = *p.Transfer.DecidedBy
+	}
+	_, err := u.post(ctx, tx, actor, entity.CashTransactionInput{ClientID: p.ID, Type: entity.CashTxOtherIncome,
+		CashAccountID: p.Transfer.CashAccountID, BranchID: o.BranchID, Amount: more, Payee: o.ContactName,
+		Description: "Kelebihan transfer pesanan " + o.OrderNo})
 	return err
 }
 

@@ -240,15 +240,18 @@ type Order struct {
 	Email       string
 	Phone       string
 	// Address is nil for pick-up at the store.
-	Address         *OrderAddress
-	CourierCode     string
-	CourierName     string
-	CourierService  string
-	ServiceName     string
-	ShippingEtd     string
-	Subtotal        decimal.Decimal
-	ShippingCost    decimal.Decimal
-	Discount        decimal.Decimal
+	Address        *OrderAddress
+	CourierCode    string
+	CourierName    string
+	CourierService string
+	ServiceName    string
+	ShippingEtd    string
+	Subtotal       decimal.Decimal
+	ShippingCost   decimal.Decimal
+	Discount       decimal.Decimal
+	// UniqueCode is the part of Discount that makes a bank transfer's amount
+	// unlike any other (RFC 0030); not a promotion.
+	UniqueCode      decimal.Decimal
 	Total           decimal.Decimal
 	TotalWeightGram int
 	Note            string
@@ -290,6 +293,8 @@ type Order struct {
 	Payment *Payment
 	// CancelRequest is the shopper's wish to cancel while it was being packed.
 	CancelRequest *CancelRequest
+	// TransferReview: the store is checking its bank transfer (RFC 0030).
+	TransferReview bool
 	// RefundAccount is where its money goes back to, once known.
 	RefundAccount *RefundBankAccount
 	// Invoice is issued when the order is paid; not loaded in lists.
@@ -474,8 +479,10 @@ type Payment struct {
 	// CodeKind and Code are what the store shows to pay with: a virtual account
 	// number ("va") or the text of a QRIS code ("qris"). Empty when the shopper
 	// pays at RedirectURL.
-	CodeKind  string
-	Code      string
+	CodeKind string
+	Code     string
+	// Transfer is set when it is sent to the store's own bank account.
+	Transfer  *BankTransfer
 	ExpiresAt time.Time
 	PaidAt    *time.Time
 	CreatedAt time.Time
@@ -587,9 +594,12 @@ type AdminOrderFilter struct {
 	NeedsRefund bool
 	// CancelRequested lists only orders whose shopper waits for an answer.
 	CancelRequested bool
+	// TransferReview lists only orders whose transfer waits to be checked.
+	TransferReview bool
 	// CustomerID keeps one account's orders; empty keeps all.
 	CustomerID string
-	// Query matches the order number, contact name, email or phone.
+	// Query matches the order number, contact name, email or phone; a number also
+	// the amount of a bank transfer.
 	Query string
 	// From and To bound the creation time (To exclusive); zero for open.
 	From, To time.Time

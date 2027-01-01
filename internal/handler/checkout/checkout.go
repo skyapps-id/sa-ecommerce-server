@@ -74,7 +74,7 @@ func (h *CheckoutHandler) Quote(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse{data=model.PaymentOptionsResponse}
 // @Router /v1/checkout/payment-methods [get]
 func (h *CheckoutHandler) PaymentMethods(c echo.Context) error {
-	return response.OK(c, model.ToPaymentOptionsResponse(h.orders.PaymentOptions()))
+	return response.OK(c, model.ToPaymentOptionsResponse(h.orders.PaymentOptions(c.Request().Context())))
 }
 
 // @Summary Place the order

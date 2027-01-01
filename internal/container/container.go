@@ -89,6 +89,7 @@ import (
 	usecasestockengine "sa-ecommerce/server/internal/usecase/stockengine"
 	usecasestore "sa-ecommerce/server/internal/usecase/store"
 	usecasestoresale "sa-ecommerce/server/internal/usecase/storesale"
+	usecasetransfer "sa-ecommerce/server/internal/usecase/transfer"
 	usecaseuser "sa-ecommerce/server/internal/usecase/user"
 )
 
@@ -120,6 +121,7 @@ type Container struct {
 	ProviderUsecase    portsusecase.ProviderUsecase
 	StorageUsecase     portsusecase.StorageUsecase
 	StoreUsecase       portsusecase.StoreUsecase
+	TransferUsecase    portsusecase.TransferUsecase
 	OrderUsecase       portsusecase.OrderUsecase
 	DeliveryUsecase    portsusecase.DeliveryUsecase
 	ReviewUsecase      portsusecase.ReviewUsecase
@@ -201,6 +203,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	maintenanceRepo := repomaintenance.NewRepository(db)
 	mediaUC := usecasemedia.NewUsecase(local.New(cfg.Upload.Dir), cfg.Upload.PublicURL, storageUC.Places(), maintenanceRepo)
 	storeUC := usecasestore.NewUsecase(settingsRepo)
+	transferUC := usecasetransfer.NewUsecase(settingsRepo, cashRepo)
 
 	branchRepo := repobranch.NewRepository(db)
 	accountUC := usecaseaccount.NewUsecase(customerRepo, addressRepo, regionRepo, sessionRepo,
@@ -225,6 +228,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Accounts:   accountUC,
 		Shipping:   shippingUC,
 		Gateways:   providerUC.Payments(),
+		Transfers:  transferUC,
 		Carriers:   providerUC.Carriers(),
 		Money:      financeUC,
 		Loyalty:    loyaltyUC,
@@ -286,6 +290,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		BranchUsecase:      usecasebranch.NewUsecase(branchRepo, tm),
 		ProviderUsecase:    providerUC,
 		StoreUsecase:       storeUC,
+		TransferUsecase:    transferUC,
 		OrderUsecase:       orderUC,
 		DeliveryUsecase: usecasedelivery.NewUsecase(usecasedelivery.Deps{Repo: repodelivery.NewRepository(db), Orders: orderRepo,
 			Admins: adminRepo, Door: orderUC, Cash: financeUC, Numbers: numbers, TM: tm,

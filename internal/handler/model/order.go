@@ -258,6 +258,33 @@ type PaymentResponse struct {
 	CodeKind  *string    `json:"code_kind" enums:"va,qris"`
 	ExpiresAt time.Time  `json:"expires_at"`
 	PaidAt    *time.Time `json:"paid_at"`
+	// Transfer is set when it goes to the store's own bank account.
+	Transfer *BankTransferResponse `json:"transfer"`
+}
+
+// BankTransferResponse is where the shopper sends the money and how far the
+// store is with it. The amount to send is the payment's.
+type BankTransferResponse struct {
+	BankName      string `json:"bank_name" example:"BCA"`
+	AccountNumber string `json:"account_number" example:"1234567890"`
+	AccountHolder string `json:"account_holder" example:"TOKO SA"`
+	// Status: waiting for proof, submitted (the store is checking), rejected (the shopper may send it again) or received.
+	Status      string     `json:"status" enums:"waiting,submitted,rejected,received"`
+	SenderName  string     `json:"sender_name"`
+	SubmittedAt *time.Time `json:"submitted_at"`
+	// RejectReason is why the store refused.
+	RejectReason string `json:"reject_reason"`
+	// ReceivedAmount is what arrived; null until then.
+	ReceivedAmount *string `json:"received_amount" example:"149877"`
+}
+
+func toBankTransfer(t *entity.BankTransfer) *BankTransferResponse {
+	if t == nil {
+		return nil
+	}
+	return &BankTransferResponse{BankName: t.BankName, AccountNumber: t.AccountNumber, AccountHolder: t.AccountHolder,
+		Status: t.Status, SenderName: t.SenderName, SubmittedAt: t.SubmittedAt, RejectReason: t.RejectReason,
+		ReceivedAmount: money.StringPtr(t.ReceivedAmount)}
 }
 
 // OrderBillResponse is a checkout that became several orders.
@@ -298,17 +325,20 @@ type OrderResponse struct {
 	IsCOD  bool   `json:"is_cod"`
 	CODDue string `json:"cod_due" example:"168000"`
 	// Driver has the parcel with them now (the store's own courier); null otherwise, and in the shopper's list.
-	Driver          *OrderDriverResponse `json:"driver"`
-	Subtotal        string               `json:"subtotal"`
-	ShippingCost    string               `json:"shipping_cost"`
-	Discount        string               `json:"discount"`
-	Total           string               `json:"total"`
-	TotalWeightGram int                  `json:"total_weight_gram"`
-	Note            string               `json:"note"`
-	ExpiresAt       time.Time            `json:"expires_at"`
-	PaidAt          *time.Time           `json:"paid_at"`
-	ProcessingAt    *time.Time           `json:"processing_at"`
-	ShippedAt       *time.Time           `json:"shipped_at"`
+	Driver       *OrderDriverResponse `json:"driver"`
+	Subtotal     string               `json:"subtotal"`
+	ShippingCost string               `json:"shipping_cost"`
+	Discount     string               `json:"discount"`
+	// UniqueCode is the part of discount that a bank transfer leaves off so the
+	// store can find it; "0" for other payments.
+	UniqueCode      string     `json:"unique_code" example:"0"`
+	Total           string     `json:"total"`
+	TotalWeightGram int        `json:"total_weight_gram"`
+	Note            string     `json:"note"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+	PaidAt          *time.Time `json:"paid_at"`
+	ProcessingAt    *time.Time `json:"processing_at"`
+	ShippedAt       *time.Time `json:"shipped_at"`
 	// DeliveredAt is also when a pick-up order was collected.
 	DeliveredAt  *time.Time `json:"delivered_at"`
 	CompletedAt  *time.Time `json:"completed_at"`
@@ -329,6 +359,8 @@ type OrderResponse struct {
 	Pickup *PickupResponse `json:"pickup"`
 	// CancelRequest: the shopper asked to cancel while the order was being packed.
 	CancelRequest *CancelRequestResponse `json:"cancel_request"`
+	// TransferReview: the shopper sent proof of a bank transfer and the store is checking it.
+	TransferReview bool `json:"transfer_review"`
 	// Refund is null unless money goes, or went, back to the shopper; lists have none.
 	Refund *OrderRefundInfoResponse `json:"refund"`
 	// CanReview: the shopper may write or change reviews of the items. Only on
@@ -415,12 +447,12 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 		CourierCode: o.CourierCode, CourierName: o.CourierName, ServiceCode: o.CourierService,
 		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd, IsPickup: o.CourierCode == entity.CourierPickup,
 		Subtotal: money.String(o.Subtotal), ShippingCost: money.String(o.ShippingCost),
-		Discount: money.String(o.Discount), Total: money.String(o.Total), TotalWeightGram: o.TotalWeightGram,
+		Discount: money.String(o.Discount), UniqueCode: money.String(o.UniqueCode), Total: money.String(o.Total), TotalWeightGram: o.TotalWeightGram,
 		Note: o.Note, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, ProcessingAt: o.ProcessingAt,
 		ShippedAt: o.ShippedAt, DeliveredAt: o.DeliveredAt, CompletedAt: o.CompletedAt,
 		CancelledAt: o.CancelledAt, CancelReason: o.CancelReason, CreatedAt: o.CreatedAt,
-		Promotions: toOrderPromotions(o.Promotions),
-		Items:      make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
+		Promotions: toOrderPromotions(o.Promotions), TransferReview: o.TransferReview,
+		Items: make([]OrderItemResponse, len(o.Items)), History: make([]OrderHistoryResponse, 0, len(o.History)),
 	}
 	if b := o.Branch; b != nil && !b.Only {
 		out.Branch = toOrderBranchOf(b)
@@ -465,7 +497,8 @@ func ToOrderResponse(o *entity.Order) OrderResponse {
 			Price: money.String(it.Price), Quantity: it.Quantity, LineTotal: money.String(it.LineTotal)}
 	}
 	if p := o.Payment; p != nil {
-		pr := &PaymentResponse{Status: p.Status, Method: p.Method, Amount: money.String(p.Amount), ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt}
+		pr := &PaymentResponse{Status: p.Status, Method: p.Method, Amount: money.String(p.Amount), ExpiresAt: p.ExpiresAt, PaidAt: p.PaidAt,
+			Transfer: toBankTransfer(p.Transfer)}
 		if p.Status == entity.PaymentPending && p.RedirectURL != "" {
 			url := p.RedirectURL
 			pr.RedirectURL = &url
@@ -597,9 +630,11 @@ type PayOrderResponse struct {
 
 type PaymentMethodResponse struct {
 	Code string `json:"code" example:"SANDBOX_VA_BCA"`
-	// Kind: va and qris are paid with a code the store shows, the others on the gateway's page.
-	Kind string `json:"kind" enums:"va,qris,ewallet,card,store"`
+	// Kind: va and qris are paid with a code the store shows, transfer to the store's own bank account, the others on the gateway's page.
+	Kind string `json:"kind" enums:"va,qris,ewallet,card,store,transfer,online"`
 	Name string `json:"name" example:"BCA Virtual Account"`
+	// MinAmount is the smallest total it can pay; "0" for no limit.
+	MinAmount string `json:"min_amount" example:"10000"`
 }
 
 type PaymentOptionsResponse struct {
@@ -612,7 +647,7 @@ type PaymentOptionsResponse struct {
 func ToPaymentOptionsResponse(o payment.Options) PaymentOptionsResponse {
 	out := PaymentOptionsResponse{Methods: make([]PaymentMethodResponse, len(o.Methods)), SimulatorURL: o.SimulatorURL}
 	for i, m := range o.Methods {
-		out.Methods[i] = PaymentMethodResponse{Code: m.Code, Kind: m.Kind, Name: m.Name}
+		out.Methods[i] = PaymentMethodResponse{Code: m.Code, Kind: m.Kind, Name: m.Name, MinAmount: money.String(m.MinAmount)}
 	}
 	return out
 }
@@ -657,6 +692,7 @@ type AdminOrderResponse struct {
 	AdminHistory []AdminOrderHistoryResponse `json:"admin_history"`
 	// NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;
 	// or approve_cancel and reject_cancel while the shopper waits for an answer.
+	// receive_transfer and reject_transfer answer a bank transfer; the list leaves them out.
 	// Only in the detail: book_courier, cancel_courier, refresh_courier.
 	NextActions []string `json:"next_actions"`
 	// Money is null in the list.
@@ -721,6 +757,9 @@ const (
 
 	ActionApproveCancel = "approve_cancel"
 	ActionRejectCancel  = "reject_cancel"
+
+	ActionReceiveTransfer = "receive_transfer"
+	ActionRejectTransfer  = "reject_transfer"
 )
 
 func nextActions(o *entity.Order) []string {
@@ -728,6 +767,12 @@ func nextActions(o *entity.Order) []string {
 		return []string{ActionApproveCancel, ActionRejectCancel}
 	}
 	out := []string{}
+	if o.TransferReceivable() {
+		out = append(out, ActionReceiveTransfer)
+	}
+	if o.Payment.UnderReview() {
+		return append(out, ActionRejectTransfer)
+	}
 	if o.CanMove(entity.OrderProcessing, entity.ActorAdmin) {
 		out = append(out, ActionProcess)
 	}
@@ -784,12 +829,14 @@ type AdminOrderListResponse struct {
 	NeedsRefund int `json:"needs_refund"`
 	// CancelRequests waiting for an answer; 100 means 100 or more.
 	CancelRequests int `json:"cancel_requests"`
+	// TransferReviews are bank transfers to check; 100 means 100 or more.
+	TransferReviews int `json:"transfer_reviews"`
 }
 
 func ToAdminOrderListResponse(r *usecase.AdminOrderList, page, limit int) AdminOrderListResponse {
 	out := AdminOrderListResponse{List: make([]AdminOrderResponse, len(r.Orders)),
 		Pagination: response.NewHasMorePaginationMeta(page, limit, r.HasMore),
-		Counts:     map[string]int{}, NeedsRefund: r.NeedsRefund, CancelRequests: r.CancelRequests}
+		Counts:     map[string]int{}, NeedsRefund: r.NeedsRefund, CancelRequests: r.CancelRequests, TransferReviews: r.TransferReviews}
 	for s, n := range r.Counts {
 		out.Counts[string(s)] = n
 	}

@@ -178,6 +178,9 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 		o.CheckoutID, o.ID, o.Status == entity.OrderPendingPayment).Order("created_at DESC").Limit(1).Take(&p).Error
 	if err == nil {
 		o.Payment = p.ToEntity()
+		if err := repopayment.LoadTransfer(db, o.Payment); err != nil {
+			return nil, err
+		}
 		if !lock {
 			if err := repopayment.LoadCode(db, o.Payment); err != nil {
 				return nil, err
@@ -189,7 +192,7 @@ func (r *Repository) find(ctx context.Context, conn *gorm.DB, lock bool, where s
 	if err := r.loadShipments(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
-	if err := r.loadCancelRequests(db, []*entity.Order{o}); err != nil {
+	if err := r.loadRequests(db, []*entity.Order{o}); err != nil {
 		return nil, err
 	}
 	if err := r.loadCODs(db, []*entity.Order{o}); err != nil {
@@ -495,7 +498,7 @@ func (r *Repository) ListByCustomer(ctx context.Context, f entity.CustomerOrderF
 	if err := loadBranches(db, ptrs); err != nil {
 		return nil, false, err
 	}
-	return out, hasMore, r.loadCancelRequests(db, ptrs)
+	return out, hasMore, r.loadRequests(db, ptrs)
 }
 
 func (r *Repository) CountByTab(ctx context.Context, customerID, query string) (map[entity.OrderTab]int, error) {
@@ -533,6 +536,9 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if f.CancelRequested {
 		q = q.Where("id IN (SELECT order_id FROM order_cancel_requests WHERE status = 'pending')")
 	}
+	if f.TransferReview {
+		q = q.Where("id IN (" + underReview + ")")
+	}
 	if f.CustomerID != "" {
 		q = q.Where("customer_id = ?", f.CustomerID)
 	}
@@ -544,10 +550,14 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	}
 	if f.Query != "" {
 		like := "%" + escapeLike(f.Query) + "%"
-		q = q.Where(`order_no ILIKE ? OR contact_name ILIKE ? OR email ILIKE ? OR phone ILIKE ?
+		match := db.Where(`order_no ILIKE ? OR contact_name ILIKE ? OR email ILIKE ? OR phone ILIKE ?
 	OR EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = orders.id AND s.tracking_no ILIKE ?)
 	OR EXISTS (SELECT 1 FROM invoices i WHERE i.order_id = orders.id AND i.number ILIKE ?)`,
 			like, like, like, like, like, like)
+		if amount, ok := amountIn(f.Query); ok {
+			match = match.Or(`id IN (SELECT x.order_id FROM bank_transfers t JOIN payment_orders x ON x.payment_id = t.payment_id WHERE t.amount = ?)`, amount)
+		}
+		q = q.Where(match)
 	}
 	if err := q.Order("created_at DESC, id DESC").Limit(f.Limit + 1).Offset((f.Page - 1) * f.Limit).
 		Find(&rows).Error; err != nil {
@@ -566,7 +576,7 @@ func (r *Repository) ListAdmin(ctx context.Context, f entity.AdminOrderFilter) (
 	if err := r.loadItems(db, ptrs); err != nil {
 		return nil, false, err
 	}
-	if err := r.loadCancelRequests(db, ptrs); err != nil {
+	if err := r.loadRequests(db, ptrs); err != nil {
 		return nil, false, err
 	}
 	if err := r.loadCODs(db, ptrs); err != nil {
@@ -608,14 +618,17 @@ func (r *Repository) CountByStatus(ctx context.Context) (map[entity.OrderStatus]
 
 func (r *Repository) DueForCompletion(ctx context.Context, tx *gorm.DB, deliveredBefore time.Time, skip []string) (string, error) {
 	// Orders delivered before the column existed have no delivered_at: their last change stands in.
-	return lockDue(ctx, tx, "o.id", entity.OrderDelivered, "COALESCE(o.delivered_at, o.updated_at)", deliveredBefore, skip)
+	return lockDue(ctx, tx, "o.id", entity.OrderDelivered, "COALESCE(o.delivered_at, o.updated_at)", deliveredBefore, skip, "")
 }
 
 // lockDue is the order (id "o.id") or the checkout ("c.id") of a status whose
 // moment is furthest before t. The checkout alone is locked: orders come after it.
-func lockDue(ctx context.Context, tx *gorm.DB, id string, status entity.OrderStatus, moment string, t time.Time, skip []string) (string, error) {
+func lockDue(ctx context.Context, tx *gorm.DB, id string, status entity.OrderStatus, moment string, t time.Time, skip []string, unless string) (string, error) {
 	q := "SELECT " + id + " FROM orders o JOIN checkouts c ON c.id = o.checkout_id WHERE o.status = ? AND " + moment + " < ?"
 	args := []any{string(status), t}
+	if unless != "" {
+		q += " AND NOT EXISTS (" + unless + ")"
+	}
 	if len(skip) > 0 {
 		q, args = q+" AND "+id+" NOT IN ?", append(args, skip)
 	}
@@ -630,5 +643,8 @@ func escapeLike(s string) string {
 }
 
 func (r *Repository) DueForExpiry(ctx context.Context, tx *gorm.DB, now time.Time, skip []string) (string, error) {
-	return lockDue(ctx, tx, "c.id", entity.OrderPendingPayment, "o.expires_at", now, skip)
+	// Someone who says they paid is not cancelled before the store has looked.
+	return lockDue(ctx, tx, "c.id", entity.OrderPendingPayment, "o.expires_at", now, skip,
+		`SELECT 1 FROM payments p JOIN bank_transfers t ON t.payment_id = p.id AND t.status = 'submitted'
+		WHERE p.checkout_id = c.id AND p.status = 'pending'`)
 }

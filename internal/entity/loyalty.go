@@ -42,12 +42,12 @@ func DefaultLoyaltySettings() LoyaltySettings {
 }
 
 // PointsFor is what an order earns: its goods after discount, without
-// shipping, rounded down.
+// shipping, rounded down. A transfer's unique code costs no points.
 func (s *LoyaltySettings) PointsFor(o *Order) int {
 	if !s.Enabled {
 		return 0
 	}
-	return pointsAt(s.AmountPerPoint, o.Subtotal.Sub(o.Discount))
+	return pointsAt(s.AmountPerPoint, o.Subtotal.Sub(o.Discount).Add(o.UniqueCode))
 }
 
 func pointsAt(rate, amount decimal.Decimal) int {

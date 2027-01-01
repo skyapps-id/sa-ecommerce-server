@@ -45,6 +45,11 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, p *entity.Payment)
 	if err := r.conn(tx).WithContext(ctx).Create(&parts).Error; err != nil {
 		return err
 	}
+	if p.Transfer != nil {
+		if err := r.conn(tx).WithContext(ctx).Create(model.ToBankTransferModel(p.ID, p.Transfer)).Error; err != nil {
+			return err
+		}
+	}
 	if p.Code == "" {
 		return nil
 	}
@@ -61,6 +66,19 @@ func loadParts(db *gorm.DB, p *entity.Payment) error {
 	for i, r := range rows {
 		p.Parts[i] = entity.PaymentPart{OrderID: r.OrderID, Amount: r.Amount}
 	}
+	return nil
+}
+
+// LoadTransfer fills in the bank transfer of a payment that is one.
+func LoadTransfer(db *gorm.DB, p *entity.Payment) error {
+	if p.Provider != entity.PaymentTransfer {
+		return nil
+	}
+	var m model.BankTransfer
+	if err := db.Where("payment_id = ?", p.ID).Take(&m).Error; err != nil {
+		return err
+	}
+	p.Transfer = m.ToEntity()
 	return nil
 }
 
@@ -106,6 +124,9 @@ func (r *Repository) FindByInvoice(ctx context.Context, tx *gorm.DB, provider, i
 	}
 	p := m.ToEntity()
 	if err := loadParts(r.conn(tx).WithContext(ctx), p); err != nil {
+		return nil, err
+	}
+	if err := LoadTransfer(r.conn(tx).WithContext(ctx), p); err != nil {
 		return nil, err
 	}
 	if tx != nil {

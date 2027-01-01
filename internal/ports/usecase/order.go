@@ -181,6 +181,8 @@ type AdminOrderList struct {
 	NeedsRefund int
 	// CancelRequests waiting for an answer, at most 100.
 	CancelRequests int
+	// TransferReviews are bank transfers to check, at most 100.
+	TransferReviews int
 }
 
 // OrderEvents tells who watches an order that something about it changed.
@@ -221,6 +223,7 @@ type OrderedItem struct {
 }
 
 type OrderUsecase interface {
+	OrderTransfers
 	// Quote prices the cart's delivery options to a destination (nil: pick-up
 	// only), with the deliveries chosen so far.
 	Quote(ctx context.Context, owner CartOwner, dest *Destination, voucherCodes []string, choices []ShipmentChoice) (*ShippingQuote, error)
@@ -248,7 +251,7 @@ type OrderUsecase interface {
 	Pay(ctx context.Context, orderNo string, access OrderAccess, method, locale string) (*entity.Payment, error)
 
 	// PaymentOptions is what the shopper picks from now.
-	PaymentOptions() payment.Options
+	PaymentOptions(ctx context.Context) payment.Options
 	// HandlePaymentNotification verifies and applies a gateway callback; the
 	// same callback may arrive more than once.
 	HandlePaymentNotification(ctx context.Context, provider string, n payment.Notification) error

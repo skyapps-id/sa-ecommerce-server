@@ -376,6 +376,10 @@ definitions:
         type: integer
       pagination:
         $ref: '#/definitions/HasMorePaginationMeta'
+      transfer_reviews:
+        description: TransferReviews are bank transfers to check; 100 means 100 or
+          more.
+        type: integer
     type: object
   AdminOrderResponse:
     properties:
@@ -479,6 +483,7 @@ definitions:
         description: |-
           NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;
           or approve_cancel and reject_cancel while the shopper waits for an answer.
+          receive_transfer and reject_transfer answer a bank transfer; the list leaves them out.
           Only in the detail: book_courier, cancel_courier, refresh_courier.
         items:
           type: string
@@ -544,10 +549,20 @@ definitions:
         type: string
       total_weight_gram:
         type: integer
+      transfer_review:
+        description: 'TransferReview: the shopper sent proof of a bank transfer and
+          the store is checking it.'
+        type: boolean
       trip:
         allOf:
         - $ref: '#/definitions/OrderTripResponse'
         description: Trip is its latest place on a driver's trip.
+      unique_code:
+        description: |-
+          UniqueCode is the part of discount that a bank transfer leaves off so the
+          store can find it; "0" for other payments.
+        example: "0"
+        type: string
     type: object
   AdminPasswordRequest:
     properties:
@@ -1041,6 +1056,38 @@ definitions:
         type: string
       name:
         example: BCA
+        type: string
+    type: object
+  BankTransferResponse:
+    properties:
+      account_holder:
+        example: TOKO SA
+        type: string
+      account_number:
+        example: "1234567890"
+        type: string
+      bank_name:
+        example: BCA
+        type: string
+      received_amount:
+        description: ReceivedAmount is what arrived; null until then.
+        example: "149877"
+        type: string
+      reject_reason:
+        description: RejectReason is why the store refused.
+        type: string
+      sender_name:
+        type: string
+      status:
+        description: 'Status: waiting for proof, submitted (the store is checking),
+          rejected (the shopper may send it again) or received.'
+        enum:
+        - waiting
+        - submitted
+        - rejected
+        - received
+        type: string
+      submitted_at:
         type: string
     type: object
   BannerListResponse:
@@ -2562,6 +2609,7 @@ definitions:
         - order_shipped
         - order_cancelled
         - cancel_refused
+        - transfer_rejected
         - refund_due
         - refund_sent
         type: string
@@ -4235,6 +4283,16 @@ definitions:
         type: string
       total_weight_gram:
         type: integer
+      transfer_review:
+        description: 'TransferReview: the shopper sent proof of a bank transfer and
+          the store is checking it.'
+        type: boolean
+      unique_code:
+        description: |-
+          UniqueCode is the part of discount that a bank transfer leaves off so the
+          store can find it; "0" for other payments.
+        example: "0"
+        type: string
     type: object
   OrderReviewResponse:
     properties:
@@ -4559,14 +4617,20 @@ definitions:
         example: SANDBOX_VA_BCA
         type: string
       kind:
-        description: 'Kind: va and qris are paid with a code the store shows, the
-          others on the gateway''s page.'
+        description: 'Kind: va and qris are paid with a code the store shows, transfer
+          to the store''s own bank account, the others on the gateway''s page.'
         enum:
         - va
         - qris
         - ewallet
         - card
         - store
+        - transfer
+        - online
+        type: string
+      min_amount:
+        description: MinAmount is the smallest total it can pay; "0" for no limit.
+        example: "10000"
         type: string
       name:
         example: BCA Virtual Account
@@ -4620,6 +4684,10 @@ definitions:
         - failed
         - expired
         type: string
+      transfer:
+        allOf:
+        - $ref: '#/definitions/BankTransferResponse'
+        description: Transfer is set when it goes to the store's own bank account.
     type: object
   PaymentRoutesRequest:
     properties:
@@ -7044,6 +7112,13 @@ definitions:
       overdue:
         type: string
     type: object
+  ReceiveTransferRequest:
+    properties:
+      amount:
+        description: Amount is what arrived; empty for exactly what was asked.
+        example: "149877"
+        type: string
+    type: object
   ReconciliationAdjustRequest:
     properties:
       amount:
@@ -7264,6 +7339,16 @@ definitions:
     properties:
       reason:
         example: Nama pemilik tidak cocok
+        maxLength: 300
+        type: string
+    required:
+    - reason
+    type: object
+  RejectTransferRequest:
+    properties:
+      reason:
+        description: Reason is shown to the shopper.
+        example: Transfer belum masuk
         maxLength: 300
         type: string
     required:
@@ -9036,6 +9121,29 @@ definitions:
     required:
     - status
     type: object
+  TransferAccountResponse:
+    properties:
+      account_holder:
+        example: TOKO SA
+        type: string
+      account_number:
+        example: "1234567890"
+        type: string
+      bank_name:
+        example: BCA
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        example: Rekening BCA
+        type: string
+      usable:
+        description: 'Usable: it is active and its bank, number and holder are filled
+          in.'
+        type: boolean
+    type: object
   TransferLineResponse:
     properties:
       batch_id:
@@ -9118,6 +9226,31 @@ definitions:
         - posted
         - cancelled
         type: string
+    type: object
+  TransferSettingsRequest:
+    properties:
+      account_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      enabled:
+        type: boolean
+    type: object
+  TransferSettingsResponse:
+    properties:
+      account_ids:
+        description: AccountIDs are offered to shoppers in this order.
+        items:
+          type: string
+        type: array
+      accounts:
+        description: Accounts are all the store's bank accounts to choose from.
+        items:
+          $ref: '#/definitions/TransferAccountResponse'
+        type: array
+      enabled:
+        type: boolean
     type: object
   TrialBalanceResponse:
     properties:
@@ -14355,12 +14488,16 @@ paths:
         in: query
         name: cancel_requested
         type: boolean
+      - description: Only orders whose bank transfer waits to be checked
+        in: query
+        name: transfer_review
+        type: boolean
       - description: Only this customer's orders
         in: query
         name: customer_id
         type: string
       - description: Order number, contact name, email, phone, tracking or invoice
-          number
+          number, or the exact amount of a bank transfer
         in: query
         name: q
         type: string
@@ -15017,6 +15154,120 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Report a step of a store delivery
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/transfer/proof:
+    get:
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      produces:
+      - image/jpeg
+      - image/png
+      - image/webp
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "404":
+          description: ORDER_NOT_FOUND or NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Picture of a bank transfer
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/transfer/receive:
+    post:
+      consumes:
+      - application/json
+      description: Pays the order, straight into the bank account. With another amount
+        than was asked, the order's discount takes the difference; what is beyond
+        the full bill is booked as other income.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: What arrived
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/ReceiveTransferRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: amount'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Record that a bank transfer arrived
+      tags:
+      - Admin Orders
+  /v1/admin/orders/{order_no}/transfer/reject:
+    post:
+      consumes:
+      - application/json
+      description: The shopper reads the reason, gets new time to pay and may send
+        proof again.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: Why, shown to the shopper
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RejectTransferRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/AdminOrderResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: reason'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Say a bank transfer was not found
       tags:
       - Admin Orders
   /v1/admin/orders/events:
@@ -17167,6 +17418,57 @@ paths:
       summary: Change a role
       tags:
       - Admin Users
+  /v1/admin/settings/bank-transfer:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferSettingsResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Bank transfer settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      description: Whether shoppers may pay by bank transfer, and to which accounts.
+      parameters:
+      - description: Settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TransferSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/TransferSettingsResponse'
+              type: object
+        "400":
+          description: 'VALIDATION_FAILED: account_ids'
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save bank transfer settings
+      tags:
+      - Admin Settings
   /v1/admin/settings/couriers:
     get:
       description: The same in every branch; also lists the couriers of every provider
@@ -21922,6 +22224,61 @@ paths:
       security:
       - BearerAuth: []
       summary: Say where a refund goes
+      tags:
+      - Orders
+  /v1/orders/{order_no}/transfer:
+    post:
+      consumes:
+      - multipart/form-data
+      description: For an order paid by bank transfer. It then waits for the store
+        to check its account and no longer expires. Sending it again replaces the
+        picture. JPEG, PNG or WebP, at most 5 MB.
+      parameters:
+      - description: Order number
+        in: path
+        name: order_no
+        required: true
+        type: string
+      - description: The order's access token (guest)
+        in: header
+        name: X-Order-Token
+        type: string
+      - description: Picture of the transfer
+        in: formData
+        name: proof
+        required: true
+        type: file
+      - description: Name on the account it was sent from
+        in: formData
+        name: sender_name
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/OrderResponse'
+              type: object
+        "400":
+          description: IMAGE_INVALID or VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: ORDER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: ORDER_INVALID_TRANSITION or ORDER_EXPIRED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Send proof of a bank transfer
       tags:
       - Orders
   /v1/products:

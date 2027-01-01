@@ -35,6 +35,7 @@ import (
 	"sa-ecommerce/server/internal/pkg/apperror"
 	"sa-ecommerce/server/internal/pkg/clock"
 	"sa-ecommerce/server/internal/pkg/logger"
+	"sa-ecommerce/server/internal/ports/payment"
 )
 
 const (
@@ -164,7 +165,10 @@ func endOf(until string, now bool) (time.Time, error) {
 // sandboxOnly refuses a store that could be real: made-up orders must never
 // reach a payment gateway, a courier or its books.
 func sandboxOnly(cfg *config.Config, ctn *container.Container) error {
-	methods := ctn.OrderUsecase.PaymentOptions().Methods
+	// The store's own bank accounts reach no gateway.
+	methods := slices.DeleteFunc(ctn.OrderUsecase.PaymentOptions(context.Background()).Methods, func(m payment.Method) bool {
+		return m.Kind == payment.KindTransfer
+	})
 	real := cfg.CookieSecure || ctn.PaymentSandbox == nil || ctn.ShippingSandbox == nil || len(methods) == 0
 	for _, m := range methods {
 		real = real || !strings.HasPrefix(m.Code, "SANDBOX_")

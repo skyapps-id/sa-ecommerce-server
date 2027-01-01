@@ -49,6 +49,7 @@ type Order struct {
 	Subtotal        decimal.Decimal
 	ShippingCost    decimal.Decimal
 	Discount        decimal.Decimal
+	UniqueCode      decimal.Decimal
 	Total           decimal.Decimal
 	TotalWeightGram int
 	Note            string
@@ -74,7 +75,7 @@ func ToOrderModel(o *entity.Order) *Order {
 		ShippingAddress: OrderAddressJSON{o.Address},
 		CourierCode:     o.CourierCode, CourierName: o.CourierName, CourierService: o.CourierService,
 		ServiceName: o.ServiceName, ShippingEtd: o.ShippingEtd,
-		Subtotal: o.Subtotal, ShippingCost: o.ShippingCost, Discount: o.Discount, Total: o.Total,
+		Subtotal: o.Subtotal, ShippingCost: o.ShippingCost, Discount: o.Discount, UniqueCode: o.UniqueCode, Total: o.Total,
 		TotalWeightGram: o.TotalWeightGram, Note: o.Note,
 		NeedsRefund: o.NeedsRefund, ExpiresAt: o.ExpiresAt, PaidAt: o.PaidAt, CancelledAt: o.CancelledAt,
 	}
@@ -87,7 +88,7 @@ func (m *Order) ToEntity() *entity.Order {
 		Address:     m.ShippingAddress.OrderAddress,
 		CourierCode: m.CourierCode, CourierName: m.CourierName, CourierService: m.CourierService,
 		ServiceName: m.ServiceName, ShippingEtd: m.ShippingEtd,
-		Subtotal: m.Subtotal, ShippingCost: m.ShippingCost, Discount: m.Discount, Total: m.Total,
+		Subtotal: m.Subtotal, ShippingCost: m.ShippingCost, Discount: m.Discount, UniqueCode: m.UniqueCode, Total: m.Total,
 		TotalWeightGram: m.TotalWeightGram, Note: m.Note,
 		NeedsRefund: m.NeedsRefund, ExpiresAt: m.ExpiresAt, PaidAt: m.PaidAt, ProcessingAt: m.ProcessingAt,
 		ShippedAt: m.ShippedAt, DeliveredAt: m.DeliveredAt, CompletedAt: m.CompletedAt,
@@ -291,6 +292,51 @@ type PaymentCode struct {
 }
 
 func (PaymentCode) TableName() string { return "payment_codes" }
+
+// BankTransfer is the transfer of a payment; amounts as entity.BankTransfer.
+type BankTransfer struct {
+	PaymentID      string `gorm:"primaryKey"`
+	OrderID        string
+	CashAccountID  string
+	BankName       string
+	AccountNumber  string
+	AccountHolder  string
+	UniqueCode     int
+	Amount         decimal.Decimal
+	Status         string
+	SenderName     string
+	SubmittedAt    *time.Time
+	RejectReason   string
+	ReceivedAmount *decimal.Decimal
+	DecidedBy      *string
+	DecidedAt      *time.Time
+	CreatedAt      time.Time
+}
+
+func (BankTransfer) TableName() string { return "bank_transfers" }
+
+func ToBankTransferModel(paymentID string, t *entity.BankTransfer) *BankTransfer {
+	return &BankTransfer{PaymentID: paymentID, OrderID: t.OrderID, CashAccountID: t.CashAccountID, BankName: t.BankName,
+		AccountNumber: t.AccountNumber, AccountHolder: t.AccountHolder, UniqueCode: t.UniqueCode, Amount: t.Amount,
+		Status: t.Status, SenderName: t.SenderName, SubmittedAt: t.SubmittedAt, RejectReason: t.RejectReason,
+		ReceivedAmount: t.ReceivedAmount, DecidedBy: t.DecidedBy, DecidedAt: t.DecidedAt}
+}
+
+func (m *BankTransfer) ToEntity() *entity.BankTransfer {
+	return &entity.BankTransfer{OrderID: m.OrderID, CashAccountID: m.CashAccountID, BankName: m.BankName,
+		AccountNumber: m.AccountNumber, AccountHolder: m.AccountHolder, UniqueCode: m.UniqueCode, Amount: m.Amount,
+		Status: m.Status, SenderName: m.SenderName, SubmittedAt: m.SubmittedAt, RejectReason: m.RejectReason,
+		ReceivedAmount: m.ReceivedAmount, DecidedBy: m.DecidedBy, DecidedAt: m.DecidedAt}
+}
+
+type TransferProof struct {
+	PaymentID   string `gorm:"primaryKey"`
+	ContentType string
+	Image       []byte
+	CreatedAt   time.Time
+}
+
+func (TransferProof) TableName() string { return "transfer_proofs" }
 
 type PaymentNotification struct {
 	ID             string `gorm:"primaryKey"`

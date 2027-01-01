@@ -113,6 +113,8 @@ const (
 
 	// Store delivery & COD (RFC 0023)
 	CODUnavailable = "COD_UNAVAILABLE"
+	// TransferUnderReview: staff are checking the order's bank transfer (RFC 0030).
+	TransferUnderReview = "TRANSFER_UNDER_REVIEW"
 	// CODUnpaid: the money comes before the parcel.
 	CODUnpaid = "COD_UNPAID"
 	// CODPaid: with the code, while the driver was taking cash.
@@ -354,6 +356,7 @@ var codeMap = map[string]int{
 	CourierBooked:            http.StatusConflict,
 	CourierNotBookable:       http.StatusConflict,
 	CODUnavailable:           http.StatusConflict,
+	TransferUnderReview:      http.StatusConflict,
 	CODUnpaid:                http.StatusConflict,
 	CODPaid:                  http.StatusConflict,
 	OrderInTrip:              http.StatusConflict,

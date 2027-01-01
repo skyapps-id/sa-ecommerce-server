@@ -56,8 +56,12 @@ func (u *Usecase) AdminList(ctx context.Context, f entity.AdminOrderFilter) (*us
 	if err != nil {
 		return nil, internal(ctx, "failed to count cancel requests", err)
 	}
+	transfers, err := u.Orders.CountTransferReviews(ctx, maxTransferReviews)
+	if err != nil {
+		return nil, internal(ctx, "failed to count transfers", err)
+	}
 	return &usecase.AdminOrderList{Orders: list, HasMore: more, Counts: counts, NeedsRefund: refund,
-		CancelRequests: requests}, nil
+		CancelRequests: requests, TransferReviews: transfers}, nil
 }
 
 func (u *Usecase) AdminGet(ctx context.Context, orderNo string) (*entity.Order, error) {

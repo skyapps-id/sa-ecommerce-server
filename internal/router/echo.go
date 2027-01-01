@@ -45,6 +45,7 @@ import (
 	handlerstorage "sa-ecommerce/server/internal/handler/storage"
 	handlerstore "sa-ecommerce/server/internal/handler/store"
 	handlerstoresale "sa-ecommerce/server/internal/handler/storesale"
+	handlertransfer "sa-ecommerce/server/internal/handler/transfer"
 	handleruser "sa-ecommerce/server/internal/handler/user"
 	"sa-ecommerce/server/internal/middleware"
 )
@@ -198,6 +199,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	orders.POST("/:order_no/cancel", orderH.Cancel)
 	orders.PUT("/:order_no/refund-account", orderH.SetRefundAccount)
 	orders.POST("/:order_no/pay", orderH.Pay)
+	orders.POST("/:order_no/transfer", orderH.SubmitTransfer)
 	orders.POST("/:order_no/complete", orderH.Complete)
 	orders.GET("/:order_no/driver", deliveryH.OrderDriver)
 
@@ -341,6 +343,9 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	adminOrders.POST("/:order_no/cancel", adminOrderH.Cancel)
 	adminOrders.POST("/:order_no/cancel-request/approve", adminOrderH.ApproveCancel)
 	adminOrders.POST("/:order_no/cancel-request/reject", adminOrderH.RejectCancel)
+	adminOrders.GET("/:order_no/transfer/proof", adminOrderH.TransferProof)
+	adminOrders.POST("/:order_no/transfer/receive", adminOrderH.ReceiveTransfer)
+	adminOrders.POST("/:order_no/transfer/reject", adminOrderH.RejectTransfer)
 	adminOrders.POST("/:order_no/refund-done", adminOrderH.RefundDone)
 	adminOrders.PUT("/:order_no/refund-account", adminOrderH.SetRefundAccount)
 	adminOrders.POST("/:order_no/refund-account/reject", adminOrderH.RejectRefundAccount)
@@ -388,6 +393,9 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/settings/providers/:provider", providerH.Save, signedIn)
 	admin.DELETE("/settings/providers/:provider", providerH.Disconnect, signedIn)
 	admin.POST("/settings/providers/:provider/test", providerH.Test, signedIn)
+	transferH := handlertransfer.NewTransferHandler(ctn.TransferUsecase)
+	admin.GET("/settings/bank-transfer", transferH.Get, signedIn)
+	admin.PUT("/settings/bank-transfer", transferH.Put, signedIn)
 	admin.GET("/settings/payment-routes", providerH.PaymentRoutes, signedIn)
 	admin.PUT("/settings/payment-routes", providerH.SavePaymentRoutes, signedIn)
 	admin.GET("/settings/shipping-routes", providerH.ShippingRoutes, signedIn)

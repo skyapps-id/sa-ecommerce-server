@@ -33,26 +33,35 @@ func NewMediaHandler(uc usecase.MediaUsecase) *MediaHandler {
 // @Failure 400 {object} response.ErrorResponse
 // @Router /v1/admin/uploads/images [post]
 func (h *MediaHandler) UploadImage(c echo.Context) error {
-	// Leave room for the multipart envelope around the file.
-	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, media.MaxImageBytes+64<<10)
-	fh, err := c.FormFile("file")
+	data, err := ReadImage(c, "file")
 	if err != nil {
-		return apperror.New(apperror.ImageInvalid, "send the image as multipart field 'file', at most 5 MB")
-	}
-	f, err := fh.Open()
-	if err != nil {
-		return apperror.New(apperror.ImageInvalid, "cannot read image")
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, media.MaxImageBytes+1))
-	if err != nil {
-		return apperror.New(apperror.ImageInvalid, "cannot read image")
+		return err
 	}
 	url, err := h.uc.UploadImage(c.Request().Context(), data)
 	if err != nil {
 		return err
 	}
 	return response.Created(c, model.ImageUploadResponse{URL: url})
+}
+
+// ReadImage is the image in a multipart field, not checked yet.
+func ReadImage(c echo.Context, field string) ([]byte, error) {
+	// Leave room for the multipart envelope around the file.
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, media.MaxImageBytes+64<<10)
+	fh, err := c.FormFile(field)
+	if err != nil {
+		return nil, apperror.New(apperror.ImageInvalid, "send the image as multipart field '"+field+"', at most 5 MB")
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return nil, apperror.New(apperror.ImageInvalid, "cannot read image")
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, media.MaxImageBytes+1))
+	if err != nil {
+		return nil, apperror.New(apperror.ImageInvalid, "cannot read image")
+	}
+	return data, nil
 }
 
 // Serve is where images without another address are read: from disk, else from

@@ -177,7 +177,7 @@ func (u *Usecase) DoorPayable() bool {
 
 // doorMethod is the store's QRIS; "" is a gateway that asks on its own page.
 func (u *Usecase) doorMethod() (string, bool) {
-	methods := u.PaymentOptions().Methods
+	methods := u.Gateways.Options().Methods
 	for _, m := range methods {
 		if m.Kind == payment.KindQRIS {
 			return m.Code, true

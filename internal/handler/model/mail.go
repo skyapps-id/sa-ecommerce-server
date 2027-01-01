@@ -31,7 +31,7 @@ type TestEmailRequest struct {
 
 type EmailResponse struct {
 	ID       string     `json:"id"`
-	Kind     string     `json:"kind" enums:"verify_email,reset_password,order_placed,order_paid,order_shipped,order_cancelled,cancel_refused,refund_due,refund_sent"`
+	Kind     string     `json:"kind" enums:"verify_email,reset_password,order_placed,order_paid,order_shipped,order_cancelled,cancel_refused,transfer_rejected,refund_due,refund_sent"`
 	To       string     `json:"to"`
 	OrderNo  *string    `json:"order_no"`
 	Status   string     `json:"status" enums:"pending,sent,failed,skipped"`

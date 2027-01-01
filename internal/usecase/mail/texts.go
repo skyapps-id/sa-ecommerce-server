@@ -150,6 +150,7 @@ func orderView(l lang, e *entity.Email, o *entity.Order, numbers, method, url st
 		if p := o.Payment; p != nil && p.CodeKind == "va" && p.Status == entity.PaymentPending {
 			row("Nomor virtual account", "Virtual account number", grouped(p.Code))
 		}
+		v.transfer(l, o)
 		v.Button.Label = l.t("Bayar Sekarang", "Pay Now")
 		v.goods(l, o)
 	case entity.EmailOrderPaid:
@@ -204,6 +205,13 @@ func orderView(l lang, e *entity.Email, o *entity.Order, numbers, method, url st
 		say("Toko tidak bisa membatalkan pesanan ini, jadi pesanan tetap diproses.",
 			"The store cannot cancel this order any more, so it goes on as planned.")
 		row("Jawaban toko", "The store's answer", e.Detail)
+	case entity.EmailTransferRejected:
+		title("Transfer belum kami temukan", "We could not find your transfer")
+		say("Kami sudah mengecek rekening toko, tetapi transfer untuk pesanan ini belum ditemukan. Periksa lagi, lalu kirim ulang bukti transfer di halaman pesanan.",
+			"We checked our bank account but did not find the transfer for this order. Please check it and send the proof again on the order page.")
+		row("Keterangan toko", "The store's note", e.Detail)
+		row("Kirim ulang sebelum", "Send it again before", l.time(o.ExpiresAt))
+		v.transfer(l, o)
 	case entity.EmailRefundDue:
 		title("Pembayaran Anda akan dikembalikan", "Your payment will be refunded")
 		if o.RefundAccount != nil && o.RefundAccount.RejectReason != "" {
@@ -228,6 +236,18 @@ func orderView(l lang, e *entity.Email, o *entity.Order, numbers, method, url st
 		return nil
 	}
 	return v
+}
+
+// transfer says where to send a payment by bank transfer, and exactly how much.
+func (v *view) transfer(l lang, o *entity.Order) {
+	p := o.Payment
+	if p == nil || p.Transfer == nil || p.Status != entity.PaymentPending {
+		return
+	}
+	t := p.Transfer
+	v.Rows = append(v.Rows, row{l.t("Rekening tujuan", "Send to"), t.BankName + " " + t.AccountNumber},
+		row{l.t("Atas nama", "Account holder"), t.AccountHolder},
+		row{l.t("Jumlah transfer (harus tepat)", "Amount to send (exactly)"), rupiah(p.Amount)})
 }
 
 // refund says where the money goes, or asks for it.
@@ -261,8 +281,11 @@ func (v *view) goods(l lang, o *entity.Order) {
 	if !o.IsPickup() {
 		v.Totals = append(v.Totals, row{l.t("Ongkos kirim", "Delivery"), rupiah(o.ShippingCost)})
 	}
-	if o.Discount.IsPositive() {
-		v.Totals = append(v.Totals, row{l.t("Potongan", "Discount"), rupiah(o.Discount.Neg())})
+	if off := o.Discount.Sub(o.UniqueCode); off.IsPositive() {
+		v.Totals = append(v.Totals, row{l.t("Potongan", "Discount"), rupiah(off.Neg())})
+	}
+	if o.UniqueCode.IsPositive() {
+		v.Totals = append(v.Totals, row{l.t("Kode unik", "Unique code"), rupiah(o.UniqueCode.Neg())})
 	}
 	v.Total = &row{"Total", rupiah(o.Total)}
 }

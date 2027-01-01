@@ -41,6 +41,9 @@ CREATE TABLE orders (
     subtotal          numeric(18,2) NOT NULL,
     shipping_cost     numeric(18,2) NOT NULL,
     discount          numeric(18,2) NOT NULL DEFAULT 0,
+    -- Part of discount: what a bank transfer leaves off so its amount is the
+    -- only one like it (RFC 0030).
+    unique_code       numeric(18,2) NOT NULL DEFAULT 0,
     total             numeric(18,2) NOT NULL,
     total_weight_gram int           NOT NULL,
     note              text          NOT NULL DEFAULT '',
@@ -58,7 +61,8 @@ CREATE TABLE orders (
     created_at        timestamptz   NOT NULL DEFAULT now(),
     updated_at        timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT ck_orders_amounts CHECK (subtotal >= 0 AND shipping_cost >= 0 AND discount >= 0
-        AND total = subtotal + shipping_cost - discount)
+        AND total = subtotal + shipping_cost - discount),
+    CONSTRAINT ck_orders_unique_code CHECK (unique_code >= 0 AND unique_code <= discount)
 );
 CREATE INDEX idx_orders_checkout ON orders (checkout_id);
 CREATE INDEX idx_orders_branch_created ON orders (branch_id, created_at DESC, id DESC);

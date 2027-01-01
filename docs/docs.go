@@ -7597,6 +7597,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only orders whose bank transfer waits to be checked",
+                        "name": "transfer_review",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Only this customer's orders",
                         "name": "customer_id",
@@ -7604,7 +7610,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Order number, contact name, email, phone, tracking or invoice number",
+                        "description": "Order number, contact name, email, phone, tracking or invoice number, or the exact amount of a bank transfer",
                         "name": "q",
                         "in": "query"
                     },
@@ -8642,6 +8648,183 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/transfer/proof": {
+            "get": {
+                "produces": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Picture of a bank transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND or NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/transfer/receive": {
+            "post": {
+                "description": "Pays the order, straight into the bank account. With another amount than was asked, the order's discount takes the difference; what is beyond the full bill is booked as other income.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Record that a bank transfer arrived",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What arrived",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/ReceiveTransferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: amount",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/orders/{order_no}/transfer/reject": {
+            "post": {
+                "description": "The shopper reads the reason, gets new time to pay and may send proof again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Orders"
+                ],
+                "summary": "Say a bank transfer was not found",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Why, shown to the shopper",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RejectTransferRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/AdminOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: reason",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -12102,6 +12285,93 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "ROLE_LOCKED, ROLE_IN_USE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/settings/bank-transfer": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Bank transfer settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Whether shoppers may pay by bank transfer, and to which accounts.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save bank transfer settings",
+                "parameters": [
+                    {
+                        "description": "Settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TransferSettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/TransferSettingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED: account_ids",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -19787,6 +20057,92 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/orders/{order_no}/transfer": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For an order paid by bank transfer. It then waits for the store to check its account and no longer expires. Sending it again replaces the picture. JPEG, PNG or WebP, at most 5 MB.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "Send proof of a bank transfer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order number",
+                        "name": "order_no",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The order's access token (guest)",
+                        "name": "X-Order-Token",
+                        "in": "header"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Picture of the transfer",
+                        "name": "proof",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name on the account it was sent from",
+                        "name": "sender_name",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/OrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "IMAGE_INVALID or VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ORDER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ORDER_INVALID_TRANSITION or ORDER_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/products": {
             "get": {
                 "description": "Active products of active categories with at least one active variant.",
@@ -20875,6 +21231,10 @@ const docTemplate = `{
                 },
                 "pagination": {
                     "$ref": "#/definitions/HasMorePaginationMeta"
+                },
+                "transfer_reviews": {
+                    "description": "TransferReviews are bank transfers to check; 100 means 100 or more.",
+                    "type": "integer"
                 }
             }
         },
@@ -21021,7 +21381,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "next_actions": {
-                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;\nor approve_cancel and reject_cancel while the shopper waits for an answer.\nOnly in the detail: book_courier, cancel_courier, refresh_courier.",
+                    "description": "NextActions are what the admin may do now: process, ship, deliver, cancel, refund_done, edit_tracking, track, assign_driver;\nor approve_cancel and reject_cancel while the shopper waits for an answer.\nreceive_transfer and reject_transfer answer a bank transfer; the list leaves them out.\nOnly in the detail: book_courier, cancel_courier, refresh_courier.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -21115,6 +21475,10 @@ const docTemplate = `{
                 "total_weight_gram": {
                     "type": "integer"
                 },
+                "transfer_review": {
+                    "description": "TransferReview: the shopper sent proof of a bank transfer and the store is checking it.",
+                    "type": "boolean"
+                },
                 "trip": {
                     "description": "Trip is its latest place on a driver's trip.",
                     "allOf": [
@@ -21122,6 +21486,11 @@ const docTemplate = `{
                             "$ref": "#/definitions/OrderTripResponse"
                         }
                     ]
+                },
+                "unique_code": {
+                    "description": "UniqueCode is the part of discount that a bank transfer leaves off so the\nstore can find it; \"0\" for other payments.",
+                    "type": "string",
+                    "example": "0"
                 }
             }
         },
@@ -21831,6 +22200,48 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "BCA"
+                }
+            }
+        },
+        "BankTransferResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "example": "TOKO SA"
+                },
+                "account_number": {
+                    "type": "string",
+                    "example": "1234567890"
+                },
+                "bank_name": {
+                    "type": "string",
+                    "example": "BCA"
+                },
+                "received_amount": {
+                    "description": "ReceivedAmount is what arrived; null until then.",
+                    "type": "string",
+                    "example": "149877"
+                },
+                "reject_reason": {
+                    "description": "RejectReason is why the store refused.",
+                    "type": "string"
+                },
+                "sender_name": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status: waiting for proof, submitted (the store is checking), rejected (the shopper may send it again) or received.",
+                    "type": "string",
+                    "enum": [
+                        "waiting",
+                        "submitted",
+                        "rejected",
+                        "received"
+                    ]
+                },
+                "submitted_at": {
+                    "type": "string"
                 }
             }
         },
@@ -23963,6 +24374,7 @@ const docTemplate = `{
                         "order_shipped",
                         "order_cancelled",
                         "cancel_refused",
+                        "transfer_rejected",
                         "refund_due",
                         "refund_sent"
                     ]
@@ -26322,6 +26734,15 @@ const docTemplate = `{
                 },
                 "total_weight_gram": {
                     "type": "integer"
+                },
+                "transfer_review": {
+                    "description": "TransferReview: the shopper sent proof of a bank transfer and the store is checking it.",
+                    "type": "boolean"
+                },
+                "unique_code": {
+                    "description": "UniqueCode is the part of discount that a bank transfer leaves off so the\nstore can find it; \"0\" for other payments.",
+                    "type": "string",
+                    "example": "0"
                 }
             }
         },
@@ -26785,15 +27206,22 @@ const docTemplate = `{
                     "example": "SANDBOX_VA_BCA"
                 },
                 "kind": {
-                    "description": "Kind: va and qris are paid with a code the store shows, the others on the gateway's page.",
+                    "description": "Kind: va and qris are paid with a code the store shows, transfer to the store's own bank account, the others on the gateway's page.",
                     "type": "string",
                     "enum": [
                         "va",
                         "qris",
                         "ewallet",
                         "card",
-                        "store"
+                        "store",
+                        "transfer",
+                        "online"
                     ]
+                },
+                "min_amount": {
+                    "description": "MinAmount is the smallest total it can pay; \"0\" for no limit.",
+                    "type": "string",
+                    "example": "10000"
                 },
                 "name": {
                     "type": "string",
@@ -26857,6 +27285,14 @@ const docTemplate = `{
                         "paid",
                         "failed",
                         "expired"
+                    ]
+                },
+                "transfer": {
+                    "description": "Transfer is set when it goes to the store's own bank account.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/BankTransferResponse"
+                        }
                     ]
                 }
             }
@@ -30224,6 +30660,16 @@ const docTemplate = `{
                 }
             }
         },
+        "ReceiveTransferRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is what arrived; empty for exactly what was asked.",
+                    "type": "string",
+                    "example": "149877"
+                }
+            }
+        },
         "ReconciliationAdjustRequest": {
             "type": "object",
             "required": [
@@ -30532,6 +30978,20 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 300,
                     "example": "Nama pemilik tidak cocok"
+                }
+            }
+        },
+        "RejectTransferRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "description": "Reason is shown to the shopper.",
+                    "type": "string",
+                    "maxLength": 300,
+                    "example": "Transfer belum masuk"
                 }
             }
         },
@@ -32989,6 +33449,37 @@ const docTemplate = `{
                 }
             }
         },
+        "TransferAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_holder": {
+                    "type": "string",
+                    "example": "TOKO SA"
+                },
+                "account_number": {
+                    "type": "string",
+                    "example": "1234567890"
+                },
+                "bank_name": {
+                    "type": "string",
+                    "example": "BCA"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rekening BCA"
+                },
+                "usable": {
+                    "description": "Usable: it is active and its bank, number and holder are filled in.",
+                    "type": "boolean"
+                }
+            }
+        },
         "TransferLineResponse": {
             "type": "object",
             "properties": {
@@ -33105,6 +33596,43 @@ const docTemplate = `{
                         "posted",
                         "cancelled"
                     ]
+                }
+            }
+        },
+        "TransferSettingsRequest": {
+            "type": "object",
+            "properties": {
+                "account_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "TransferSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "account_ids": {
+                    "description": "AccountIDs are offered to shoppers in this order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "accounts": {
+                    "description": "Accounts are all the store's bank accounts to choose from.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TransferAccountResponse"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         },

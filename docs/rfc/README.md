@@ -52,3 +52,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0027](0027-multi-branch.md) | Multi Cabang | Implemented |
 | [0028](0028-meilisearch.md) | Pencarian Produk dengan Meilisearch | Draft |
 | [0029](0029-store-sales.md) | Penjualan Offline | Implemented |
+| [0030](0030-bank-transfer.md) | Transfer Bank Manual | Implemented |

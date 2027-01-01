@@ -38,7 +38,7 @@ var retryAfter = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute,
 // Orders is what the emails need from the order flow.
 type Orders interface {
 	AccessToken(o *entity.Order) string
-	PaymentOptions() payment.Options
+	PaymentOptions(ctx context.Context) payment.Options
 }
 
 type Config struct {
@@ -241,6 +241,8 @@ func (u *Usecase) orderView(ctx context.Context, e *entity.Email, l lang) (*view
 	case entity.EmailOrderCancelled:
 		// Paid after all, at the last moment.
 		stale = o.Status != entity.OrderCancelled && o.Status != entity.OrderExpired
+	case entity.EmailTransferRejected:
+		stale = o.Status != entity.OrderPendingPayment
 	case entity.EmailRefundDue:
 		stale = !o.NeedsRefund
 	}
@@ -259,6 +261,7 @@ func (u *Usecase) orderView(ctx context.Context, e *entity.Email, l lang) (*view
 			o.Items = append(o.Items, x.Items...)
 			o.Subtotal, o.ShippingCost = o.Subtotal.Add(x.Subtotal), o.ShippingCost.Add(x.ShippingCost)
 			o.Discount, o.Total = o.Discount.Add(x.Discount), o.Total.Add(x.Total)
+			o.UniqueCode = o.UniqueCode.Add(x.UniqueCode)
 			if !x.IsPickup() {
 				o.CourierCode = x.CourierCode
 			}
@@ -266,8 +269,11 @@ func (u *Usecase) orderView(ctx context.Context, e *entity.Email, l lang) (*view
 	}
 	method := ""
 	if p := o.Payment; p != nil && p.Method != nil {
-		if m, ok := u.Orders.PaymentOptions().Find(*p.Method); ok {
+		if m, ok := u.Orders.PaymentOptions(ctx).Find(*p.Method); ok {
 			method = m.Name
+		}
+		if p.Transfer != nil {
+			method = "Transfer " + p.Transfer.BankName
 		}
 	}
 	v := orderView(l, e, o, numbers, method, u.url(l, "/orders/"+o.OrderNo)+"?token="+u.Orders.AccessToken(o))

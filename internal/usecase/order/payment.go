@@ -23,7 +23,7 @@ import (
 const maxFailedPerRun = 100
 
 func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderAccess, method, locale string) (*entity.Payment, error) {
-	if err := u.checkMethod(method); err != nil {
+	if err := u.checkMethod(ctx, method); err != nil {
 		return nil, err
 	}
 	o, err := u.find(ctx, orderNo, access)
@@ -32,6 +32,12 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 	}
 	if o.Status != entity.OrderPendingPayment {
 		return nil, apperror.New(apperror.OrderInvalidTransition, "this order is not waiting for payment")
+	}
+	if o.Payment.UnderReview() {
+		if method == "" || method == *o.Payment.Method {
+			return o.Payment, nil
+		}
+		return nil, errTransferReview()
 	}
 	now := clock.Now()
 	if !now.Before(o.ExpiresAt) {
@@ -44,10 +50,10 @@ func (u *Usecase) Pay(ctx context.Context, orderNo string, access usecase.OrderA
 		}
 	}
 	if p := o.Payment; p != nil && p.Status == entity.PaymentPending && now.Before(p.ExpiresAt) &&
-		(p.RedirectURL != "" || p.Code != "") && (method == "" || p.Method != nil && *p.Method == method) {
+		(p.RedirectURL != "" || p.Code != "" || p.Transfer != nil) && (method == "" || p.Method != nil && *p.Method == method) {
 		return p, nil
 	}
-	if method == "" && len(u.PaymentOptions().Methods) > 0 {
+	if method == "" && len(u.PaymentOptions(ctx).Methods) > 0 {
 		return nil, invalid("payment_method", "required")
 	}
 	bill, err := u.Orders.OfCheckout(ctx, nil, o.CheckoutID)
@@ -68,14 +74,14 @@ func (u *Usecase) billed(ctx context.Context, o *entity.Order) (*entity.Order, e
 
 // checkMethod accepts no method (chosen later, or on the gateway's page) or
 // one the gateway offers. With nothing connected no order is taken at all.
-func (u *Usecase) checkMethod(code string) error {
+func (u *Usecase) checkMethod(ctx context.Context, code string) error {
 	if code == "" {
-		if _, err := u.Gateways.For(""); err != nil && len(u.PaymentOptions().Methods) == 0 {
+		if _, err := u.Gateways.For(""); err != nil && len(u.PaymentOptions(ctx).Methods) == 0 {
 			return errNoPayment()
 		}
 		return nil
 	}
-	if _, ok := u.PaymentOptions().Find(code); !ok {
+	if _, ok := u.PaymentOptions(ctx).Find(code); !ok {
 		return invalid("payment_method", "unknown")
 	}
 	return nil
@@ -88,6 +94,16 @@ func (u *Usecase) checkMethod(code string) error {
 // anyway is still accepted, or flagged for a refund (see fill).
 func (u *Usecase) startPayment(ctx context.Context, orders []*entity.Order, method, locale string, expires time.Time) (*entity.Payment, error) {
 	o := orders[0]
+	if id, ok := entity.TransferAccountID(method); ok {
+		return u.startTransfer(ctx, o, id, expires)
+	}
+	if method == payment.MethodOnline {
+		method = ""
+	}
+	for _, x := range orders {
+		// The code belongs to a transfer chosen before.
+		withCode(x, decimal.Zero)
+	}
 	gateway, err := u.Gateways.For(method)
 	if err != nil {
 		logger.ErrorCtx(ctx, "no gateway takes this payment", "order", o.OrderNo, "method", method)
@@ -136,6 +152,9 @@ func (u *Usecase) startPayment(ctx context.Context, orders []*entity.Order, meth
 		// The checkout and its orders before their payments, everywhere.
 		_, bill, err := u.lockBill(ctx, tx, o)
 		if err != nil {
+			return err
+		}
+		if err := u.dropCodes(ctx, tx, bill); err != nil {
 			return err
 		}
 		for _, cur := range bill {

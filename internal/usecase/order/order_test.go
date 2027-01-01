@@ -454,6 +454,19 @@ func (f fakeOrders) AddHistory(_ context.Context, _ *gorm.DB, h *entity.OrderSta
 	f.w.history = append(f.w.history, *h)
 	return nil
 }
+func (f fakeOrders) CountTransferReviews(context.Context, int) (int, error) { return 0, nil }
+func (f fakeOrders) SetUniqueCode(_ context.Context, _ *gorm.DB, id string, code decimal.Decimal) error {
+	withCode(f.w.orders[id], code)
+	return nil
+}
+func (f fakeOrders) ExtendExpiry(_ context.Context, _ *gorm.DB, checkoutID string, until time.Time) error {
+	for _, o := range f.w.orders {
+		if o.CheckoutID == checkoutID {
+			o.ExpiresAt = until
+		}
+	}
+	return nil
+}
 func (f fakeOrders) ListByCustomer(context.Context, entity.CustomerOrderFilter) ([]entity.Order, bool, error) {
 	return nil, false, nil
 }
@@ -474,6 +487,32 @@ func (f fakeOrders) DueForExpiry(_ context.Context, _ *gorm.DB, now time.Time, s
 // Payments
 
 type fakePayments struct{ w *world }
+
+func (f fakePayments) TakenTransfers(context.Context, *gorm.DB, string, decimal.Decimal, decimal.Decimal, time.Time) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, p := range f.w.payments {
+		if p.Transfer != nil {
+			out[p.Transfer.Amount.StringFixed(0)] = true
+		}
+	}
+	return out, nil
+}
+func (f fakePayments) SaveTransfer(ctx context.Context, tx *gorm.DB, p *entity.Payment) error {
+	return f.Update(ctx, tx, p)
+}
+func (f fakePayments) SaveTransferProof(context.Context, *gorm.DB, string, string, []byte) error {
+	return nil
+}
+func (f fakePayments) TransferProof(context.Context, string) (string, []byte, error) {
+	return "", nil, gorm.ErrRecordNotFound
+}
+
+// fakeTransfers are the accounts offered; none unless a test sets them.
+type fakeTransfers struct{ accounts []entity.CashAccount }
+
+func (f *fakeTransfers) Accounts(context.Context) ([]entity.CashAccount, error) {
+	return f.accounts, nil
+}
 
 func (f fakePayments) Create(_ context.Context, _ *gorm.DB, p *entity.Payment) error {
 	p.ID = utils.NewID()
@@ -648,6 +687,7 @@ const cartToken = "guest-cart-token"
 
 type fixture struct {
 	gate    *fakeGate
+	banks   *fakeTransfers
 	t       *testing.T
 	w       *world
 	uc      *Usecase
@@ -716,9 +756,9 @@ func newFixture(t *testing.T) *fixture {
 
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
-	f.gate = &fakeGate{}
+	f.gate, f.banks = &fakeGate{}, &fakeTransfers{}
 	f.uc = NewUsecase(Deps{
-		Gate:   f.gate,
+		Gate: f.gate, Transfers: f.banks,
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Branches: fakeBranches{w: w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},

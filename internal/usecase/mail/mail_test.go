@@ -52,7 +52,7 @@ func (f fakeOrders) FindByNo(_ context.Context, _ *gorm.DB, no string) (*entity.
 	return f.o, nil
 }
 func (fakeOrders) AccessToken(*entity.Order) string { return "tok" }
-func (fakeOrders) PaymentOptions() payment.Options {
+func (fakeOrders) PaymentOptions(context.Context) payment.Options {
 	return payment.Options{Methods: []payment.Method{{Code: "VA", Name: "BCA Virtual Account"}}}
 }
 

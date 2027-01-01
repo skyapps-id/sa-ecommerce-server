@@ -53,6 +53,8 @@ func (u *Usecase) Cancel(ctx context.Context, orderNo string, access usecase.Ord
 			return err
 		}
 		switch {
+		case cur.Payment.UnderReview():
+			return errTransferReview()
 		case cur.Status == entity.OrderPendingPayment:
 			return u.closeBill(ctx, tx, bill, entity.OrderCancelled, entity.ActorCustomer, actorID, "")
 		case cur.CanMove(entity.OrderCancelled, entity.ActorCustomer):
@@ -126,6 +128,9 @@ func (u *Usecase) AdminCancel(ctx context.Context, orderNo, adminID string, in u
 	return u.adminChange(ctx, orderNo, "failed to cancel order", func(tx *gorm.DB, cur *entity.Order) error {
 		if !cur.CanMove(entity.OrderCancelled, entity.ActorAdmin) {
 			return apperror.New(apperror.OrderInvalidTransition, "this order can no longer be cancelled")
+		}
+		if cur.Payment.UnderReview() {
+			return errTransferReview()
 		}
 		if cur.Status.Underway() {
 			// An open request is answered by this too.

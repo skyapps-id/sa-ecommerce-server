@@ -37,7 +37,14 @@ const (
 	KindCard    = "card"
 	// KindStore is paid in cash at a convenience store.
 	KindStore = "store"
+	// KindTransfer goes to the store's own bank account, no gateway between.
+	KindTransfer = "transfer"
+	// KindOnline is a gateway whose own page asks how to pay.
+	KindOnline = "online"
 )
+
+// MethodOnline stands for a KindOnline gateway beside other methods.
+const MethodOnline = "ONLINE"
 
 // Method is one way to pay that the shopper picks in the store.
 type Method struct {
@@ -45,6 +52,8 @@ type Method struct {
 	Code string
 	Kind string
 	Name string
+	// MinAmount is the smallest bill it takes; zero for no limit.
+	MinAmount decimal.Decimal
 }
 
 // Options is what the store may offer before a payment starts.

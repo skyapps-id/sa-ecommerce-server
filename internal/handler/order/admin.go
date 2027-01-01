@@ -82,8 +82,9 @@ func (a *AdminOrderHandler) detail(c echo.Context, o *entity.Order) error {
 // @Param status query []string false "Any of these statuses, comma separated; empty for all" Enums(PENDING_PAYMENT,PAID,CONFIRMED,PROCESSING,SHIPPED,DELIVERED,COMPLETED,EXPIRED,CANCELLED) collectionFormat(csv)
 // @Param needs_refund query bool false "Only orders waiting for a refund"
 // @Param cancel_requested query bool false "Only orders whose shopper asked to cancel and waits for an answer"
+// @Param transfer_review query bool false "Only orders whose bank transfer waits to be checked"
 // @Param customer_id query string false "Only this customer's orders"
-// @Param q query string false "Order number, contact name, email, phone, tracking or invoice number"
+// @Param q query string false "Order number, contact name, email, phone, tracking or invoice number, or the exact amount of a bank transfer"
 // @Param from query string false "Placed on or after this day (YYYY-MM-DD, WIB)"
 // @Param to query string false "Placed on or before this day (YYYY-MM-DD, WIB)"
 // @Param page query int false "Page (default 1)"
@@ -107,6 +108,7 @@ func (a *AdminOrderHandler) List(c echo.Context) error {
 	out, err := a.h.uc.AdminList(c.Request().Context(), entity.AdminOrderFilter{
 		Statuses: request.CSV[entity.OrderStatus](c, "status"), NeedsRefund: c.QueryParam("needs_refund") == "true",
 		CancelRequested: c.QueryParam("cancel_requested") == "true",
+		TransferReview:  c.QueryParam("transfer_review") == "true",
 		CustomerID:      c.QueryParam("customer_id"),
 		Query:           c.QueryParam("q"), From: from, To: to, Page: page, Limit: limit,
 	})

@@ -15,10 +15,12 @@ type Permission struct {
 }
 
 const (
-	PermOrderView        = "order.view"
-	PermOrderProcess     = "order.process"
-	PermOrderCancel      = "order.cancel"
-	PermOrderRefund      = "order.refund"
+	PermOrderView    = "order.view"
+	PermOrderProcess = "order.process"
+	PermOrderCancel  = "order.cancel"
+	PermOrderRefund  = "order.refund"
+	// PermOrderPayment confirms bank transfers against the statement.
+	PermOrderPayment     = "order.payment"
 	PermStoreSaleView    = "store_sale.view"
 	PermStoreSaleManage  = "store_sale.manage"
 	PermStoreSaleVoid    = "store_sale.void"
@@ -71,6 +73,7 @@ var Permissions = []Permission{
 	{PermOrderProcess, "sales", []string{PermOrderView}},
 	{PermOrderCancel, "sales", []string{PermOrderView}},
 	{PermOrderRefund, "sales", []string{PermOrderView}},
+	{PermOrderPayment, "sales", []string{PermOrderView}},
 	{PermStoreSaleView, "sales", nil},
 	{PermStoreSaleManage, "sales", []string{PermStoreSaleView}},
 	{PermStoreSaleVoid, "sales", []string{PermStoreSaleView}},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"sa-ecommerce/server/internal/entity"
@@ -55,6 +56,13 @@ type OrderRepository interface {
 	SaveCancelRequest(ctx context.Context, tx *gorm.DB, r *entity.CancelRequest) error
 	// CountCancelRequests counts those waiting for an answer, up to limit.
 	CountCancelRequests(ctx context.Context, limit int) (int, error)
+	// CountTransferReviews counts orders whose bank transfer waits to be checked, up to limit.
+	CountTransferReviews(ctx context.Context, limit int) (int, error)
+	// SetUniqueCode replaces the part of the order's discount that is a
+	// transfer's unique code; its total and its checkout's follow.
+	SetUniqueCode(ctx context.Context, tx *gorm.DB, id string, code decimal.Decimal) error
+	// ExtendExpiry gives the unpaid orders of a checkout until then to be paid.
+	ExtendExpiry(ctx context.Context, tx *gorm.DB, checkoutID string, until time.Time) error
 	// SaveRefundAccount inserts or replaces where the order's refund goes.
 	SaveRefundAccount(ctx context.Context, tx *gorm.DB, a *entity.RefundBankAccount) error
 	// ListRefunds is newest first: orders waiting for a refund and refunds made.
@@ -83,6 +91,13 @@ type OrderRepository interface {
 }
 
 type PaymentRepository interface {
+	// TakenTransfers are the amounts between from and to that transfers to the
+	// account wait for, or did after since. It holds the account until tx ends.
+	TakenTransfers(ctx context.Context, tx *gorm.DB, accountID string, from, to decimal.Decimal, since time.Time) (map[string]bool, error)
+	// SaveTransfer stores a transfer's progress with its payment's amount, parts and deadline.
+	SaveTransfer(ctx context.Context, tx *gorm.DB, p *entity.Payment) error
+	SaveTransferProof(ctx context.Context, tx *gorm.DB, paymentID, contentType string, image []byte) error
+	TransferProof(ctx context.Context, paymentID string) (contentType string, image []byte, err error)
 	// Create assigns p.ID and saves p.Parts, which add up to p.Amount, and
 	// p.Code; give a tx when there is one.
 	Create(ctx context.Context, tx *gorm.DB, p *entity.Payment) error

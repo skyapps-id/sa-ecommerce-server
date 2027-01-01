@@ -83,19 +83,26 @@ func (u *Usecase) target() (storage.Bucket, string) {
 	return r.Images(), r.ImageURL()
 }
 
-// UploadImage stores a product image under products/YYYY/MM/<uuid>.<ext>.
-func (u *Usecase) UploadImage(ctx context.Context, data []byte) (string, error) {
+// CheckImage tells what an uploaded image is, refusing anything else.
+func CheckImage(data []byte) (contentType string, err error) {
 	if len(data) == 0 || len(data) > MaxImageBytes {
 		return "", apperror.New(apperror.ImageInvalid, "image must be 1 byte to 5 MB")
 	}
-	contentType := http.DetectContentType(data)
+	contentType = http.DetectContentType(data)
 	f, ok := formats[contentType]
 	if !ok {
 		return "", apperror.New(apperror.ImageInvalid, "image must be JPEG, PNG or WebP")
 	}
-	if err := f.check(data); err != nil {
+	return contentType, f.check(data)
+}
+
+// UploadImage stores a product image under products/YYYY/MM/<uuid>.<ext>.
+func (u *Usecase) UploadImage(ctx context.Context, data []byte) (string, error) {
+	contentType, err := CheckImage(data)
+	if err != nil {
 		return "", err
 	}
+	f := formats[contentType]
 	now := clock.Now()
 	key := fmt.Sprintf("products/%04d/%02d/%s.%s", now.Year(), now.Month(), utils.NewID(), f.ext)
 	to, base := u.target()
