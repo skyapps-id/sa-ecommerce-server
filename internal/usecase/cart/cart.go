@@ -28,10 +28,11 @@ type Usecase struct {
 	tm       usecase.TransactionManager
 	// promotions prices what is shown (RFC 0018).
 	promotions usecase.OrderPromotions
+	gate       usecase.OrderGate
 }
 
-func NewUsecase(carts repository.CartRepository, branches repository.BranchRepository, promotions usecase.OrderPromotions, tm usecase.TransactionManager) *Usecase {
-	return &Usecase{carts: carts, branches: branches, promotions: promotions, tm: tm}
+func NewUsecase(carts repository.CartRepository, branches repository.BranchRepository, promotions usecase.OrderPromotions, gate usecase.OrderGate, tm usecase.TransactionManager) *Usecase {
+	return &Usecase{carts: carts, branches: branches, promotions: promotions, gate: gate, tm: tm}
 }
 
 func (u *Usecase) Get(ctx context.Context, owner usecase.CartOwner) (*entity.CartView, error) {
@@ -63,12 +64,21 @@ func (u *Usecase) AddItem(ctx context.Context, owner usecase.CartOwner, variantI
 	if quantity < 1 || quantity > entity.CartMaxQuantity {
 		return nil, invalid("quantity", "must be 1 to "+strconv.Itoa(entity.CartMaxQuantity))
 	}
+	if err := u.gate.TakesOrders(ctx); err != nil {
+		return nil, err
+	}
 	return u.change(ctx, owner, variantID, func(current int) int { return current + quantity })
 }
 
 func (u *Usecase) SetItem(ctx context.Context, owner usecase.CartOwner, variantID string, quantity int) (*entity.CartView, error) {
 	if quantity < 0 || quantity > entity.CartMaxQuantity {
 		return nil, invalid("quantity", "must be 0 to "+strconv.Itoa(entity.CartMaxQuantity))
+	}
+	// Taking an item out is always allowed.
+	if quantity > 0 {
+		if err := u.gate.TakesOrders(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return u.change(ctx, owner, variantID, func(int) int { return quantity })
 }

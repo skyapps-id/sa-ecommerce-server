@@ -81,6 +81,8 @@ const (
 	// Cart (RFC 0004 §3)
 	OutOfStock = "OUT_OF_STOCK"
 	CartFull   = "CART_FULL"
+	// CatalogMode: the website shows products but takes no orders (RFC 0013).
+	CatalogMode = "CATALOG_MODE"
 
 	// Banners (RFC 0008)
 	BannerNotFound     = "BANNER_NOT_FOUND"
@@ -327,8 +329,9 @@ var codeMap = map[string]int{
 
 	RegionNotFound: http.StatusNotFound,
 
-	OutOfStock: http.StatusConflict,
-	CartFull:   http.StatusConflict,
+	OutOfStock:  http.StatusConflict,
+	CartFull:    http.StatusConflict,
+	CatalogMode: http.StatusConflict,
 
 	BannerNotFound:     http.StatusNotFound,
 	BannerLimitReached: http.StatusConflict,

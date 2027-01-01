@@ -37,6 +37,8 @@ type Product struct {
 	Variants    []ProductVariant
 	Images      []ProductImage
 	Specs       []Spec
+	// ShopLinks are its pages in other online shops, by Shops code.
+	ShopLinks map[string]string
 	// Translations by language other than the default (RFC 0005).
 	Translations map[string]ProductTranslation
 	// Stock settings (RFC 0010): cost method and lot tracking lock once the

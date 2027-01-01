@@ -23,6 +23,8 @@ CREATE TABLE products (
     -- Cost method and lot tracking lock once the product has movements (RFC 0010 §5–6).
     cost_method    text          NOT NULL DEFAULT 'average' CHECK (cost_method IN ('average','fifo')),
     is_lot_tracked boolean       NOT NULL DEFAULT false,
+    -- Pages in other online shops by code (RFC 0013), e.g. {"shopee": "https://..."}.
+    shop_links     jsonb         NOT NULL DEFAULT '{}',
     min_stock_qty  numeric(14,3) CHECK (min_stock_qty IS NULL OR min_stock_qty >= 0),
     created_at     timestamptz   NOT NULL DEFAULT now(),
     updated_at     timestamptz   NOT NULL DEFAULT now()

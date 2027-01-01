@@ -13181,6 +13181,99 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/settings/storefront": {
+            "get": {
+                "description": "Catalog mode and the links to other online shops.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Storefront settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StorefrontSettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Settings"
+                ],
+                "summary": "Save storefront settings",
+                "parameters": [
+                    {
+                        "description": "Storefront",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StorefrontSettingsBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/StorefrontSettingsBody"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/settings/tax": {
             "get": {
                 "produces": [
@@ -27129,6 +27222,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "shop_links": {
+                    "description": "ShopLinks are its pages in other online shops, by shop (shopee); an empty\nlink is dropped.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "slug": {
                     "description": "Slug is generated from the name when empty.",
                     "type": "string",
@@ -27214,6 +27314,13 @@ const docTemplate = `{
                 "option_names": {
                     "type": "array",
                     "items": {
+                        "type": "string"
+                    }
+                },
+                "shop_links": {
+                    "description": "ShopLinks by shop (shopee).",
+                    "type": "object",
+                    "additionalProperties": {
                         "type": "string"
                     }
                 },
@@ -28410,6 +28517,13 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "shop_links": {
+                    "description": "ShopLinks are its pages in other online shops; empty while the store hides them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ShopLinkResponse"
+                    }
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -28715,6 +28829,10 @@ const docTemplate = `{
             "properties": {
                 "address": {
                     "type": "string"
+                },
+                "catalog_mode": {
+                    "description": "CatalogMode: the website shows products but takes no orders.",
+                    "type": "boolean"
                 },
                 "description": {
                     "type": "string"
@@ -30971,6 +31089,20 @@ const docTemplate = `{
                 }
             }
         },
+        "ShopLinkResponse": {
+            "type": "object",
+            "properties": {
+                "shop": {
+                    "type": "string",
+                    "enum": [
+                        "shopee"
+                    ]
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "SpecNameRequest": {
             "type": "object",
             "properties": {
@@ -32247,6 +32379,19 @@ const docTemplate = `{
                 },
                 "total_amount": {
                     "type": "string"
+                }
+            }
+        },
+        "StorefrontSettingsBody": {
+            "type": "object",
+            "properties": {
+                "catalog_mode": {
+                    "description": "CatalogMode shows the products without taking orders.",
+                    "type": "boolean"
+                },
+                "show_shop_links": {
+                    "description": "ShowShopLinks shows each product's links to other online shops.",
+                    "type": "boolean"
                 }
             }
         },

@@ -79,6 +79,11 @@ func normalize(p *entity.Product) error {
 		return invalid(field, reason)
 	}
 	p.Specs = specs
+	links, field, reason := entity.NormalizeShopLinks(p.ShopLinks)
+	if field != "" {
+		return invalid(field, reason)
+	}
+	p.ShopLinks = links
 	return normalizeImages(p)
 }
 

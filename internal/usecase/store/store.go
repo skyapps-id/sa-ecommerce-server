@@ -23,6 +23,7 @@ var _ usecase.StoreUsecase = (*Usecase)(nil)
 const (
 	profileKey = "store"
 	seoKey     = "seo"
+	frontKey   = "storefront"
 
 	maxNameLen        = 60
 	maxTaglineLen     = 100
@@ -79,6 +80,33 @@ func (u *Usecase) SaveSEO(ctx context.Context, s entity.StoreSEO) (*entity.Store
 		return nil, internal(ctx, "failed to save SEO settings", err)
 	}
 	return &s, nil
+}
+
+func (u *Usecase) Storefront(ctx context.Context) (*entity.StorefrontSettings, error) {
+	s := entity.DefaultStorefrontSettings()
+	if _, err := u.settings.Get(ctx, frontKey, &s); err != nil {
+		return nil, internal(ctx, "failed to read storefront settings", err)
+	}
+	return &s, nil
+}
+
+func (u *Usecase) SaveStorefront(ctx context.Context, s entity.StorefrontSettings) (*entity.StorefrontSettings, error) {
+	if err := u.settings.Put(ctx, frontKey, s); err != nil {
+		return nil, internal(ctx, "failed to save storefront settings", err)
+	}
+	return &s, nil
+}
+
+// TakesOrders fails with CATALOG_MODE while the website only shows products.
+func (u *Usecase) TakesOrders(ctx context.Context) error {
+	s, err := u.Storefront(ctx)
+	if err != nil {
+		return err
+	}
+	if s.CatalogMode {
+		return apperror.New(apperror.CatalogMode, "the store takes no orders on the website")
+	}
+	return nil
 }
 
 // text is a field to trim and cap.

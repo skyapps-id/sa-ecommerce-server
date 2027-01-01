@@ -4,6 +4,7 @@ package store
 import (
 	"github.com/labstack/echo/v4"
 
+	"sa-ecommerce/server/internal/entity"
 	"sa-ecommerce/server/internal/handler/model"
 	"sa-ecommerce/server/internal/pkg/locale"
 	"sa-ecommerce/server/internal/pkg/request"
@@ -37,11 +38,15 @@ func (h *StoreHandler) Public(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	front, err := h.uc.Storefront(ctx)
+	if err != nil {
+		return err
+	}
 	places, err := h.branches.AllPlaces(ctx)
 	if err != nil {
 		return err
 	}
-	return response.OK(c, model.ToPublicStoreResponse(p, s, places, locale.Parse(c.QueryParam("locale"))))
+	return response.OK(c, model.ToPublicStoreResponse(p, s, front, places, locale.Parse(c.QueryParam("locale"))))
 }
 
 // @Summary Store profile
@@ -77,6 +82,42 @@ func (h *StoreHandler) PutProfile(c echo.Context) error {
 		return err
 	}
 	return response.OK(c, model.ToStoreProfileBody(p))
+}
+
+// @Summary Storefront settings
+// @Description Catalog mode and the links to other online shops.
+// @Tags Admin Settings
+// @Produce json
+// @Success 200 {object} response.SuccessResponse{data=model.StorefrontSettingsBody}
+// @Failure 401 {object} response.ErrorResponse
+// @Router /v1/admin/settings/storefront [get]
+func (h *StoreHandler) GetStorefront(c echo.Context) error {
+	s, err := h.uc.Storefront(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.StorefrontSettingsBody(*s))
+}
+
+// @Summary Save storefront settings
+// @Tags Admin Settings
+// @Accept json
+// @Produce json
+// @Param body body model.StorefrontSettingsBody true "Storefront"
+// @Success 200 {object} response.SuccessResponse{data=model.StorefrontSettingsBody}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Router /v1/admin/settings/storefront [put]
+func (h *StoreHandler) PutStorefront(c echo.Context) error {
+	var req model.StorefrontSettingsBody
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	s, err := h.uc.SaveStorefront(c.Request().Context(), entity.StorefrontSettings(req))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.StorefrontSettingsBody(*s))
 }
 
 // @Summary SEO settings

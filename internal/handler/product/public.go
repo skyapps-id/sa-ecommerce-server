@@ -135,6 +135,13 @@ func (h *ProductHandler) PublicGetBySlug(c echo.Context) error {
 		// On, but nobody has reviewed it yet.
 		out.Rating = &entity.RatingSummary{}
 	}
+	sf, err := h.store.Storefront(c.Request().Context())
+	if err != nil {
+		return err
+	}
+	if !sf.ShowShopLinks {
+		out.ShopLinks = nil
+	}
 	places, err := h.places(c, out.ID)
 	if err != nil {
 		return err

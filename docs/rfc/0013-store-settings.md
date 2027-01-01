@@ -23,12 +23,13 @@ Nama toko, tagline, dan deskripsi sebelumnya tertulis di kode front dan admin. S
 
 ### Data
 
-Dua dokumen JSON di `store_settings`, tanpa migrasi:
+Tiga dokumen JSON di `store_settings`, tanpa migrasi:
 
 | Key | Isi |
 |---|---|
 | `store` | `name` (wajib, maks. 60), `logo_url`, `show_name`, `icon_url`, `theme_color`, `header_color`, `footer_color`, `tagline`, `description`, `email`, `phone`, `whatsapp`, `address`, `hours`, `instagram`, `facebook`, `tiktok`, `youtube`, `translations.en` (`tagline`, `description`, `hours`) |
 | `seo` | `title`, `description`, `image_url`, `google_verification`, `hidden`, `translations.en` (`title`, `description`) |
+| `storefront` | `catalog_mode`, `show_shop_links` |
 
 - Selama `store` belum disimpan, API mengembalikan identitas bawaan (`DefaultStoreProfile`).
 - `theme_color` berformat `#rrggbb`. Kosong berarti warna bawaan (indigo).
@@ -37,6 +38,15 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
 - `google_verification` menerima kode atau seluruh tag meta; yang disimpan hanya kodenya.
 - Terjemahan yang kosong memakai teks Indonesia (RFC 0005).
 
+### Mode katalog & link olshop
+
+Dokumen `storefront` berisi `catalog_mode` (bawaan mati) dan `show_shop_links` (bawaan nyala).
+
+- **Mode katalog:** website hanya menampilkan produk. Menambah isi keranjang, menghitung ongkir, dan membuat pesanan ditolak dengan `CATALOG_MODE`; mengeluarkan barang dari keranjang tetap boleh. Pesanan yang sudah ada tetap bisa dibayar, dikirim, dan di-refund, dan permintaan ulang dengan `Idempotency-Key` yang sama tetap dijawab. Penjualan Offline tidak terpengaruh.
+- **Front saat mode katalog:** keranjang, info belanja, voucher, flash sale di beranda, dan status stok disembunyikan; `/cart` dan `/checkout` pindah ke beranda. Harga flash sale yang masih berjalan tetap tampil di kartu dan halaman produk, jadi akhiri dulu kalau tidak dipakai.
+- **Link olshop:** `products.shop_links` (jsonb) menyimpan satu link per toko. Sekarang baru `shopee`; toko lain ditambah di `entity.Shops` dan `SHOPS` (`packages/api`). Link harus berada di domain toko itu sendiri. Kalau `show_shop_links` mati, API publik mengirim daftar kosong, tapi link tetap tersimpan.
+- Di mode katalog tombolnya "Beli di Shopee" dan seterusnya, ditambah WhatsApp kalau nomornya diisi. Di luar mode katalog, link tampil sebagai satu baris "Juga dijual di Shopee" di kotak beli.
+
 ### API
 
 | Method | Path | Keterangan |
@@ -44,6 +54,7 @@ Dua dokumen JSON di `store_settings`, tanpa migrasi:
 | GET | `/v1/store?locale=` | Publik: identitas dan SEO dalam satu bahasa |
 | GET/PUT | `/v1/admin/settings/store` | Profil toko |
 | GET/PUT | `/v1/admin/settings/seo` | SEO |
+| GET/PUT | `/v1/admin/settings/storefront` | Mode katalog dan link olshop |
 
 ### Front
 

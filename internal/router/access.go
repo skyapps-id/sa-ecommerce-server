@@ -303,17 +303,18 @@ func adminAccess() map[string]middleware.Access {
 	t.read("/branches/:id/shipping", entity.PermSettingsManage, entity.PermBranchManage, entity.PermOrderView, entity.PermStoreSaleView)
 	t.write(put, "/branches/:id/shipping", "branch.update_shipping", entity.PermSettingsManage, entity.PermBranchManage)
 
-	// Settings. Tiers, tax and reviews are read by other pages too.
+	// Settings. Tiers, tax, reviews and the storefront are read by other pages too.
 	t.lookup("/settings/loyalty")
 	t.lookup("/settings/tax")
 	t.lookup("/settings/reviews")
+	t.lookup("/settings/storefront")
 	t.read("/settings/store", entity.PermSettingsManage, entity.PermOrderView, entity.PermStoreSaleView)
 	t.read("/settings/seo", entity.PermSettingsManage)
 	t.read("/settings/numbering", entity.PermSettingsManage)
 	t.read("/settings/order-number", entity.PermSettingsManage)
 	t.read("/settings/email", entity.PermSettingsManage)
 	t.read("/emails", entity.PermSettingsManage)
-	for _, s := range []string{"loyalty", "tax", "reviews", "store", "seo"} {
+	for _, s := range []string{"loyalty", "tax", "reviews", "store", "storefront", "seo"} {
 		t.write(put, "/settings/"+s, "settings.update_"+s, entity.PermSettingsManage)
 	}
 	t.write(put, "/settings/order-number", "settings.update_order_number", entity.PermSettingsManage)

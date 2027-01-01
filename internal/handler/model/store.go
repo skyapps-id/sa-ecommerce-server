@@ -59,6 +59,14 @@ func ToStoreProfileBody(p *entity.StoreProfile) StoreProfileBody {
 		YouTube: p.YouTube, Translations: tr}
 }
 
+// StorefrontSettingsBody is both the request and the response.
+type StorefrontSettingsBody struct {
+	// CatalogMode shows the products without taking orders.
+	CatalogMode bool `json:"catalog_mode"`
+	// ShowShopLinks shows each product's links to other online shops.
+	ShowShopLinks bool `json:"show_shop_links"`
+}
+
 type StoreSEOTranslation struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
@@ -129,14 +137,16 @@ type PublicStoreResponse struct {
 	SEO         PublicStoreSEO `json:"seo"`
 	// Places are the cities to filter products by; empty while there is only one.
 	Places []string `json:"places"`
+	// CatalogMode: the website shows products but takes no orders.
+	CatalogMode bool `json:"catalog_mode"`
 }
 
-func ToPublicStoreResponse(profile *entity.StoreProfile, seo *entity.StoreSEO, places []string, loc string) PublicStoreResponse {
+func ToPublicStoreResponse(profile *entity.StoreProfile, seo *entity.StoreSEO, front *entity.StorefrontSettings, places []string, loc string) PublicStoreResponse {
 	p, s := profile.Localized(loc), seo.Localized(loc)
 	return PublicStoreResponse{Name: p.Name, LogoURL: p.LogoURL, ShowName: p.ShowName, IconURL: p.IconURL, ThemeColor: p.ThemeColor, HeaderColor: p.HeaderColor, FooterColor: p.FooterColor,
 		Tagline: p.Tagline, Description: p.Description, Email: p.Email, Phone: p.Phone, WhatsApp: p.WhatsApp,
 		Address: p.Address, Hours: p.Hours, Instagram: p.Instagram, Facebook: p.Facebook, TikTok: p.TikTok,
-		YouTube: p.YouTube, Places: append([]string{}, places...),
+		YouTube: p.YouTube, CatalogMode: front.CatalogMode, Places: append([]string{}, places...),
 		SEO: PublicStoreSEO{Title: s.Title, Description: s.Description, ImageURL: s.ImageURL,
 			GoogleVerification: s.GoogleVerification, Hidden: s.Hidden}}
 }

@@ -17,6 +17,7 @@ type Product struct {
 	Status       string
 	OptionNames  JSONStrings         `gorm:"type:jsonb"`
 	Translations ProductTranslations `gorm:"type:jsonb"`
+	ShopLinks    JSONStringMap       `gorm:"type:jsonb"`
 	CostMethod   string
 	IsLotTracked bool
 	MinStockQty  *decimal.Decimal
@@ -36,6 +37,7 @@ func (m *Product) ToEntity() *entity.Product {
 		Status:       entity.ProductStatus(m.Status),
 		OptionNames:  append([]string{}, m.OptionNames...),
 		Translations: map[string]entity.ProductTranslation(m.Translations),
+		ShopLinks:    map[string]string(m.ShopLinks),
 		CostMethod:   entity.CostMethod(m.CostMethod),
 		IsLotTracked: m.IsLotTracked,
 		MinStockQty:  m.MinStockQty,
@@ -54,6 +56,7 @@ func ToProductModel(p *entity.Product) *Product {
 		Status:       string(p.Status),
 		OptionNames:  JSONStrings(p.OptionNames),
 		Translations: ProductTranslations(p.Translations),
+		ShopLinks:    JSONStringMap(p.ShopLinks),
 		CostMethod:   string(p.CostMethod),
 		IsLotTracked: p.IsLotTracked,
 		MinStockQty:  p.MinStockQty,

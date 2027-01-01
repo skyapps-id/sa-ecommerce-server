@@ -27,6 +27,9 @@ type ProductRequest struct {
 	Images      []ProductImageRequest   `json:"images" validate:"max=10,dive"`
 	// Specs are shown in this order, at most 50; names must differ.
 	Specs []ProductSpecRequest `json:"specs"`
+	// ShopLinks are its pages in other online shops, by shop (shopee); an empty
+	// link is dropped.
+	ShopLinks map[string]string `json:"shop_links"`
 	// Translations by language other than id, e.g. {"en": {...}}; an empty
 	// translation is dropped.
 	Translations map[string]ProductTranslationRequest `json:"translations"`
@@ -126,6 +129,7 @@ func (r ProductRequest) ToEntity(id string) (entity.Product, error) {
 		Variants:     make([]entity.ProductVariant, len(r.Variants)),
 		Images:       make([]entity.ProductImage, len(r.Images)),
 		Specs:        productSpecs(r.Specs),
+		ShopLinks:    r.ShopLinks,
 	}
 	if len(r.Translations) > 0 {
 		p.Translations = make(map[string]entity.ProductTranslation, len(r.Translations))
@@ -217,6 +221,8 @@ type ProductResponse struct {
 	Variants    []ProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse   `json:"images"`
 	Specs       []ProductSpecResponse    `json:"specs"`
+	// ShopLinks by shop (shopee).
+	ShopLinks map[string]string `json:"shop_links"`
 	// Translations always has an object; missing languages fall back to id.
 	Translations map[string]ProductTranslationResponse `json:"translations"`
 	CostMethod   string                                `json:"cost_method" enums:"average,fifo"`
@@ -263,6 +269,7 @@ func ToProductResponse(p *entity.Product) ProductResponse {
 		Variants:     make([]ProductVariantResponse, len(p.Variants)),
 		Images:       toImages(p.Images),
 		Specs:        toProductSpecs(p.Specs),
+		ShopLinks:    options(p.ShopLinks),
 		Translations: productTranslations(p.Translations),
 		CostMethod:   string(p.CostMethod),
 		IsLotTracked: p.IsLotTracked,
@@ -371,6 +378,8 @@ type PublicProductResponse struct {
 	Variants    []PublicProductVariantResponse `json:"variants"`
 	Images      []ProductImageResponse         `json:"images"`
 	Specs       []SpecResponse                 `json:"specs"`
+	// ShopLinks are its pages in other online shops; empty while the store hides them.
+	ShopLinks []ShopLinkResponse `json:"shop_links"`
 	// Rating is null while the store has reviews switched off.
 	Rating    *ProductRatingResponse `json:"rating"`
 	UpdatedAt string                 `json:"updated_at"`
@@ -394,6 +403,20 @@ type PublicProductVariantResponse struct {
 	FlashSale *PublicFlashOfferResponse `json:"flash_sale"`
 }
 
+type ShopLinkResponse struct {
+	Shop string `json:"shop" enums:"shopee"`
+	URL  string `json:"url"`
+}
+
+func toShopLinks(links map[string]string) []ShopLinkResponse {
+	sorted := entity.SortedShopLinks(links)
+	out := make([]ShopLinkResponse, len(sorted))
+	for i, l := range sorted {
+		out[i] = ShopLinkResponse(l)
+	}
+	return out
+}
+
 // ToPublicProductResponse renders the product in loc (RFC 0005).
 func ToPublicProductResponse(product *entity.Product, places map[string][]string, loc string) PublicProductResponse {
 	slugs := product.Slugs()
@@ -410,6 +433,7 @@ func ToPublicProductResponse(product *entity.Product, places map[string][]string
 		Variants:    make([]PublicProductVariantResponse, len(p.Variants)),
 		Images:      toImages(p.Images),
 		Specs:       toSpecs(p.Specs),
+		ShopLinks:   toShopLinks(p.ShopLinks),
 		Rating:      toProductRating(p.Rating),
 		UpdatedAt:   p.UpdatedAt.UTC().Format(time.RFC3339),
 	}

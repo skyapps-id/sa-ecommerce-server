@@ -647,6 +647,7 @@ func rp(n int64) decimal.Decimal { return decimal.NewFromInt(n) }
 const cartToken = "guest-cart-token"
 
 type fixture struct {
+	gate    *fakeGate
 	t       *testing.T
 	w       *world
 	uc      *Usecase
@@ -669,6 +670,34 @@ func (fakeNumbers) NextOrder(_ context.Context, day time.Time) (string, error) {
 	return "SA-" + day.Format("060102") + "-" + utils.NewID()[31:], nil
 }
 
+type fakeGate struct{ closed bool }
+
+func (g *fakeGate) TakesOrders(context.Context) error {
+	if g.closed {
+		return apperror.New(apperror.CatalogMode, "closed")
+	}
+	return nil
+}
+
+func TestCatalogModeClosesCheckout(t *testing.T) {
+	f, ctx := newFixture(t), context.Background()
+	const key = "catalog-key-0000001"
+	placed := f.place(key)
+	f.gate.closed = true
+	if again, err := f.uc.Place(ctx, f.input(key)); err != nil || again.Order.ID != placed.Order.ID {
+		t.Fatalf("the retry of a placed order = %+v, %v", again, err)
+	}
+	for name, err := range map[string]error{
+		"place": func() error { _, err := f.uc.Place(ctx, f.input("catalog-key-0000002")); return err }(),
+		"quote": func() error { _, err := f.uc.Quote(ctx, f.input(key).Owner, nil, nil, nil); return err }(),
+	} {
+		var e *apperror.AppError
+		if !errors.As(err, &e) || e.BizCode != apperror.CatalogMode {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	w := &world{variants: map[string]*entity.ProductVariant{}, products: map[string]entity.Product{},
@@ -687,7 +716,9 @@ func newFixture(t *testing.T) *fixture {
 
 	f.gw = paymentsandbox.New("test-secret", "http://api.test")
 	f.courier = shippingsandbox.New("test-secret", "http://api.test")
+	f.gate = &fakeGate{}
 	f.uc = NewUsecase(Deps{
+		Gate:   f.gate,
 		Orders: fakeOrders{w}, Payments: fakePayments{w}, Bookings: fakeBookings{w}, Carts: fakeCarts{w}, Branches: fakeBranches{w: w}, Stock: fakeStock{w}, Flash: fakeFlash{w},
 		Promotions: fakePromotions{w},
 		Catalog:    fakeCatalog{w: w},

@@ -47,6 +47,7 @@ func (r *Repository) Update(ctx context.Context, tx *gorm.DB, p *entity.Product)
 			"status":         string(p.Status),
 			"option_names":   model.JSONStrings(p.OptionNames),
 			"translations":   model.ProductTranslations(p.Translations),
+			"shop_links":     model.JSONStringMap(p.ShopLinks),
 			"cost_method":    string(p.CostMethod),
 			"is_lot_tracked": p.IsLotTracked,
 			"min_stock_qty":  p.MinStockQty,

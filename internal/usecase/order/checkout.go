@@ -114,6 +114,9 @@ func location(a *entity.Address) *shipping.Location {
 
 func (u *Usecase) Quote(ctx context.Context, owner usecase.CartOwner, dest *usecase.Destination, codes []string,
 	choices []usecase.ShipmentChoice) (*usecase.ShippingQuote, error) {
+	if err := u.Gate.TakesOrders(ctx); err != nil {
+		return nil, err
+	}
 	cs, err := u.loadCart(ctx, nil, owner)
 	if err != nil {
 		return nil, wrap(ctx, "failed to read cart", err)
@@ -148,6 +151,10 @@ func (u *Usecase) Place(ctx context.Context, in usecase.CheckoutInput) (*usecase
 	}
 	if placed, err := u.replay(ctx, in); placed != nil || err != nil {
 		return placed, err
+	}
+	// After the replay: an order already placed still answers its retry.
+	if err := u.Gate.TakesOrders(ctx); err != nil {
+		return nil, err
 	}
 
 	if err := u.accountContact(ctx, &in); err != nil {

@@ -151,9 +151,38 @@ func (oneBranch) Shippers(context.Context, *gorm.DB, []string) ([]entity.BranchS
 	return []entity.BranchStock{{Branch: entity.Branch{ID: "hq", IsHQ: true}}}, nil
 }
 
+// gate is the store taking orders, or showing its catalog only.
+type gate struct{ closed bool }
+
+func (g *gate) TakesOrders(context.Context) error {
+	if g.closed {
+		return apperror.New(apperror.CatalogMode, "closed")
+	}
+	return nil
+}
+
 func setup() (*Usecase, *fakeRepo) {
 	f := newFake()
-	return NewUsecase(f, oneBranch{}, noPromotions{}, authfake.TM{}), f
+	return NewUsecase(f, oneBranch{}, noPromotions{}, &gate{}, authfake.TM{}), f
+}
+
+func TestCatalogModeTakesNothingIn(t *testing.T) {
+	f, g, ctx := newFake(), &gate{}, context.Background()
+	uc := NewUsecase(f, oneBranch{}, noPromotions{}, g, authfake.TM{})
+	v := f.variant(5, 1000)
+	view, err := uc.AddItem(ctx, usecase.CartOwner{}, v, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := usecase.CartOwner{Token: view.Token}
+	g.closed = true
+	_, err = uc.AddItem(ctx, owner, v, 1)
+	wantCode(t, err, apperror.CatalogMode)
+	_, err = uc.SetItem(ctx, owner, v, 3)
+	wantCode(t, err, apperror.CatalogMode)
+	if _, err := uc.SetItem(ctx, owner, v, 0); err != nil {
+		t.Fatalf("taking an item out: %v", err)
+	}
 }
 
 func TestEmptyCartIsNotCreated(t *testing.T) {

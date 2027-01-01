@@ -106,3 +106,20 @@ func TestSaveSEO(t *testing.T) {
 		t.Errorf("bad image: %v", err)
 	}
 }
+
+func TestStorefront(t *testing.T) {
+	u, ctx := NewUsecase(memSettings{}), context.Background()
+	if s, err := u.Storefront(ctx); err != nil || s.CatalogMode || !s.ShowShopLinks || u.TakesOrders(ctx) != nil {
+		t.Fatalf("default = %+v, %v", s, err)
+	}
+	if _, err := u.SaveStorefront(ctx, entity.StorefrontSettings{CatalogMode: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := u.Storefront(ctx); err != nil || !s.CatalogMode || s.ShowShopLinks {
+		t.Fatalf("saved = %+v, %v", s, err)
+	}
+	var e *apperror.AppError
+	if err := u.TakesOrders(ctx); !errors.As(err, &e) || e.BizCode != apperror.CatalogMode {
+		t.Errorf("catalog mode: err = %v", err)
+	}
+}

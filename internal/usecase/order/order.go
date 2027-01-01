@@ -68,6 +68,8 @@ type Deps struct {
 	Money usecase.OrderMoney
 	// Loyalty gives points for completed orders (RFC 0015).
 	Loyalty usecase.OrderLoyalty
+	// Gate closes checkout while the website is only a catalog (RFC 0013).
+	Gate    usecase.OrderGate
 	Numbers usecase.OrderNumbers
 	// Documents numbers the invoices.
 	Documents usecase.DocNumbers

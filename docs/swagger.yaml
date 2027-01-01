@@ -4915,6 +4915,13 @@ definitions:
           type: string
         maxItems: 3
         type: array
+      shop_links:
+        additionalProperties:
+          type: string
+        description: |-
+          ShopLinks are its pages in other online shops, by shop (shopee); an empty
+          link is dropped.
+        type: object
       slug:
         description: Slug is generated from the name when empty.
         maxLength: 160
@@ -4984,6 +4991,11 @@ definitions:
         items:
           type: string
         type: array
+      shop_links:
+        additionalProperties:
+          type: string
+        description: ShopLinks by shop (shopee).
+        type: object
       slug:
         type: string
       specs:
@@ -5847,6 +5859,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/ProductRatingResponse'
         description: Rating is null while the store has reviews switched off.
+      shop_links:
+        description: ShopLinks are its pages in other online shops; empty while the
+          store hides them.
+        items:
+          $ref: '#/definitions/ShopLinkResponse'
+        type: array
       slug:
         type: string
       slugs:
@@ -6067,6 +6085,9 @@ definitions:
     properties:
       address:
         type: string
+      catalog_mode:
+        description: 'CatalogMode: the website shows products but takes no orders.'
+        type: boolean
       description:
         type: string
       email:
@@ -7687,6 +7708,15 @@ definitions:
       store_courier:
         $ref: '#/definitions/StoreCourierResponse'
     type: object
+  ShopLinkResponse:
+    properties:
+      shop:
+        enum:
+        - shopee
+        type: string
+      url:
+        type: string
+    type: object
   SpecNameRequest:
     properties:
       name:
@@ -8602,6 +8632,15 @@ definitions:
         type: string
       total_amount:
         type: string
+    type: object
+  StorefrontSettingsBody:
+    properties:
+      catalog_mode:
+        description: CatalogMode shows the products without taking orders.
+        type: boolean
+      show_shop_links:
+        description: ShowShopLinks shows each product's links to other online shops.
+        type: boolean
     type: object
   SuccessResponse:
     properties:
@@ -17723,6 +17762,61 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Save store profile
+      tags:
+      - Admin Settings
+  /v1/admin/settings/storefront:
+    get:
+      description: Catalog mode and the links to other online shops.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StorefrontSettingsBody'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Storefront settings
+      tags:
+      - Admin Settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Storefront
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/StorefrontSettingsBody'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/StorefrontSettingsBody'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save storefront settings
       tags:
       - Admin Settings
   /v1/admin/settings/tax:

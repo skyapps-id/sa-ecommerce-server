@@ -60,7 +60,7 @@ import (
 func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	healthH := handlerhealth.NewHealthHandler()
 	categoryH := handlercategory.NewCategoryHandler(ctn.CategoryUsecase)
-	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase, ctn.BranchUsecase)
+	productH := handlerproduct.NewProductHandler(ctn.ProductUsecase, ctn.ReviewUsecase, ctn.BranchUsecase, ctn.StoreUsecase)
 	mediaH := handlermedia.NewMediaHandler(ctn.MediaUsecase)
 	authH := handlerauth.NewAuthHandler(ctn.AuthUsecase, ctn.AuditUsecase, cfg.CookieSecure)
 	userH := handleruser.NewUserHandler(ctn.UserUsecase)
@@ -365,6 +365,8 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.PUT("/settings/order-number", numberingH.SaveOrderFormat, signedIn)
 	admin.GET("/settings/store", storeH.GetProfile, signedIn)
 	admin.PUT("/settings/store", storeH.PutProfile, signedIn)
+	admin.GET("/settings/storefront", storeH.GetStorefront, signedIn)
+	admin.PUT("/settings/storefront", storeH.PutStorefront, signedIn)
 	admin.GET("/settings/seo", storeH.GetSEO, signedIn)
 	admin.PUT("/settings/seo", storeH.PutSEO, signedIn)
 	admin.GET("/settings/email", mailH.Status, signedIn)
