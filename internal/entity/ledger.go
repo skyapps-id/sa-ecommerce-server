@@ -105,6 +105,8 @@ const (
 	LedgerKeyPurchaseDifference = "purchase_difference"
 	LedgerKeyOtherIncome        = "other_income"
 	LedgerKeyCashDifference     = "cash_difference"
+	LedgerKeyMarketplace        = "marketplace_receivable"
+	LedgerKeyPrepaidTax         = "prepaid_income_tax"
 )
 
 type LedgerAccount struct {
@@ -133,7 +135,8 @@ func (a *LedgerAccount) Controlled() bool {
 		return false
 	}
 	switch *a.SystemKey {
-	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyReceivable, LedgerKeyDeposits:
+	case LedgerKeyClearing, LedgerKeyInventory, LedgerKeyGoodsInProgress, LedgerKeyPayable, LedgerKeyReceivable, LedgerKeyDeposits,
+		LedgerKeyMarketplace:
 		return true
 	}
 	return false
@@ -182,32 +185,36 @@ type LedgerLink struct {
 
 // Sources of a journal: the document it was written for.
 const (
-	LedgerManual            = "manual"
-	LedgerOpeningBalance    = "opening_balance"
-	LedgerOrderPayment      = "order_payment"
-	LedgerOrderStock        = "order_stock"
-	LedgerOrderDelivered    = "order_delivered"
-	LedgerOrderCancelled    = "order_cancelled"
-	LedgerOrderRefund       = "order_refund"
-	LedgerSettlement        = "clearing_settlement"
-	LedgerPurchase          = "purchase"
-	LedgerPurchaseReturn    = "purchase_return"
-	LedgerSupplierPayment   = "supplier_payment"
-	LedgerCashTransaction   = "cash_transaction"
-	LedgerCashOpening       = "cash_opening"
-	LedgerStockAdjustment   = "stock_adjustment"
-	LedgerStockOpname       = "stock_opname"
-	LedgerStockTransfer     = "stock_transfer"
-	LedgerStoreSale         = "store_sale"
-	LedgerStoreReturn       = "store_sale_return"
-	LedgerReceivablePayment = "receivable_payment"
-	LedgerYearClosing       = "year_closing"
+	LedgerManual                = "manual"
+	LedgerOpeningBalance        = "opening_balance"
+	LedgerOrderPayment          = "order_payment"
+	LedgerOrderStock            = "order_stock"
+	LedgerOrderDelivered        = "order_delivered"
+	LedgerOrderCancelled        = "order_cancelled"
+	LedgerOrderRefund           = "order_refund"
+	LedgerSettlement            = "clearing_settlement"
+	LedgerPurchase              = "purchase"
+	LedgerPurchaseReturn        = "purchase_return"
+	LedgerSupplierPayment       = "supplier_payment"
+	LedgerCashTransaction       = "cash_transaction"
+	LedgerCashOpening           = "cash_opening"
+	LedgerStockAdjustment       = "stock_adjustment"
+	LedgerStockOpname           = "stock_opname"
+	LedgerStockTransfer         = "stock_transfer"
+	LedgerStoreSale             = "store_sale"
+	LedgerStoreReturn           = "store_sale_return"
+	LedgerReceivablePayment     = "receivable_payment"
+	LedgerMarketplaceSale       = "marketplace_order"
+	LedgerMarketplaceSettlement = "marketplace_settlement"
+	LedgerMarketplaceReturn     = "marketplace_return"
+	LedgerYearClosing           = "year_closing"
 )
 
 var LedgerSources = []string{LedgerManual, LedgerOpeningBalance, LedgerOrderPayment, LedgerOrderStock,
 	LedgerOrderDelivered, LedgerOrderCancelled, LedgerOrderRefund, LedgerSettlement, LedgerPurchase,
 	LedgerPurchaseReturn, LedgerSupplierPayment, LedgerCashTransaction, LedgerCashOpening, LedgerStockAdjustment,
-	LedgerStockOpname, LedgerStockTransfer, LedgerStoreSale, LedgerStoreReturn, LedgerReceivablePayment, LedgerYearClosing}
+	LedgerStockOpname, LedgerStockTransfer, LedgerStoreSale, LedgerStoreReturn, LedgerReceivablePayment,
+	LedgerMarketplaceSale, LedgerMarketplaceSettlement, LedgerMarketplaceReturn, LedgerYearClosing}
 
 type Journal struct {
 	ID           string
@@ -358,6 +365,11 @@ type LedgerFacts struct {
 	// Parts of Cost: starting stock, stock found and lost, and stock written off
 	// (damaged, scrapped or expired). Loss and WriteOff are below 0.
 	OpeningCost, Found, Loss, WriteOff decimal.Decimal
+	// A marketplace settlement: Amount = Payout + Fee + Withheld + Voucher + Returned.
+	Payout, Withheld, Voucher decimal.Decimal
+	// Parts of its Fee that are a cost of their own.
+	AffiliateFee, ShippingFee, AdsFee                      decimal.Decimal
+	AffiliateCategoryID, ShippingCategoryID, AdsCategoryID *string
 }
 
 // LedgerPart is one side of an automatic journal before its account is known:
@@ -382,6 +394,8 @@ type LedgerOpening struct {
 	Receivable      decimal.Decimal
 	CourierPayable  decimal.Decimal
 	Deposits        decimal.Decimal
+	// Marketplace is what marketplaces owe for orders sent but not settled.
+	Marketplace decimal.Decimal
 }
 
 // --- State --------------------------------------------------------------------------------

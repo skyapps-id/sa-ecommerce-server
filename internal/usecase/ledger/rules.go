@@ -126,6 +126,32 @@ func parts(source string, f *entity.LedgerFacts) ([]entity.LedgerPart, error) {
 		b.cash(f.CashAccountID, f.Amount)
 		b.key(entity.LedgerKeyReceivable, f.Amount.Neg())
 
+	case entity.LedgerMarketplaceSale:
+		// Sold when it leaves; the marketplace pays when the buyer has it.
+		b.key(entity.LedgerKeyMarketplace, f.Amount)
+		b.key(entity.LedgerKeyDiscount, f.Discount)
+		b.key(entity.LedgerKeySales, f.Goods.Sub(f.Tax).Neg())
+		b.key(entity.LedgerKeyOutputVAT, f.Tax.Neg())
+		b.key(entity.LedgerKeyCOGS, f.Cost.Neg())
+		b.key(entity.LedgerKeyInventory, f.Cost)
+
+	case entity.LedgerMarketplaceSettlement:
+		b.cash(f.CashAccountID, f.Payout)
+		b.category(f.CategoryID, f.Fee.Sub(f.AffiliateFee).Sub(f.ShippingFee).Sub(f.AdsFee))
+		b.category(f.AffiliateCategoryID, f.AffiliateFee)
+		b.category(f.ShippingCategoryID, f.ShippingFee)
+		b.category(f.AdsCategoryID, f.AdsFee)
+		b.key(entity.LedgerKeyPrepaidTax, f.Withheld)
+		b.key(entity.LedgerKeyDiscount, f.Voucher)
+		b.key(entity.LedgerKeySales, f.Returned.Sub(f.Tax))
+		b.key(entity.LedgerKeyOutputVAT, f.Tax)
+		b.key(entity.LedgerKeyMarketplace, f.Amount.Neg())
+
+	case entity.LedgerMarketplaceReturn:
+		b.key(entity.LedgerKeyInventory, f.Cost)
+		b.key(entity.LedgerKeyWriteOff, f.WriteOff)
+		b.key(entity.LedgerKeyCOGS, f.Cost.Add(f.WriteOff).Neg())
+
 	case entity.LedgerCashOpening:
 		b.cash(f.CashAccountID, f.Amount)
 		b.key(entity.LedgerKeyOpening, f.Amount.Neg())
@@ -228,6 +254,7 @@ func openingParts(o *entity.LedgerOpening) ([]entity.LedgerPart, error) {
 	b.key(entity.LedgerKeyInventory, o.Inventory)
 	b.key(entity.LedgerKeyGoodsInProgress, o.GoodsInProgress)
 	b.key(entity.LedgerKeyReceivable, o.Receivable)
+	b.key(entity.LedgerKeyMarketplace, o.Marketplace)
 	b.key(entity.LedgerKeyPayable, o.Payable.Neg())
 	b.key(entity.LedgerKeyCourierPayable, o.CourierPayable.Neg())
 	b.key(entity.LedgerKeyDeposits, o.Deposits.Neg())

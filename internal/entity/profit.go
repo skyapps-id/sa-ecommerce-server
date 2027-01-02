@@ -64,7 +64,13 @@ type ExpenseTotal struct {
 // System keys of the expense categories the reports know.
 const (
 	ExpenseGatewayFee = "gateway_fee"
-	ExpenseCourier    = "courier"
+	// What marketplaces keep of an order (RFC 0031): affiliates and shipping
+	// the store pays apart, the rest is their fee.
+	ExpenseMarketplaceFee       = "marketplace_fee"
+	ExpenseMarketplaceAffiliate = "marketplace_affiliate"
+	ExpenseMarketplaceShipping  = "marketplace_shipping"
+	ExpenseAds                  = "ads"
+	ExpenseCourier              = "courier"
 )
 
 func (f *ProfitFigures) NetSales() decimal.Decimal {

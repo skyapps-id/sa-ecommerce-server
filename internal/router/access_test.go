@@ -21,6 +21,8 @@ var unloggedWrites = []string{"POST /v1/admin/uploads/images", "POST /v1/admin/s
 	"POST /v1/admin/products/import/preview", "POST /v1/admin/suppliers/import/preview",
 	"POST /v1/admin/stock-adjustments/import/preview", "POST /v1/admin/stock-opnames/import/preview",
 	"POST /v1/admin/stock-opnames/:id/import/preview",
+	// Shopee's answer: what it changes is in the order's own history.
+	"POST /v1/admin/marketplace/connect", "POST /v1/admin/marketplace/shops/:id/sync", "POST /v1/admin/marketplace/orders/:id/refresh",
 	// These are logged by the job they start.
 	"POST /v1/admin/data/backups", "POST /v1/admin/data/purge", "POST /v1/admin/data/images/move"}
 

@@ -29,6 +29,7 @@ import (
 	handlerloyalty "sa-ecommerce/server/internal/handler/loyalty"
 	handlermail "sa-ecommerce/server/internal/handler/mail"
 	handlermaintenance "sa-ecommerce/server/internal/handler/maintenance"
+	handlermarketplace "sa-ecommerce/server/internal/handler/marketplace"
 	handlermedia "sa-ecommerce/server/internal/handler/media"
 	handlernumbering "sa-ecommerce/server/internal/handler/numbering"
 	handlerorder "sa-ecommerce/server/internal/handler/order"
@@ -96,6 +97,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	deliveryH := handlerdelivery.NewDeliveryHandler(ctn.DeliveryUsecase)
 	dataH := handlermaintenance.NewMaintenanceHandler(ctn.MaintenanceUsecase)
 	storageH := handlerstorage.NewStorageHandler(ctn.StorageUsecase, ctn.MaintenanceUsecase)
+	marketH := handlermarketplace.NewMarketplaceHandler(ctn.MarketplaceUsecase, adminURL(cfg))
 	providerH := handlerprovider.NewProviderHandler(ctn.ProviderUsecase)
 
 	e := echo.New()
@@ -218,6 +220,19 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		// The sandbox courier's simulator (development only).
 		v1.GET("/sandbox/shipments", courierH.Simulator)
 		v1.POST("/sandbox/shipments", courierH.Act)
+	}
+
+	// Shopee: where the owner comes back to, and its messages.
+	v1.GET("/marketplace/shopee/callback", marketH.Callback)
+	v1.POST("/webhooks/shopee", marketH.Push)
+	if ctn.MarketplaceSimulator != nil {
+		// The simulated Shopee (development only).
+		simH := handlermarketplace.NewSimulatorHandler(ctn.MarketplaceSimulator)
+		v1.GET("/sandbox/shopee", simH.Page)
+		v1.POST("/sandbox/shopee", simH.Act)
+		v1.GET("/sandbox/shopee/auth", simH.Auth)
+		v1.POST("/sandbox/shopee/auth", simH.Authorize)
+		v1.Any("/sandbox/shopee/api/*", simH.API)
 	}
 
 	if ctn.MailSandbox != nil {
@@ -597,6 +612,24 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	sales.POST("/:id/cancel", storeSaleH.Cancel)
 	sales.POST("/:id/void", storeSaleH.Void)
 	sales.POST("/:id/returns", storeSaleH.Return)
+	market := admin.Group("/marketplace", signedIn)
+	market.GET("/app", marketH.App)
+	market.PUT("/app", marketH.SaveApp)
+	market.POST("/connect", marketH.Connect)
+	market.GET("/shops", marketH.Shops)
+	market.PUT("/shops/:id", marketH.SaveShop)
+	market.POST("/shops/:id/disconnect", marketH.Disconnect)
+	market.POST("/shops/:id/sync", marketH.Sync)
+	market.POST("/shops/:id/links", marketH.FillLinks)
+	market.GET("/listings", marketH.Listings)
+	market.PUT("/listings/:id/variant", marketH.MapListing)
+	market.GET("/orders", marketH.Orders)
+	market.GET("/orders/:id", marketH.Order)
+	market.POST("/orders/:id/refresh", marketH.Refresh)
+	market.POST("/orders/:id/returns", marketH.Return)
+	market.GET("/wallet", marketH.Wallet)
+	market.POST("/wallet/:id/book", marketH.BookWallet)
+	market.POST("/wallet/:id/ignore", marketH.IgnoreWallet)
 	admin.GET("/receivables", receivableH.List, signedIn)
 	admin.GET("/receivables/:id", receivableH.Debt, signedIn)
 	admin.GET("/receivable-payments", receivableH.Payments, signedIn)
@@ -606,4 +639,12 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	admin.POST("/uploads/images", mediaH.UploadImage, signedIn)
 
 	return e
+}
+
+// adminURL is the dashboard; empty keeps to this server.
+func adminURL(cfg *config.Config) string {
+	if len(cfg.AdminOrigins) == 0 {
+		return ""
+	}
+	return cfg.AdminOrigins[0]
 }

@@ -262,6 +262,16 @@ const (
 	// LedgerPeriodClosed: the date is in a closed month.
 	LedgerPeriodClosed = "LEDGER_PERIOD_CLOSED"
 
+	// Marketplace (RFC 0031). MarketplaceRefused: the platform said no, its
+	// reason is in the details; MarketplaceUnreachable: it did not answer.
+	MarketplaceNotConnected = "MARKETPLACE_NOT_CONNECTED"
+	MarketplaceRefused      = "MARKETPLACE_REFUSED"
+	MarketplaceUnreachable  = "MARKETPLACE_UNREACHABLE"
+	// MarketplaceNoReturn: no goods of this order are on their way back.
+	MarketplaceNoReturn = "MARKETPLACE_NO_RETURN"
+	// MarketplaceEntryBooked: this change of the balance is in the books already.
+	MarketplaceEntryBooked = "MARKETPLACE_ENTRY_BOOKED"
+
 	// Backups and deleting data (RFC 0025). DataBusy: another job runs, or the
 	// tables could not be held.
 	DataBusy       = "DATA_BUSY"
@@ -458,6 +468,12 @@ var codeMap = map[string]int{
 	LedgerCloseBlocked:        http.StatusConflict,
 	LedgerAlreadyReversed:     http.StatusConflict,
 	LedgerJournalAutomatic:    http.StatusConflict,
+
+	MarketplaceNotConnected: http.StatusConflict,
+	MarketplaceRefused:      http.StatusBadGateway,
+	MarketplaceUnreachable:  http.StatusBadGateway,
+	MarketplaceNoReturn:     http.StatusConflict,
+	MarketplaceEntryBooked:  http.StatusConflict,
 
 	DataBusy:       http.StatusConflict,
 	BackupFailed:   http.StatusInternalServerError,

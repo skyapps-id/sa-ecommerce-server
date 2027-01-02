@@ -19,14 +19,21 @@ const (
 )
 
 // expenseRows are the period's expenses (id, amount). The gateway keeps its fee
-// before paying out, so that one is not in the cash book.
+// before paying out, and so does a marketplace: those are not in the cash book.
 // clearing_fees is a view, not a table (migration 2026122903).
 const expenseRows = `
       SELECT expense_category_id AS id, amount FROM cash_transactions
       WHERE status = 'posted' AND type = 'expense' AND {in branch_id} AND business_date ` + dates + `
       UNION ALL
       SELECT (SELECT id FROM expense_categories WHERE system_key = '` + entity.ExpenseGatewayFee + `'), amount
-      FROM clearing_fees WHERE status = 'posted' AND {in branch_id} AND received_date ` + dates + "\n"
+      FROM clearing_fees WHERE status = 'posted' AND {in branch_id} AND received_date ` + dates + `
+      UNION ALL
+      SELECT (SELECT id FROM expense_categories WHERE system_key = x.key), x.amount
+      FROM marketplace_orders CROSS JOIN LATERAL (VALUES
+          ('` + entity.ExpenseMarketplaceFee + `', fee_amount - affiliate_amount - shipping_amount - ads_amount),
+          ('` + entity.ExpenseMarketplaceAffiliate + `', affiliate_amount), ('` + entity.ExpenseMarketplaceShipping + `', shipping_amount),
+          ('` + entity.ExpenseAds + `', ads_amount)) AS x (key, amount)
+      WHERE x.amount <> 0 AND {in branch_id} AND settled_at >= ` + since + ` AND settled_at < ` + until + "\n"
 
 func args(p entity.Period) map[string]any {
 	return map[string]any{"from": p.From.Format(dateLayout), "to": p.To.Format(dateLayout), "sales": salesStatuses(), "channel": ""}
@@ -53,7 +60,7 @@ FROM `+costedRows(since, until)+` x`), in).Scan(&sales).Error; err != nil {
 
 	// A replacement brings the same goods back, so only money or debt counts.
 	// Stock put in by hand (opening, found) is goods, not profit; opnames count both ways.
-	// What a store took back unfit to sell is lost.
+	// What came back from a buyer unfit to sell is lost.
 	var other struct {
 		ReturnDifference decimal.Decimal
 		OtherIncome      decimal.Decimal
@@ -76,6 +83,8 @@ SELECT (SELECT COALESCE(sum(total_amount - cogs_amount), 0) FROM purchase_return
         WHERE o.paid_at IS NOT NULL AND o.status NOT IN @sales
           AND o.cancelled_at >= `+since+` AND o.cancelled_at < `+until+` AND {in o.branch_id})
      - (SELECT COALESCE(sum(written_off_amount), 0) FROM store_sale_returns
+        WHERE {in branch_id} AND business_date `+dates+`)
+     - (SELECT COALESCE(sum(written_off_amount), 0) FROM marketplace_returns
         WHERE {in branch_id} AND business_date `+dates+`) AS stock_difference`), in).
 		Scan(&other).Error; err != nil {
 		return nil, err

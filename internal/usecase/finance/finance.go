@@ -34,6 +34,7 @@ var (
 	_ usecase.FinanceUsecase = (*Usecase)(nil)
 	_ usecase.OrderMoney     = (*Usecase)(nil)
 	_ usecase.CashDeposits   = (*Usecase)(nil)
+	_ usecase.CashBooking    = (*Usecase)(nil)
 )
 
 type Deps struct {
@@ -413,28 +414,37 @@ func (u *Usecase) VoidTransaction(ctx context.Context, actor, id, reason string)
 	if err != nil {
 		return nil, err
 	}
-	err = u.TM.WithTransaction(ctx, func(tx *gorm.DB) error {
-		t, err := u.transaction(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if t.Status != entity.CashTxPosted {
-			return apperror.New(apperror.DocumentNotPosted, "already voided")
-		}
-		if err := u.CashBook.Reverse(ctx, tx, cashengine.Ref{Type: entity.RefCashTransaction, ID: t.ID, Number: t.Number,
-			BusinessDate: clock.Today(), UserID: actorPtr(actor), Notes: "Batal: " + reason},
-			entity.RefCashTransaction, t.ID); err != nil {
-			return err
-		}
-		if err := u.Repo.VoidTransaction(ctx, tx, t.ID, actor, reason, clock.Now()); err != nil {
-			return internal(ctx, "failed to void cash transaction", err)
-		}
-		return u.Journals.Reverse(ctx, tx, entity.LedgerCashTransaction, t.ID)
-	})
-	if err != nil {
+	if err := u.TM.WithTransaction(ctx, func(tx *gorm.DB) error { return u.VoidCash(ctx, tx, actor, id, reason) }); err != nil {
 		return nil, err
 	}
 	return u.transaction(ctx, nil, id)
+}
+
+func (u *Usecase) BookCash(ctx context.Context, tx *gorm.DB, actor string, in entity.CashTransactionInput) (string, error) {
+	t, err := u.post(ctx, tx, actor, in)
+	if err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+func (u *Usecase) VoidCash(ctx context.Context, tx *gorm.DB, actor, id, reason string) error {
+	t, err := u.transaction(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if t.Status != entity.CashTxPosted {
+		return apperror.New(apperror.DocumentNotPosted, "already voided")
+	}
+	if err := u.CashBook.Reverse(ctx, tx, cashengine.Ref{Type: entity.RefCashTransaction, ID: t.ID, Number: t.Number,
+		BusinessDate: clock.Today(), UserID: actorPtr(actor), Notes: "Batal: " + reason},
+		entity.RefCashTransaction, t.ID); err != nil {
+		return err
+	}
+	if err := u.Repo.VoidTransaction(ctx, tx, t.ID, actor, reason, clock.Now()); err != nil {
+		return internal(ctx, "failed to void cash transaction", err)
+	}
+	return u.Journals.Reverse(ctx, tx, entity.LedgerCashTransaction, t.ID)
 }
 
 // --- Payment channels ---------------------------------------------------------------

@@ -35,7 +35,8 @@ func (s *shop) journals() {
 // (usecase.JournalPosting), once, when it is posted and when it is voided. A new
 // source fails here until a document of it is made below.
 func TestEveryDocumentHasItsJournal(t *testing.T) {
-	s := openShop(t)
+	m := openMarket(t)
+	s := m.shop
 	rp := decimal.NewFromInt
 	must := func(err error) {
 		t.Helper()
@@ -164,10 +165,20 @@ func TestEveryDocumentHasItsJournal(t *testing.T) {
 	_, err = uc.AdminCancel(ctx, unpaid.OrderNo, s.admin, usecase.AdminCancelInput{Reason: "Batal"})
 	must(err)
 
+	// Shopee: one paid out, one sent back and its goods returned.
+	m.act(m.buy("SKU-0", 1, 0), "pack", "ship", "deliver", "complete")
+	gone := m.buy("SKU-2", 1, 0)
+	m.act(gone, "pack", "ship", "fail")
+	o := m.order(gone)
+	_, err = s.c.MarketplaceUsecase.ReturnGoods(ctx, s.admin, o.ID, entity.MarketplaceReturnInput{ClientID: utils.NewID(),
+		Lines: []entity.MarketplaceReturnLine{{LineID: o.Lines[0].ID, Qty: 1, Restock: true}}})
+	must(err)
+
 	var got []string
 	must(s.db.Raw(`SELECT source || CASE WHEN is_void THEN ' void' ELSE '' END || ' ' || count(DISTINCT source_id)
 		FROM ledger_queue GROUP BY source, is_void ORDER BY source, is_void`).Scan(&got).Error)
 	want := []string{"cash_opening 2", "cash_transaction 2", "cash_transaction void 1", "clearing_settlement 1", "clearing_settlement void 1",
+		"marketplace_order 2", "marketplace_return 1", "marketplace_settlement 2",
 		"order_cancelled 1", "order_delivered 1", "order_payment 2", "order_refund 1", "order_stock 2", "purchase 2", "purchase void 1",
 		"purchase_return 1", "receivable_payment 1", "receivable_payment void 1", "stock_adjustment 1", "stock_opname 1", "stock_transfer 1", "store_sale 3", "store_sale void 1", "store_sale_return 1", "supplier_payment 2", "supplier_payment void 2"}
 	slices.Sort(got)

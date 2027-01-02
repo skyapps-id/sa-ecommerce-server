@@ -17,9 +17,12 @@ type SalesChannel string
 const (
 	ChannelOnline SalesChannel = "online"
 	ChannelStore  SalesChannel = "store"
+	ChannelShopee SalesChannel = "shopee"
 )
 
-func (c SalesChannel) Valid() bool { return c == "" || c == ChannelOnline || c == ChannelStore }
+func (c SalesChannel) Valid() bool {
+	return c == "" || c == ChannelOnline || c == ChannelStore || c == ChannelShopee
+}
 
 // SalesReportDays are the periods the dashboard offers.
 var SalesReportDays = []int{7, 30, 90}
@@ -28,7 +31,7 @@ var SalesReportDays = []int{7, 30, 90}
 const TopProductsLimit = 5
 
 // SalesTotals adds up sales: an order counts on the day it was paid (WIB), a
-// store sale on its date. What a store takes back counts against its own day.
+// store sale on its date, a marketplace order when it is sent. What a store takes back counts against its own day.
 type SalesTotals struct {
 	// Revenue is what shoppers paid: items, shipping and discounts.
 	Revenue decimal.Decimal

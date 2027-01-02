@@ -110,7 +110,7 @@ func (h *ReportHandler) PayableAging(c echo.Context) error {
 // @Param from query string false "First date, yyyy-mm-dd (default: the 1st of this month)"
 // @Param to query string false "Last date, yyyy-mm-dd (default today); at most 366 days"
 // @Param group query string false "Only for grouped reports" Enums(day,week,month)
-// @Param channel query string false "Only for channeled reports: this channel; empty for both" Enums(online,store)
+// @Param channel query string false "Only for channeled reports: this channel; empty for all" Enums(online,store,shopee)
 // @Param page query int false "Page, from 1"
 // @Param all query bool false "Every row at once, for a file; has_more is true when there are over 50,000"
 // @Success 200 {object} response.SuccessResponse{data=model.TableReportResponse}

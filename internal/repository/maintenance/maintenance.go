@@ -139,6 +139,8 @@ func (r *Repository) StartOver(ctx context.Context, tx *gorm.DB, resetNumbers bo
 		"UPDATE promotions SET used = 0, discount_total = 0 WHERE used <> 0 OR discount_total <> 0",
 		"UPDATE promotion_vouchers SET used = 0 WHERE used <> 0",
 		"UPDATE flash_sale_items SET sold = 0 WHERE sold <> 0",
+		// Orders already on their way were sold before: they do not come again.
+		"UPDATE marketplace_shops SET connected_at = now(), wallet_synced_at = NULL",
 	} {
 		if err := db.Exec(q).Error; err != nil {
 			return err

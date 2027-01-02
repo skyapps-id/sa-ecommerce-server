@@ -15,6 +15,7 @@ import (
 	"sa-ecommerce/server/internal/gateway/mail/mailjet"
 	mailsandbox "sa-ecommerce/server/internal/gateway/mail/sandbox"
 	"sa-ecommerce/server/internal/gateway/mail/smtp"
+	"sa-ecommerce/server/internal/gateway/marketplace/simulator"
 	paymentsandbox "sa-ecommerce/server/internal/gateway/payment/sandbox"
 	"sa-ecommerce/server/internal/gateway/routing/osrm"
 	shippingsandbox "sa-ecommerce/server/internal/gateway/shipping/sandbox"
@@ -75,6 +76,7 @@ import (
 	usecaseloyalty "sa-ecommerce/server/internal/usecase/loyalty"
 	usecasemail "sa-ecommerce/server/internal/usecase/mail"
 	usecasemaintenance "sa-ecommerce/server/internal/usecase/maintenance"
+	usecasemarketplace "sa-ecommerce/server/internal/usecase/marketplace"
 	usecasemedia "sa-ecommerce/server/internal/usecase/media"
 	usecasenumbering "sa-ecommerce/server/internal/usecase/numbering"
 	usecaseorder "sa-ecommerce/server/internal/usecase/order"
@@ -114,6 +116,7 @@ type Container struct {
 	PurchasingUsecase  portsusecase.PurchasingUsecase
 	StoreSaleUsecase   portsusecase.StoreSaleUsecase
 	ReceivableUsecase  portsusecase.ReceivableUsecase
+	MarketplaceUsecase portsusecase.MarketplaceUsecase
 	FinanceUsecase     portsusecase.FinanceUsecase
 	LedgerUsecase      portsusecase.LedgerUsecase
 	ShippingUsecase    portsusecase.ShippingUsecase
@@ -139,6 +142,8 @@ type Container struct {
 	PaymentSandbox *paymentsandbox.Gateway
 	// ShippingSandbox likewise, for the courier simulator.
 	ShippingSandbox *shippingsandbox.Carrier
+	// MarketplaceSimulator likewise, a Shopee to try the connection with.
+	MarketplaceSimulator *simulator.Simulator
 	// OrderEvents must be run (Run) for order pages to hear about changes.
 	OrderEvents *driver.OrderEvents
 }
@@ -244,6 +249,12 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 	storeSaleUC := usecasestoresale.NewUsecase(usecasestoresale.Deps{Repo: repostoresale.NewRepository(db), Customers: customerRepo, Cash: cashRepo,
 		Stock: stockRepo, Inventory: inventoryRepo, Engine: engine, CashBook: cashBook, Numbers: numbers, Journals: journals,
 		Loyalty: loyaltyUC, TM: tm})
+	cashUC := usecasecash.NewUsecase(cashRepo, cashBook, tm)
+	marketUC, marketSim, err := marketplaces(cfg, db, usecasemarketplace.Deps{Settings: settingsRepo, Cash: cashRepo, Accounts: cashUC,
+		Inventory: inventoryRepo, Stock: stockRepo, Engine: engine, CashBook: cashBook, Books: financeUC, Journals: journals, TM: tm})
+	if err != nil {
+		return nil, err
+	}
 	authUC := usecaseauth.NewUsecase(adminRepo, customerRepo, sessionRepo, tm,
 		ttl, usecaseauth.DefaultLimits(), usecaseauth.LinkDeps{Repo: linkRepo, Mail: mailQueue, Secret: secret})
 	auditUC := usecaseaudit.NewUsecase(repoaudit.NewRepository(db))
@@ -280,10 +291,11 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		ReportUsecase:      usecasereport.NewUsecase(reporeport.NewRepository(db), settingsRepo),
 		InventoryUsecase:   usecaseinventory.NewUsecase(inventoryRepo, branchRepo, tm),
 		StockDocUsecase:    stockDocUC,
-		CashUsecase:        usecasecash.NewUsecase(cashRepo, cashBook, tm),
+		CashUsecase:        cashUC,
 		PurchasingUsecase:  purchasingUC,
 		StoreSaleUsecase:   storeSaleUC,
 		ReceivableUsecase:  storeSaleUC,
+		MarketplaceUsecase: marketUC,
 		FinanceUsecase:     financeUC,
 		LedgerUsecase:      ledgerUC,
 		ShippingUsecase:    shippingUC,
@@ -304,10 +316,11 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 			Repo: mailRepo, Links: linkRepo, Customers: customerRepo, OrderRepo: orderRepo, Orders: orderUC,
 			Store: storeUC, Sender: sender,
 		}, usecasemail.Config{FromEmail: cfg.Mail.FromEmail, FrontURL: cfg.FrontURL, TokenSecret: secret}),
-		MailSandbox:     mailbox,
-		PaymentSandbox:  sandboxGW,
-		ShippingSandbox: sandboxCarrier,
-		OrderEvents:     events,
+		MailSandbox:          mailbox,
+		PaymentSandbox:       sandboxGW,
+		ShippingSandbox:      sandboxCarrier,
+		MarketplaceSimulator: marketSim,
+		OrderEvents:          events,
 	}, nil
 }
 

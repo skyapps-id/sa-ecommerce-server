@@ -46,6 +46,12 @@ type shop struct {
 
 func openShop(t *testing.T) *shop {
 	t.Helper()
+	return openShopWith(t, func(*config.Config) {})
+}
+
+// openShopWith changes the settings before the store opens.
+func openShopWith(t *testing.T, change func(*config.Config)) *shop {
+	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is not set")
@@ -85,6 +91,7 @@ func openShop(t *testing.T) *shop {
 	cfg.Mail.Provider = "sandbox"
 	cfg.Payment.SandboxSecret, cfg.Shipping.SandboxSecret = "test", "test"
 	cfg.Order.TokenSecret = strings.Repeat("x", 32)
+	change(cfg)
 	c, err := container.New(cfg, db)
 	if err != nil {
 		t.Fatal(err)

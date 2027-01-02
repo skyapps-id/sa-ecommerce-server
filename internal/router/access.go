@@ -235,10 +235,30 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/receivable-payments", "receivable_payment.create", entity.PermReceivablePay)
 	t.write(post, "/receivable-payments/:id/void", "receivable_payment.void", entity.PermReceivableManage)
 
+	// Shops on a marketplace. Who may see them is not who may connect them.
+	t.read("/marketplace/app", entity.PermIntegration)
+	t.write(put, "/marketplace/app", "marketplace.update_app", entity.PermIntegration)
+	t.unlogged(post, "/marketplace/connect", entity.PermIntegration)
+	t.read("/marketplace/shops", entity.PermMarketplaceView, entity.PermIntegration)
+	t.write(put, "/marketplace/shops/:id", "marketplace.update_shop", entity.PermIntegration)
+	t.write(post, "/marketplace/shops/:id/disconnect", "marketplace.disconnect_shop", entity.PermIntegration)
+	t.unlogged(post, "/marketplace/shops/:id/sync", entity.PermMarketplaceManage, entity.PermIntegration)
+	t.write(post, "/marketplace/shops/:id/links", "marketplace.fill_links", entity.PermProductManage)
+	t.read("/marketplace/listings", entity.PermMarketplaceView)
+	t.write(put, "/marketplace/listings/:id/variant", "marketplace.map_product", entity.PermMarketplaceManage)
+	t.read("/marketplace/orders", entity.PermMarketplaceView)
+	t.read("/marketplace/orders/:id", entity.PermMarketplaceView)
+	t.unlogged(post, "/marketplace/orders/:id/refresh", entity.PermMarketplaceManage)
+	t.write(post, "/marketplace/orders/:id/returns", "marketplace.return_goods", entity.PermMarketplaceManage)
+	// The balance there is money like any other account's.
+	t.read("/marketplace/wallet", entity.PermCashView)
+	t.write(post, "/marketplace/wallet/:id/book", "marketplace.book_wallet", entity.PermCashManage)
+	t.write(post, "/marketplace/wallet/:id/ignore", "marketplace.ignore_wallet", entity.PermCashManage)
+
 	// Cash & bank. Whoever pays or refunds picks an account; the balance is
 	// left out for them.
 	t.read("/cash-accounts", entity.PermCashView, entity.PermPurchaseManage, entity.PermPurchasePay, entity.PermOrderRefund,
-		entity.PermDeliveryDeposit, entity.PermStoreSaleManage, entity.PermStoreSaleVoid, entity.PermReceivablePay)
+		entity.PermDeliveryDeposit, entity.PermStoreSaleManage, entity.PermStoreSaleVoid, entity.PermReceivablePay, entity.PermIntegration)
 	t.read("/cash-accounts/:id/entries", entity.PermCashView)
 	t.write(post, "/cash-accounts", "cash_account.create", entity.PermCashAccount)
 	t.write(put, "/cash-accounts/:id", "cash_account.update", entity.PermCashAccount)

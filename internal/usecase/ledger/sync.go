@@ -193,6 +193,7 @@ func (b *book) opening(o *entity.LedgerOpening, since []*entity.Journal) ([]enti
 	o.Inventory = o.Inventory.Sub(moved[b.keys[entity.LedgerKeyInventory]])
 	o.GoodsInProgress = o.GoodsInProgress.Sub(moved[b.keys[entity.LedgerKeyGoodsInProgress]])
 	o.Receivable = o.Receivable.Sub(moved[b.keys[entity.LedgerKeyReceivable]])
+	o.Marketplace = o.Marketplace.Sub(moved[b.keys[entity.LedgerKeyMarketplace]])
 	// Credit balances.
 	o.Payable = o.Payable.Add(moved[b.keys[entity.LedgerKeyPayable]])
 	o.CourierPayable = o.CourierPayable.Add(moved[b.keys[entity.LedgerKeyCourierPayable]])
@@ -318,8 +319,10 @@ func (b *book) journal(ctx context.Context, tx *gorm.DB, ev *entity.LedgerEvent)
 			f.Tax = taxInside(f.Goods.Sub(f.Discount), b.taxRate)
 		case entity.LedgerOrderRefund:
 			f.Tax = taxInside(f.Returned, b.taxRate)
-		case entity.LedgerStoreSale, entity.LedgerStoreReturn:
+		case entity.LedgerStoreSale, entity.LedgerStoreReturn, entity.LedgerMarketplaceSale:
 			f.Tax = taxInside(f.Amount, b.taxRate)
+		case entity.LedgerMarketplaceSettlement:
+			f.Tax = taxInside(f.Returned.Add(f.Voucher), b.taxRate)
 		}
 	}
 	j := &entity.Journal{ID: utils.NewID(), EntryDate: f.Date, Source: ev.Source, SourceID: &ev.SourceID,

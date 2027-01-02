@@ -37,6 +37,7 @@ func Run(ctx context.Context, cfg *config.Config) error {
 	defer stopWorker()
 	go runOrderWorker(workerCtx, ctn)
 	go runProviderWorker(workerCtx, ctn)
+	go runMarketplaceWorker(workerCtx, ctn)
 	go runLedgerWorker(workerCtx, ctn)
 	go runMailWorker(workerCtx, ctn)
 	go runBackupWorker(workerCtx, ctn)
@@ -107,6 +108,24 @@ func runProviderWorker(ctx context.Context, ctn *container.Container) {
 			_ = ctn.StorageUsecase.Load(ctx)
 			_, _ = ctn.OrderUsecase.CheckPayments(ctx)
 			_, _ = ctn.OrderUsecase.CheckCouriers(ctx)
+		}
+	}
+}
+
+// marketplaceInterval is how soon an order a marketplace told of is taken, and
+// stock that changed is sent there (RFC 0031).
+const marketplaceInterval = 5 * time.Second
+
+func runMarketplaceWorker(ctx context.Context, ctn *container.Container) {
+	t := time.NewTicker(marketplaceInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			// Errors are logged where they happen, and tried again.
+			ctn.MarketplaceUsecase.Work(ctx)
 		}
 	}
 }

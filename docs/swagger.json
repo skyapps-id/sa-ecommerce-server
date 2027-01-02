@@ -7452,6 +7452,1004 @@
                 }
             }
         },
+        "/v1/admin/marketplace/app": {
+            "get": {
+                "description": "The store's app at the Shopee Open Platform. Keys are never sent back.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Shopee app",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceAppResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Another mode or partner disconnects the shops connected so far.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Save the Shopee app",
+                "parameters": [
+                    {
+                        "description": "App",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceAppRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceAppResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/connect": {
+            "post": {
+                "description": "Gives the Shopee page where the shop's owner says yes, good for 15 minutes. Shopee then sends the browser back to the dashboard.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Start connecting a shop",
+                "parameters": [
+                    {
+                        "description": "Where its goods come from and its money goes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceConnectRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceConnectResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/listings": {
+            "get": {
+                "description": "One row per variation, of shops not disconnected.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Marketplace products",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "One shop",
+                        "name": "shop_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only those that are, or are not, a product of the store",
+                        "name": "mapped",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name, variation, SKU or item number",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceListingsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/listings/{id}/variant": {
+            "put": {
+                "description": "Orders that waited for it take their stock at once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Map a marketplace product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Listing ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Variant",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceMapRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceListingResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/orders": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Marketplace orders",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "One shop",
+                        "name": "shop_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "unpaid",
+                                "to_ship",
+                                "packed",
+                                "shipped",
+                                "delivered",
+                                "completed",
+                                "cancelled"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Any of these, comma separated; empty for all",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only orders staff must act on",
+                        "name": "attention",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "First day ordered, yyyy-mm-dd",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last day ordered, yyyy-mm-dd",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Number, buyer, tracking number, product or SKU",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceOrdersResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/orders/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Marketplace order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/orders/{id}/refresh": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Read a marketplace order again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/orders/{id}/returns": {
+            "post": {
+                "description": "For an order whose money went back to the buyer. Fit to sell, they are in stock again; otherwise they are written off.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Take back the goods of a marketplace order",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Order ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Goods",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceReturnRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NO_RETURN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Marketplace shops",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/MarketplaceShopResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}": {
+            "put": {
+                "description": "Orders already here keep their warehouse and account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Change a marketplace shop",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Shop",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceShopRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceShopResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/disconnect": {
+            "post": {
+                "description": "Forgets its tokens and lets go of the stock its orders hold. Its orders and products stay.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Disconnect a marketplace shop",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceShopResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/links": {
+            "post": {
+                "description": "Products without a Shopee link get the one of their listing. Real shops only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Link products to a shop",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceLinksResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/sync": {
+            "post": {
+                "description": "Done in the background within seconds; syncing is true until then.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Read a shop's products and orders again",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceShopResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/wallet": {
+            "get": {
+                "description": "What moved the sellers' balances: payouts of orders, ads, adjustments and withdrawals. What is clear books itself as a cash transaction; the rest waits for staff. Voiding that transaction opens the entry again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Balance at the marketplace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "One shop",
+                        "name": "shop_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "open",
+                            "booked",
+                            "matched",
+                            "ignored"
+                        ],
+                        "type": "string",
+                        "description": "One state",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "order",
+                            "ads",
+                            "affiliate",
+                            "adjustment",
+                            "withdrawal",
+                            "withdrawal_cancelled",
+                            "other"
+                        ],
+                        "type": "string",
+                        "description": "One kind",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Rows per page (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceWalletResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/wallet/{id}/book": {
+            "post": {
+                "description": "For one that is open or ignored.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Book a change of the balance",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What it was",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceWalletBookRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceWalletEntryResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_ENTRY_BOOKED, or the period is closed",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/wallet/{id}/ignore": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Leave a change of the balance out of the books",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceWalletEntryResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_ENTRY_BOOKED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/my-trips": {
             "get": {
                 "description": "The signed-in driver's own, newest first.",
@@ -11651,10 +12649,11 @@
                     {
                         "enum": [
                             "online",
-                            "store"
+                            "store",
+                            "shopee"
                         ],
                         "type": "string",
-                        "description": "Only this channel; empty for both",
+                        "description": "Only this channel; empty for all",
                         "name": "channel",
                         "in": "query"
                     }
@@ -11763,10 +12762,11 @@
                     {
                         "enum": [
                             "online",
-                            "store"
+                            "store",
+                            "shopee"
                         ],
                         "type": "string",
-                        "description": "Only for channeled reports: this channel; empty for both",
+                        "description": "Only for channeled reports: this channel; empty for all",
                         "name": "channel",
                         "in": "query"
                     },
@@ -19401,6 +20401,48 @@
                 }
             }
         },
+        "/v1/marketplace/shopee/callback": {
+            "get": {
+                "description": "Opened by the browser after the owner says yes at Shopee; goes on to the dashboard.",
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Shopee authorization callback",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "From the authorization link",
+                        "name": "state",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "One-time code",
+                        "name": "code",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Shop",
+                        "name": "shop_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Main account, for several shops at once",
+                        "name": "main_account_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "303": {
+                        "description": "See Other"
+                    }
+                }
+            }
+        },
         "/v1/orders/{order_no}": {
             "get": {
                 "security": [
@@ -20688,6 +21730,29 @@
                     },
                     "404": {
                         "description": "unknown provider or tracking number",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/webhooks/shopee": {
+            "post": {
+                "description": "Messages of Shopee's push mechanism, signed with the push partner key. Only says which order changed; the order itself is then read from Shopee.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Webhooks"
+                ],
+                "summary": "Shopee push",
+                "responses": {
+                    "200": {
+                        "description": "empty body"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -25163,6 +26228,9 @@
                         "store_sale",
                         "store_sale_return",
                         "receivable_payment",
+                        "marketplace_order",
+                        "marketplace_settlement",
+                        "marketplace_return",
                         "year_closing"
                     ]
                 },
@@ -25834,6 +26902,922 @@
                 "reply_to": {
                     "description": "ReplyTo is the store's own address; empty when it has none.",
                     "type": "string"
+                }
+            }
+        },
+        "MarketplaceAppRequest": {
+            "type": "object",
+            "required": [
+                "mode"
+            ],
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "simulator",
+                        "sandbox",
+                        "production"
+                    ]
+                },
+                "partner_id": {
+                    "type": "string"
+                },
+                "partner_key": {
+                    "description": "Keys left out stay as they are.",
+                    "type": "string"
+                },
+                "push_key": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceAppResponse": {
+            "type": "object",
+            "properties": {
+                "can_store": {
+                    "type": "boolean"
+                },
+                "configured": {
+                    "description": "Configured: a shop can be connected.",
+                    "type": "boolean"
+                },
+                "key_hint": {
+                    "description": "Hints end like the key that is set; empty when there is none.",
+                    "type": "string",
+                    "example": "••••9f2c"
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "simulator",
+                        "sandbox",
+                        "production"
+                    ]
+                },
+                "partner_id": {
+                    "type": "string",
+                    "example": "2001887"
+                },
+                "push_key_hint": {
+                    "type": "string"
+                },
+                "push_url": {
+                    "type": "string"
+                },
+                "redirect_url": {
+                    "description": "RedirectURL and PushURL are to be registered in the Shopee console.",
+                    "type": "string"
+                },
+                "simulator": {
+                    "description": "Simulator: that mode may be chosen (development only).",
+                    "type": "boolean"
+                },
+                "unreadable": {
+                    "description": "Unreadable: saved with another SETTINGS_SECRET; fill the keys in again.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "MarketplaceConnectRequest": {
+            "type": "object",
+            "required": [
+                "warehouse_id"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "description": "CashAccountID holds the money until it is withdrawn; empty uses, or makes, Saldo Shopee.",
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceConnectResponse": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "description": "URL is the Shopee page where the shop's owner says yes.",
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceLinksResponse": {
+            "type": "object",
+            "properties": {
+                "filled": {
+                    "description": "Filled products got a link.",
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplaceListingResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available is what the shop may sell of it, Stock what the marketplace shows.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "string",
+                    "example": "75000"
+                },
+                "product": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "shop": {
+                    "type": "string"
+                },
+                "shop_id": {
+                    "type": "string"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "inactive",
+                        "deleted"
+                    ]
+                },
+                "stock": {
+                    "type": "integer"
+                },
+                "stock_error": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "description": "VariantID is null while it is no product of the store.",
+                    "type": "string"
+                },
+                "variant_sku": {
+                    "type": "string"
+                },
+                "variation": {
+                    "type": "string"
+                },
+                "waiting": {
+                    "description": "Waiting orders move once it is mapped.",
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplaceListingsResponse": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceListingResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "unmapped": {
+                    "description": "Unmapped counts those still to map, whatever the filter.",
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplaceMapRequest": {
+            "type": "object",
+            "properties": {
+                "automatic": {
+                    "description": "Automatic goes by the SKU again.",
+                    "type": "boolean"
+                },
+                "variant_id": {
+                    "description": "VariantID null says that it is no product of the store.",
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceOrderEventResponse": {
+            "type": "object",
+            "properties": {
+                "admin": {
+                    "description": "Admin is empty for what Shopee or the server did.",
+                    "type": "string"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "event": {
+                    "type": "string",
+                    "enum": [
+                        "received",
+                        "status",
+                        "cancel_requested",
+                        "return_requested",
+                        "reserved",
+                        "issued",
+                        "released",
+                        "hold",
+                        "settled",
+                        "goods_returned",
+                        "goods_closed"
+                    ]
+                },
+                "note": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceOrderLineResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "line_amount": {
+                    "type": "string"
+                },
+                "listing_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "product": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "integer"
+                },
+                "returned_qty": {
+                    "type": "integer"
+                },
+                "sku": {
+                    "type": "string"
+                },
+                "unit_price": {
+                    "type": "string"
+                },
+                "variant_id": {
+                    "description": "VariantID is null while its listing is not mapped.",
+                    "type": "string"
+                },
+                "variation": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceOrderResponse": {
+            "type": "object",
+            "properties": {
+                "booked_at": {
+                    "type": "string"
+                },
+                "branch": {
+                    "type": "string"
+                },
+                "buyer": {
+                    "type": "string"
+                },
+                "cancel_reason": {
+                    "type": "string"
+                },
+                "cancel_requested": {
+                    "description": "The buyer asks to cancel, or to send it back.",
+                    "type": "boolean"
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "carrier": {
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "city": {
+                    "type": "string"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "discount": {
+                    "type": "string"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceOrderEventResponse"
+                    }
+                },
+                "fee": {
+                    "type": "string"
+                },
+                "fee_details": {
+                    "description": "FeeDetails is Shopee's own split of the fee: commission, service, transaction, processing, campaign, protection, affiliate, ads, shipping, return_shipping.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "goods": {
+                    "description": "Goods less Discount is the total; the total less Fee, Tax, Voucher and Refund is the payout.",
+                    "type": "string"
+                },
+                "goods_open": {
+                    "description": "GoodsOpen: the money went back, and staff must say where the goods are.",
+                    "type": "boolean"
+                },
+                "hold": {
+                    "description": "Hold is why it does not move stock: a product not mapped, too little stock, or sent from Shopee's own warehouse.",
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "unmapped",
+                        "stock",
+                        "external"
+                    ]
+                },
+                "hold_note": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_cod": {
+                    "type": "boolean"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceOrderLineResponse"
+                    }
+                },
+                "number": {
+                    "type": "string",
+                    "example": "260102ABCD1234"
+                },
+                "ordered_at": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payout": {
+                    "description": "Payout is null until it is settled.",
+                    "type": "string"
+                },
+                "recipient": {
+                    "type": "string"
+                },
+                "refund": {
+                    "type": "string"
+                },
+                "return_requested": {
+                    "type": "boolean"
+                },
+                "returns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceReturnResponse"
+                    }
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "shop": {
+                    "type": "string"
+                },
+                "shop_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "unpaid",
+                        "to_ship",
+                        "packed",
+                        "shipped",
+                        "delivered",
+                        "completed",
+                        "cancelled"
+                    ]
+                },
+                "stock_state": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "reserved",
+                        "issued"
+                    ]
+                },
+                "tax": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "string"
+                },
+                "tracking_no": {
+                    "type": "string"
+                },
+                "voucher": {
+                    "type": "string"
+                },
+                "warehouse": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceOrderSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "buyer": {
+                    "type": "string"
+                },
+                "cancel_requested": {
+                    "description": "The buyer asks to cancel, or to send it back.",
+                    "type": "boolean"
+                },
+                "goods_open": {
+                    "description": "GoodsOpen: the money went back, and staff must say where the goods are.",
+                    "type": "boolean"
+                },
+                "hold": {
+                    "description": "Hold is why it does not move stock: a product not mapped, too little stock, or sent from Shopee's own warehouse.",
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "unmapped",
+                        "stock",
+                        "external"
+                    ]
+                },
+                "hold_note": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_cod": {
+                    "type": "boolean"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceOrderLineResponse"
+                    }
+                },
+                "number": {
+                    "type": "string",
+                    "example": "260102ABCD1234"
+                },
+                "ordered_at": {
+                    "type": "string"
+                },
+                "payout": {
+                    "description": "Payout is null until it is settled.",
+                    "type": "string"
+                },
+                "return_requested": {
+                    "type": "boolean"
+                },
+                "shop": {
+                    "type": "string"
+                },
+                "shop_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "unpaid",
+                        "to_ship",
+                        "packed",
+                        "shipped",
+                        "delivered",
+                        "completed",
+                        "cancelled"
+                    ]
+                },
+                "total": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceOrdersResponse": {
+            "type": "object",
+            "properties": {
+                "attention": {
+                    "description": "Attention counts the orders staff must act on, whatever the filter.",
+                    "type": "integer"
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceOrderSummaryResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplaceReturnLineRequest": {
+            "type": "object",
+            "required": [
+                "line_id",
+                "qty"
+            ],
+            "properties": {
+                "line_id": {
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "restock": {
+                    "description": "Restock: fit to sell. Otherwise it is written off.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "MarketplaceReturnLineResponse": {
+            "type": "object",
+            "properties": {
+                "line_id": {
+                    "type": "string"
+                },
+                "qty": {
+                    "type": "integer"
+                },
+                "restock": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "MarketplaceReturnRequest": {
+            "type": "object",
+            "required": [
+                "client_id"
+            ],
+            "properties": {
+                "client_id": {
+                    "description": "ClientID makes a repeated request give one return.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "done": {
+                    "description": "Done: nothing else is coming back. Without lines: nothing came back at all.",
+                    "type": "boolean"
+                },
+                "lines": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceReturnLineRequest"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceReturnResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lines": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceReturnLineResponse"
+                    }
+                },
+                "note": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceShopRequest": {
+            "type": "object",
+            "required": [
+                "cash_account_id",
+                "warehouse_id"
+            ],
+            "properties": {
+                "bank_account_id": {
+                    "description": "BankAccountID books withdrawals as transfers to it; empty leaves them to staff.",
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "push_stock": {
+                    "type": "boolean"
+                },
+                "stock_buffer": {
+                    "type": "integer"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceShopResponse": {
+            "type": "object",
+            "properties": {
+                "bank_account": {
+                    "type": "string"
+                },
+                "bank_account_id": {
+                    "description": "BankAccountID is where withdrawals arrive; null while they are booked by hand.",
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "connected_at": {
+                    "type": "string"
+                },
+                "external_id": {
+                    "type": "string",
+                    "example": "700001"
+                },
+                "failing": {
+                    "description": "Failing orders could not be read several times; FailingError is why.",
+                    "type": "integer"
+                },
+                "failing_error": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_error": {
+                    "type": "string"
+                },
+                "last_error_at": {
+                    "type": "string"
+                },
+                "listings": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "simulator",
+                        "sandbox",
+                        "production"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "products_synced_at": {
+                    "type": "string"
+                },
+                "push_stock": {
+                    "description": "PushStock: stock changes here are sent to the marketplace.",
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "connected",
+                        "expired",
+                        "disconnected"
+                    ]
+                },
+                "stock_buffer": {
+                    "type": "integer"
+                },
+                "synced_at": {
+                    "description": "SyncedAt is how far its orders, ProductsSyncedAt its products were read.",
+                    "type": "string"
+                },
+                "syncing": {
+                    "description": "Syncing: asked for, and not done yet.",
+                    "type": "boolean"
+                },
+                "unmapped": {
+                    "type": "integer"
+                },
+                "wallet_error": {
+                    "description": "WalletError is why the balance at the marketplace could not be read.",
+                    "type": "string"
+                },
+                "warehouse": {
+                    "type": "string"
+                },
+                "warehouse_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceWalletAccountResponse": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "description": "Balance is in the books, Theirs at the marketplace: null until it was read.",
+                    "type": "string"
+                },
+                "cash_account": {
+                    "type": "string"
+                },
+                "cash_account_id": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "read_at": {
+                    "type": "string"
+                },
+                "shops": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "theirs": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceWalletBookRequest": {
+            "type": "object",
+            "required": [
+                "type"
+            ],
+            "properties": {
+                "cash_account_id": {
+                    "description": "CashAccountID is the other side of a transfer.",
+                    "type": "string"
+                },
+                "expense_category_id": {
+                    "description": "ExpenseCategoryID is for an expense.",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "Type is expense or transfer for money that left, other_income or transfer for money that came.",
+                    "type": "string",
+                    "enum": [
+                        "expense",
+                        "other_income",
+                        "transfer"
+                    ]
+                }
+            }
+        },
+        "MarketplaceWalletEntryResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount is below 0 for money that left.",
+                    "type": "string",
+                    "example": "-50000"
+                },
+                "booked_as": {
+                    "type": "string"
+                },
+                "cash_number": {
+                    "type": "string"
+                },
+                "cash_transaction_id": {
+                    "description": "The cash transaction it is booked as; BookedAs is its category or other account.",
+                    "type": "string"
+                },
+                "cash_type": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "order",
+                        "ads",
+                        "affiliate",
+                        "adjustment",
+                        "withdrawal",
+                        "withdrawal_cancelled",
+                        "other"
+                    ]
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "order_id": {
+                    "description": "OrderID is empty for an order that is not here.",
+                    "type": "string"
+                },
+                "order_number": {
+                    "type": "string"
+                },
+                "problem": {
+                    "description": "Problem is the error code that kept it from being booked by itself.",
+                    "type": "string"
+                },
+                "shop": {
+                    "type": "string"
+                },
+                "shop_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State: open waits for staff; matched needs no booking of its own.",
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "booked",
+                        "matched",
+                        "ignored"
+                    ]
+                },
+                "type": {
+                    "description": "Type is the marketplace's own name for it.",
+                    "type": "string",
+                    "example": "PAID_ADS_CHARGE"
+                },
+                "voided": {
+                    "description": "Voided: it waits because its cash transaction was voided.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "MarketplaceWalletResponse": {
+            "type": "object",
+            "properties": {
+                "accounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceWalletAccountResponse"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceWalletEntryResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "open": {
+                    "description": "Open counts what waits for staff, whatever the filter.",
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
                 }
             }
         },

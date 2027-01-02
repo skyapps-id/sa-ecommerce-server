@@ -58,3 +58,10 @@ type OrderMoney interface {
 	// Of is what an order received and gave back; tx may be nil.
 	Of(ctx context.Context, tx *gorm.DB, o *entity.Order) (*entity.OrderMoney, error)
 }
+
+// CashBooking writes cash transactions for another book, in its transaction.
+type CashBooking interface {
+	// BookCash gives the new transaction's id.
+	BookCash(ctx context.Context, tx *gorm.DB, actor string, in entity.CashTransactionInput) (id string, err error)
+	VoidCash(ctx context.Context, tx *gorm.DB, actor, id, reason string) error
+}

@@ -25,7 +25,7 @@ func NewReportHandler(uc usecase.ReportUsecase) *ReportHandler {
 // @Tags Admin Reports
 // @Produce json
 // @Param days query int false "Period in days (default 7)" Enums(7,30,90)
-// @Param channel query string false "Only this channel; empty for both" Enums(online,store)
+// @Param channel query string false "Only this channel; empty for all" Enums(online,store,shopee)
 // @Success 200 {object} response.SuccessResponse{data=model.SalesReportResponse}
 // @Failure 400 {object} response.ErrorResponse "VALIDATION_FAILED: days, channel"
 // @Router /v1/admin/reports/sales [get]

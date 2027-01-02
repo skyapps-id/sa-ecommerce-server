@@ -85,7 +85,7 @@ func validChannel(c entity.SalesChannel) error {
 		return nil
 	}
 	return apperror.New(apperror.ValidationFailed, "invalid channel").
-		WithDetails(map[string]string{"channel": "one of online, store"})
+		WithDetails(map[string]string{"channel": "one of online, store, shopee"})
 }
 
 func internal(ctx context.Context, err error) error {

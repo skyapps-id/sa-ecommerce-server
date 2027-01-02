@@ -3181,6 +3181,9 @@ definitions:
         - store_sale
         - store_sale_return
         - receivable_payment
+        - marketplace_order
+        - marketplace_settlement
+        - marketplace_return
         - year_closing
         type: string
       source_id:
@@ -3662,6 +3665,667 @@ definitions:
       reply_to:
         description: ReplyTo is the store's own address; empty when it has none.
         type: string
+    type: object
+  MarketplaceAppRequest:
+    properties:
+      mode:
+        enum:
+        - simulator
+        - sandbox
+        - production
+        type: string
+      partner_id:
+        type: string
+      partner_key:
+        description: Keys left out stay as they are.
+        type: string
+      push_key:
+        type: string
+    required:
+    - mode
+    type: object
+  MarketplaceAppResponse:
+    properties:
+      can_store:
+        type: boolean
+      configured:
+        description: 'Configured: a shop can be connected.'
+        type: boolean
+      key_hint:
+        description: Hints end like the key that is set; empty when there is none.
+        example: ••••9f2c
+        type: string
+      mode:
+        enum:
+        - simulator
+        - sandbox
+        - production
+        type: string
+      partner_id:
+        example: "2001887"
+        type: string
+      push_key_hint:
+        type: string
+      push_url:
+        type: string
+      redirect_url:
+        description: RedirectURL and PushURL are to be registered in the Shopee console.
+        type: string
+      simulator:
+        description: 'Simulator: that mode may be chosen (development only).'
+        type: boolean
+      unreadable:
+        description: 'Unreadable: saved with another SETTINGS_SECRET; fill the keys
+          in again.'
+        type: boolean
+    type: object
+  MarketplaceConnectRequest:
+    properties:
+      cash_account_id:
+        description: CashAccountID holds the money until it is withdrawn; empty uses,
+          or makes, Saldo Shopee.
+        type: string
+      warehouse_id:
+        type: string
+    required:
+    - warehouse_id
+    type: object
+  MarketplaceConnectResponse:
+    properties:
+      url:
+        description: URL is the Shopee page where the shop's owner says yes.
+        type: string
+    type: object
+  MarketplaceLinksResponse:
+    properties:
+      filled:
+        description: Filled products got a link.
+        type: integer
+    type: object
+  MarketplaceListingResponse:
+    properties:
+      available:
+        description: Available is what the shop may sell of it, Stock what the marketplace
+          shows.
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      item_id:
+        type: string
+      name:
+        type: string
+      price:
+        example: "75000"
+        type: string
+      product:
+        type: string
+      product_id:
+        type: string
+      shop:
+        type: string
+      shop_id:
+        type: string
+      sku:
+        type: string
+      status:
+        enum:
+        - active
+        - inactive
+        - deleted
+        type: string
+      stock:
+        type: integer
+      stock_error:
+        type: string
+      variant_id:
+        description: VariantID is null while it is no product of the store.
+        type: string
+      variant_sku:
+        type: string
+      variation:
+        type: string
+      waiting:
+        description: Waiting orders move once it is mapped.
+        type: integer
+    type: object
+  MarketplaceListingsResponse:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/MarketplaceListingResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      unmapped:
+        description: Unmapped counts those still to map, whatever the filter.
+        type: integer
+    type: object
+  MarketplaceMapRequest:
+    properties:
+      automatic:
+        description: Automatic goes by the SKU again.
+        type: boolean
+      variant_id:
+        description: VariantID null says that it is no product of the store.
+        type: string
+    type: object
+  MarketplaceOrderEventResponse:
+    properties:
+      admin:
+        description: Admin is empty for what Shopee or the server did.
+        type: string
+      at:
+        type: string
+      event:
+        enum:
+        - received
+        - status
+        - cancel_requested
+        - return_requested
+        - reserved
+        - issued
+        - released
+        - hold
+        - settled
+        - goods_returned
+        - goods_closed
+        type: string
+      note:
+        type: string
+    type: object
+  MarketplaceOrderLineResponse:
+    properties:
+      id:
+        type: string
+      image_url:
+        type: string
+      line_amount:
+        type: string
+      listing_id:
+        type: string
+      name:
+        type: string
+      product:
+        type: string
+      product_id:
+        type: string
+      qty:
+        type: integer
+      returned_qty:
+        type: integer
+      sku:
+        type: string
+      unit_price:
+        type: string
+      variant_id:
+        description: VariantID is null while its listing is not mapped.
+        type: string
+      variation:
+        type: string
+    type: object
+  MarketplaceOrderResponse:
+    properties:
+      booked_at:
+        type: string
+      branch:
+        type: string
+      buyer:
+        type: string
+      cancel_reason:
+        type: string
+      cancel_requested:
+        description: The buyer asks to cancel, or to send it back.
+        type: boolean
+      cancelled_at:
+        type: string
+      carrier:
+        type: string
+      cash_account:
+        type: string
+      city:
+        type: string
+      completed_at:
+        type: string
+      discount:
+        type: string
+      events:
+        items:
+          $ref: '#/definitions/MarketplaceOrderEventResponse'
+        type: array
+      fee:
+        type: string
+      fee_details:
+        additionalProperties:
+          type: string
+        description: 'FeeDetails is Shopee''s own split of the fee: commission, service,
+          transaction, processing, campaign, protection, affiliate, ads, shipping,
+          return_shipping.'
+        type: object
+      goods:
+        description: Goods less Discount is the total; the total less Fee, Tax, Voucher
+          and Refund is the payout.
+        type: string
+      goods_open:
+        description: 'GoodsOpen: the money went back, and staff must say where the
+          goods are.'
+        type: boolean
+      hold:
+        description: 'Hold is why it does not move stock: a product not mapped, too
+          little stock, or sent from Shopee''s own warehouse.'
+        enum:
+        - ""
+        - unmapped
+        - stock
+        - external
+        type: string
+      hold_note:
+        type: string
+      id:
+        type: string
+      is_cod:
+        type: boolean
+      lines:
+        items:
+          $ref: '#/definitions/MarketplaceOrderLineResponse'
+        type: array
+      number:
+        example: 260102ABCD1234
+        type: string
+      ordered_at:
+        type: string
+      paid_at:
+        type: string
+      payout:
+        description: Payout is null until it is settled.
+        type: string
+      recipient:
+        type: string
+      refund:
+        type: string
+      return_requested:
+        type: boolean
+      returns:
+        items:
+          $ref: '#/definitions/MarketplaceReturnResponse'
+        type: array
+      settled_at:
+        type: string
+      shop:
+        type: string
+      shop_id:
+        type: string
+      status:
+        enum:
+        - unpaid
+        - to_ship
+        - packed
+        - shipped
+        - delivered
+        - completed
+        - cancelled
+        type: string
+      stock_state:
+        enum:
+        - none
+        - reserved
+        - issued
+        type: string
+      tax:
+        type: string
+      total:
+        type: string
+      tracking_no:
+        type: string
+      voucher:
+        type: string
+      warehouse:
+        type: string
+    type: object
+  MarketplaceOrderSummaryResponse:
+    properties:
+      buyer:
+        type: string
+      cancel_requested:
+        description: The buyer asks to cancel, or to send it back.
+        type: boolean
+      goods_open:
+        description: 'GoodsOpen: the money went back, and staff must say where the
+          goods are.'
+        type: boolean
+      hold:
+        description: 'Hold is why it does not move stock: a product not mapped, too
+          little stock, or sent from Shopee''s own warehouse.'
+        enum:
+        - ""
+        - unmapped
+        - stock
+        - external
+        type: string
+      hold_note:
+        type: string
+      id:
+        type: string
+      is_cod:
+        type: boolean
+      lines:
+        items:
+          $ref: '#/definitions/MarketplaceOrderLineResponse'
+        type: array
+      number:
+        example: 260102ABCD1234
+        type: string
+      ordered_at:
+        type: string
+      payout:
+        description: Payout is null until it is settled.
+        type: string
+      return_requested:
+        type: boolean
+      shop:
+        type: string
+      shop_id:
+        type: string
+      status:
+        enum:
+        - unpaid
+        - to_ship
+        - packed
+        - shipped
+        - delivered
+        - completed
+        - cancelled
+        type: string
+      total:
+        type: string
+    type: object
+  MarketplaceOrdersResponse:
+    properties:
+      attention:
+        description: Attention counts the orders staff must act on, whatever the filter.
+        type: integer
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/MarketplaceOrderSummaryResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+    type: object
+  MarketplaceReturnLineRequest:
+    properties:
+      line_id:
+        type: string
+      qty:
+        minimum: 1
+        type: integer
+      restock:
+        description: 'Restock: fit to sell. Otherwise it is written off.'
+        type: boolean
+    required:
+    - line_id
+    - qty
+    type: object
+  MarketplaceReturnLineResponse:
+    properties:
+      line_id:
+        type: string
+      qty:
+        type: integer
+      restock:
+        type: boolean
+    type: object
+  MarketplaceReturnRequest:
+    properties:
+      client_id:
+        description: ClientID makes a repeated request give one return.
+        maxLength: 100
+        type: string
+      done:
+        description: 'Done: nothing else is coming back. Without lines: nothing came
+          back at all.'
+        type: boolean
+      lines:
+        items:
+          $ref: '#/definitions/MarketplaceReturnLineRequest'
+        maxItems: 200
+        type: array
+      note:
+        type: string
+    required:
+    - client_id
+    type: object
+  MarketplaceReturnResponse:
+    properties:
+      created_at:
+        type: string
+      created_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/MarketplaceReturnLineResponse'
+        type: array
+      note:
+        type: string
+    type: object
+  MarketplaceShopRequest:
+    properties:
+      bank_account_id:
+        description: BankAccountID books withdrawals as transfers to it; empty leaves
+          them to staff.
+        type: string
+      cash_account_id:
+        type: string
+      push_stock:
+        type: boolean
+      stock_buffer:
+        type: integer
+      warehouse_id:
+        type: string
+    required:
+    - cash_account_id
+    - warehouse_id
+    type: object
+  MarketplaceShopResponse:
+    properties:
+      bank_account:
+        type: string
+      bank_account_id:
+        description: BankAccountID is where withdrawals arrive; null while they are
+          booked by hand.
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      connected_at:
+        type: string
+      external_id:
+        example: "700001"
+        type: string
+      failing:
+        description: Failing orders could not be read several times; FailingError
+          is why.
+        type: integer
+      failing_error:
+        type: string
+      id:
+        type: string
+      last_error:
+        type: string
+      last_error_at:
+        type: string
+      listings:
+        type: integer
+      mode:
+        enum:
+        - simulator
+        - sandbox
+        - production
+        type: string
+      name:
+        type: string
+      products_synced_at:
+        type: string
+      push_stock:
+        description: 'PushStock: stock changes here are sent to the marketplace.'
+        type: boolean
+      status:
+        enum:
+        - connected
+        - expired
+        - disconnected
+        type: string
+      stock_buffer:
+        type: integer
+      synced_at:
+        description: SyncedAt is how far its orders, ProductsSyncedAt its products
+          were read.
+        type: string
+      syncing:
+        description: 'Syncing: asked for, and not done yet.'
+        type: boolean
+      unmapped:
+        type: integer
+      wallet_error:
+        description: WalletError is why the balance at the marketplace could not be
+          read.
+        type: string
+      warehouse:
+        type: string
+      warehouse_id:
+        type: string
+    type: object
+  MarketplaceWalletAccountResponse:
+    properties:
+      balance:
+        description: 'Balance is in the books, Theirs at the marketplace: null until
+          it was read.'
+        type: string
+      cash_account:
+        type: string
+      cash_account_id:
+        type: string
+      error:
+        type: string
+      read_at:
+        type: string
+      shops:
+        items:
+          type: string
+        type: array
+      theirs:
+        type: string
+    type: object
+  MarketplaceWalletBookRequest:
+    properties:
+      cash_account_id:
+        description: CashAccountID is the other side of a transfer.
+        type: string
+      expense_category_id:
+        description: ExpenseCategoryID is for an expense.
+        type: string
+      type:
+        description: Type is expense or transfer for money that left, other_income
+          or transfer for money that came.
+        enum:
+        - expense
+        - other_income
+        - transfer
+        type: string
+    required:
+    - type
+    type: object
+  MarketplaceWalletEntryResponse:
+    properties:
+      amount:
+        description: Amount is below 0 for money that left.
+        example: "-50000"
+        type: string
+      booked_as:
+        type: string
+      cash_number:
+        type: string
+      cash_transaction_id:
+        description: The cash transaction it is booked as; BookedAs is its category
+          or other account.
+        type: string
+      cash_type:
+        type: string
+      id:
+        type: string
+      kind:
+        enum:
+        - order
+        - ads
+        - affiliate
+        - adjustment
+        - withdrawal
+        - withdrawal_cancelled
+        - other
+        type: string
+      note:
+        type: string
+      occurred_at:
+        type: string
+      order_id:
+        description: OrderID is empty for an order that is not here.
+        type: string
+      order_number:
+        type: string
+      problem:
+        description: Problem is the error code that kept it from being booked by itself.
+        type: string
+      shop:
+        type: string
+      shop_id:
+        type: string
+      state:
+        description: 'State: open waits for staff; matched needs no booking of its
+          own.'
+        enum:
+        - open
+        - booked
+        - matched
+        - ignored
+        type: string
+      type:
+        description: Type is the marketplace's own name for it.
+        example: PAID_ADS_CHARGE
+        type: string
+      voided:
+        description: 'Voided: it waits because its cash transaction was voided.'
+        type: boolean
+    type: object
+  MarketplaceWalletResponse:
+    properties:
+      accounts:
+        items:
+          $ref: '#/definitions/MarketplaceWalletAccountResponse'
+        type: array
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/MarketplaceWalletEntryResponse'
+        type: array
+      limit:
+        type: integer
+      open:
+        description: Open counts what waits for staff, whatever the filter.
+        type: integer
+      page:
+        type: integer
     type: object
   MessageData:
     properties:
@@ -14402,6 +15066,624 @@ paths:
       summary: Reopen the last closed year
       tags:
       - Admin Accounting
+  /v1/admin/marketplace/app:
+    get:
+      description: The store's app at the Shopee Open Platform. Keys are never sent
+        back.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceAppResponse'
+              type: object
+      summary: Shopee app
+      tags:
+      - Admin Marketplace
+    put:
+      consumes:
+      - application/json
+      description: Another mode or partner disconnects the shops connected so far.
+      parameters:
+      - description: App
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceAppResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Save the Shopee app
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/connect:
+    post:
+      consumes:
+      - application/json
+      description: Gives the Shopee page where the shop's owner says yes, good for
+        15 minutes. Shopee then sends the browser back to the dashboard.
+      parameters:
+      - description: Where its goods come from and its money goes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceConnectRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceConnectResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Start connecting a shop
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/listings:
+    get:
+      description: One row per variation, of shops not disconnected.
+      parameters:
+      - description: One shop
+        in: query
+        name: shop_id
+        type: string
+      - description: Only those that are, or are not, a product of the store
+        in: query
+        name: mapped
+        type: boolean
+      - description: Name, variation, SKU or item number
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceListingsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Marketplace products
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/listings/{id}/variant:
+    put:
+      consumes:
+      - application/json
+      description: Orders that waited for it take their stock at once.
+      parameters:
+      - description: Listing ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Variant
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceMapRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceListingResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Map a marketplace product
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/orders:
+    get:
+      parameters:
+      - description: One shop
+        in: query
+        name: shop_id
+        type: string
+      - collectionFormat: csv
+        description: Any of these, comma separated; empty for all
+        in: query
+        items:
+          enum:
+          - unpaid
+          - to_ship
+          - packed
+          - shipped
+          - delivered
+          - completed
+          - cancelled
+          type: string
+        name: status
+        type: array
+      - description: Only orders staff must act on
+        in: query
+        name: attention
+        type: boolean
+      - description: First day ordered, yyyy-mm-dd
+        in: query
+        name: from
+        type: string
+      - description: Last day ordered, yyyy-mm-dd
+        in: query
+        name: to
+        type: string
+      - description: Number, buyer, tracking number, product or SKU
+        in: query
+        name: search
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceOrdersResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Marketplace orders
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/orders/{id}:
+    get:
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceOrderResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Marketplace order
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/orders/{id}/refresh:
+    post:
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceOrderResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: MARKETPLACE_NOT_CONNECTED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "502":
+          description: MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Read a marketplace order again
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/orders/{id}/returns:
+    post:
+      consumes:
+      - application/json
+      description: For an order whose money went back to the buyer. Fit to sell, they
+        are in stock again; otherwise they are written off.
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Goods
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceReturnRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceOrderResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: MARKETPLACE_NO_RETURN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Take back the goods of a marketplace order
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/shops:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/MarketplaceShopResponse'
+                  type: array
+              type: object
+      summary: Marketplace shops
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/shops/{id}:
+    put:
+      consumes:
+      - application/json
+      description: Orders already here keep their warehouse and account.
+      parameters:
+      - description: Shop ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Shop
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceShopRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceShopResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Change a marketplace shop
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/shops/{id}/disconnect:
+    post:
+      description: Forgets its tokens and lets go of the stock its orders hold. Its
+        orders and products stay.
+      parameters:
+      - description: Shop ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceShopResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Disconnect a marketplace shop
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/shops/{id}/links:
+    post:
+      description: Products without a Shopee link get the one of their listing. Real
+        shops only.
+      parameters:
+      - description: Shop ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceLinksResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Link products to a shop
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/shops/{id}/sync:
+    post:
+      description: Done in the background within seconds; syncing is true until then.
+      parameters:
+      - description: Shop ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceShopResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: MARKETPLACE_NOT_CONNECTED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Read a shop's products and orders again
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/wallet:
+    get:
+      description: 'What moved the sellers'' balances: payouts of orders, ads, adjustments
+        and withdrawals. What is clear books itself as a cash transaction; the rest
+        waits for staff. Voiding that transaction opens the entry again.'
+      parameters:
+      - description: One shop
+        in: query
+        name: shop_id
+        type: string
+      - description: One state
+        enum:
+        - open
+        - booked
+        - matched
+        - ignored
+        in: query
+        name: state
+        type: string
+      - description: One kind
+        enum:
+        - order
+        - ads
+        - affiliate
+        - adjustment
+        - withdrawal
+        - withdrawal_cancelled
+        - other
+        in: query
+        name: kind
+        type: string
+      - description: Page (default 1)
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceWalletResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Balance at the marketplace
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/wallet/{id}/book:
+    post:
+      consumes:
+      - application/json
+      description: For one that is open or ignored.
+      parameters:
+      - description: Entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: What it was
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MarketplaceWalletBookRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceWalletEntryResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: MARKETPLACE_ENTRY_BOOKED, or the period is closed
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Book a change of the balance
+      tags:
+      - Admin Marketplace
+  /v1/admin/marketplace/wallet/{id}/ignore:
+    post:
+      parameters:
+      - description: Entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/MarketplaceWalletEntryResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: MARKETPLACE_ENTRY_BOOKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Leave a change of the balance out of the books
+      tags:
+      - Admin Marketplace
   /v1/admin/my-trips:
     get:
       description: The signed-in driver's own, newest first.
@@ -17015,10 +18297,11 @@ paths:
         in: query
         name: days
         type: integer
-      - description: Only this channel; empty for both
+      - description: Only this channel; empty for all
         enum:
         - online
         - store
+        - shopee
         in: query
         name: channel
         type: string
@@ -17093,10 +18376,11 @@ paths:
         in: query
         name: group
         type: string
-      - description: 'Only for channeled reports: this channel; empty for both'
+      - description: 'Only for channeled reports: this channel; empty for all'
         enum:
         - online
         - store
+        - shopee
         in: query
         name: channel
         type: string
@@ -21815,6 +23099,35 @@ paths:
       summary: Current flash sale
       tags:
       - Flash Sales
+  /v1/marketplace/shopee/callback:
+    get:
+      description: Opened by the browser after the owner says yes at Shopee; goes
+        on to the dashboard.
+      parameters:
+      - description: From the authorization link
+        in: query
+        name: state
+        required: true
+        type: string
+      - description: One-time code
+        in: query
+        name: code
+        required: true
+        type: string
+      - description: Shop
+        in: query
+        name: shop_id
+        type: string
+      - description: Main account, for several shops at once
+        in: query
+        name: main_account_id
+        type: string
+      responses:
+        "303":
+          description: See Other
+      summary: Shopee authorization callback
+      tags:
+      - Webhooks
   /v1/orders/{order_no}:
     get:
       parameters:
@@ -22636,6 +23949,22 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Courier callback
+      tags:
+      - Webhooks
+  /v1/webhooks/shopee:
+    post:
+      consumes:
+      - application/json
+      description: Messages of Shopee's push mechanism, signed with the push partner
+        key. Only says which order changed; the order itself is then read from Shopee.
+      responses:
+        "200":
+          description: empty body
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Shopee push
       tags:
       - Webhooks
 securityDefinitions:

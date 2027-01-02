@@ -441,6 +441,7 @@ func (u *Usecase) link(ctx context.Context) error {
 
 // categoryEn names the built-in expense categories in English.
 var categoryEn = map[string]string{
+	"marketplace_fee": "Marketplace Fees", "marketplace_affiliate": "Marketplace Affiliate Commission", "marketplace_shipping": "Marketplace Shipping Paid by Store",
 	"gateway_fee": "Payment Gateway Fees (MDR)", "courier": "Courier Shipping", "ads": "Advertising & Promotion",
 	"salary": "Salaries & Wages", "rent": "Rent", "utilities": "Electricity, Water & Internet",
 	"packaging": "Packaging", "transport": "Transport", "bank_fee": "Bank & Admin Fees", "tax": "Taxes & Levies",

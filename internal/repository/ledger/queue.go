@@ -152,6 +152,14 @@ SELECT source, id, is_void, movement_id, day, value, COALESCE(at, CAST(day AS ti
     UNION ALL
     SELECT 'receivable_payment', id, true, NULL, voided_at, CAST(voided_at AT TIME ZONE 'Asia/Jakarta' AS date), amount FROM receivable_payments
     WHERE status = 'voided'
+    UNION ALL
+    SELECT 'marketplace_order', id, false, NULL, booked_at, CAST(booked_at AT TIME ZONE 'Asia/Jakarta' AS date), goods_amount + cogs_amount
+    FROM marketplace_orders WHERE booked_at IS NOT NULL
+    UNION ALL
+    SELECT 'marketplace_settlement', id, false, NULL, settled_at, CAST(settled_at AT TIME ZONE 'Asia/Jakarta' AS date), total_amount
+    FROM marketplace_orders WHERE settled_at IS NOT NULL
+    UNION ALL
+    SELECT 'marketplace_return', id, false, NULL, created_at, business_date, cogs_amount FROM marketplace_returns
 ) raw`
 
 // Requeue is for documents already there when bookkeeping starts.
@@ -285,6 +293,25 @@ FROM store_sale_returns r WHERE r.id = @id`,
 	entity.LedgerReceivablePayment: `
 SELECT p.number, p.branch_id, p.business_date AS date, b.name AS note, p.created_by AS user_id, p.amount, p.cash_account_id
 FROM receivable_payments p JOIN customers b ON b.id = p.customer_id WHERE p.id = @id`,
+	entity.LedgerMarketplaceSale: `
+SELECT o.number, o.branch_id, CAST(o.booked_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, s.name AS note, o.total_amount AS amount,
+       o.goods_amount AS goods, o.discount_amount AS discount, -o.cogs_amount AS cost
+FROM marketplace_orders o JOIN marketplace_shops s ON s.id = o.shop_id WHERE o.id = @id`,
+	entity.LedgerMarketplaceSettlement: `
+SELECT o.number, o.branch_id, CAST(o.settled_at AT TIME ZONE 'Asia/Jakarta' AS date) AS date, s.name AS note, o.total_amount AS amount,
+       o.payout_amount AS payout, o.fee_amount AS fee, o.tax_amount AS withheld, o.voucher_amount AS voucher, o.refund_amount AS returned,
+       o.affiliate_amount AS affiliate_fee, o.shipping_amount AS shipping_fee, o.ads_amount AS ads_fee, o.cash_account_id,
+       (SELECT id FROM expense_categories WHERE system_key = 'marketplace_fee') AS category_id,
+       (SELECT id FROM expense_categories WHERE system_key = 'marketplace_affiliate') AS affiliate_category_id,
+       (SELECT id FROM expense_categories WHERE system_key = 'marketplace_shipping') AS shipping_category_id,
+       (SELECT id FROM expense_categories WHERE system_key = 'ads') AS ads_category_id
+FROM marketplace_orders o JOIN marketplace_shops s ON s.id = o.shop_id WHERE o.id = @id`,
+	// Cost is what came back to the shelf.
+	entity.LedgerMarketplaceReturn: `
+SELECT o.number, r.branch_id, r.business_date AS date, r.note, r.created_by AS user_id, r.written_off_amount AS write_off,
+       (SELECT COALESCE(sum(total_cost), 0) FROM stock_movements
+        WHERE reference_type = 'marketplace_return' AND reference_id = r.id) AS cost
+FROM marketplace_returns r JOIN marketplace_orders o ON o.id = r.order_id WHERE r.id = @id`,
 	entity.LedgerCashOpening: `
 SELECT a.name AS number, a.branch_id, e.business_date AS date, e.user_id, e.amount, e.cash_account_id
 FROM cash_account_entries e JOIN cash_accounts a ON a.id = e.cash_account_id WHERE e.id = @id`,
@@ -335,7 +362,7 @@ func (r *Repository) Opening(ctx context.Context, tx *gorm.DB) (*entity.LedgerOp
 	}
 	// Deposits: what shoppers paid, less what went back and what delivered
 	// orders earned.
-	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, Receivable, CourierPayable, Deposits decimal.Decimal }
+	var sums struct{ Clearing, Inventory, GoodsInProgress, Payable, Receivable, Marketplace, CourierPayable, Deposits decimal.Decimal }
 	if err := db.Raw(`
 SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AND clearing_settlement_id IS NULL)
      - (SELECT COALESCE(sum(amount), 0) FROM order_refunds WHERE via = 'gateway' AND clearing_settlement_id IS NULL) AS clearing,
@@ -346,6 +373,7 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
         WHERE o.status IN ('PAID', 'CONFIRMED', 'PROCESSING', 'SHIPPED')) AS goods_in_progress,
        (SELECT COALESCE(sum(total_amount - paid_amount), 0) FROM purchases WHERE status = 'posted') AS payable,
        (SELECT COALESCE(sum(owed_amount), 0) FROM store_sales) AS receivable,
+       (SELECT COALESCE(sum(total_amount), 0) FROM marketplace_orders WHERE booked_at IS NOT NULL AND settled_at IS NULL) AS marketplace,
        (SELECT COALESCE(sum(` + courierCost + `), 0) FROM orders o WHERE o.status IN ('DELIVERED', 'COMPLETED'))
      - (SELECT COALESCE(sum(t.amount), 0) FROM cash_transactions t JOIN expense_categories c ON c.id = t.expense_category_id
         WHERE t.status = 'posted' AND c.system_key = 'courier') AS courier_payable,
@@ -356,6 +384,7 @@ SELECT (SELECT COALESCE(sum(amount), 0) FROM payments WHERE requires_clearing AN
 	}
 	out.Clearing, out.Inventory, out.GoodsInProgress = sums.Clearing, sums.Inventory, sums.GoodsInProgress
 	out.Payable, out.Receivable, out.CourierPayable, out.Deposits = sums.Payable, sums.Receivable, sums.CourierPayable, sums.Deposits
+	out.Marketplace = sums.Marketplace
 	return out, nil
 }
 

@@ -53,3 +53,4 @@ Folder ini berisi RFC (Request for Comments) untuk keputusan teknis dan desain s
 | [0028](0028-meilisearch.md) | Pencarian Produk dengan Meilisearch | Draft |
 | [0029](0029-store-sales.md) | Penjualan Offline | Implemented |
 | [0030](0030-bank-transfer.md) | Transfer Bank Manual | Implemented |
+| [0031](0031-marketplace-shopee.md) | Toko Shopee | Implemented |

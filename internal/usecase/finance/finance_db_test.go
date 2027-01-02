@@ -180,7 +180,7 @@ func (f *fixture) refund(o *entity.Order, in entity.OrderRefundInput) (r *entity
 func (f *fixture) category() *string {
 	f.t.Helper()
 	list, err := f.uc.Categories(ctx, true)
-	if err != nil || len(list) != 11 {
+	if err != nil || len(list) != 14 {
 		f.t.Fatalf("categories: %v %d", err, len(list))
 	}
 	return &list[0].ID

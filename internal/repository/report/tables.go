@@ -24,7 +24,7 @@ type tableDef struct {
 	// asOf reports show @to only.
 	asOf    bool
 	grouped bool
-	// channeled reports can show online or store sales only (@channel).
+	// channeled reports can show one channel's sales only (@channel).
 	channeled bool
 }
 
@@ -35,6 +35,9 @@ func col(key string, t entity.ReportColumnType) entity.ReportColumn {
 func sum(key string, t entity.ReportColumnType) entity.ReportColumn {
 	return entity.ReportColumn{Key: key, Type: t, Total: true}
 }
+
+// shopeeSent and shopeeSettled are marketplace orders m of the period.
+var shopeeSent, shopeeSettled, _ = marketBetween(since, until)
 
 const (
 	// sold: orders o paid in the period and not cancelled.
@@ -105,7 +108,8 @@ FROM ` + salesRows(since, until) + ` x GROUP BY 1`},
 
 	// A store sale's provider is "store" and its method cash, transfer, qris or
 	// credit (down payment included); a refund counts under the kind of account it
-	// came from, and under credit as far as it took off the debt.
+	// came from, and under credit as far as it took off the debt. A marketplace
+	// order counts when it is sent: the buyer paid the marketplace.
 	"sales-by-method": {channeled: true, order: "total DESC, provider, method",
 		columns: []entity.ReportColumn{col("provider", entity.ColProvider), col("method", entity.ColMethod), sum("payments", entity.ColInt),
 			sum("amount", entity.ColMoney), sum("refunds", entity.ColMoney), sum("total", entity.ColMoney)},
@@ -128,7 +132,11 @@ FROM (SELECT p.provider, p.channel_id, p.method, 1 AS n, sum(po.amount) AS amoun
       WHERE r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `
       UNION ALL
       SELECT 'store', NULL, 'credit', 0, 0, r.debt_amount FROM store_sale_returns r
-      WHERE r.debt_amount > 0 AND r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `) x
+      WHERE r.debt_amount > 0 AND r.business_date ` + dates + ` AND {in r.branch_id}` + inStore + `
+      UNION ALL
+      SELECT 'shopee', NULL, 'shopee', 1, m.total_amount, 0 FROM marketplace_orders m WHERE` + shopeeSent + `
+      UNION ALL
+      SELECT 'shopee', NULL, 'shopee', 0, 0, m.refund_amount + m.voucher_amount FROM marketplace_orders m WHERE` + shopeeSettled + `) x
 LEFT JOIN payment_channels c ON c.id = x.channel_id
 GROUP BY x.provider, x.channel_id, c.label, CASE WHEN x.provider = 'store' THEN x.method END`},
 
@@ -181,7 +189,11 @@ WHERE o.paid_at IS NOT NULL AND o.cancelled_at IS NOT NULL AND o.cancelled_at >=
 UNION ALL
 SELECT s.number, 'store', s.voided_at, s.buyer_name, s.void_reason, s.total_amount, s.total_amount
 FROM store_sales s
-WHERE s.status = 'voided' AND s.voided_at >= ` + since + ` AND s.voided_at < ` + until + ` AND {in s.branch_id}` + inStore},
+WHERE s.status = 'voided' AND s.voided_at >= ` + since + ` AND s.voided_at < ` + until + ` AND {in s.branch_id}` + inStore + `
+UNION ALL
+SELECT m.number, 'shopee', m.cancelled_at, m.buyer, m.cancel_reason, m.total_amount, m.total_amount
+FROM marketplace_orders m
+WHERE m.status = 'cancelled' AND m.paid_at IS NOT NULL AND m.cancelled_at >= ` + since + ` AND m.cancelled_at < ` + until + ` AND {in m.branch_id}` + onShopee},
 
 	// Orders that never became a sale, by the day they were placed.
 	"sales-unpaid": {order: "created_at DESC, order_no",
@@ -520,14 +532,19 @@ SELECT ` + variantName + ` AS product, v.sku, t.on_hand, u.code AS unit, round(t
        greatest((SELECT max(o.paid_at) FROM order_items i JOIN orders o ON o.id = i.order_id
                  WHERE i.variant_id = v.id AND o.status IN @sales AND {in o.branch_id}),
                 (SELECT max(s.sold_at) FROM store_sale_lines l JOIN store_sales s ON s.id = l.store_sale_id
-                 WHERE l.variant_id = v.id AND s.status = 'posted' AND {in s.branch_id})) AS last_sold
+                 WHERE l.variant_id = v.id AND s.status = 'posted' AND {in s.branch_id}),
+                (SELECT max(m.booked_at) FROM marketplace_order_lines l JOIN marketplace_orders m ON m.id = l.order_id
+                 WHERE l.variant_id = v.id AND {in m.branch_id})) AS last_sold
 FROM {totals} t
 JOIN product_variants v ON v.id = t.variant_id JOIN products p ON p.id = v.product_id JOIN units_of_measure u ON u.id = v.uom_id
 WHERE t.on_hand > 0
   AND v.id NOT IN (SELECT i.variant_id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE i.variant_id IS NOT NULL AND` + sold + `
                    UNION ALL
                    SELECT l.variant_id FROM store_sales s JOIN store_sale_lines l ON l.store_sale_id = s.id
-                   WHERE s.status = 'posted' AND s.sold_at >= ` + since + ` AND s.sold_at < ` + until + ` AND {in s.branch_id})`},
+                   WHERE s.status = 'posted' AND s.sold_at >= ` + since + ` AND s.sold_at < ` + until + ` AND {in s.branch_id}
+                   UNION ALL
+                   SELECT l.variant_id FROM marketplace_orders m JOIN marketplace_order_lines l ON l.order_id = m.id
+                   WHERE m.booked_at >= ` + since + ` AND m.booked_at < ` + until + ` AND {in m.branch_id})`},
 
 	"stock-expiry": {snapshot: true, order: "expiry, product, batch, warehouse",
 		columns: []entity.ReportColumn{col("expiry", entity.ColDate), col("days_left", entity.ColInt), col("product", entity.ColText),
