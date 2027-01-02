@@ -57,6 +57,8 @@ const (
 	OwnAccount = "OWN_ACCOUNT"
 	// PrivilegeTooHigh: it takes a permission the user does not hold.
 	PrivilegeTooHigh = "PRIVILEGE_TOO_HIGH"
+	// DemoAccount: a demo account looks at everything but changes little.
+	DemoAccount = "DEMO_ACCOUNT"
 
 	// Email (RFC 0020)
 	// MailFailed: details.reason is what the provider said.
@@ -325,6 +327,7 @@ var codeMap = map[string]int{
 	RoleLocked:          http.StatusConflict,
 	OwnAccount:          http.StatusConflict,
 	PrivilegeTooHigh:    http.StatusForbidden,
+	DemoAccount:         http.StatusForbidden,
 	TooManyAttempts:     http.StatusTooManyRequests,
 	LinkInvalid:         http.StatusUnprocessableEntity,
 	MailFailed:          http.StatusBadGateway,

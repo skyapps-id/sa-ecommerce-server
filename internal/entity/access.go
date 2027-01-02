@@ -173,6 +173,11 @@ func ReportPermission(code string) string {
 // RoleOwner holds every permission and cannot be changed.
 const RoleOwner = "owner"
 
+// RoleDemo is for showing the store to strangers: it sees what an Owner sees,
+// but changes only what the router lists for it. Only cmd/admin makes it, so
+// other stores never have the role.
+const RoleDemo = "demo"
+
 // Role is what its users may do. Code is set for the built-in ones only: the
 // UI translates their names.
 type Role struct {
@@ -186,10 +191,11 @@ type Role struct {
 }
 
 func (r *Role) IsOwner() bool { return r.Code == RoleOwner }
+func (r *Role) IsDemo() bool  { return r.Code == RoleDemo }
 
 // Allowed is every permission the role gives.
 func (r *Role) Allowed() []string {
-	if r.IsOwner() {
+	if r.IsOwner() || r.IsDemo() {
 		return AllPermissions()
 	}
 	return r.Permissions
@@ -200,7 +206,7 @@ func (a *Admin) Can(perms ...string) bool {
 	if a.Role == nil {
 		return false
 	}
-	return a.Role.IsOwner() || slices.ContainsFunc(perms, func(p string) bool { return slices.Contains(a.Role.Permissions, p) })
+	return a.Role.IsOwner() || slices.ContainsFunc(perms, func(p string) bool { return slices.Contains(a.Role.Allowed(), p) })
 }
 
 // Covers is true when the admin holds everything r gives, so they may hand it
@@ -212,7 +218,7 @@ func (a *Admin) Covers(r *Role) bool {
 	if r == nil {
 		return true
 	}
-	return !r.IsOwner() && !slices.ContainsFunc(r.Permissions, func(p string) bool { return !a.Can(p) })
+	return !r.IsOwner() && !slices.ContainsFunc(r.Allowed(), func(p string) bool { return !a.Can(p) })
 }
 
 type AdminFilter struct {

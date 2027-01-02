@@ -16,6 +16,8 @@ type AuthUsecase interface {
 	AdminAuthenticate(ctx context.Context, token string) (*entity.Authenticated[entity.Admin], error)
 	// CreateAdmin makes an Owner; cmd/admin uses it for the first one.
 	CreateAdmin(ctx context.Context, email, name, password string) (*entity.Admin, error)
+	// CreateDemo makes an account strangers may use: see entity.RoleDemo.
+	CreateDemo(ctx context.Context, email, name, password string) (*entity.Admin, error)
 	// ChangeAdminPassword signs out every other session (keepSessionID stays).
 	ChangeAdminPassword(ctx context.Context, adminID, keepSessionID, current, next string) error
 	// CheckAdminPassword asks again before something that cannot be undone.

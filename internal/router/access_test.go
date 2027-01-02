@@ -90,3 +90,22 @@ func TestEveryPermissionIsUsed(t *testing.T) {
 		}
 	}
 }
+
+func TestDemoWrites(t *testing.T) {
+	table := adminAccess()
+	for _, key := range demoWrites {
+		if _, ok := table[key]; !ok {
+			t.Errorf("%s is not a route", key)
+		}
+	}
+	for key, a := range table {
+		if !a.Demo {
+			continue
+		}
+		for _, bad := range []string{"/users", "/roles", "/auth", "/settings", "/data", "/storage", "/uploads", "/import", "/void", "/cancel"} {
+			if strings.Contains(key, bad) || strings.HasPrefix(key, http.MethodDelete) {
+				t.Errorf("%s is open to a demo account", key)
+			}
+		}
+	}
+}

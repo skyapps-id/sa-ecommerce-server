@@ -93,6 +93,11 @@ func (r *Repository) Create(ctx context.Context, tx *gorm.DB, a *entity.Admin) e
 	if err := db.Create(model.ToAdminModel(a)).Error; err != nil {
 		return err
 	}
+	if a.Role.Code == entity.RoleDemo {
+		if err := db.Exec("INSERT INTO roles (id, code, name) VALUES (?, ?, 'Demo') ON CONFLICT (code) DO NOTHING", utils.NewID(), entity.RoleDemo).Error; err != nil {
+			return err
+		}
+	}
 	if a.Role.ID == "" {
 		if err := db.Raw("SELECT id FROM roles WHERE code = ?", a.Role.Code).Row().Scan(&a.Role.ID); err != nil {
 			return err

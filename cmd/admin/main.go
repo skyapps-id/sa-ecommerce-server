@@ -3,6 +3,9 @@
 //
 //	go run ./cmd/admin create --email owner@toko.id --name "Owner"
 //
+// With --demo it adds an account for strangers instead: it sees everything, but
+// cannot change passwords, users, settings or the catalog, nor delete anything.
+//
 // The password comes from ADMIN_PASSWORD, or is read from stdin.
 package main
 
@@ -26,12 +29,13 @@ import (
 
 func main() {
 	if len(os.Args) < 2 || os.Args[1] != "create" {
-		fmt.Fprintln(os.Stderr, "usage: admin create --email EMAIL --name NAME")
+		fmt.Fprintln(os.Stderr, "usage: admin create --email EMAIL --name NAME [--demo]")
 		os.Exit(2)
 	}
 	fs := flag.NewFlagSet("create", flag.ExitOnError)
 	email := fs.String("email", "", "admin email")
 	name := fs.String("name", "", "admin name")
+	demo := fs.Bool("demo", false, "an account for strangers to look around with")
 	_ = fs.Parse(os.Args[2:])
 	if *email == "" || *name == "" {
 		fs.Usage()
@@ -54,7 +58,11 @@ func main() {
 		fail(err)
 	}
 
-	a, err := ctn.AuthUsecase.CreateAdmin(context.Background(), *email, *name, pw)
+	create := ctn.AuthUsecase.CreateAdmin
+	if *demo {
+		create = ctn.AuthUsecase.CreateDemo
+	}
+	a, err := create(context.Background(), *email, *name, pw)
 	if err != nil {
 		fail(err)
 	}

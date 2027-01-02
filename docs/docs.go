@@ -33129,6 +33129,7 @@ const docTemplate = `{
                     "enum": [
                         "",
                         "owner",
+                        "demo",
                         "manager",
                         "orders",
                         "warehouse",
@@ -36156,6 +36157,7 @@ const docTemplate = `{
                     "enum": [
                         "",
                         "owner",
+                        "demo",
                         "manager",
                         "orders",
                         "warehouse",

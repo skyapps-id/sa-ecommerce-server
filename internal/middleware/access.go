@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"net/http"
+
 	"github.com/labstack/echo/v4"
 
 	"sa-ecommerce/server/internal/entity"
@@ -22,6 +24,8 @@ type Access struct {
 	// Company is what every branch shares: only for admins who reach them all
 	// (RFC 0027 §6).
 	Company bool
+	// Demo lets a demo account make this change too; without it, it only reads.
+	Demo bool
 	// Action is "<entity>.<verb>"; empty is not logged.
 	Action string
 }
@@ -53,6 +57,9 @@ func Authorize(table map[string]Access) echo.MiddlewareFunc {
 			a, ok := table[AccessKey(c.Request().Method, c.Path())]
 			if !ok || !a.allows(c, AdminFrom(c).Subject) {
 				return apperror.New(apperror.Forbidden, "your role does not allow this")
+			}
+			if r := AdminFrom(c).Subject.Role; r != nil && r.IsDemo() && c.Request().Method != http.MethodGet && !a.Demo {
+				return apperror.New(apperror.DemoAccount, "a demo account cannot change this")
 			}
 			return next(c)
 		}

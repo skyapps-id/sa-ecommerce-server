@@ -33122,6 +33122,7 @@
                     "enum": [
                         "",
                         "owner",
+                        "demo",
                         "manager",
                         "orders",
                         "warehouse",
@@ -36149,6 +36150,7 @@
                     "enum": [
                         "",
                         "owner",
+                        "demo",
                         "manager",
                         "orders",
                         "warehouse",

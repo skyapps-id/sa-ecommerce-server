@@ -84,8 +84,8 @@ func (u *Usecase) UpdateRole(ctx context.Context, actorID, id, name string, perm
 		if err != nil {
 			return err
 		}
-		if r.IsOwner() || r.Code != "" && r.Name != name {
-			return apperror.New(apperror.RoleLocked, "a built-in role keeps its name, and Owner its permissions")
+		if r.IsOwner() || r.IsDemo() || r.Code != "" && r.Name != name {
+			return apperror.New(apperror.RoleLocked, "a built-in role keeps its name, and Owner and Demo their permissions")
 		}
 		next := &entity.Role{ID: r.ID, Name: name, Permissions: all}
 		if !actor.Covers(r) || !actor.Covers(next) {

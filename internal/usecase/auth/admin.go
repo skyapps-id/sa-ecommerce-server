@@ -30,11 +30,19 @@ func (u *Usecase) AdminAuthenticate(ctx context.Context, raw string) (*entity.Au
 
 // CreateAdmin is used by cmd/admin; dashboard users are added by usecase/user.
 func (u *Usecase) CreateAdmin(ctx context.Context, email, name, pw string) (*entity.Admin, error) {
+	return u.createAdmin(ctx, email, name, pw, entity.RoleOwner)
+}
+
+func (u *Usecase) CreateDemo(ctx context.Context, email, name, pw string) (*entity.Admin, error) {
+	return u.createAdmin(ctx, email, name, pw, entity.RoleDemo)
+}
+
+func (u *Usecase) createAdmin(ctx context.Context, email, name, pw, role string) (*entity.Admin, error) {
 	a, err := NewAdmin(email, name, pw)
 	if err != nil {
 		return nil, err
 	}
-	a.Role, a.AllBranches = &entity.Role{Code: entity.RoleOwner}, true
+	a.Role, a.AllBranches = &entity.Role{Code: role}, true
 	err = u.tm.WithTransaction(ctx, func(tx *gorm.DB) error { return u.admins.Create(ctx, tx, a) })
 	if err != nil {
 		return nil, AdminSaveError(ctx, err)

@@ -8135,6 +8135,7 @@ definitions:
         enum:
         - ""
         - owner
+        - demo
         - manager
         - orders
         - warehouse
@@ -10291,6 +10292,7 @@ definitions:
         enum:
         - ""
         - owner
+        - demo
         - manager
         - orders
         - warehouse

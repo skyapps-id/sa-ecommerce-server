@@ -49,6 +49,12 @@ RFC 0006 menetapkan semua admin setara dan dibuat lewat CLI. RFC ini menggantika
 
 **Batas yang diterima:** baris log ditulis sesudah transaksinya selesai. Bila server mati tepat di antaranya, perubahan itu tidak tercatat. Bila dua orang mengubah dokumen yang sama pada saat bersamaan, nilai lama yang tercatat bisa milik perubahan satunya. Kegagalan menulis log masuk ke log server dan tidak membatalkan perubahan.
 
+### Akun demo
+
+Role bawaan `demo` untuk orang luar yang ingin mencoba. Ia melihat semua yang dilihat Owner, kecuali backup dan penyimpanan file. Perubahan ditolak dengan `DEMO_ACCOUNT`, kecuali yang terdaftar di `demoWrites` (`router/access.go`): menambah dan memposting transaksi, serta memproses pesanan dan pengantaran. Ganti password, pengguna, pengaturan, katalog, upload, impor, hapus, dan pembatalan tidak termasuk. Salah password tidak mengunci akunnya, hanya alamat IP yang mencoba.
+
+Role ini tidak dibuat oleh migrasi, hanya oleh `admin create --demo --email … --name …`.
+
 ## Data
 
 ```

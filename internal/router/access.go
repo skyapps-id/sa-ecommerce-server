@@ -362,10 +362,33 @@ func adminAccess() map[string]middleware.Access {
 
 	for key, a := range t {
 		a.Company = companyOnly(key, a)
+		a.Demo = slices.Contains(demoWrites, key)
 		t[key] = a
 	}
 	return t
 }
+
+// demoWrites are all a demo account may change: adding daily work and moving it
+// along. Nothing that undoes what is there, costs money, lets others in or
+// shows on the website. A new route stays shut for it until it is listed.
+var demoWrites = func() []string {
+	var out []string
+	add := func(method string, paths ...string) {
+		for _, p := range paths {
+			out = append(out, middleware.AccessKey(method, adminPath+p))
+		}
+	}
+	for _, d := range []string{"/store-sales", "/purchases", "/purchase-returns", "/stock-adjustments", "/stock-transfers", "/stock-opnames"} {
+		add(http.MethodPost, d, d+"/:id/post")
+	}
+	add(http.MethodPut, "/store-sales/:id", "/purchases/:id", "/purchase-returns/:id", "/stock-adjustments/:id", "/stock-transfers/:id")
+	add(http.MethodPost, "/store-sales/calculate", "/purchases/calculate", "/stock-opnames/:id/counts", "/variants/:id/stock-adjustments",
+		"/customers", "/receivable-payments", "/supplier-payments", "/cash-transactions",
+		"/orders/:order_no/process", "/orders/:order_no/ship", "/orders/:order_no/deliver", "/orders/:order_no/transfer/receive",
+		"/delivery-trips", "/delivery-trips/:id/orders", "/delivery-trips/:id/start", "/delivery-trips/:id/finish", "/delivery-trips/:id/deposit",
+		"/delivery-trips/:id/stops/:stop_id/heading", "/delivery-trips/:id/stops/:stop_id/arrive")
+	return out
+}()
 
 // shared are the parts of the dashboard every branch has in common: catalog
 // changes, promotions, the books. Only admins of all branches use them.

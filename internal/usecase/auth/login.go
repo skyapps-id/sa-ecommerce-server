@@ -59,6 +59,11 @@ func (u *Usecase) AdminLogin(ctx context.Context, email, pw string, client entit
 		hash = a.PasswordHash
 	}
 	if !verify(pw, hash) || !a.IsActive {
+		// A demo password is public: wrong guesses must not lock the others out.
+		if a != nil && a.Role != nil && a.Role.IsDemo() {
+			u.limits.LoginPerIP.Hit("ip:" + client.IP)
+			return nil, nil, errBadCredentials()
+		}
 		return nil, nil, u.failed(key, client.IP)
 	}
 
