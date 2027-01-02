@@ -100,7 +100,7 @@ MAIL_DSN=smtp://no-reply%40toko.id:PASSWORD@smtp.hostinger.com:465
 MAIL_FROM_EMAIL=no-reply@toko.id
 ```
 
-Tanda khusus di user dan password ditulis dalam bentuk URL (`@` menjadi `%40`). Untuk mencoba di development: `docker compose --profile mail up -d mailpit`, lalu `MAIL_DSN=smtp://localhost:1026` dan baca emailnya di `http://localhost:8026`.
+Tanda khusus di user dan password ditulis dalam bentuk URL (`@` menjadi `%40`). Untuk mencoba di development cukup `MAIL_PROVIDER=sandbox`, emailnya dibaca di `/v1/sandbox/emails`.
 
 ## Pengirim
 
