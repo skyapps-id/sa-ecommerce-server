@@ -147,6 +147,127 @@ type MarketplaceListing struct {
 	Waiting int
 }
 
+// MarketplaceImported is what became of a product taken from a shop.
+type MarketplaceImported struct {
+	ProductID string
+	Product   string
+	// Created is false when its SKUs were a product of the store already.
+	Created bool
+	// ImagesFailed could not be copied.
+	ImagesFailed int
+}
+
+// MarketplaceCategory is one that takes products; Path has those above it.
+type MarketplaceCategory struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
+// MarketplaceBrand with ID 0 is no brand.
+type MarketplaceBrand struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Kinds of value typed by hand.
+const (
+	MarketAttrText   = "text"
+	MarketAttrNumber = "number"
+	MarketAttrDate   = "date"
+	MarketAttrMonth  = "month"
+)
+
+// MarketplaceAttribute is something the marketplace asks about products of a category.
+type MarketplaceAttribute struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Required bool   `json:"required"`
+	// Multiple: up to Max values.
+	Multiple bool `json:"multiple"`
+	Max      int  `json:"max"`
+	// Free: a value may be typed instead of chosen.
+	Free   bool                        `json:"free"`
+	Kind   string                      `json:"kind" enums:"text,number,date,month"`
+	Units  []string                    `json:"units"`
+	Values []MarketplaceAttributeValue `json:"values"`
+}
+
+type MarketplaceAttributeValue struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Children are asked once this value is chosen.
+	Children []MarketplaceAttribute `json:"children"`
+}
+
+// MarketplaceAttributeChoice answers an attribute. A value typed by hand has ID 0.
+type MarketplaceAttributeChoice struct {
+	ID     string                   `json:"id"`
+	Values []MarketplaceChosenValue `json:"values"`
+}
+
+type MarketplaceChosenValue struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Unit string `json:"unit"`
+}
+
+// MarketplaceChannel is a way of shipping the shop has switched on.
+type MarketplaceChannel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// MaxGram is 0 without a limit.
+	MaxGram int `json:"max_gram"`
+}
+
+// MarketplaceCategoryForm is what to fill in for a category.
+type MarketplaceCategoryForm struct {
+	Attributes []MarketplaceAttribute
+	Channels   []MarketplaceChannel
+}
+
+// MarketplacePublishSettings are remembered per category of the store.
+type MarketplacePublishSettings struct {
+	Category      MarketplaceCategory          `json:"category"`
+	Brand         MarketplaceBrand             `json:"brand"`
+	Attributes    []MarketplaceAttributeChoice `json:"attributes"`
+	ChannelIDs    []string                     `json:"channel_ids"`
+	LengthCM      int                          `json:"length_cm"`
+	WidthCM       int                          `json:"width_cm"`
+	HeightCM      int                          `json:"height_cm"`
+	MarkupPercent int                          `json:"markup_percent"`
+}
+
+type MarketplacePublishInput struct {
+	ProductID string
+	MarketplacePublishSettings
+	// Active shows it to buyers at once.
+	Active bool
+}
+
+// Why a product cannot go to the marketplace as it is.
+const (
+	MarketProblemListed   = "listed"
+	MarketProblemImage    = "no_image"
+	MarketProblemOptions  = "too_many_options"
+	MarketProblemVariants = "too_many_variants"
+	MarketProblemNone     = "no_variant"
+)
+
+// MarketplaceDraft is how the form to publish a product starts.
+type MarketplaceDraft struct {
+	Problems []string
+	// Settings are those of the last product of its category; nil for the first.
+	Settings    *MarketplacePublishSettings
+	Suggestions []MarketplaceCategory
+}
+
+type MarketplacePublished struct {
+	ItemID string
+	Active bool
+	// URL is its page there; empty outside the real Shopee.
+	URL string
+}
+
 type MarketplaceListingFilter struct {
 	ShopID string
 	// Mapped is nil for both.

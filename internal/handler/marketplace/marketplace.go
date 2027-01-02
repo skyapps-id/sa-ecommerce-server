@@ -281,6 +281,130 @@ func (h *MarketplaceHandler) MapListing(c echo.Context) error {
 	return response.OK(c, model.ToMarketplaceListingResponse(out))
 }
 
+// @Summary Import a marketplace product
+// @Description Makes the product of this listing, with all its variations, one of the store: a draft without stock, mapped to its listings. created is false when its SKUs were here already; then it is only mapped.
+// @Tags Admin Marketplace
+// @Accept json
+// @Produce json
+// @Param id path string true "Listing ID, of any of its variations"
+// @Param body body model.MarketplaceImportRequest true "Category of the store"
+// @Success 200 {object} response.SuccessResponse{data=model.MarketplaceImportResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_PARTLY_MAPPED, MARKETPLACE_NOT_CONNECTED or VARIANT_SKU_TAKEN"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/listings/{id}/import [post]
+func (h *MarketplaceHandler) Import(c echo.Context) error {
+	var req model.MarketplaceImportRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	out, err := h.uc.Import(c.Request().Context(), actor(c), c.Param("id"), req.CategoryID)
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.MarketplaceImportResponse{ProductID: out.ProductID, Product: out.Product, Created: out.Created, ImagesFailed: out.ImagesFailed})
+}
+
+// @Summary Start publishing a product
+// @Description What keeps it from the shop, how the last product of its category was published, and categories that fit its name.
+// @Tags Admin Marketplace
+// @Produce json
+// @Param id path string true "Shop ID"
+// @Param product_id query string true "Product of the store"
+// @Success 200 {object} response.SuccessResponse{data=model.MarketplaceDraftResponse}
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_NOT_CONNECTED"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/shops/{id}/draft [get]
+func (h *MarketplaceHandler) Draft(c echo.Context) error {
+	out, err := h.uc.Draft(c.Request().Context(), c.Param("id"), c.QueryParam("product_id"))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.MarketplaceDraftResponse{Problems: out.Problems, Settings: out.Settings, Suggestions: out.Suggestions})
+}
+
+// @Summary Categories of the marketplace
+// @Description At most 50 that have every word.
+// @Tags Admin Marketplace
+// @Produce json
+// @Param id path string true "Shop ID"
+// @Param search query string false "Words in its path"
+// @Success 200 {object} response.SuccessResponse{data=[]entity.MarketplaceCategory}
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_NOT_CONNECTED"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/shops/{id}/categories [get]
+func (h *MarketplaceHandler) Categories(c echo.Context) error {
+	out, err := h.uc.Categories(c.Request().Context(), c.Param("id"), c.QueryParam("search"))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, out)
+}
+
+// @Summary What a category asks for
+// @Description Its attributes, and the couriers the shop has switched on.
+// @Tags Admin Marketplace
+// @Produce json
+// @Param id path string true "Shop ID"
+// @Param category_id path string true "Category at the marketplace"
+// @Success 200 {object} response.SuccessResponse{data=model.MarketplaceCategoryFormResponse}
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_NOT_CONNECTED"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/shops/{id}/categories/{category_id} [get]
+func (h *MarketplaceHandler) CategoryForm(c echo.Context) error {
+	out, err := h.uc.CategoryForm(c.Request().Context(), c.Param("id"), c.Param("category_id"))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.MarketplaceCategoryFormResponse{Attributes: out.Attributes, Channels: out.Channels})
+}
+
+// @Summary Brands of a marketplace category
+// @Description At most 50 that have every word.
+// @Tags Admin Marketplace
+// @Produce json
+// @Param id path string true "Shop ID"
+// @Param category_id path string true "Category at the marketplace"
+// @Param search query string false "Words in its name"
+// @Success 200 {object} response.SuccessResponse{data=[]entity.MarketplaceBrand}
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_NOT_CONNECTED"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/shops/{id}/categories/{category_id}/brands [get]
+func (h *MarketplaceHandler) Brands(c echo.Context) error {
+	out, err := h.uc.Brands(c.Request().Context(), c.Param("id"), c.Param("category_id"), c.QueryParam("search"))
+	if err != nil {
+		return err
+	}
+	return response.OK(c, out)
+}
+
+// @Summary Publish a product
+// @Description Adds a product of the store to the shop, with its pictures, variations and the stock the shop may sell, and maps it. Takes up to some minutes. The choices are kept for the next product of its category.
+// @Tags Admin Marketplace
+// @Accept json
+// @Produce json
+// @Param id path string true "Shop ID"
+// @Param body body model.MarketplacePublishRequest true "Product"
+// @Success 200 {object} response.SuccessResponse{data=model.MarketplacePublishResponse}
+// @Failure 400 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse "MARKETPLACE_LISTED or MARKETPLACE_NOT_CONNECTED"
+// @Failure 502 {object} response.ErrorResponse "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE"
+// @Router /v1/admin/marketplace/shops/{id}/publish [post]
+func (h *MarketplaceHandler) Publish(c echo.Context) error {
+	var req model.MarketplacePublishRequest
+	if err := request.Bind(c, &req); err != nil {
+		return err
+	}
+	out, err := h.uc.Publish(c.Request().Context(), c.Param("id"), req.ToEntity())
+	if err != nil {
+		return err
+	}
+	return response.OK(c, model.MarketplacePublishResponse{ItemID: out.ItemID, Active: out.Active, URL: out.URL})
+}
+
 // --- Orders ------------------------------------------------------------------------
 
 // @Summary Marketplace orders

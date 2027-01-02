@@ -362,6 +362,7 @@ type models struct {
 	envelope
 	Response struct {
 		Tiers []struct {
+			Name    string `json:"name"`
 			Options []struct {
 				Name string `json:"option"`
 			} `json:"option_list"`
@@ -371,6 +372,7 @@ type models struct {
 			SKU    string `json:"model_sku"`
 			Name   string `json:"model_name"`
 			Tiers  []int  `json:"tier_index"`
+			Weight kilos  `json:"weight"`
 			Prices prices `json:"price_info"`
 			Stock  stock  `json:"stock_info_v2"`
 		} `json:"model"`

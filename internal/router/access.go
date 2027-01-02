@@ -246,6 +246,12 @@ func adminAccess() map[string]middleware.Access {
 	t.write(post, "/marketplace/shops/:id/links", "marketplace.fill_links", entity.PermProductManage)
 	t.read("/marketplace/listings", entity.PermMarketplaceView)
 	t.write(put, "/marketplace/listings/:id/variant", "marketplace.map_product", entity.PermMarketplaceManage)
+	// Importing adds a product, publishing only shows one elsewhere.
+	t.write(post, "/marketplace/listings/:id/import", "marketplace.import_product", entity.PermProductManage)
+	for _, p := range []string{"/draft", "/categories", "/categories/:category_id", "/categories/:category_id/brands"} {
+		t.read("/marketplace/shops/:id"+p, entity.PermMarketplaceManage)
+	}
+	t.write(post, "/marketplace/shops/:id/publish", "marketplace.publish_product", entity.PermMarketplaceManage)
 	t.read("/marketplace/orders", entity.PermMarketplaceView)
 	t.read("/marketplace/orders/:id", entity.PermMarketplaceView)
 	t.unlogged(post, "/marketplace/orders/:id/refresh", entity.PermMarketplaceManage)
@@ -394,7 +400,7 @@ var demoWrites = func() []string {
 // changes, promotions, the books. Only admins of all branches use them.
 var shared = []string{"/users", "/roles", "/permissions", "/audit-logs", "/data", "/storage", "/banners", "/flash-sales",
 	"/promotions", "/reviews", "/emails", "/settings", "/ledger", "/payment-channels", "/clearing", "/clearing-settlements",
-	"/bank-reconciliations", "/reports/gateway-fees"}
+	"/bank-reconciliations", "/reports/gateway-fees", "/marketplace/listings/:id/import"}
 
 // readable may be read by every branch, but not changed.
 var readable = []string{"/categories", "/products", "/units", "/expense-categories", "/branches", "/settings/store"}

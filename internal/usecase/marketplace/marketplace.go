@@ -62,6 +62,8 @@ type Deps struct {
 	Books     usecase.CashBooking
 	Journals  usecase.JournalPosting
 	TM        usecase.TransactionManager
+	Products  usecase.ProductUsecase
+	Images    usecase.MediaUsecase
 	Connector marketplace.Connector
 }
 
@@ -79,6 +81,10 @@ type Usecase struct {
 	box *secretbox.Box
 	// saving keeps two changes of the keys apart.
 	saving sync.Mutex
+	// known keeps lists of the platform that hardly change.
+	known memo
+	// publishing are the products on their way to a shop.
+	publishing sync.Map
 }
 
 func NewUsecase(d Deps, cfg Config) (*Usecase, error) {
@@ -614,7 +620,7 @@ func (u *Usecase) FillLinks(ctx context.Context, shopID string) (int, error) {
 	if s.Mode != entity.MarketProduction {
 		return 0, invalid("shop_id", "only a real shop has pages to link to")
 	}
-	n, err := u.Repo.FillLinks(ctx, shopID)
+	n, err := u.Repo.FillLinks(ctx, shopID, "")
 	if err != nil {
 		return 0, internal(ctx, "failed to fill links", err)
 	}

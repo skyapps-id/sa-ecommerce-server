@@ -85,7 +85,7 @@ func TestUploadImageAccepts(t *testing.T) {
 	cases := map[string][]byte{"png": pngBytes(t), "jpg": jpegBytes(t), "webp": webpData}
 	for ext, data := range cases {
 		store := local.New(t.TempDir())
-		url, err := NewUsecase(store, "https://cdn.test/", places{}, nil).UploadImage(context.Background(), data)
+		url, err := NewUsecase(store, "https://cdn.test/", places{}, nil, true).UploadImage(context.Background(), data)
 		if err != nil {
 			t.Errorf("%s: %v", ext, err)
 			continue
@@ -115,7 +115,7 @@ func TestUploadImageRejects(t *testing.T) {
 	}
 	for label, data := range cases {
 		store := local.New(t.TempDir())
-		_, err := NewUsecase(store, "https://cdn.test", places{}, nil).UploadImage(context.Background(), data)
+		_, err := NewUsecase(store, "https://cdn.test", places{}, nil, true).UploadImage(context.Background(), data)
 		var appErr *apperror.AppError
 		if !errors.As(err, &appErr) || appErr.BizCode != apperror.ImageInvalid {
 			t.Errorf("%s: error = %v, want IMAGE_INVALID", label, err)

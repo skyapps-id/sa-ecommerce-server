@@ -7656,6 +7656,83 @@
                 }
             }
         },
+        "/v1/admin/marketplace/listings/{id}/import": {
+            "post": {
+                "description": "Makes the product of this listing, with all its variations, one of the store: a draft without stock, mapped to its listings. created is false when its SKUs were here already; then it is only mapped.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Import a marketplace product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Listing ID, of any of its variations",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Category of the store",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplaceImportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceImportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_PARTLY_MAPPED, MARKETPLACE_NOT_CONNECTED or VARIANT_SKU_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/marketplace/listings/{id}/variant": {
             "put": {
                 "description": "Orders that waited for it take their stock at once.",
@@ -8095,6 +8172,197 @@
                 }
             }
         },
+        "/v1/admin/marketplace/shops/{id}/categories": {
+            "get": {
+                "description": "At most 50 that have every word.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Categories of the marketplace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in its path",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/MarketplaceCategory"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/categories/{category_id}": {
+            "get": {
+                "description": "Its attributes, and the couriers the shop has switched on.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "What a category asks for",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Category at the marketplace",
+                        "name": "category_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceCategoryFormResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/categories/{category_id}/brands": {
+            "get": {
+                "description": "At most 50 that have every word.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Brands of a marketplace category",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Category at the marketplace",
+                        "name": "category_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in its name",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/MarketplaceBrand"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/marketplace/shops/{id}/disconnect": {
             "post": {
                 "description": "Forgets its tokens and lets go of the stock its orders hold. Its orders and products stay.",
@@ -8142,6 +8410,72 @@
                 }
             }
         },
+        "/v1/admin/marketplace/shops/{id}/draft": {
+            "get": {
+                "description": "What keeps it from the shop, how the last product of its category was published, and categories that fit its name.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Start publishing a product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Product of the store",
+                        "name": "product_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplaceDraftResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/marketplace/shops/{id}/links": {
             "post": {
                 "description": "Products without a Shopee link get the one of their listing. Real shops only.",
@@ -8182,6 +8516,83 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/marketplace/shops/{id}/publish": {
+            "post": {
+                "description": "Adds a product of the store to the shop, with its pictures, variations and the stock the shop may sell, and maps it. Takes up to some minutes. The choices are kept for the next product of its category.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Marketplace"
+                ],
+                "summary": "Publish a product",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shop ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Product",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MarketplacePublishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/MarketplacePublishResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "MARKETPLACE_LISTED or MARKETPLACE_NOT_CONNECTED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "MARKETPLACE_REFUSED or MARKETPLACE_UNREACHABLE",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -26978,6 +27389,152 @@
                 }
             }
         },
+        "MarketplaceAttribute": {
+            "type": "object",
+            "properties": {
+                "free": {
+                    "description": "Free: a value may be typed instead of chosen.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "number",
+                        "date",
+                        "month"
+                    ]
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "multiple": {
+                    "description": "Multiple: up to Max values.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "units": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceAttributeValue"
+                    }
+                }
+            }
+        },
+        "MarketplaceAttributeChoice": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "values": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceChosenValue"
+                    }
+                }
+            }
+        },
+        "MarketplaceAttributeValue": {
+            "type": "object",
+            "properties": {
+                "children": {
+                    "description": "Children are asked once this value is chosen.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceAttribute"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceBrand": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceCategory": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceCategoryFormResponse": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceAttribute"
+                    }
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceChannel"
+                    }
+                }
+            }
+        },
+        "MarketplaceChannel": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "max_gram": {
+                    "description": "MaxGram is 0 without a limit.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceChosenValue": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "unit": {
+                    "type": "string"
+                }
+            }
+        },
         "MarketplaceConnectRequest": {
             "type": "object",
             "required": [
@@ -26998,6 +27555,69 @@
             "properties": {
                 "url": {
                     "description": "URL is the Shopee page where the shop's owner says yes.",
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceDraftResponse": {
+            "type": "object",
+            "properties": {
+                "problems": {
+                    "description": "Problems to solve first; the rest is empty then.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "listed",
+                            "no_image",
+                            "too_many_options",
+                            "too_many_variants",
+                            "no_variant"
+                        ]
+                    }
+                },
+                "settings": {
+                    "description": "Settings of the last product of its category, null for the first.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/MarketplacePublishSettings"
+                        }
+                    ]
+                },
+                "suggestions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceCategory"
+                    }
+                }
+            }
+        },
+        "MarketplaceImportRequest": {
+            "type": "object",
+            "required": [
+                "category_id"
+            ],
+            "properties": {
+                "category_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplaceImportResponse": {
+            "type": "object",
+            "properties": {
+                "created": {
+                    "description": "Created is false when it was a product of the store already.",
+                    "type": "boolean"
+                },
+                "images_failed": {
+                    "description": "ImagesFailed could not be copied.",
+                    "type": "integer"
+                },
+                "product": {
+                    "type": "string"
+                },
+                "product_id": {
                     "type": "string"
                 }
             }
@@ -27449,6 +28069,112 @@
                     "type": "integer"
                 },
                 "page": {
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplacePublishRequest": {
+            "type": "object",
+            "required": [
+                "category_id",
+                "product_id"
+            ],
+            "properties": {
+                "active": {
+                    "description": "Active shows it to buyers at once.",
+                    "type": "boolean"
+                },
+                "attributes": {
+                    "description": "Attributes typed by hand have a value with id 0; a date is in seconds since 1970.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceAttributeChoice"
+                    }
+                },
+                "brand": {
+                    "description": "Brand 0 is none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/MarketplaceBrand"
+                        }
+                    ]
+                },
+                "category_id": {
+                    "description": "CategoryID is at the marketplace.",
+                    "type": "string"
+                },
+                "channel_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "height_cm": {
+                    "type": "integer"
+                },
+                "length_cm": {
+                    "description": "The size of the parcel: all three, or 0.",
+                    "type": "integer"
+                },
+                "markup_percent": {
+                    "description": "MarkupPercent goes on top of the price here, rounded up to Rp100.",
+                    "type": "integer"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "width_cm": {
+                    "type": "integer"
+                }
+            }
+        },
+        "MarketplacePublishResponse": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "description": "Active is false while buyers do not see it.",
+                    "type": "boolean"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is its page; empty outside the real Shopee.",
+                    "type": "string"
+                }
+            }
+        },
+        "MarketplacePublishSettings": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/MarketplaceAttributeChoice"
+                    }
+                },
+                "brand": {
+                    "$ref": "#/definitions/MarketplaceBrand"
+                },
+                "category": {
+                    "$ref": "#/definitions/MarketplaceCategory"
+                },
+                "channel_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "height_cm": {
+                    "type": "integer"
+                },
+                "length_cm": {
+                    "type": "integer"
+                },
+                "markup_percent": {
+                    "type": "integer"
+                },
+                "width_cm": {
                     "type": "integer"
                 }
             }

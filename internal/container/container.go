@@ -206,7 +206,7 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		return nil, err
 	}
 	maintenanceRepo := repomaintenance.NewRepository(db)
-	mediaUC := usecasemedia.NewUsecase(local.New(cfg.Upload.Dir), cfg.Upload.PublicURL, storageUC.Places(), maintenanceRepo)
+	mediaUC := usecasemedia.NewUsecase(local.New(cfg.Upload.Dir), cfg.Upload.PublicURL, storageUC.Places(), maintenanceRepo, !cfg.CookieSecure)
 	storeUC := usecasestore.NewUsecase(settingsRepo)
 	transferUC := usecasetransfer.NewUsecase(settingsRepo, cashRepo)
 
@@ -251,7 +251,8 @@ func New(cfg *config.Config, db *gorm.DB) (*Container, error) {
 		Loyalty: loyaltyUC, TM: tm})
 	cashUC := usecasecash.NewUsecase(cashRepo, cashBook, tm)
 	marketUC, marketSim, err := marketplaces(cfg, db, usecasemarketplace.Deps{Settings: settingsRepo, Cash: cashRepo, Accounts: cashUC,
-		Inventory: inventoryRepo, Stock: stockRepo, Engine: engine, CashBook: cashBook, Books: financeUC, Journals: journals, TM: tm})
+		Inventory: inventoryRepo, Stock: stockRepo, Engine: engine, CashBook: cashBook, Books: financeUC, Journals: journals, TM: tm,
+		Products: productUC, Images: mediaUC})
 	if err != nil {
 		return nil, err
 	}

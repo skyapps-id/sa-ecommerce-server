@@ -57,7 +57,7 @@ func TestMoveImages(t *testing.T) {
 
 	var last entity.ImageMove
 	progress := func(n entity.ImageMove) { last = n }
-	if err := NewUsecase(disk, here, places{open, all}, l).MoveImages(ctx, progress); err != nil {
+	if err := NewUsecase(disk, here, places{open, all}, l, true).MoveImages(ctx, progress); err != nil {
 		t.Fatal(err)
 	}
 	if last != (entity.ImageMove{Total: 4, Done: 3, Missing: 1}) {
@@ -74,7 +74,7 @@ func TestMoveImages(t *testing.T) {
 	}
 
 	// On to one that visitors cannot read: this server passes them on.
-	uc := NewUsecase(disk, here, places{closed, all}, l)
+	uc := NewUsecase(disk, here, places{closed, all}, l, true)
 	if err := uc.MoveImages(ctx, progress); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestMoveImages(t *testing.T) {
 
 	// And home again, to an empty disk.
 	fresh := local.New(t.TempDir())
-	if err := NewUsecase(fresh, here, places{nil, all}, l).MoveImages(ctx, progress); err != nil {
+	if err := NewUsecase(fresh, here, places{nil, all}, l, true).MoveImages(ctx, progress); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(keysIn(t, fresh)); n != 3 {
@@ -113,7 +113,7 @@ func TestMoveImagesKeepsLinksWhenItFails(t *testing.T) {
 	fill(t, disk, imageNo(1))
 	l := links{here: {imageNo(1)}}
 	full := place{"full", "https://cdn.test", broken{local.New(t.TempDir())}}
-	uc := NewUsecase(disk, here, places{full, []storage.Remote{full}}, l)
+	uc := NewUsecase(disk, here, places{full, []storage.Remote{full}}, l, true)
 	if err := uc.MoveImages(context.Background(), func(entity.ImageMove) {}); err == nil {
 		t.Fatal("no error")
 	}

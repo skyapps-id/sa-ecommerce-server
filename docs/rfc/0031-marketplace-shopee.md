@@ -6,12 +6,12 @@
 
 ## Ringkasan
 
-Toko Shopee dihubungkan lewat Shopee Open Platform (API v2). Pesanan dan mutasi saldonya dibaca ke sini. Pesanan memotong stok, dan keduanya masuk pembukuan. Stok di sini bisa dikirim balik ke Shopee. Untuk mencoba tanpa akun Shopee ada **simulator** bawaan.
+Toko Shopee dihubungkan lewat Shopee Open Platform (API v2). Pesanan dan mutasi saldonya dibaca ke sini. Pesanan memotong stok, dan keduanya masuk pembukuan. Stok di sini bisa dikirim balik ke Shopee. Produk bisa diimpor dari Shopee, dan dijual ke Shopee dari sini. Untuk mencoba tanpa akun Shopee ada **simulator** bawaan.
 
 ## Bukan Tujuan
 
 - Mengatur pengiriman, mencetak label, serta menjawab permintaan batal atau retur. Semua itu tetap di Seller Center; hasilnya terbaca ke sini.
-- Membuat atau mengubah produk dan harga di Shopee.
+- Menjaga nama, foto, atau harga tetap sama di kedua sisi. Impor dan publikasi menyalin sekali; setelah itu hanya stok yang ikut.
 - Iklan yang dibayar langsung dari bank, bukan dari saldo Shopee. Itu dicatat sendiri sebagai transaksi kas.
 - Marketplace selain Shopee. Tabelnya sudah punya kolom `platform`.
 
@@ -32,6 +32,10 @@ Toko Shopee dihubungkan lewat Shopee Open Platform (API v2). Pesanan dan mutasi 
 | M11 | Ganti mode atau Partner ID memutuskan toko yang terhubung. | Token milik satu aplikasi. |
 | M12 | Biaya dipecah ke kategori admin, komisi afiliasi, ongkir, dan iklan. | Laba rugi menunjukkan biaya mana yang besar. |
 | M13 | Jenis mutasi yang tidak dikenal menunggu staf, tidak ditebak. | Salah kategori lebih sulit ditemukan daripada yang belum dicatat. |
+| M14 | Impor mengambil satu produk utuh beserta variannya sebagai **draf berstok 0**, langsung dipasangkan. | Staf memeriksa dan mengisi stok sebelum tayang. |
+| M15 | Stok varian yang belum pernah punya catatan stok di sini tidak dikirim. | Produk hasil impor akan mengosongkan stok di Shopee. |
+| M16 | Produk bervarian dibuat tersembunyi di Shopee, baru ditayangkan setelah variannya masuk. Bila variannya ditolak, produknya dihapus lagi. | Tidak ada produk setengah jadi yang bisa dibeli. |
+| M17 | Pilihan saat menjual (kategori, merek, atribut, jasa kirim, ukuran, kenaikan harga) diingat per toko dan kategori toko ini. | Produk sekategori hampir selalu sama isinya. |
 
 ## Menghubungkan
 
@@ -58,6 +62,28 @@ Memutuskan toko melepas stok yang disisihkan. Menghubungkannya lagi membaca ulan
 ## Halaman
 
 Menu **Penjualan → Pesanan Shopee** punya dua tab: pesanan, dan produk beserta pasangannya. Angka di tab produk adalah yang belum dipasangkan.
+
+## Impor Produk
+
+Di tab Produk, centang produk yang belum dipasangkan, lalu **Impor ke toko** dan pilih kategorinya.
+
+- Disalin: nama, deskripsi, varian, SKU, berat, harga sebelum diskon, dan maksimal 10 foto. Foto disimpan di penyimpanan toko; yang gagal dilewati dan dihitung.
+- SKU yang semuanya sudah ada di toko hanya dipasangkan. Yang baru sebagian dipasangkan ditolak, dan sisanya dipasangkan satu per satu.
+- SKU kosong menjadi `SHP-<nomor produk>`; karakter yang tidak diterima diganti `-`. Berat kosong menjadi 1 kg.
+- Pesanan yang menunggu produk ini berjalan lagi.
+
+## Menjual ke Shopee
+
+Tombol **Jual di Shopee** ada di halaman produk.
+
+- Syarat: belum dijual di toko itu, ada foto, maksimal 2 jenis varian dan 50 varian aktif.
+- Harga adalah harga di sini ditambah kenaikan (persen), dibulatkan ke atas ke Rp100. Stok adalah yang boleh dijual toko itu.
+- Maksimal 9 foto; WebP diubah menjadi JPEG.
+- Alasan penolakan Shopee ditampilkan apa adanya.
+- Merek dan atribut mengikuti kategori. Jasa kirim yang butuh ukuran atau ongkir per produk tidak ditawarkan.
+- Pilihannya disimpan di `marketplace_publish_settings`.
+
+Aplikasi di Shopee perlu izin produk. Nama kolom API-nya dari SDK pihak ketiga; baru diuji dengan simulator.
 
 ## Saldo Shopee
 
@@ -94,7 +120,8 @@ Laporan penjualan punya kanal `shopee` dan `shopee_return`.
 ## Hak Akses
 
 - `marketplace.view`: pesanan dan produk Shopee.
-- `marketplace.manage`: memasangkan produk, membaca ulang, dan mencatat barang kembali.
+- `marketplace.manage`: memasangkan dan menjual produk, membaca ulang, dan mencatat barang kembali.
+- `product.manage`: mengimpor produk, hanya untuk yang memegang semua cabang.
 - `integration.manage`: kunci dan toko.
 - `cash.view`: saldo dan mutasinya. `cash.manage`: mencatat atau mengabaikan mutasi.
 
@@ -102,7 +129,7 @@ Peran bawaan tidak diubah: awalnya hanya Owner yang punya dua izin `marketplace`
 
 ## Simulator
 
-`/v1/sandbox/shopee`, hanya saat `COOKIE_SECURE=false`. Memakai tanda tangan, token, dan push yang sama dengan Shopee, dengan produk toko ini. Halamannya berperan sebagai pembeli dan kurir, dan bisa menggerakkan saldo: iklan, komisi, potongan, kompensasi, penarikan, dan jenis yang tidak dikenal.
+`/v1/sandbox/shopee`, hanya saat `COOKIE_SECURE=false`. Memakai tanda tangan, token, dan push yang sama dengan Shopee, dengan produk toko ini saat pertama dibuka dan dua produk yang belum ada di toko. Produk yang dibuat setelahnya bisa dicoba dijual ke sana. Halamannya berperan sebagai pembeli dan kurir, dan bisa menggerakkan saldo: iklan, komisi, potongan, kompensasi, penarikan, dan jenis yang tidak dikenal.
 
 ## API
 
@@ -115,6 +142,9 @@ Semua di bawah `/v1/admin/marketplace`.
 | `GET /shops`, `PUT /shops/:id` | Toko, gudang, akun, dan kirim stok |
 | `POST /shops/:id/disconnect`, `/sync`, `/links` | Putuskan, baca sekarang, isi link Shopee di produk |
 | `GET /listings`, `PUT /listings/:id/variant` | Produk Shopee dan pasangannya |
+| `POST /listings/:id/import` | Impor produk |
+| `GET /shops/:id/draft`, `/categories`, `/categories/:category_id`, `/categories/:category_id/brands` | Isian untuk menjual produk |
+| `POST /shops/:id/publish` | Jual produk ke toko |
 | `GET /orders`, `GET /orders/:id` | Pesanan |
 | `POST /orders/:id/refresh`, `/returns` | Baca ulang, catat barang kembali |
 | `GET /wallet` | Saldo di Shopee dan di buku, serta mutasinya |

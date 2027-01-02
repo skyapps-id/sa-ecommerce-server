@@ -62,8 +62,20 @@ type MarketplaceRepository interface {
 	// CategoryID is a built-in expense category.
 	CategoryID(ctx context.Context, tx *gorm.DB, key string) (string, error)
 
-	// SaveListings replaces what a shop lists and finds the variants by SKU.
-	SaveListings(ctx context.Context, tx *gorm.DB, shopID string, list []entity.MarketplaceListing) error
+	// SaveListings replaces what a shop listed at a time and finds the variants
+	// by SKU; what was added since stays.
+	SaveListings(ctx context.Context, tx *gorm.DB, shopID string, at time.Time, list []entity.MarketplaceListing) error
+	// AddListings saves listings with the variant each is, as if mapped by hand.
+	AddListings(ctx context.Context, tx *gorm.DB, shopID string, list []entity.MarketplaceListing) error
+	// ItemListings are those of one item, once its SKUs were looked up again.
+	ItemListings(ctx context.Context, shopID, itemID string) ([]entity.MarketplaceListing, error)
+	// Listed: the shop has a listing of this product.
+	Listed(ctx context.Context, shopID, productID string) (bool, error)
+	// ShopStock is what the shop may sell of a product, by variant.
+	ShopStock(ctx context.Context, shopID, productID string) (map[string]int, error)
+	// PublishSettings are nil for a category nothing was published from.
+	PublishSettings(ctx context.Context, shopID, categoryID string) (*entity.MarketplacePublishSettings, error)
+	SavePublishSettings(ctx context.Context, tx *gorm.DB, shopID, categoryID string, s *entity.MarketplacePublishSettings) error
 	// EnsureListing finds the listing of an ordered item, or adds it.
 	EnsureListing(ctx context.Context, tx *gorm.DB, l *entity.MarketplaceListing) error
 	Listings(ctx context.Context, f entity.MarketplaceListingFilter) (*entity.MarketplaceListingList, error)
@@ -72,11 +84,13 @@ type MarketplaceRepository interface {
 	// SetListingVariant maps by hand; automatic gives the choice back to the SKU.
 	SetListingVariant(ctx context.Context, tx *gorm.DB, id string, variantID *string, automatic bool) error
 	VariantExists(ctx context.Context, id string) (bool, error)
+	// StockToSend leaves out variants that never had stock here: nobody counted them yet.
 	StockToSend(ctx context.Context, shopID string, now time.Time, limit int) ([]StockToSend, error)
 	// SetListingStock keeps what was sent, or why it was refused.
 	SetListingStock(ctx context.Context, id string, stock *int, refusal string, retry *time.Time) error
-	// FillLinks gives products without a link to the marketplace the one of their listing.
-	FillLinks(ctx context.Context, shopID string) (int, error)
+	// FillLinks gives products without a link to the marketplace the one of
+	// their listing; productID is empty for all of them.
+	FillLinks(ctx context.Context, shopID, productID string) (int, error)
 
 	Enqueue(ctx context.Context, tx *gorm.DB, shopID string, numbers []string, at time.Time) error
 	// EnqueueOpen asks for every order of a shop that is not finished.

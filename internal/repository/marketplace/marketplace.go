@@ -4,6 +4,8 @@ package marketplace
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -133,10 +135,10 @@ const bySKU = `
 UPDATE marketplace_listings l SET variant_id = (SELECT v.id FROM product_variants v WHERE upper(v.sku) = upper(l.sku) AND l.sku <> '' LIMIT 1)
 WHERE l.match = 'auto' AND `
 
-func (r *Repository) SaveListings(ctx context.Context, tx *gorm.DB, shopID string, list []entity.MarketplaceListing) error {
+func (r *Repository) SaveListings(ctx context.Context, tx *gorm.DB, shopID string, at time.Time, list []entity.MarketplaceListing) error {
 	db := tx.WithContext(ctx)
 	now := clock.Now()
-	if err := db.Exec("UPDATE marketplace_listings SET status = 'deleted', updated_at = ? WHERE shop_id = ?", now, shopID).Error; err != nil {
+	if err := db.Exec("UPDATE marketplace_listings SET status = 'deleted', updated_at = ? WHERE shop_id = ? AND created_at < ?", now, shopID, at).Error; err != nil {
 		return err
 	}
 	rows := make([]map[string]any, len(list))
@@ -156,6 +158,75 @@ func (r *Repository) SaveListings(ctx context.Context, tx *gorm.DB, shopID strin
 		rows = rows[n:]
 	}
 	return db.Exec(bySKU+"l.shop_id = ?", shopID).Error
+}
+
+func (r *Repository) AddListings(ctx context.Context, tx *gorm.DB, shopID string, list []entity.MarketplaceListing) error {
+	now := clock.Now()
+	rows := make([]map[string]any, len(list))
+	for i, l := range list {
+		rows[i] = map[string]any{"id": utils.NewID(), "shop_id": shopID, "item_id": l.ItemID, "model_id": l.ModelID, "name": l.Name,
+			"variation": l.Variation, "sku": l.SKU, "image_url": l.ImageURL, "status": l.Status, "price": l.Price, "stock": l.Stock,
+			"variant_id": l.VariantID, "match": "manual", "created_at": now, "updated_at": now}
+	}
+	return tx.WithContext(ctx).Table("marketplace_listings").Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "shop_id"}, {Name: "item_id"}, {Name: "model_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"name", "variation", "sku", "image_url", "status", "price", "stock", "variant_id",
+			"match", "updated_at"}),
+	}).Create(rows).Error
+}
+
+func (r *Repository) ItemListings(ctx context.Context, shopID, itemID string) ([]entity.MarketplaceListing, error) {
+	if err := r.db.WithContext(ctx).Exec(bySKU+"l.shop_id = ? AND l.item_id = ? AND l.variant_id IS NULL", shopID, itemID).Error; err != nil {
+		return nil, err
+	}
+	var out []entity.MarketplaceListing
+	return out, r.listings(ctx).Where("l.shop_id = ? AND l.item_id = ? AND l.status <> 'deleted'", shopID, itemID).Order("l.id").Scan(&out).Error
+}
+
+func (r *Repository) Listed(ctx context.Context, shopID, productID string) (bool, error) {
+	var yes bool
+	return yes, r.db.WithContext(ctx).Raw(`SELECT EXISTS (SELECT 1 FROM marketplace_listings l JOIN product_variants v ON v.id = l.variant_id
+		WHERE l.shop_id = ? AND v.product_id = ? AND l.status <> 'deleted')`, shopID, productID).Row().Scan(&yes)
+}
+
+func (r *Repository) ShopStock(ctx context.Context, shopID, productID string) (map[string]int, error) {
+	var rows []struct {
+		VariantID string
+		Available int
+	}
+	if err := r.db.WithContext(ctx).Raw("SELECT l.variant_id, "+available+` AS available
+		FROM (SELECT id AS variant_id FROM product_variants WHERE product_id = @product) l CROSS JOIN marketplace_shops s WHERE s.id = @shop`,
+		map[string]any{"product": productID, "shop": shopID, "today": clock.Today().Format(time.DateOnly)}).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, x := range rows {
+		out[x.VariantID] = x.Available
+	}
+	return out, nil
+}
+
+func (r *Repository) PublishSettings(ctx context.Context, shopID, categoryID string) (*entity.MarketplacePublishSettings, error) {
+	var raw []byte
+	err := r.db.WithContext(ctx).Raw("SELECT settings FROM marketplace_publish_settings WHERE shop_id = ? AND category_id = ?", shopID, categoryID).
+		Row().Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &entity.MarketplacePublishSettings{}
+	return out, json.Unmarshal(raw, out)
+}
+
+func (r *Repository) SavePublishSettings(ctx context.Context, tx *gorm.DB, shopID, categoryID string, s *entity.MarketplacePublishSettings) error {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return tx.WithContext(ctx).Exec(`INSERT INTO marketplace_publish_settings (shop_id, category_id, settings) VALUES (?, ?, ?)
+		ON CONFLICT (shop_id, category_id) DO UPDATE SET settings = excluded.settings, updated_at = now()`, shopID, categoryID, string(raw)).Error
 }
 
 func (r *Repository) EnsureListing(ctx context.Context, tx *gorm.DB, l *entity.MarketplaceListing) error {
@@ -264,6 +335,7 @@ SELECT listing_id, item_id, model_id, available FROM (
     SELECT l.id AS listing_id, l.item_id, l.model_id, l.stock, `+available+` AS available
     FROM marketplace_listings l JOIN marketplace_shops s ON s.id = l.shop_id
     WHERE l.shop_id = @shop AND l.status <> 'deleted' AND l.variant_id IS NOT NULL AND (l.stock_retry_at IS NULL OR l.stock_retry_at <= @now)
+      AND EXISTS (SELECT 1 FROM stock_balances b WHERE b.variant_id = l.variant_id)
 ) x WHERE available IS DISTINCT FROM stock ORDER BY item_id, model_id LIMIT @limit`,
 		map[string]any{"shop": shopID, "now": now, "today": clock.Today().Format(time.DateOnly), "limit": limit}).Scan(&out).Error
 }
@@ -273,14 +345,18 @@ func (r *Repository) SetListingStock(ctx context.Context, id string, stock *int,
 		stock, refusal, retry, id).Error
 }
 
-func (r *Repository) FillLinks(ctx context.Context, shopID string) (int, error) {
+func (r *Repository) FillLinks(ctx context.Context, shopID, productID string) (int, error) {
+	only, args := "", []any{clock.Now(), shopID}
+	if productID != "" {
+		only, args = " AND p.id = ?", append(args, productID)
+	}
 	res := r.db.WithContext(ctx).Exec(`
 UPDATE products p SET shop_links = p.shop_links || jsonb_build_object('shopee', 'https://shopee.co.id/product/' || x.external_id || '/' || x.item_id),
        updated_at = ?
 FROM (SELECT DISTINCT ON (v.product_id) v.product_id, l.item_id, s.external_id
       FROM marketplace_listings l JOIN marketplace_shops s ON s.id = l.shop_id JOIN product_variants v ON v.id = l.variant_id
       WHERE l.shop_id = ? AND l.status = 'active' ORDER BY v.product_id, l.item_id) x
-WHERE p.id = x.product_id AND COALESCE(p.shop_links->>'shopee', '') = ''`, clock.Now(), shopID)
+WHERE p.id = x.product_id AND COALESCE(p.shop_links->>'shopee', '') = ''`+only, args...)
 	return int(res.RowsAffected), res.Error
 }
 

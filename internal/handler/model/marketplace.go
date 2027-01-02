@@ -169,6 +169,65 @@ type MarketplaceMapRequest struct {
 	Automatic bool `json:"automatic"`
 }
 
+type MarketplaceImportRequest struct {
+	CategoryID string `json:"category_id" validate:"required"`
+}
+
+type MarketplaceImportResponse struct {
+	ProductID string `json:"product_id"`
+	Product   string `json:"product"`
+	// Created is false when it was a product of the store already.
+	Created bool `json:"created"`
+	// ImagesFailed could not be copied.
+	ImagesFailed int `json:"images_failed"`
+}
+
+type MarketplaceDraftResponse struct {
+	// Problems to solve first; the rest is empty then.
+	Problems []string `json:"problems" enums:"listed,no_image,too_many_options,too_many_variants,no_variant"`
+	// Settings of the last product of its category, null for the first.
+	Settings    *entity.MarketplacePublishSettings `json:"settings"`
+	Suggestions []entity.MarketplaceCategory       `json:"suggestions"`
+}
+
+type MarketplaceCategoryFormResponse struct {
+	Attributes []entity.MarketplaceAttribute `json:"attributes"`
+	Channels   []entity.MarketplaceChannel   `json:"channels"`
+}
+
+type MarketplacePublishRequest struct {
+	ProductID string `json:"product_id" validate:"required"`
+	// CategoryID is at the marketplace.
+	CategoryID string `json:"category_id" validate:"required"`
+	// Brand 0 is none.
+	Brand entity.MarketplaceBrand `json:"brand"`
+	// Attributes typed by hand have a value with id 0; a date is in seconds since 1970.
+	Attributes []entity.MarketplaceAttributeChoice `json:"attributes"`
+	ChannelIDs []string                            `json:"channel_ids"`
+	// The size of the parcel: all three, or 0.
+	LengthCM int `json:"length_cm"`
+	WidthCM  int `json:"width_cm"`
+	HeightCM int `json:"height_cm"`
+	// MarkupPercent goes on top of the price here, rounded up to Rp100.
+	MarkupPercent int `json:"markup_percent"`
+	// Active shows it to buyers at once.
+	Active bool `json:"active"`
+}
+
+func (r *MarketplacePublishRequest) ToEntity() entity.MarketplacePublishInput {
+	return entity.MarketplacePublishInput{ProductID: r.ProductID, Active: r.Active, MarketplacePublishSettings: entity.MarketplacePublishSettings{
+		Category: entity.MarketplaceCategory{ID: r.CategoryID}, Brand: r.Brand, Attributes: r.Attributes, ChannelIDs: r.ChannelIDs,
+		LengthCM: r.LengthCM, WidthCM: r.WidthCM, HeightCM: r.HeightCM, MarkupPercent: r.MarkupPercent}}
+}
+
+type MarketplacePublishResponse struct {
+	ItemID string `json:"item_id"`
+	// Active is false while buyers do not see it.
+	Active bool `json:"active"`
+	// URL is its page; empty outside the real Shopee.
+	URL string `json:"url"`
+}
+
 type MarketplaceLinksResponse struct {
 	// Filled products got a link.
 	Filled int `json:"filled"`

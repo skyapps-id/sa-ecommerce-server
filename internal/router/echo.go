@@ -233,6 +233,7 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 		v1.GET("/sandbox/shopee/auth", simH.Auth)
 		v1.POST("/sandbox/shopee/auth", simH.Authorize)
 		v1.Any("/sandbox/shopee/api/*", simH.API)
+		v1.GET("/sandbox/shopee/images/:id", simH.Image)
 	}
 
 	if ctn.MailSandbox != nil {
@@ -623,6 +624,12 @@ func NewWithEcho(cfg *config.Config, ctn *container.Container) *echo.Echo {
 	market.POST("/shops/:id/links", marketH.FillLinks)
 	market.GET("/listings", marketH.Listings)
 	market.PUT("/listings/:id/variant", marketH.MapListing)
+	market.POST("/listings/:id/import", marketH.Import)
+	market.GET("/shops/:id/draft", marketH.Draft)
+	market.GET("/shops/:id/categories", marketH.Categories)
+	market.GET("/shops/:id/categories/:category_id", marketH.CategoryForm)
+	market.GET("/shops/:id/categories/:category_id/brands", marketH.Brands)
+	market.POST("/shops/:id/publish", marketH.Publish)
 	market.GET("/orders", marketH.Orders)
 	market.GET("/orders/:id", marketH.Order)
 	market.POST("/orders/:id/refresh", marketH.Refresh)

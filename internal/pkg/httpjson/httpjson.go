@@ -37,6 +37,11 @@ func Do(ctx context.Context, c *http.Client, method, url string, header http.Hea
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	return Send(c, req)
+}
+
+// Send is Do for a request made elsewhere.
+func Send(c *http.Client, req *http.Request) (status int, answer []byte, err error) {
 	resp, err := c.Do(req)
 	if err != nil {
 		return 0, nil, err

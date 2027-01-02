@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -56,6 +55,9 @@ type Model struct {
 	SKU       string `json:"sku"`
 	Price     int64  `json:"price"`
 	Stock     int    `json:"stock"`
+	// Tier is which option of each tier it is.
+	Tier   []int `json:"tier"`
+	Weight int   `json:"weight"`
 }
 
 type Item struct {
@@ -64,6 +66,12 @@ type Item struct {
 	Name      string  `json:"name"`
 	Image     string  `json:"image"`
 	Models    []Model `json:"models"`
+	// Those the catalog does not fill in.
+	Text     string   `json:"text"`
+	Images   []string `json:"images"`
+	Tiers    []Tier   `json:"tiers"`
+	Weight   int      `json:"weight"`
+	Unlisted bool     `json:"unlisted"`
 }
 
 type Line struct {
@@ -151,6 +159,8 @@ type state struct {
 	Until   int64   `json:"until"`
 	Code    string  `json:"code"`
 	NextID  int64   `json:"next_id"`
+	// base is where its pictures are.
+	base string
 }
 
 type Simulator struct {
@@ -160,7 +170,9 @@ type Simulator struct {
 	pushURL string
 	http    *http.Client
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// photos are lost with a restart; a plain one is shown then.
+	photos map[string][]byte
 	loaded bool
 	s      state
 }
@@ -183,7 +195,7 @@ func (m *Simulator) with(ctx context.Context, fn func(s *state) error) error {
 		if _, err := m.store.Get(ctx, settingsKey, &m.s); err != nil {
 			return err
 		}
-		m.loaded = true
+		m.loaded, m.s.base = true, m.baseURL
 	}
 	if err := fn(&m.s); err != nil {
 		return err
@@ -199,19 +211,21 @@ func (s *state) id() int64 {
 	return s.NextID
 }
 
-// stock lists the store's products that are not here yet, and one the store
-// does not know.
+// stock fills an empty shop: the store's products, and two the store does not
+// know. Products the store makes later are for it to publish.
 func (m *Simulator) stock(ctx context.Context) error {
-	list, err := m.catalog(ctx)
-	if err != nil {
-		return err
-	}
 	return m.with(ctx, func(s *state) error {
+		var list []entity.MarketplaceSample
 		if len(s.Items) == 0 {
+			var err error
+			if list, err = m.catalog(ctx); err != nil {
+				return err
+			}
 			id := s.id()
 			s.Items = append(s.Items, Item{ID: id, Name: "Gantungan Kunci (belum ada di toko)",
 				Models: []Model{{SKU: "SHP-GANTUNGAN", Price: 15000, Stock: 25}}})
 		}
+		m.sample(s)
 		for _, p := range list {
 			i := slices.IndexFunc(s.Items, func(it Item) bool { return it.ProductID == p.ProductID })
 			if i < 0 {
@@ -513,6 +527,9 @@ func (m *Simulator) answer(ctx context.Context, path string, r *http.Request) (o
 	if ts, _ := strconv.ParseInt(q.Get("timestamp"), 10, 64); clock.Now().Unix()-ts > 300 {
 		return nil, refusal{"error_param", "The timestamp is too old."}
 	}
+	if path == "/api/v2/media_space/upload_image" {
+		return m.upload(r)
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		return nil, err
@@ -660,7 +677,7 @@ func (s *state) shop(path string, q url.Values, raw []byte) (obj, error) {
 		end := min(len(s.Items), offset+max(size, 1))
 		list := []obj{}
 		for _, it := range s.Items[min(offset, end):end] {
-			list = append(list, obj{"item_id": it.ID, "item_status": "NORMAL"})
+			list = append(list, obj{"item_id": it.ID, "item_status": it.status()})
 		}
 		return obj{"item": list, "total_count": len(s.Items), "has_next_page": end < len(s.Items), "next_offset": end}, nil
 
@@ -671,10 +688,8 @@ func (s *state) shop(path string, q url.Values, raw []byte) (obj, error) {
 				if strconv.FormatInt(it.ID, 10) != part {
 					continue
 				}
-				d := obj{"item_id": it.ID, "item_name": it.Name, "item_status": "NORMAL", "has_model": it.varied(), "image": obj{"image_url_list": []string{}}}
-				if it.Image != "" {
-					d["image"] = obj{"image_url_list": []string{it.Image}}
-				}
+				d := obj{"item_id": it.ID, "item_name": it.Name, "item_status": it.status(), "has_model": it.varied(), "description": it.Text,
+					"weight": strconv.FormatFloat(float64(it.Weight)/1000, 'f', -1, 64), "image": obj{"image_url_list": it.photos()}}
 				if !it.varied() {
 					x := it.Models[0]
 					d["item_sku"], d["price_info"], d["stock_info_v2"] = x.SKU, price(x.Price), stock(x.Stock)
@@ -686,16 +701,25 @@ func (s *state) shop(path string, q url.Values, raw []byte) (obj, error) {
 
 	case "/api/v2/product/get_model_list":
 		id, _ := strconv.ParseInt(q.Get("item_id"), 10, 64)
-		list := []obj{}
+		list, tiers := []obj{}, []obj{}
 		for _, it := range s.Items {
+			if it.ID == id {
+				for _, t := range it.Tiers {
+					options := make([]obj, len(t.Options))
+					for i, o := range t.Options {
+						options[i] = obj{"option": o}
+					}
+					tiers = append(tiers, obj{"name": t.Name, "option_list": options})
+				}
+			}
 			for _, x := range it.Models {
 				if it.ID == id {
 					list = append(list, obj{"model_id": x.ID, "model_sku": x.SKU, "model_name": x.Name, "price_info": price(x.Price),
-						"stock_info_v2": stock(x.Stock)})
+						"stock_info_v2": stock(x.Stock), "tier_index": x.Tier, "weight": strconv.FormatFloat(float64(x.Weight)/1000, 'f', -1, 64)})
 				}
 			}
 		}
-		return obj{"tier_variation": []obj{}, "model": list}, nil
+		return obj{"tier_variation": tiers, "model": list}, nil
 
 	case "/api/v2/product/update_stock":
 		var in struct {
@@ -722,7 +746,7 @@ func (s *state) shop(path string, q url.Values, raw []byte) (obj, error) {
 		}
 		return obj{"success_list": ok, "failure_list": failed}, nil
 	}
-	return nil, refusal{"error_not_found", fmt.Sprintf("No such call: %s", path)}
+	return s.products(path, q, raw)
 }
 
 func (it *Item) varied() bool { return len(it.Models) > 1 || it.Models[0].ID != 0 }

@@ -2,14 +2,12 @@
 package shopee
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -415,25 +413,7 @@ func (c *Client) call(ctx context.Context, method, path string, q url.Values, bo
 		}
 	}
 	status, got, err := httpjson.Do(ctx, c.http, method, strings.TrimRight(c.cfg.Host, "/")+path+"?"+q.Encode(), nil, raw)
-	if err != nil {
-		// The address in it has the token.
-		var u *url.Error
-		if errors.As(err, &u) {
-			err = u.Err
-		}
-		return fmt.Errorf("shopee %s: %w", path, err)
-	}
-	if err := json.NewDecoder(bytes.NewReader(got)).Decode(out); err != nil {
-		return fmt.Errorf("shopee %s: http %d, unreadable answer", path, status)
-	}
-	// An error is in the body, whatever the status says.
-	if h := out.head(); h.Error != "" {
-		return refusal(h)
-	}
-	if status >= http.StatusBadRequest {
-		return &marketplace.Error{Code: "http_" + strconv.Itoa(status), Message: path, Limited: status == http.StatusTooManyRequests}
-	}
-	return nil
+	return c.read(path, status, got, err, out)
 }
 
 func refusal(h envelope) *marketplace.Error {

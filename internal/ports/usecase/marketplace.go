@@ -42,6 +42,17 @@ type MarketplaceUsecase interface {
 	// MapListing says which variant a listing is, nil for none of ours;
 	// automatic goes by the SKU again.
 	MapListing(ctx context.Context, id string, variantID *string, automatic bool) (*entity.MarketplaceListing, error)
+	// Import makes a listing's product, with all its variations, one of the
+	// store: a draft without stock. One whose SKUs are here already is mapped.
+	Import(ctx context.Context, actor, listingID, categoryID string) (*entity.MarketplaceImported, error)
+	// Draft is how the form to publish a product in a shop starts; Categories,
+	// CategoryForm and Brands fill it.
+	Draft(ctx context.Context, shopID, productID string) (*entity.MarketplaceDraft, error)
+	Categories(ctx context.Context, shopID, search string) ([]entity.MarketplaceCategory, error)
+	CategoryForm(ctx context.Context, shopID, categoryID string) (*entity.MarketplaceCategoryForm, error)
+	Brands(ctx context.Context, shopID, categoryID, search string) ([]entity.MarketplaceBrand, error)
+	// Publish puts a product of the store in a shop, with the shop's stock.
+	Publish(ctx context.Context, shopID string, in entity.MarketplacePublishInput) (*entity.MarketplacePublished, error)
 	// FillLinks links products to where a shop lists them.
 	FillLinks(ctx context.Context, shopID string) (int, error)
 

@@ -65,10 +65,13 @@ type Usecase struct {
 	url    string
 	places storage.Places
 	links  repository.ImageLinkRepository
+	web    *http.Client
+	// local lets images come from this machine and without https (development).
+	local bool
 }
 
-func NewUsecase(disk storage.Bucket, url string, places storage.Places, links repository.ImageLinkRepository) *Usecase {
-	return &Usecase{disk: disk, url: strings.TrimRight(url, "/"), places: places, links: links}
+func NewUsecase(disk storage.Bucket, url string, places storage.Places, links repository.ImageLinkRepository, local bool) *Usecase {
+	return &Usecase{disk: disk, url: strings.TrimRight(url, "/"), places: places, links: links, web: web(local), local: local}
 }
 
 // target is where new images go, and what their links start with.

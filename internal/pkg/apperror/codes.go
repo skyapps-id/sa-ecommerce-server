@@ -273,6 +273,10 @@ const (
 	MarketplaceNoReturn = "MARKETPLACE_NO_RETURN"
 	// MarketplaceEntryBooked: this change of the balance is in the books already.
 	MarketplaceEntryBooked = "MARKETPLACE_ENTRY_BOOKED"
+	// MarketplacePartlyMapped: some variations are products of the store already.
+	MarketplacePartlyMapped = "MARKETPLACE_PARTLY_MAPPED"
+	// MarketplaceListed: the shop sells this product already, or it is on its way there.
+	MarketplaceListed = "MARKETPLACE_LISTED"
 
 	// Backups and deleting data (RFC 0025). DataBusy: another job runs, or the
 	// tables could not be held.
@@ -477,6 +481,8 @@ var codeMap = map[string]int{
 	MarketplaceUnreachable:  http.StatusBadGateway,
 	MarketplaceNoReturn:     http.StatusConflict,
 	MarketplaceEntryBooked:  http.StatusConflict,
+	MarketplacePartlyMapped: http.StatusConflict,
+	MarketplaceListed:       http.StatusConflict,
 
 	DataBusy:       http.StatusConflict,
 	BackupFailed:   http.StatusInternalServerError,

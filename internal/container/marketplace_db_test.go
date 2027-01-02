@@ -37,6 +37,7 @@ func openMarket(t *testing.T) *market {
 	s := openShopWith(t, func(cfg *config.Config) {
 		cfg.PublicURL, cfg.SettingsSecret = at, strings.Repeat("s", 32)
 		cfg.AdminOrigins = []string{"http://admin.test"}
+		cfg.Upload.Dir, cfg.Upload.PublicURL = t.TempDir(), at+"/uploads"
 	})
 	srv.Config.Handler = router.NewWithEcho(&config.Config{PublicURL: at, AdminOrigins: []string{"http://admin.test"}}, s.c)
 	srv.Start()
@@ -377,7 +378,7 @@ func TestMarketplaceHolds(t *testing.T) {
 	}
 	m.act(no, "pack", "ship", "deliver", "complete")
 	l, err := uc.Listings(ctx, entity.MarketplaceListingFilter{Search: "SHP-GANTUNGAN"})
-	if err != nil || len(l.Items) != 1 || l.Unmapped != 1 || l.Items[0].Waiting != 1 {
+	if err != nil || len(l.Items) != 1 || l.Unmapped != 5 || l.Items[0].Waiting != 1 {
 		t.Fatalf("%+v, %v", l, err)
 	}
 	if _, err := uc.MapListing(ctx, l.Items[0].ID, &m.variants[4], false); err != nil {
@@ -394,7 +395,7 @@ func TestMarketplaceHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.work()
-	if l, _ = uc.Listings(ctx, entity.MarketplaceListingFilter{Search: "SHP-GANTUNGAN"}); l.Items[0].VariantID == nil || l.Unmapped != 0 {
+	if l, _ = uc.Listings(ctx, entity.MarketplaceListingFilter{Search: "SHP-GANTUNGAN"}); l.Items[0].VariantID == nil || l.Unmapped != 4 {
 		t.Fatalf("%+v", l.Items[0])
 	}
 

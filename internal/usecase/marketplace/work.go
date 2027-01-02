@@ -202,6 +202,7 @@ func (u *Usecase) syncShopProducts(ctx context.Context, s *entity.MarketplaceSho
 	if err != nil {
 		return err
 	}
+	at := clock.Now()
 	list, err := c.Listings(ctx, a)
 	if err != nil {
 		return u.failed(ctx, s, err)
@@ -211,7 +212,7 @@ func (u *Usecase) syncShopProducts(ctx context.Context, s *entity.MarketplaceSho
 		rows[i] = entity.MarketplaceListing{ItemID: l.ItemID, ModelID: l.ModelID, Name: l.Name, Variation: l.Variation, SKU: l.SKU,
 			ImageURL: l.ImageURL, Status: l.Status, Price: l.Price, Stock: l.Stock}
 	}
-	return u.TM.WithTransaction(ctx, func(tx *gorm.DB) error { return u.Repo.SaveListings(ctx, tx, s.ID, rows) })
+	return u.TM.WithTransaction(ctx, func(tx *gorm.DB) error { return u.Repo.SaveListings(ctx, tx, s.ID, at, rows) })
 }
 
 func (u *Usecase) pullOrders(ctx context.Context, mode string) {

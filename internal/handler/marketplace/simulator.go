@@ -23,6 +23,12 @@ func NewSimulatorHandler(sim *simulator.Simulator) *SimulatorHandler {
 	return &SimulatorHandler{sim: sim}
 }
 
+// Image is a picture of a product there.
+func (h *SimulatorHandler) Image(c echo.Context) error {
+	data := h.sim.Photo(c.Param("id"))
+	return c.Blob(http.StatusOK, http.DetectContentType(data), data)
+}
+
 // API answers the calls of the store.
 func (h *SimulatorHandler) API(c echo.Context) error {
 	h.sim.ServeHTTP(c.Response(), c.Request())
@@ -76,6 +82,9 @@ func (h *SimulatorHandler) Page(c echo.Context) error {
 	}
 	var v simView
 	for _, it := range items {
+		if it.Unlisted {
+			continue
+		}
 		for _, m := range it.Models {
 			label := it.Name
 			if m.Name != "" {

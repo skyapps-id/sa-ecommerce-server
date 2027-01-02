@@ -131,6 +131,79 @@ type Listing struct {
 	Stock     *int
 }
 
+// Item is a product there, whole. Without variations it has one model, "0".
+type Item struct {
+	ID          string
+	Name        string
+	Description string
+	Images      []string
+	WeightGram  int
+	Active      bool
+	// Tiers are the names of its variations, as Options of a model go.
+	Tiers  []string
+	Models []ItemModel
+}
+
+type ItemModel struct {
+	ID      string
+	SKU     string
+	Options []string
+	// Price is before any discount there, Current after it.
+	Price      decimal.Decimal
+	Current    decimal.Decimal
+	Stock      *int
+	WeightGram int
+}
+
+type Category struct {
+	ID       string
+	ParentID string
+	Name     string
+	// Leaf: products go in it.
+	Leaf bool
+}
+
+type Tier struct {
+	Name    string
+	Options []string
+}
+
+type NewModel struct {
+	// Tier is which option of each tier it is.
+	Tier       []int
+	SKU        string
+	Price      int64
+	Stock      int
+	WeightGram int
+}
+
+// NewItem is a product to put there. Without tiers it has one model.
+type NewItem struct {
+	Name        string
+	Description string
+	CategoryID  string
+	Brand       entity.MarketplaceBrand
+	Attributes  []entity.MarketplaceAttributeChoice
+	ChannelIDs  []string
+	ImageIDs    []string
+	WeightGram  int
+	// Size of the parcel in cm; 0 leaves it out.
+	LengthCM int
+	WidthCM  int
+	HeightCM int
+	// Active shows it to buyers at once.
+	Active bool
+	Tiers  []Tier
+	Models []NewModel
+}
+
+type Added struct {
+	ItemID string
+	// ModelIDs are in the order of NewItem.Models.
+	ModelIDs []string
+	Active   bool
+}
+
 type StockLevel struct {
 	ModelID string
 	Stock   int
@@ -161,6 +234,20 @@ type Client interface {
 	// Wallet is what moved the seller's balance in [from, to].
 	Wallet(ctx context.Context, a Access, from, to time.Time) (*Wallet, error)
 	Listings(ctx context.Context, a Access) ([]Listing, error)
+	// Item is ErrNotFound when it is gone.
+	Item(ctx context.Context, a Access, itemID string) (*Item, error)
+
+	// What a new product needs to know. SuggestCategories goes by its name.
+	Categories(ctx context.Context, a Access) ([]Category, error)
+	SuggestCategories(ctx context.Context, a Access, name string) ([]string, error)
+	Attributes(ctx context.Context, a Access, categoryID string) ([]entity.MarketplaceAttribute, error)
+	Brands(ctx context.Context, a Access, categoryID string) ([]entity.MarketplaceBrand, error)
+	Channels(ctx context.Context, a Access) ([]entity.MarketplaceChannel, error)
+	// UploadImage takes a JPEG or PNG and gives its id there.
+	UploadImage(ctx context.Context, data []byte, contentType string) (string, error)
+	// AddItem adds a product whole, or nothing when the platform says no.
+	AddItem(ctx context.Context, a Access, in NewItem) (*Added, error)
+
 	// SetStock sets levels of one item and says why some were refused, by model.
 	SetStock(ctx context.Context, a Access, itemID string, levels []StockLevel) (refused map[string]string, err error)
 
