@@ -1,4 +1,4 @@
-# RFC 0029: Penjualan Offline
+# RFC 0029: Pesanan Offline
 
 - **Status:** Implemented
 - **Tanggal:** 2027-01-01
@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-Admin mencatat penjualan langsung di toko lewat menu **Penjualan → Penjualan Offline**, seperti penjualan grosir di SA-POS. Penjualan dibayar lunas saat itu juga atau **kredit**. Posting mengurangi stok, memasukkan uang ke kas atau bank (atau mencatat piutangnya), dan membuat jurnalnya. Stoknya sama dengan stok toko online.
+Admin mencatat penjualan langsung di toko lewat menu **Penjualan → Pesanan Offline**, seperti penjualan grosir di SA-POS. Penjualan dibayar lunas saat itu juga atau **kredit**. Posting mengurangi stok, memasukkan uang ke kas atau bank (atau mencatat piutangnya), dan membuat jurnalnya. Stoknya sama dengan stok toko online.
 
 ## Bukan Tujuan
 
